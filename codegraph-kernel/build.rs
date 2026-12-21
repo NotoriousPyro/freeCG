@@ -5,6 +5,7 @@
 // https://opensource.org/licenses/MIT.
 
 fn main() {
+    #[cfg(feature = "node")]
     napi_build::setup();
 
     // Kotlin grammar — vendored C, compiled here instead of a crate dep: the

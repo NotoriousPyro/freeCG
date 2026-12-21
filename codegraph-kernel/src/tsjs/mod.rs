@@ -17,6 +17,8 @@
 
 mod extractors;
 mod fnref;
+mod ambient;
+mod factory;
 use crate::textutil as util;
 
 use crate::buffers::{
@@ -173,6 +175,16 @@ pub struct Walker<'t> {
 const MAX_VALUE_REF_NODES: usize = 20_000;
 
 pub fn extract(file_path: &str, source: &str, language: &str) -> Result<EmitOut, String> {
+    extract_with_hints(file_path, source, language, None)
+}
+
+/// Checkout-only syntax evidence. Keep the Node ABI and extraction tables intact.
+pub fn extract_with_hints(
+    file_path: &str,
+    source: &str,
+    language: &str,
+    hints: Option<&mut crate::ScriptHints>,
+) -> Result<EmitOut, String> {
     let variant = Variant::from_language(language)
         .ok_or_else(|| format!("tsjs walker does not handle language: {language}"))?;
     let grammar = langs::grammar_for(language)
@@ -198,6 +210,64 @@ pub fn extract(file_path: &str, source: &str, language: &str) -> Result<EmitOut,
     // by construction; clean files — 99.6%+ — stay on the fast path.
     if tree.root_node().has_error() {
         return Err("defer: parse tree contains errors — wasm recovery is canonical".to_string());
+    }
+
+    if let Some(hints) = hints {
+        let root = tree.root_node();
+        hints.parameter_calls.clear();
+        hints.factories = factory::factories(root, source, &mut hints.parameter_calls);
+        hints.default_export = None;
+        hints.inline_default = false;
+        hints.stars.clear();
+        hints.local_exports.clear();
+        hints.ambient = if file_path.ends_with(".d.ts") {
+            ambient::modules(root, source)
+        } else {
+            Vec::new()
+        };
+        let mut seen_default = false;
+        let mut cursor = root.walk();
+        for statement in root.named_children(&mut cursor) {
+            if statement.kind() != "export_statement" {
+                continue;
+            }
+            let mut children = statement.walk();
+            if let Some(spec) = statement.child_by_field_name("source") {
+                if statement.children(&mut children).any(|child| child.kind() == "*")
+                    && !statement.children(&mut children).any(|child| child.kind() == "type")
+                {
+                    let raw = &source[spec.byte_range()];
+                    if raw.len() > 2 && !raw.contains('\\') {
+                        hints.stars.push(raw[1..raw.len() - 1].to_owned());
+                    }
+                }
+                continue;
+            }
+            if statement.children(&mut children).any(|child| child.kind() == "type") {
+                continue;
+            }
+            if let Some(clause) = statement.named_child(0).filter(|n| n.kind() == "export_clause") {
+                for item in clause.named_children(&mut children) {
+                    if item.kind() == "export_specifier" && item.child_by_field_name("alias").is_none() {
+                        if let Some(name) = item.child_by_field_name("name") {
+                            if item.byte_range() == name.byte_range() {
+                                hints.local_exports.push(source[name.byte_range()].to_owned());
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
+            if !statement.children(&mut children).any(|child| child.kind() == "default") {
+                continue;
+            }
+            hints.inline_default = statement.child_by_field_name("declaration").is_some();
+            let name = statement.child_by_field_name("value")
+                .filter(|n| n.kind() == "identifier")
+                .or_else(|| statement.child_by_field_name("declaration")?.child_by_field_name("name"));
+            hints.default_export = name.filter(|_| !seen_default).map(|n| source[n.byte_range()].to_owned());
+            seen_default = true;
+        }
     }
 
     let mut w = Walker {
@@ -449,7 +519,7 @@ impl<'t> Walker<'t> {
         let scopes = std::mem::take(&mut self.value_scopes);
         let mut targets = std::mem::take(&mut self.fs_values);
         let counts = std::mem::take(&mut self.fs_value_counts);
-        if !self.variant.value_refs() || std::env::var("SPANNERCG_VALUE_REFS").or_else(|_| env::var("CODEGRAPH_VALUE_REFS")).as_deref() == Ok("0") {
+        if !self.variant.value_refs() || std::env::var("SPANNERCG_VALUE_REFS").or_else(|_| std::env::var("CODEGRAPH_VALUE_REFS")).as_deref() == Ok("0") {
             return;
         }
         if targets.is_empty() || scopes.is_empty() || util::is_generated_file(self.file_path) {
