@@ -207,6 +207,7 @@ pub fn language(path: &str) -> Option<&'static str> {
         "lua" => Some("lua"),
         "yaml" | "yml" => Some("yaml"),
         "twig" => Some("twig"),
+        ext if ext.eq_ignore_ascii_case("dfm") || ext.eq_ignore_ascii_case("fmx") => Some("pascal"),
         "xml" => Some("xml"),
         "astro" => Some("astro"),
         "vue" => Some("vue"),
@@ -354,6 +355,8 @@ mod tests {
             Some("deep/nested/mod.luau")
         );
         for (path, expected) in [
+            ("unit/Editor.DFM", "pascal"),
+            ("Palette.Fmx", "pascal"),
             ("one.py", "python"),
             ("gui.pyw", "python"),
             ("two.go", "go"),
@@ -414,6 +417,8 @@ mod tests {
     #[test]
     fn skips_unsupported_extensions_and_extensionless_names() {
         for skipped in [
+            ".dfm",
+            "Unit.pas",
             "main.rs.bak",
             "README.md",
             "script.js.map",

@@ -251,7 +251,7 @@ python -B baseline/source_graph.py
 
 Both use the 218 .ts files under src at b4f30132ff1c80596efc96154861bfd3c344b17d.
 The first compares ordered extraction outputs after dropping timings and
-node update timestamps. All 218 files matched natively under v21. The comparison
+node update timestamps. All 218 files matched natively under v23. The comparison
 fails on any deferral. In src/db/spanner-push.ts at line 525, tree-sitter
 treats the array suffix of a TypeScript import type cast as an empty
 element access. TypeScript reports no syntax diagnostics. The kernel
@@ -285,6 +285,16 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v19 | 0 | 0 | 1397 | 0 |
 | v20 | 0 | 0 | 1394 | 0 |
 | v21 | 0 | 0 | 1594 | 0 |
+
+The v23 cache scope includes Delphi form paths. The [language audit](language-audit/README.md)
+tracks outstanding grammar dependencies. Run `node baseline/decode.cjs --fallback`
+for ordered component, edge, position and handler checks and
+`python -B baseline/polyglot.py --forms` for [graph replay](../../baseline/forms.json).
+Initial and edited graphs each had seven nodes and five containment edges,
+with three nodes and two containment edges after deletion. Rollback restored
+the original graph. Restarts parsed zero files. The PostgreSQL test accepts
+`--forms` with the other Git ingestion flags. Pascal units are still excluded
+from inventory, so handler references cannot yet link to unit methods.
 
 The combined v22 walk reuses the factory cursor to collect field hints.
 The v21 cache identity stays valid. Both normalized extraction and the full

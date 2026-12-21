@@ -17,14 +17,22 @@ for (const folder of ['initial','edits']){
     }
 }
 for(const phase of ['initial','edits']){
-    for(const group of ['polyglot','jrust','cfamily','eight','markup','components','loaders']){
+    for(const group of ['polyglot','jrust','cfamily','eight','markup','components','loaders','forms']){
         const dir='rust/extraction/fixtures/'+group+'/'+phase;
         for(const file of fs.readdirSync(dir)){
             cases.push({path:file,sample:fs.readFileSync(dir+'/'+file,'utf8'),
-                language:file.endsWith(".h")?(phase==="initial"?"c":"cpp"):coverage.find(c=>file.endsWith(c.extension)).language,native:true});
+                language:group==="forms"?"pascal":file.endsWith(".h")?(phase==="initial"?"c":"cpp"):coverage.find(c=>file.endsWith(c.extension)).language,native:true});
         }
     }
 }
+for(const [path,sample] of [
+    ["f/A.DFM","object A: TA\r\n  OnCreate = Go\r\n  object B: TB [0]\r\n    OnClick = Hit\r\n  end\r\nend"],
+    ["f/B.Fmx","\ufeffobject B: TB // \u{1f600}\n\u0085OnA = Skip\n\u00a0OnB = Found\nend"],
+    ["empty.dfm",""],["binary.dfm","TPF0"],
+    ["extra.dfm","end\nobject A: TA\nobject TLabel\nOnClick = X\nend\nobject C: TC\nend\nend"],
+    ["events.fmx","object A: TA\nOnA = Mod.Handler\nonclick = lower\nOnB = nil\nend"],
+    ["collection.dfm","object A: TA\nItems = <\nNested = <\nend>\nOnInner = Leak\nend>\nOnShow = Seen\nend"]
+]) cases.push({path,sample,language:"pascal",native:true});
 cases.push({path:"typed-array.ts",language:"typescript",native:true,
     sample:"const emoji = '\u{1f680}'; const x = read() as unknown as import('./types').Item[];"});
 function normalized(obj){

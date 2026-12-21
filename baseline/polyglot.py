@@ -6,7 +6,7 @@ import scip
 
 parser=argparse.ArgumentParser()
 groups=parser.add_mutually_exclusive_group()
-for label in ("jrust","cfamily","eight","markup","components","loaders"):
+for label in ("jrust","cfamily","eight","markup","components","loaders","forms"):
     groups.add_argument("--"+label,dest="group",action="store_const",const=label)
 group=parser.parse_args().group or "polyglot"
 fixtures=r.fixtures/group
@@ -22,10 +22,15 @@ with tempfile.TemporaryDirectory() as tmp:
     r.env=scip.env
     r.run(repo,"git","add",".")
     r.run(repo,"git","commit","-qm","polyglot fixture")
-    for phase in ("initial","edits","rollback"):
+    phases=("initial","edits","delete","rollback") if group=="forms" else ("initial","edits","rollback")
+    for phase in phases:
         if phase!="initial":
             for path in (fixtures/"edits").iterdir():
-                shutil.copyfile(path if phase=="edits" else fixtures/"initial"/path.name,repo/path.name)
+                if phase=="delete":
+                    if path.name=="Editor.dfm":
+                        (repo/path.name).unlink()
+                else:
+                    shutil.copyfile(path if phase=="edits" else fixtures/"initial"/path.name,repo/path.name)
         fresh=root/phase
         shutil.copytree(repo,fresh,ignore=shutil.ignore_patterns(".git",".spannercg"))
         r.run(fresh,"git","init","-q")
@@ -35,7 +40,15 @@ with tempfile.TemporaryDirectory() as tmp:
         synced=r.graph(repo)
         names={n["id"]:(n["file_path"],n["name"]) for n in oracle[0]}
         targets=sorted([e["kind"],*names[e["source"]],*names[e["target"]],e["metadata"]] for e in oracle[1] if e["kind"] in ("calls","imports"))
-        if group=="loaders":
+        if group=="forms":
+            expected={"Thumbnail" if phase in ("edits","delete") else "Preview","Palette"}
+            if phase!="delete":
+                expected.update({"Editor","Actions","CloseButton" if phase=="edits" else "SaveButton"})
+            assert {n["name"] for n in oracle[0] if n["kind"]=="component"}==expected
+            assert sum(e["kind"]=="contains" for e in oracle[1])==len(expected)
+            assert targets==[]
+            correction=[]
+        elif group=="loaders":
             name="deliverParcel" if phase=="edits" else "deliverItem"
             assert [e[:5] for e in targets]==[
                 ["calls","use.ts","ship","store.ts",name],
@@ -133,5 +146,5 @@ for phase,state in report.items():
             missing=int(group=="markup" and table=="edges" and (mode=="native" or phase!="initial"))
             assert counts["missing"]==missing and counts["extra"]==extra,(phase,mode,table,counts)
 if group=="markup": print("Confirmed unrelated Razor/Liquid false call on fresh TS. All other rows match.")
-elif group!="polyglot": print(group,"targets and all graph rows matched in all three states.")
+elif group!="polyglot": print(group,"targets and all graph rows matched across",len(report),"states.")
 else: print("Python AST corroborates two alias corrections in each state. All remaining graph rows match.")

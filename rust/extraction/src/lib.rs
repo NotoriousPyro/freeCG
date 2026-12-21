@@ -1,5 +1,6 @@
 //! Native extraction only. A deferred file must use the TypeScript oracle.
 pub mod decode;
+mod forms;
 pub mod header;
 mod liquid;
 pub mod local;
@@ -12,6 +13,13 @@ use serde_json::Value;
 pub fn extract(path: &str, language: &str, content: &str) -> Result<Value, String> {
     match language {
         "vue" | "svelte" | "astro" => return sfc::extract(path, language, content),
+        "pascal"
+            if std::path::Path::new(path).extension().is_some_and(|ext| {
+                ext.eq_ignore_ascii_case("dfm") || ext.eq_ignore_ascii_case("fmx")
+            }) =>
+        {
+            return forms::extract(path, content)
+        }
         "xml" => return mybatis::extract(path, content),
         "liquid" => return liquid::extract(path, content),
         "razor" => return razor::extract(path, content),
