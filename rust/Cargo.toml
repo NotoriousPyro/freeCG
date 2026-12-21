@@ -1,4 +1,4 @@
 [workspace]
-members = ["contracts", "sqlite", "csr", "worktrees", "overlay", "postgres", "extraction", "server", "sync"]
+members = ["contracts", "sqlite", "csr", "worktrees", "overlay", "postgres", "extraction", "server", "sync", "cli"]
 default-members = ["contracts", "sqlite", "worktrees", "overlay"]
 resolver = "2"

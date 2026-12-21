@@ -20,7 +20,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 |08 Team API|Local fixture gate verified|Authenticated loopback queries, bounded edges, opt-in source, approved Git commits, retry, rollback, revocation and four sessions passed. See rust/server/README.md and baseline/network.json. No public deployment or sustained capacity claim|
 |09 Sync|Local fixture gate verified|Full 126,121 application bytes, one-file delta 63,198, unchanged 482. Drop, corruption, revocation, offline restart, rollback, private overlay rebase and clean TypeScript graph parity passed. See rust/sync/README.md and baseline/sync.json. Whole graph in memory, manual retention, native overlay limits|
 |10 Extraction|Active|218/218 TypeScript files match. Full graph parity remains open. [Results and next steps](#goal-10-extraction)|
-|11 Native CLI and MCP|Blocked by 10|Windows and Linux replay|
+|11 Native CLI and MCP|Local pilot active|[Rust CLI](rust/cli/README.md) passed on Windows. Linux replay pending. Goal 10 still blocks cutover.|
 |12 Release readiness|Pending|09 through 11, then paired CSR on/off across local and server workloads (baseline/DECISIONS.md) and full release checks|
 
 ## Goal 10. Extraction
@@ -31,15 +31,15 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - **Coverage** includes 41 languages in the [inventory](rust/extraction/coverage/coverage.json). All 41 inventory samples ran natively. Across the full suite 206 matched natively and 15 matched through fallback.
 - **Typed map cost** split [12 paired runs](baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
 - **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.
-- **Local verification** passed 320 workspace tests, 21 kernel tests and both SQLite fixture sets.
-- **Full graph parity still fails.** All 5,395 nodes match. Rust omits 1,592 reference edges and adds none. See the [graph comparison](baseline/source-graph.json).
+- **Local verification** passed 330 workspace tests, 22 kernel tests and both SQLite fixture sets.
+- **Full graph parity still fails.** All 5,395 nodes match. Rust omits 1,598 reference edges and adds none. See the [graph comparison](baseline/source-graph.json).
 
 ### Remaining work
 
 - Resolve [12 compiler-supported method calls](baseline/method-audit.json). All 415 retained instance-method targets agree with the compiler.
-- Investigate [126 standard-library calls](baseline/call-audit.json) that both engines still link to project methods.
+- Investigate [120 standard-library calls](baseline/call-audit.json) that both engines still link to project methods.
 - Expand [language coverage](rust/extraction/language-audit/README.md) beyond samples, verify directory ordering and test real compiler data.
-- Keep the TypeScript reference executable until parity is demonstrated. Goal 11 depends on this work.
+- Keep the TypeScript reference executable until parity is demonstrated. Full CLI and MCP cutover depends on this work.
 
 ### Verified differences
 
@@ -49,8 +49,8 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - [Delphi](baseline/pascal.json) matched fresh graphs across all four states. Rust restored the handler and unit-to-form link after deletion. TypeScript sync lost the latter.
 - [Erlang](baseline/erlang.json) matched all 30 nodes. Rust rejected one incorrect link from `halk:shade` to `chalk:shade` during an edit.
 - [Nix](baseline/nix.json) matched all 30 nodes and 29 edges in three fresh graphs. TypeScript sync lost one option link after edit and rollback.
-- The 1,592 omitted edges comprise 1,481 calls and [111 built-in fs imports](baseline/import-audit.json) that TypeScript links to one unrelated constant.
-- Rust removed 200 incorrect collection links and 76 callback links while retaining all 3,450 compiler-confirmed exact calls.
+- The 1,598 omitted edges comprise 1,487 calls and [111 built-in fs imports](baseline/import-audit.json) that TypeScript links to one unrelated constant.
+- Rust removed 206 incorrect collection links, including [six resets](baseline/collection-audit/README.md), and 76 callback links while retaining all 3,450 compiler-confirmed exact calls.
 - Of 861 differing declaration positions, 81 share a binding or function value and 158 point to declared implementations.
 
 ### Replay coverage
@@ -69,3 +69,9 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 - The shared syntax walk was faster in [11 of 12 pairs against v21](baseline/syntax-v22.json) and [6 of 12 against v20](baseline/syntax-v20-v22.json). The v21 graph and hints were unchanged.
 - See the [extraction notes](rust/extraction/README.md) for earlier measurements, limitations and reproduction commands.
+
+## Goal 11. Native CLI and MCP
+
+- **Local pilot** supports index, status, search, node, callers and callees. The [command guide](rust/cli/README.md) describes JSON output and compatibility limits.
+- **Windows** passed nine query tests and a Git-only PATH replay with restarts, linked checkouts, malformed input and rollback. Linux runs in the existing workspace job.
+- **Remaining** work includes search parity, configuration migration, remote and sync modes, MCP and session replay. Measure ranking and context assembly separately from traversal.

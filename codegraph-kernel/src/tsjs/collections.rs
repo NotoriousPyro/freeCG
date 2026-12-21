@@ -69,7 +69,7 @@ fn builtin_method(ty: &str, method: &str) -> bool {
 pub(super) struct Collections<'tree, 'src> {
     fields: HashMap<(usize, &'src str), Option<&'src str>>,
     shadow: HashSet<&'src str>,
-    writes: HashSet<&'src str>,
+    writes: HashMap<&'src str, Option<&'src str>>,
     sites: Vec<(Node<'tree>, usize, &'src str, &'src str)>,
 }
 
@@ -153,7 +153,23 @@ impl<'tree, 'src> Collections<'tree, 'src> {
                     .child_by_field_name("left")
                     .and_then(|n| field(n, source))
                 {
-                    writes.insert(name);
+                    // Retain a constructor only if every write resets to the same built-in.
+                    let reset = node
+                        .child_by_field_name("right")
+                        .filter(|v| {
+                            node.kind() == "assignment_expression" && v.kind() == "new_expression"
+                        })
+                        .and_then(|v| v.child_by_field_name("constructor"))
+                        .map(|n| &source[n.byte_range()])
+                        .filter(|t| TYPES.contains(t));
+                    writes
+                        .entry(name)
+                        .and_modify(|old| {
+                            if *old != reset {
+                                *old = None;
+                            }
+                        })
+                        .or_insert(reset);
                 }
             }
             "call_expression" => {
@@ -177,7 +193,10 @@ impl<'tree, 'src> Collections<'tree, 'src> {
             .into_iter()
             .filter_map(|(node, body, name, method)| {
                 let ty = fields.get(&(body, name)).copied().flatten()?;
-                if shadow.contains(ty) || writes.contains(name) || !builtin_method(ty, method) {
+                if shadow.contains(ty)
+                    || writes.get(name).is_some_and(|reset| *reset != Some(ty))
+                    || !builtin_method(ty, method)
+                {
                     return None;
                 }
                 let pos = node.start_position();
@@ -206,6 +225,29 @@ mod tests {
         super::super::factory::factories(tree.root_node(), source, &mut Vec::new(), &mut sites);
         sites
     }
+    #[test]
+    fn resets_require_consistent_direct_constructors() {
+        let sample = |write: &str| {
+            collect(&format!(
+                "class C {{ m=new Map(); f(){{this.m.has(1); this.m=new Map(); {write} }} }}"
+            ))
+        };
+        assert_eq!(sample("this.m=new Map<string, number>();").len(), 1);
+        for write in [
+            "this.m=new Set()",
+            "this.m=new Mine()",
+            "this.m=other",
+            "this.m??=new Map()",
+            "this.m=other;this.m=new Map()",
+        ] {
+            assert!(sample(write).is_empty(), "{write}");
+        }
+        assert_eq!(
+            collect("class C { s=new Set(); f(){this.s=new Set();this.s.has(1)} }").len(),
+            1
+        );
+    }
+
     #[test]
     fn check_late_shadowing_and_utf16_positions() {
         let src = "class C { f(){ '\u{1f600}'; this.m.get(1); this.s.has(1); } m=new WeakMap(); s=new Set(); }";

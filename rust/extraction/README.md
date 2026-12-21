@@ -286,9 +286,11 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v21 | 0 | 0 | 1594 | 0 |
 | v26 | 0 | 0 | 1593 | 0 |
 | v34 | 0 | 0 | 1592 | 0 |
+| v35 | 0 | 0 | 1598 | 0 |
 
 ### Typed map results
 
+- v35 recognises [same-constructor collection resets](../../baseline/collection-audit/README.md). This eliminates six false links shared with the reference.
 - v34 follows immutable module-level bindings to `new Map<K, T>()` with a single named value type. A later `const item = map.get(key)` can supply that type to an instance call. The existing resolver requires a unique class and method in the current graph.
 - The compiler confirmed `w.ingestEventForTests` at src/sync/watcher.ts line 995. Tests cover shadowed collections, custom Map constructors, union value types, deleted methods and static replacements.
 - A module binding or import named Map disables this inference. The syntax pass cannot prove that the standard library has no ambient overrides.
@@ -346,7 +348,7 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 
 - A constant initialized with a conditional between a named constructor and null can supply a receiver for optional calls. Both branch orders work. Two competing constructors, shadowed classes and type-only imports are excluded.
 - The resolver checks the class and instance method against the current snapshot. The compiler confirmed the recovered `router.warm()` at `src/mcp/engine.ts:249`. At v34 all 415 retained instance methods match the compiler. [12 confirmed misses remain](../../baseline/method-audit.json).
-- The [strict comparison](../../baseline/source-graph.json) still fails with 1,481 missing calls and 111 missing imports. The separate evidence replay checks the exact graph and audits.
+- The [strict comparison](../../baseline/source-graph.json) still fails with 1,487 missing calls and 111 missing imports. The separate evidence replay checks the exact graph and audits.
 
 ### Solidity
 
@@ -405,15 +407,14 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_v20.exe --compar
 v21 declines 200 incorrect exact-name links. The compiler identified both
 the constructor and the method in the standard library for 170 Map, 22 Set
 and 8 WeakMap calls. All 3450 compiler-confirmed exact targets remain.
-Of 326 shared standard-library errors in v20, 126 remain, including six
-identified collection calls. The strict comparison counts every correction
+Of 326 shared standard-library errors in v20, 120 remain at v35. The strict comparison counts every correction
 as a difference. CI runs `python -B baseline/source_graph.py --check-evidence`
 to compare the full sorted edge digests, restart result and recorded
 compiler audits without rewriting evidence. The default command still fails
 on any difference.
 
 The kernel only marks calls through directly initialized instance fields.
-It rejects conflicting bindings, mismatched type annotations, direct
+It rejects conflicting bindings, mismatched type annotations, inconsistent
 reassignment, ordinary nested functions and repeated method names sharing
 a source position. It cannot prove runtime identity across dynamic mutation,
 subclass overrides or project-wide declaration merging. An ambiguous chain

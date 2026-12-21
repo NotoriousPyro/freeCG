@@ -6,6 +6,8 @@ freeCG is a local-first code intelligence engine for exploring definitions,
 callers and dependencies across a codebase. The project is migrating to
 Rust in stages. The executable TypeScript reference is available today.
 
+For local indexing and call queries without Node, try the [experimental Rust CLI](rust/cli/README.md). It uses a separate cache. The TypeScript CLI remains the supported interface.
+
 ## Try it locally
 
 Use Git, Node.js 26 and npm. Build from the freeCG checkout, then point

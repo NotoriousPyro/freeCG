@@ -10,21 +10,21 @@
   },
   "edges": {
     "expected": 19712,
-    "missing": 1592,
+    "missing": 1598,
     "extra": 0
   },
   "edge_sha256": {
     "reference": "341f46163cfc70ceb82430eb443803067b95a8ecd763611f9f06b39196323c6c",
-    "native": "8e32080ff566355f8c6a912c8b564a3577c98e4da3ac711ed6b656c17f396bc6"
+    "native": "aca042fc249979b197c96387232f6a18917800e470b1e4f05b80533cb7c41b55"
   },
   "missing_by_kind": {
     "imports": 111,
-    "calls": 1481
+    "calls": 1487
   },
   "extra_by_kind": {},
   "missing_by_strategy": {
     "calls/None": 6,
-    "calls/exact-match": 276,
+    "calls/exact-match": 282,
     "calls/fuzzy": 39,
     "calls/import": 4,
     "calls/instance-method": 1156,

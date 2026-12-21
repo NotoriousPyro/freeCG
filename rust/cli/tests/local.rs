@@ -1,0 +1,112 @@
+use serde_json::Value;
+use std::{
+    fs,
+    path::Path,
+    process::{Command, Output},
+};
+
+fn invoke(repo: &Path, cache: &Path, args: &[&str]) -> Output {
+    #[cfg(windows)]
+    let path = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+        .find(|p| p.join("git.exe").is_file())
+        .unwrap();
+    #[cfg(unix)]
+    let path = cache.join("bin");
+    assert!(!path.join("node").exists() && !path.join("node.exe").exists());
+    Command::new(env!("CARGO_BIN_EXE_freecg"))
+        .args(args)
+        .arg("--repo")
+        .arg(repo)
+        .arg("--cache")
+        .arg(cache)
+        .env("PATH", path)
+        .env("FREECG_EXTRACTOR", "invalid")
+        .env("FREECG_NODE", "missing")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("HOME", cache)
+        .output()
+        .unwrap()
+}
+
+fn run(repo: &Path, cache: &Path, args: &[&str]) -> Value {
+    let result = invoke(repo, cache, args);
+    assert!(
+        result.status.success(),
+        "{args:?}: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    serde_json::from_slice(&result.stdout).unwrap()
+}
+
+#[test]
+fn local_restart_and_linked_checkout() {
+    let root = std::env::temp_dir().join(format!("freecg-cli-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let repo = root.join("main");
+    let linked = root.join("linked");
+    let cache = root.join("private cache");
+    fs::create_dir(&repo).unwrap();
+    fs::create_dir(&cache).unwrap();
+    #[cfg(unix)]
+    {
+        let bin = cache.join("bin");
+        fs::create_dir(&bin).unwrap();
+        let git = std::env::split_paths(&std::env::var_os("PATH").unwrap())
+            .map(|p| p.join("git"))
+            .find(|p| p.is_file())
+            .unwrap();
+        std::os::unix::fs::symlink(git, bin.join("git")).unwrap();
+    }
+    let git = |args: &[&str]| {
+        let output = Command::new("git")
+            .current_dir(&repo)
+            .args(args)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("HOME", &cache)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output.stdout
+    };
+    git(&["init", "-q", "-b", "main"]);
+    git(&["config", "--local", "user.name", "Codex"]);
+    git(&["config", "--local", "user.email", "codex@openai.com"]);
+    let original="export function sum(x:number){return x+1;}\nexport function run(){return sum(1)+sum(2);}\n";
+    fs::write(repo.join("a.ts"), original).unwrap();
+    git(&["add", "a.ts"]);
+    git(&["commit", "-qm", "fixture"]);
+    git(&["worktree", "add", "-qb", "topic", "../linked"]);
+    assert!(!invoke(&repo, &repo, &["index"]).status.success());
+    assert!(!invoke(&repo, &cache, &["search", "sum", "--limit", "0"])
+        .status
+        .success());
+    assert_eq!(run(&repo, &cache, &["index"])["baseParsed"], 1);
+    assert_eq!(run(&linked, &cache, &["status"])["baseParsed"], 0);
+    let search = run(&repo, &cache, &["search", "sum", "--limit", "1"]);
+    let sum = &search["nodes"][0];
+    let id = sum["id"].as_str().unwrap();
+    assert_eq!(run(&repo, &cache, &["node", id])["node"], *sum);
+    let callers = run(&repo, &cache, &["callers", id]);
+    assert_eq!(callers["edges"].as_array().unwrap().len(), 2, "{callers}");
+    let caller = callers["nodes"][0]["id"].as_str().unwrap();
+    assert_eq!(
+        run(&repo, &cache, &["callees", caller, "--limit", "1"])["nodes"][0],
+        *sum
+    );
+    fs::write(linked.join("a.ts"), original.replace("sum(1)+sum(2)", "42")).unwrap();
+    assert_eq!(
+        run(&linked, &cache, &["callers", id])["edges"],
+        serde_json::json!([])
+    );
+    assert_eq!(run(&repo, &cache, &["callers", id]), callers);
+    fs::write(linked.join("a.ts"), "export function broken( {").unwrap();
+    assert!(!invoke(&linked, &cache, &["status"]).status.success());
+    fs::write(linked.join("a.ts"), original).unwrap();
+    assert_eq!(run(&linked, &cache, &["callers", id]), callers);
+    assert!(git(&["status", "--porcelain"]).is_empty());
+    fs::remove_dir_all(root).unwrap();
+}

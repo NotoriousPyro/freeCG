@@ -9,14 +9,14 @@
       "same_declaration": 3450,
       "other_declaration": 861,
       "no_signature": 104,
-      "standard_library": 126,
+      "standard_library": 120,
       "duplicate_site": 1
     },
     "matched/qualified-name": {
       "same_declaration": 57
     },
     "missing/exact-match": {
-      "standard_library": 236,
+      "standard_library": 242,
       "other_declaration": 40
     },
     "missing/fuzzy": {
@@ -51,8 +51,8 @@
       "location": null
     },
     "matched/exact-match/standard_library": {
-      "file": "src/extraction/tree-sitter.ts",
-      "line": 3687,
+      "file": "src/mcp/tools.ts",
+      "line": 5219,
       "column": 10,
       "name": "set",
       "target": "src/resolution/lru-cache.ts",
@@ -142,7 +142,7 @@
       "VariableDeclaration": 3
     },
     "matched/exact-match/standard_library": {
-      "member": 126
+      "member": 120
     },
     "matched/qualified-name/same_declaration": {
       "member": 57
@@ -152,7 +152,7 @@
     },
     "missing/exact-match/standard_library": {
       "Parameter": 36,
-      "member": 200
+      "member": 206
     },
     "missing/fuzzy/other_declaration": {
       "member": 20,
@@ -209,12 +209,12 @@
   },
   "memberOrigins": {
     "matched/exact-match": {
-      "property": 123,
+      "property": 117,
       "new-RegExp": 1,
       "call-result": 2
     },
     "missing/exact-match": {
-      "property": 200
+      "property": 206
     },
     "missing/import": {
       "import": 4
@@ -264,7 +264,6 @@
       "other-file/on-parameter/member/elsewhere": 1
     },
     "standard_library": {
-      "library/this-field-new/member/elsewhere": 6,
       "library/chain-variable/member/elsewhere": 56,
       "library/this-field-typed/member/elsewhere": 32,
       "library/chain-parameter/member/elsewhere": 26,
@@ -275,13 +274,9 @@
     }
   },
   "collections": {
-    "matched": {
-      "Map": 5,
-      "Set": 1
-    },
     "missing": {
-      "Map": 170,
-      "Set": 22,
+      "Map": 175,
+      "Set": 23,
       "WeakMap": 8
     }
   }
