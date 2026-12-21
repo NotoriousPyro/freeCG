@@ -29,8 +29,10 @@ struct Scope<'a> {
     bindings: HashMap<&'a str, Binding<'a>>,
 }
 
-fn member<'a>(node: Node<'a>) -> Option<(Node<'a>, Node<'a>)> {
-    if node.kind() != "member_expression" || node.child_by_field_name("optional_chain").is_some() {
+fn member<'a>(node: Node<'a>, allow_optional: bool) -> Option<(Node<'a>, Node<'a>)> {
+    if node.kind() != "member_expression"
+        || (!allow_optional && node.child_by_field_name("optional_chain").is_some())
+    {
         return None;
     }
     let property = node.child_by_field_name("property")?;
@@ -76,7 +78,7 @@ fn awaited_result(decl: Node<'_>, source: &str) -> Option<Factory> {
     if query.kind() != "type_query" || query.named_child_count() != 1 {
         return None;
     }
-    let (owner, property) = member(query.named_child(0)?)?;
+    let (owner, property) = member(query.named_child(0)?, false)?;
     if owner.kind() != "identifier" {
         return None;
     }
@@ -98,6 +100,26 @@ fn initializer(parent: Node<'_>, decl: Node<'_>, source: &str) -> Option<Factory
         return None;
     }
     let value = decl.child_by_field_name("value")?;
+    // A null branch contributes no methods. Keep the constructor symbolic
+    // so the resolver can check its class against the current snapshot.
+    if value.kind() == "ternary_expression" && !value.has_error() {
+        let a = value.child_by_field_name("consequence")?;
+        let b = value.child_by_field_name("alternative")?;
+        let new = match (a.kind(), b.kind()) {
+            ("new_expression", "null") => a,
+            ("null", "new_expression") => b,
+            _ => return None,
+        };
+        let class = new.child_by_field_name("constructor")?;
+        if class.kind() != "identifier" {
+            return None;
+        }
+        return Some(Factory {
+            ready: decl.end_byte(),
+            callee: format!("new {}", source.get(class.byte_range())?),
+            awaited: false,
+        });
+    }
     let awaited = value.kind() == "await_expression";
     let call = if awaited {
         value.named_child(value.named_child_count().checked_sub(1)?)?
@@ -108,7 +130,7 @@ fn initializer(parent: Node<'_>, decl: Node<'_>, source: &str) -> Option<Factory
     let name = if function.kind() == "identifier" {
         source.get(function.byte_range())?.to_owned()
     } else {
-        let (owner, property) = member(function)?;
+        let (owner, property) = member(function, false)?;
         if !matches!(owner.kind(), "identifier" | "this") {
             return None;
         }
@@ -475,7 +497,7 @@ pub(super) fn factories(
                 // x.run().then(...) still calls x.run directly. Never
                 // attribute the outer .then call to x.
                 let function = callee(node, true);
-                if let Some((receiver, _)) = function.and_then(member) {
+                if let Some((receiver, _)) = function.and_then(|n| member(n, true)) {
                     if receiver.kind() == "identifier" {
                         calls.push((scope, receiver, false));
                     }
@@ -575,13 +597,14 @@ pub(super) fn factories(
             }
             // Lookup the factory owner in the initializer's scope.
             // A parameter or local variable masks an outer class/import.
-            let owner = factory.callee.split('.').next()?;
+            let constructor = factory.callee.strip_prefix("new ");
+            let owner = constructor.unwrap_or(factory.callee.split('.').next()?);
             let mut module = None;
             let mut default = false;
             let mut nested = None;
             while owner != "this" {
                 if let Some(&(ready, origin, is_default)) = scopes[scope].dynamic.get(owner) {
-                    if ready > factory.ready {
+                    if constructor.is_some() || ready > factory.ready {
                         return None;
                     }
                     let spec = origin.resolve(&scopes, scope)?;
@@ -641,6 +664,22 @@ mod tests {
             .into_iter()
             .map(|(l, c, r, f, a, _, _)| (l, c, r, f, a))
             .collect()
+    }
+
+    #[test]
+    fn nullable_constructor_rejects_shadowing_and_competing_types() {
+        let source = r#"
+        const a = flag ? new Service() : null; a?.run();
+        const b = flag ? null : new Service(); b.run();
+        const c = flag ? new Service() : new Other(); c.run();
+        function f(Service: any) { const x = flag ? new Service() : null; x.run(); }
+        { const a = null; a.run(); }
+        "#;
+        let sites = collect("typescript", source);
+        assert_eq!(sites.len(), 2);
+        assert_eq!(sites[0].2, "a");
+        assert_eq!(sites[1].2, "b");
+        assert!(sites.iter().all(|s| s.3 == "new Service"));
     }
 
     #[test]

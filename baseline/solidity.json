@@ -1,0 +1,215 @@
+{
+  "initial": {
+    "alias_edges": [],
+    "parsed": 3,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Gallery.sol",
+        "paint",
+        "Gallery.sol",
+        "Painted",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Painted\"}"
+      ],
+      [
+        "calls",
+        "Gallery.sol",
+        "paint",
+        "Gallery.sol",
+        "blend",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"blend\"}"
+      ],
+      [
+        "calls",
+        "Gallery.sol",
+        "paint",
+        "Gallery.sol",
+        "visible",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"visible\"}"
+      ],
+      [
+        "extends",
+        "Gallery.sol",
+        "Gallery",
+        "Canvas.sol",
+        "Canvas",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Canvas\"}"
+      ],
+      [
+        "imports",
+        "Gallery.sol",
+        "Gallery.sol",
+        "Canvas.sol",
+        "Canvas.sol",
+        "{\"confidence\":0.7,\"resolvedBy\":\"file-path\",\"refName\":\"./Canvas.sol\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 19,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 19,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "edits": {
+    "alias_edges": [],
+    "parsed": 1,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Gallery.sol",
+        "paint",
+        "Gallery.sol",
+        "Painted",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Painted\"}"
+      ],
+      [
+        "calls",
+        "Gallery.sol",
+        "paint",
+        "Gallery.sol",
+        "blend",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"blend\"}"
+      ],
+      [
+        "calls",
+        "Gallery.sol",
+        "paint",
+        "Gallery.sol",
+        "visible",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"visible\"}"
+      ],
+      [
+        "extends",
+        "Gallery.sol",
+        "Gallery",
+        "Panel.sol",
+        "Panel",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Panel\"}"
+      ],
+      [
+        "imports",
+        "Gallery.sol",
+        "Gallery.sol",
+        "Panel.sol",
+        "Panel.sol",
+        "{\"confidence\":0.7,\"resolvedBy\":\"file-path\",\"refName\":\"./Panel.sol\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 19,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 19,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "rollback": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Gallery.sol",
+        "paint",
+        "Gallery.sol",
+        "Painted",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Painted\"}"
+      ],
+      [
+        "calls",
+        "Gallery.sol",
+        "paint",
+        "Gallery.sol",
+        "blend",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"blend\"}"
+      ],
+      [
+        "calls",
+        "Gallery.sol",
+        "paint",
+        "Gallery.sol",
+        "visible",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"visible\"}"
+      ],
+      [
+        "extends",
+        "Gallery.sol",
+        "Gallery",
+        "Canvas.sol",
+        "Canvas",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Canvas\"}"
+      ],
+      [
+        "imports",
+        "Gallery.sol",
+        "Gallery.sol",
+        "Canvas.sol",
+        "Canvas.sol",
+        "{\"confidence\":0.7,\"resolvedBy\":\"file-path\",\"refName\":\"./Canvas.sol\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 19,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 19,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  }
+}

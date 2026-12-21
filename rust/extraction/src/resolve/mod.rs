@@ -113,6 +113,7 @@ fn script_module<'a>(
     // Match EXTENSION_RESOLUTION in src/resolution/import-resolver.ts.
     // Select the file before checking exports, even for an explicit extension.
     let suffixes: &[&str] = match language {
+        "solidity" => &[],
         "javascript" => &[".js", ".jsx", ".mjs", ".cjs", "/index.js", "/index.jsx"],
         "jsx" => &[".jsx", ".js", "/index.jsx", "/index.js"],
         "typescript" => &[
@@ -212,6 +213,7 @@ mod nix;
 mod nix_options;
 mod python;
 mod rustlang;
+mod solidity;
 mod terraform;
 mod typed;
 pub use factories::annotate_factories;
@@ -754,6 +756,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                 Some("nix") => nix_index
                     .as_ref()
                     .and_then(|index| index.resolve(files, path, site)),
+                Some("solidity") => solidity::resolve(files, local, path, file, site),
                 Some("terraform") => terraform_index.resolve(path, site),
                 Some("csharp") => csharp::resolve(files, local, path, file, site),
                 Some("c" | "cpp") => ccpp::resolve(files, local, path, file, site),

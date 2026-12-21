@@ -1,9 +1,10 @@
-# Audit of the 10 remaining language deferrals
+# Audit of the 9 remaining language deferrals
 
 - v23 handles Delphi DFM/FMX forms. Pascal units still require fallback.
 - v24 handles Terraform using a [regenerated ABI 14 parser](../vendor/terraform/README.md) and directory-scoped resolution.
 - v25 handles Nix with the [ABI 15 parser](../vendor/nix/README.md), static imports, calls and option references.
-- The 10 remaining language samples each emit symbols or references in TypeScript. Keep explicit fallback until their native parsers and graph output are verified.
+- v26 handles Solidity with the [ABI 14 parser](../vendor/solidity/README.md), imports, inheritance and calls.
+- The 9 remaining language samples each emit symbols or references in TypeScript. Keep explicit fallback until their native parsers and graph output are verified.
 - The original grammar inventory below was collected at 742a3ef.
 
 ## Evidence
@@ -18,7 +19,7 @@ Extractor paths are under `src/extraction/languages/` unless noted. "Core" is
 | terraform | `terraform.ts`, 675 lines, all in `visitNode` (211). Blocks, locals, module wiring, `.tfvars` | tree-sitter-hcl 1.2.0, terraform dialect, 0.09 MB | **Implemented.** Local module wiring and directory-scoped references |
 | nix | `nix.ts`, 332 lines, all in `visitNode` (197) | nix-community 3d0173d, regenerated with CLI 0.25.10 to ABI 15, 0.08 MB | **Implemented.** Regenerated from the pinned grammar |
 | erlang | `erlang.ts` plus a call branch (Core 3760). Merges clauses, reads exports, handles `.app` terms | WhatsApp grammar, revision not recorded, 0.4 MB | Medium to high. Resolver has module-only rules (`name-matcher.ts` 2398) |
-| solidity | `solidity.ts`, 290 lines, plus generic Core paths | tree-sitter-wasms 0.1.13, JoranHonig b239a95, 0.4 MB | Medium. Revision is known |
+| solidity | `solidity.ts`, 290 lines, plus generic Core paths | tree-sitter-wasms 0.1.13, JoranHonig b239a95, 0.4 MB | **Implemented.** Fixture covers switching base contracts and replay |
 | arkts | `arkts.ts` spreads `typescriptExtractor`, adds structs and decorators. Core 4010 adds UI calls | tree-sitter-arkts 0.2.0, 4.4 MB | High. See below |
 | objc | `objc.ts`, 185 lines, plus generic Core paths | tree-sitter-wasms 0.1.13, `^2.1.0`, 7.7 MB | High. Exact revision unpinned. Also needs `.h` sniffing |
 | vbnet | `vbnet.ts` plus Core 3713, 4615, 4688 and 5566 | Upstream 538b708 plus `docs/grammars/tree-sitter-vbnet.patch`, 6.5 MB | High. Generate patched C first |
@@ -95,7 +96,7 @@ support.
 
 ## Remaining order
 
-1. **Solidity**, then **Erlang** and **Pascal units** after identifying their revisions.
+1. **Erlang** and **Pascal units** after identifying their revisions.
 2. **CFScript**, then CFML with CFQuery together.
 3. **ArkTS, Objective-C, VB.NET and COBOL** require larger grammars, core branches or patched sources.
 

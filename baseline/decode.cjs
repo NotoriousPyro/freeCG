@@ -17,7 +17,7 @@ for (const folder of ['initial','edits']){
     }
 }
 for(const phase of ['initial','edits']){
-    for(const group of ['polyglot','jrust','cfamily','eight','markup','components','loaders','forms']){
+    for(const group of ['polyglot','jrust','cfamily','eight','markup','components','loaders','forms','solidity']){
         const dir='rust/extraction/fixtures/'+group+'/'+phase;
         for(const file of fs.readdirSync(dir)){
             cases.push({path:file,sample:fs.readFileSync(dir+'/'+file,'utf8'),
@@ -48,6 +48,7 @@ assert.equal(sources.length,11);
 for(const path of sources){
     cases.push({path,sample:git("show",revision+":"+path),language:"terraform",native:true});
 }
+cases.push({path:"broken.sol",language:"solidity",native:false,sample:"contract Broken {"});
 cases.push({path:"broken.nix",language:"nix",native:false,sample:"let x = ; in {"});
 cases.push({path:"broken.tf",language:"terraform",native:false,sample:'resource "oops" {'});
 cases.push({path:"typed-array.ts",language:"typescript",native:true,
@@ -65,7 +66,7 @@ async function main(){
     assert.equal(results.length,cases.length);
     await initGrammars();
     await loadGrammarsForLanguages(coverage.map(c=>c.language));
-    for(const language of ["terraform","nix"]){
+    for(const language of ["terraform","nix","solidity"]){
         const wasm=getParser(language).language;
         const nativeGrammar=JSON.parse(execFileSync("rust/target/release/examples/decode.exe",["--"+language+"-grammar"]));
         assert.deepEqual(nativeGrammar,{

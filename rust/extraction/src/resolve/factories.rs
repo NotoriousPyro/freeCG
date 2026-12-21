@@ -122,18 +122,30 @@ pub(super) fn resolve<'a>(
 ) -> Option<Hit<'a>> {
     let (receiver, method) = site["referenceName"].as_str()?.split_once('.')?;
     let callee = site["factory"]["callee"].as_str()?;
-    if callee == "default" {
-        let module = script_module(files, path, site["factory"]["module"].as_str()?, lang)?;
-        let exported = module["defaultExport"].as_str()?;
-        let (provider, symbol) = forward::lookup(files, module, exported, lang)?;
-        if symbol["kind"] != "class" {
-            return None;
-        }
-        let qualified = format!("{}::{method}", symbol["name"].as_str()?);
+    let constructor = callee.strip_prefix("new ");
+    if constructor.is_some() || callee == "default" {
+        let (target, owner) = if let Some(name) = constructor {
+            if nodes(file).filter(|n| n["kind"] == "import").any(|n| {
+                super::named_binding(n, name).is_some_and(|(_, mode)| mode != super::Binding::Value)
+            }) {
+                return None;
+            }
+            class(files, file, name, lang)?
+        } else {
+            let module = script_module(files, path, site["factory"]["module"].as_str()?, lang)?;
+            let exported = module["defaultExport"].as_str()?;
+            let (provider, symbol) = forward::lookup(files, module, exported, lang)?;
+            if symbol["kind"] != "class" {
+                return None;
+            }
+            (provider, symbol["name"].as_str()?)
+        };
+        let qualified = format!("{owner}::{method}");
         let node = unique(
-            nodes(provider).filter(|n| n["kind"] == "method" && n["qualifiedName"] == qualified),
+            nodes(target).filter(|n| n["kind"] == "method" && n["qualifiedName"] == qualified),
         )?;
-        if node["isStatic"] != true {
+        let expect_static = callee == "default";
+        if (node["isStatic"] == true) != expect_static {
             return None;
         }
         if let Some(hit) = super::methods::choose(names, path, lang, receiver, method) {
@@ -232,9 +244,70 @@ pub(super) fn resolve<'a>(
 mod tests {
     use super::*;
     #[test]
+    fn nullable_constructor_rebinds_only_the_imported_class() {
+        use crate::local::Extractor;
+        let parse = |path: &str, source: &str| {
+            Extractor::Native
+                .extract_for_resolution(path, "typescript", source)
+                .unwrap()
+        };
+        let caller = parse(
+            "main.ts",
+            "import { Service } from './api';
+function run(ok: boolean) { const x = ok ? new Service() : null; x?.warm(); }",
+        );
+        let mut files = super::super::Files::from([("main.ts".into(), caller)]);
+        for (source, count) in [
+            ("export class Service { warm() {} }", 1),
+            ("export class Service { static warm() {} }", 0),
+            ("export class Other { warm() {} }", 0),
+        ] {
+            files.insert("api.ts".into(), parse("api.ts", source));
+            assert_eq!(
+                super::super::resolve(&files)
+                    .edges
+                    .iter()
+                    .filter(|e| e["metadata"]["refName"] == "x.warm")
+                    .count(),
+                count
+            );
+        }
+    }
+
+    #[test]
+    fn type_only_imports_cannot_construct_instances() {
+        use crate::local::Extractor;
+        let parse = |path: &str, source: &str| {
+            Extractor::Native
+                .extract_for_resolution(path, "typescript", source)
+                .unwrap()
+        };
+        let api = parse("api.ts", "export class Service { warm() {} }");
+        for import in [
+            "import type {Service}",
+            "import {type Service}",
+            "import type Service",
+        ] {
+            let source = format!("{import} from './api';\nfunction run(ok: boolean) {{ const x = ok ? new Service() : null; x?.warm(); }}");
+            let caller = parse("main.ts", &source);
+            let files = super::super::Files::from([
+                ("api.ts".into(), api.clone()),
+                ("main.ts".into(), caller),
+            ]);
+            assert!(
+                !super::super::resolve(&files)
+                    .edges
+                    .iter()
+                    .any(|e| e["metadata"]["refName"] == "x.warm"),
+                "{import}"
+            );
+        }
+    }
+
+    #[test]
     fn nested_factory_follows_only_the_visible_provider() {
         use crate::local::Extractor;
-        let parse = |path, source| {
+        let parse = |path: &str, source: &str| {
             Extractor::Native
                 .extract_for_resolution(path, "typescript", source)
                 .unwrap()

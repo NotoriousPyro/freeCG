@@ -9,7 +9,16 @@ mod nix;
 mod razor;
 pub mod resolve;
 mod sfc;
+mod solidity;
 mod terraform;
+
+pub fn solidity_language() -> tree_sitter::Language {
+    unsafe extern "C" {
+        fn tree_sitter_solidity() -> *const ();
+    }
+    // SAFETY: build.rs links the Solidity parser with a static ABI 14 language.
+    unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_solidity) }.into()
+}
 
 pub fn nix_language() -> tree_sitter::Language {
     unsafe extern "C" {
@@ -39,11 +48,11 @@ pub fn extract(path: &str, language: &str, content: &str) -> Result<Value, Strin
         {
             return forms::extract(path, content)
         }
-        "terraform" | "nix" => {
-            let grammar = if language == "nix" {
-                nix_language()
-            } else {
-                terraform_language()
+        "terraform" | "nix" | "solidity" => {
+            let grammar = match language {
+                "solidity" => solidity_language(),
+                "nix" => nix_language(),
+                _ => terraform_language(),
             };
             let mut parser = tree_sitter::Parser::new();
             parser.set_language(&grammar).map_err(|e| e.to_string())?;
@@ -54,10 +63,11 @@ pub fn extract(path: &str, language: &str, content: &str) -> Result<Value, Strin
             if root.has_error() {
                 return Err(format!("defer: malformed {language} source"));
             }
-            if language == "nix" {
-                return nix::extract(path, content, root);
-            }
-            return terraform::extract(path, content, root);
+            return match language {
+                "solidity" => solidity::extract(path, content, root),
+                "nix" => nix::extract(path, content, root),
+                _ => terraform::extract(path, content, root),
+            };
         }
         "xml" => return mybatis::extract(path, content),
         "liquid" => return liquid::extract(path, content),

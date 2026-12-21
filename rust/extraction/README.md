@@ -285,6 +285,19 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v19 | 0 | 0 | 1397 | 0 |
 | v20 | 0 | 0 | 1394 | 0 |
 | v21 | 0 | 0 | 1594 | 0 |
+| v26 | 0 | 0 | 1593 | 0 |
+
+### Nullable TypeScript constructors
+
+- A constant initialized with a conditional between a named constructor and null can supply a receiver for optional calls. Both branch orders work. Two competing constructors, shadowed classes and type-only imports are excluded.
+- The resolver checks the class and instance method against the current snapshot. The compiler confirmed the recovered `router.warm()` at `src/mcp/engine.ts:249`. All 414 retained instance methods match the compiler. [13 confirmed misses remain](../../baseline/method-audit.json).
+- The [strict comparison](../../baseline/source-graph.json) still fails with 1,482 missing calls and 111 missing imports. The separate evidence replay checks the exact graph and audits.
+
+### Solidity
+
+- v26 uses the [pinned parser](vendor/solidity/README.md). Run `python -B baseline/polyglot.py --solidity` for [three graph states](../../baseline/solidity.json). All 17 nodes and 19 edges match both fresh and incremental TypeScript, including the base contract, imported file, event, modifier and local call. Restart parsed zero files.
+- Explicit relative imports require the actual project path. The reference can guess by basename when a sibling directory contains a similarly named file. The resolver tests cover missing and duplicate names.
+- Receiver ranking remains heuristic. Fuzzy name matching and package remapping are unverified. Parser errors defer, including unsupported file-level events. A 200-unit signature ending within a UTF-16 surrogate pair can differ from JavaScript.
 
 ### Nix
 

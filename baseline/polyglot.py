@@ -6,7 +6,7 @@ import scip
 
 parser=argparse.ArgumentParser()
 groups=parser.add_mutually_exclusive_group()
-for label in ("jrust","cfamily","eight","markup","components","loaders","forms","terraform","tf-source","nix"):
+for label in ("jrust","cfamily","eight","markup","components","loaders","forms","terraform","tf-source","nix","solidity"):
     groups.add_argument("--"+label,dest="group",action="store_const",const=label)
 group=parser.parse_args().group or "polyglot"
 fixtures=r.fixtures/group
@@ -54,6 +54,18 @@ with tempfile.TemporaryDirectory() as tmp:
         targets=sorted([e["kind"],*names[e["source"]],*names[e["target"]],e["metadata"]] for e in oracle[1] if e["kind"] in ("calls","imports"))
         if group=="tf-source":
             assert {path for path,name in names.values()}==set(files)
+            correction=[]
+        elif group=="solidity":
+            parent="Panel" if phase=="edits" else "Canvas"
+            targets=sorted([e["kind"],*names[e["source"]],*names[e["target"]],e["metadata"]] for e in oracle[1] if e["kind"]!="contains")
+            gallery="Gallery.sol"
+            module=parent+".sol"
+            assert [t[:5] for t in targets]==[
+                ["calls",gallery,"paint",gallery,"Painted"],
+                ["calls",gallery,"paint",gallery,"blend"],
+                ["calls",gallery,"paint",gallery,"visible"],
+                ["extends",gallery,"Gallery",module,parent],
+                ["imports",gallery,gallery,module,module]],targets
             correction=[]
         elif group=="nix":
             child="beta" if phase=="edits" else "alpha"

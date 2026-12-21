@@ -9,7 +9,7 @@
       "same_declaration": 16
     },
     "matched/0.7": {
-      "same_declaration": 44
+      "same_declaration": 45
     },
     "matched/0.8": {
       "same_declaration": 7
@@ -18,7 +18,7 @@
       "standard_library": 820,
       "no_signature": 23,
       "other_declaration": 244,
-      "same_declaration": 9
+      "same_declaration": 8
     },
     "missing/0.65": {
       "other_declaration": 43,
@@ -153,14 +153,6 @@
       "name": "r.getResolutionContext",
       "location": "src/resolution/index.ts:1507:2",
       "receiver": "ReferenceResolver"
-    },
-    {
-      "file": "src/mcp/engine.ts",
-      "line": 249,
-      "column": 6,
-      "name": "router.warm",
-      "location": "src/mcp/repo-router.ts:145:2",
-      "receiver": "RepoRouter | null"
     },
     {
       "file": "src/mcp/tools.ts",

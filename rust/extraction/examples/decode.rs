@@ -2,6 +2,7 @@ use serde_json::{json, Value};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let grammar = match std::env::args().nth(1).as_deref() {
         Some("--terraform-grammar") => Some(freecg_extraction::terraform_language()),
+        Some("--solidity-grammar") => Some(freecg_extraction::solidity_language()),
         Some("--nix-grammar") => Some(freecg_extraction::nix_language()),
         _ => None,
     };

@@ -226,10 +226,10 @@
   {
     "language": "solidity",
     "extension": ".sol",
-    "native": false,
+    "native": true,
     "sample": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\n\ncontract Greeter {\n    function greet(string memory name) public pure returns (string memory) {\n        return string.concat(\"Hello, \", name);\n    }\n}",
     "symbol": "Greeter",
-    "notes": "Fallback-only (wasm). tree-sitter-solidity.wasm from tree-sitter-wasms. Not in native kernel."
+    "notes": "Native tree-sitter-solidity at b239a95, ABI 14."
   },
   {
     "language": "nix",
