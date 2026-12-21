@@ -19,6 +19,7 @@ mod extractors;
 mod fnref;
 mod ambient;
 mod factory;
+mod collections;
 mod import_array;
 use crate::textutil as util;
 
@@ -219,6 +220,7 @@ pub fn extract_with_hints(
 
     if let Some(hints) = hints {
         let root = tree.root_node();
+        hints.collection_calls = collections::calls(root, source);
         hints.parameter_calls.clear();
         hints.factories = factory::factories(root, source, &mut hints.parameter_calls);
         hints.default_export = None;

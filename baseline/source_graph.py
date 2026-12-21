@@ -1,11 +1,27 @@
 """Compare pinned TypeScript source graphs with native extraction and restart."""
-import json, subprocess, tempfile, io, zipfile
+import argparse, hashlib, json, subprocess, tempfile, io, zipfile
 from collections import Counter
 from pathlib import Path
 import recovery as r
 import scip
 
 revision="b4f30132ff1c80596efc96154861bfd3c344b17d"
+
+parser=argparse.ArgumentParser()
+parser.add_argument("--check-evidence", action="store_true",
+                    help="Compare to recorded graph and compiler findings, without rewriting them. This does not certify parity.")
+args=parser.parse_args()
+
+def evidence(name,data):
+    path=Path("baseline")/(name+".json")
+    if args.check_evidence:
+        if json.loads(path.read_text(encoding="utf8"))!=data:
+            raise AssertionError(f"{name} changed. Run the strict source_graph.py comparison and inspect the differences.")
+    else:
+        path.write_text(json.dumps(data,indent=2)+"\n",encoding="utf8")
+
+def digest(rows):
+    return hashlib.sha256("\n".join(sorted(rows.elements())).encode()).hexdigest()
 
 def types(diff):
     return dict(Counter(json.loads(row)["kind"] for row,count in diff.items() for _ in range(count)))
@@ -37,6 +53,7 @@ with tempfile.TemporaryDirectory() as tmp:
     actual=r.normalize(first)
     report=dict(revision=revision,extractor="native",files=len(paths),restart_parsed=second["parsed"],**r.compare(oracle,actual))
     left,right=r.rows(oracle[1]),r.rows(actual[1])
+    report["edge_sha256"]={"reference":digest(left),"native":digest(right)}
     report["missing_by_kind"]=types(left-right)
     report["extra_by_kind"]=types(right-left)
     def strategies(delta):
@@ -57,7 +74,7 @@ with tempfile.TemporaryDirectory() as tmp:
             if m.get("resolvedBy")=="instance-method":
                 counts[str(m["confidence"])]+=n
                 receivers[m["refName"]]+=n
-        return {"confidence":dict(sorted(counts.items())),"frequent":sorted(receivers.items(),key=lambda item:(-item[1],item[0]))[:15]}
+        return {"confidence":dict(sorted(counts.items())),"frequent":[list(item) for item in sorted(receivers.items(),key=lambda item:(-item[1],item[0]))[:15]]}
     report["missing_methods"]=methods(left-right)
     report["matched_methods"]=methods(left&right)
     nodes={node["id"]:node for node in oracle[0]}
@@ -92,15 +109,15 @@ with tempfile.TemporaryDirectory() as tmp:
     assert sum(sum(t.values()) for t in other["counts"].values())==len(calls)
     for status in ("same_declaration","other_declaration","standard_library"):
         assert sum(other["exactCalls"].get(status,{}).values())==other["counts"]["matched/exact-match"].get(status,0)
-    Path("baseline/call-audit.json").write_text(json.dumps(dict(revision=revision,compiler=audit["compiler"],**other),indent=2)+"\n",encoding="utf8")
+    evidence("call-audit",dict(revision=revision,compiler=audit["compiler"],**other))
     for key,bindings in other["bindingCounts"].items():
         if key.endswith("/standard_library"):
             assert sum(other["memberOrigins"].get(key.rsplit("/",1)[0],{}).values())==bindings.get("member",0)
     links=audit.pop("imports")
     assert sum(sum(t.values()) for t in links["counts"].values())==len(imports)
-    Path("baseline/import-audit.json").write_text(json.dumps(dict(revision=revision,compiler=audit["compiler"],**links),indent=2)+"\n",encoding="utf8")
+    evidence("import-audit",dict(revision=revision,compiler=audit["compiler"],**links))
     assert sum(sum(t.values()) for t in audit["counts"].values())==len(sites)
-    Path("baseline/method-audit.json").write_text(json.dumps(dict(revision=revision,**audit),indent=2)+"\n",encoding="utf8")
+    evidence("method-audit",dict(revision=revision,**audit))
     print(audit["counts"])
     names={node["id"]:node["file_path"] for node in oracle[0]}
     for label,delta in [("missing",left-right),("extra",right-left)]:
@@ -113,18 +130,26 @@ with tempfile.TemporaryDirectory() as tmp:
                 line=e["line"],column=e["column"],metadata=m))
         report[label+"_examples"]=examples
     print({k:v for k,v in report.items() if not k.endswith("_examples")})
-    Path("baseline/source-graph.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf8")
+    evidence("source-graph",report)
     for group,tally in audit["counts"].items():
         if group.startswith(("matched/","extra/")):
             assert set(tally)=={"same_declaration"},(group,tally)
     for group,tally in links["counts"].items():
         if group.startswith(("matched/","extra/")):
             assert set(tally)==({"local_import_node"} if group.endswith("/qualified-name") else {"same_declaration"}),(group,tally)
-    # Every exact-name call declined by the parameter filter in this
-    # pinned corpus must actually bind to a parameter. No declaration
-    # confirmed by the compiler may silently disappear.
+    # Decline a member call only if both the collection constructor and
+    # method are declared by the standard library. Keep every difference
+    # in the strict comparison, including the existing parameter cases.
+    collections=sum(other["collections"].get("missing",{}).values())
     for key,bindings in other["bindingCounts"].items():
         if key.startswith("missing/exact-match/"):
-            assert set(bindings)=={"Parameter"} and not key.endswith("/same_declaration"),(key,bindings)
-    if left!=right or r.rows(oracle[0])!=r.rows(actual[0]):
+            assert not key.endswith("/same_declaration"),(key,bindings)
+            if key.endswith("/standard_library"):
+                assert set(bindings)<={"Parameter","member"},(key,bindings)
+                assert bindings.get("member",0)==collections,(bindings,collections)
+            else:
+                assert set(bindings)=={"Parameter"},(key,bindings)
+    if args.check_evidence:
+        print("Recorded graph and audits reproduced. Strict parity differences:",report["edges"])
+    elif left!=right or r.rows(oracle[0])!=r.rows(actual[0]):
         raise SystemExit(1)

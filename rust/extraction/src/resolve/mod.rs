@@ -428,7 +428,7 @@ fn script_reference<'a>(
 ) -> Option<Hit<'a>> {
     let name = site["referenceName"].as_str()?;
     let kind = site["referenceKind"].as_str()?;
-    if kind == "calls" && site["parameterCall"] == true {
+    if kind == "calls" && (site["parameterCall"] == true || site["collectionCall"] == true) {
         return None;
     }
     if kind == "imports" && (name.starts_with("./") || name.starts_with("../")) {

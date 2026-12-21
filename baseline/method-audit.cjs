@@ -3,6 +3,7 @@
 const ts = require('typescript');
 const fs = require('node:fs');
 const path = require('node:path');
+const fieldCollection = require('./field-audit/index.cjs');
 const callAnalysis = require('./call-analysis/index.cjs');
 const memberOrigin = require('./member-audit/index.cjs');
 const importAudit = require('./import-audit/index.cjs');
@@ -29,7 +30,7 @@ for (const file of paths) {
     visit(source);
 }
 const counts = {}, examples={}, supportedMisses=[];
-const other={counts:{},examples:{},supportedMisses:[],bindingCounts:{},parameterExamples:{},memberOrigins:{},exactCalls:{}};
+const other={counts:{},examples:{},supportedMisses:[],bindingCounts:{},parameterExamples:{},memberOrigins:{},exactCalls:{},collections:{}};
 function classifyBinding(node) {
     if (!node) return "unknown";
     const expr=node.expression;
@@ -67,6 +68,13 @@ for (const site of [...sites,...otherCalls]) {
             const category=callAnalysis(ts,program,node,declaration,site);
             const tally=other.exactCalls[status]??={};
             tally[category]=(tally[category]??0)+1;
+        }
+        if (site.strategy==='exact-match' && status==='standard_library') {
+            const collection=fieldCollection(ts,program,node);
+            if (collection) {
+                const tally=other.collections[group]??={};
+                tally[collection]=(tally[collection]??0)+1;
+            }
         }
         const binding=classifyBinding(node);
         if (binding==='member' && status==='standard_library') {

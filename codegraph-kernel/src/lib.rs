@@ -256,6 +256,7 @@ pub type FactorySite = (u32, u32, String, String, bool, Option<String>, Option<u
 #[derive(Default)]
 pub struct ScriptHints {
     pub factories: Vec<FactorySite>,
+    pub collection_calls: Vec<(u32, u32, String)>,
     pub parameter_calls: Vec<(u32, u32, String)>,
     pub default_export: Option<String>,
     pub inline_default: bool,

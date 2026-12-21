@@ -1,0 +1,156 @@
+{
+  "revision": "b4f30132ff1c80596efc96154861bfd3c344b17d",
+  "files": 218,
+  "deferred": [],
+  "normalized_sha256": "cde4719d8ba6f7892d218d5ee68e1343e0b493ad443d09c539a2538fbc8aff1f",
+  "full_sha256": {
+    "raw": "3ecd65f3e5b3dc2a42ba4d7243d1ed50a50a738bc0e635c17955211cceedd7b9",
+    "hints": "7d4e817d0b1b6777933db1fe5c14eae0997d893e2aef75e2dae9097ef5f05807",
+    "previous": "adfe5508f7ced0f327080f2756f01d7b0e8524af90ae15e57830753b0c6569b0"
+  },
+  "medians": {
+    "raw": {
+      "ns": 459669300.0,
+      "private": 63537152.0,
+      "peak_ws": 66883584.0
+    },
+    "hints": {
+      "ns": 593550000.0,
+      "private": 64176128.0,
+      "peak_ws": 67688448.0
+    },
+    "previous": {
+      "ns": 574934000.0,
+      "private": 64362496.0,
+      "peak_ws": 67764224.0
+    }
+  },
+  "runs": [
+    {
+      "pair": 0,
+      "mode": "raw",
+      "ns": 457545000,
+      "private": 63541248,
+      "peak_ws": 66883584
+    },
+    {
+      "pair": 0,
+      "mode": "hints",
+      "ns": 591727900,
+      "private": 64176128,
+      "peak_ws": 67698688
+    },
+    {
+      "pair": 0,
+      "mode": "previous",
+      "ns": 576456600,
+      "private": 64147456,
+      "peak_ws": 68218880
+    },
+    {
+      "pair": 1,
+      "mode": "hints",
+      "ns": 585403900,
+      "private": 64360448,
+      "peak_ws": 67862528
+    },
+    {
+      "pair": 1,
+      "mode": "previous",
+      "ns": 577268100,
+      "private": 64696320,
+      "peak_ws": 68083712
+    },
+    {
+      "pair": 1,
+      "mode": "raw",
+      "ns": 455301000,
+      "private": 63533056,
+      "peak_ws": 66879488
+    },
+    {
+      "pair": 2,
+      "mode": "previous",
+      "ns": 573411400,
+      "private": 64360448,
+      "peak_ws": 67768320
+    },
+    {
+      "pair": 2,
+      "mode": "raw",
+      "ns": 465960900,
+      "private": 63533056,
+      "peak_ws": 66883584
+    },
+    {
+      "pair": 2,
+      "mode": "hints",
+      "ns": 598336100,
+      "private": 64364544,
+      "peak_ws": 67866624
+    },
+    {
+      "pair": 3,
+      "mode": "previous",
+      "ns": 595853400,
+      "private": 64364544,
+      "peak_ws": 67751936
+    },
+    {
+      "pair": 3,
+      "mode": "hints",
+      "ns": 595372100,
+      "private": 64176128,
+      "peak_ws": 67670016
+    },
+    {
+      "pair": 3,
+      "mode": "raw",
+      "ns": 461793600,
+      "private": 63541248,
+      "peak_ws": 66895872
+    },
+    {
+      "pair": 4,
+      "mode": "raw",
+      "ns": 473379400,
+      "private": 63537152,
+      "peak_ws": 66883584
+    },
+    {
+      "pair": 4,
+      "mode": "previous",
+      "ns": 564318100,
+      "private": 64368640,
+      "peak_ws": 67756032
+    },
+    {
+      "pair": 4,
+      "mode": "hints",
+      "ns": 606047900,
+      "private": 64176128,
+      "peak_ws": 67661824
+    },
+    {
+      "pair": 5,
+      "mode": "hints",
+      "ns": 591278700,
+      "private": 64176128,
+      "peak_ws": 67678208
+    },
+    {
+      "pair": 5,
+      "mode": "raw",
+      "ns": 455323700,
+      "private": 63537152,
+      "peak_ws": 66899968
+    },
+    {
+      "pair": 5,
+      "mode": "previous",
+      "ns": 554922800,
+      "private": 64356352,
+      "peak_ws": 67760128
+    }
+  ]
+}

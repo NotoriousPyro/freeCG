@@ -94,7 +94,12 @@ impl Extractor {
             )?;
             let mut result = crate::decode::decode(path, language, &raw)?;
             crate::resolve::annotate_factories(&mut result, sites.factories);
-            if !sites.parameter_calls.is_empty() {
+            if !sites.parameter_calls.is_empty() || !sites.collection_calls.is_empty() {
+                let collections: std::collections::BTreeSet<_> = sites
+                    .collection_calls
+                    .iter()
+                    .map(|(l, c, name)| (*l as u64, *c as u64, name.as_str()))
+                    .collect();
                 let parameters: std::collections::BTreeSet<_> = sites
                     .parameter_calls
                     .iter()
@@ -105,14 +110,18 @@ impl Extractor {
                     .into_iter()
                     .flatten()
                 {
-                    if site["referenceKind"] == "calls"
-                        && parameters.contains(&(
-                            site["line"].as_u64().unwrap_or_default(),
-                            site["column"].as_u64().unwrap_or_default(),
-                            site["referenceName"].as_str().unwrap_or_default(),
-                        ))
-                    {
+                    if site["referenceKind"] != "calls" {
+                        continue;
+                    }
+                    let key = (
+                        site["line"].as_u64().unwrap_or_default(),
+                        site["column"].as_u64().unwrap_or_default(),
+                        site["referenceName"].as_str().unwrap_or_default(),
+                    );
+                    if parameters.contains(&key) {
                         site["parameterCall"] = true.into();
+                    } else if collections.contains(&key) {
+                        site["collectionCall"] = true.into();
                     }
                 }
             }

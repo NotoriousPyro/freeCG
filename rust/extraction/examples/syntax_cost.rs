@@ -73,6 +73,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         {
             let site = site.as_object_mut().unwrap();
             site.remove("parameterCall");
+            site.remove("collectionCall");
             site.remove("factory");
         }
         rows.push(data);

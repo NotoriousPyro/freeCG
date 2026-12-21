@@ -9,14 +9,14 @@
       "same_declaration": 3450,
       "other_declaration": 861,
       "no_signature": 104,
-      "standard_library": 326,
+      "standard_library": 126,
       "duplicate_site": 1
     },
     "matched/qualified-name": {
       "same_declaration": 57
     },
     "missing/exact-match": {
-      "standard_library": 36,
+      "standard_library": 236,
       "other_declaration": 40
     },
     "missing/fuzzy": {
@@ -51,8 +51,8 @@
       "location": null
     },
     "matched/exact-match/standard_library": {
-      "file": "src/resolution/resolver-pool.ts",
-      "line": 267,
+      "file": "src/extraction/tree-sitter.ts",
+      "line": 3687,
       "column": 10,
       "name": "set",
       "target": "src/resolution/lru-cache.ts",
@@ -142,7 +142,7 @@
       "VariableDeclaration": 3
     },
     "matched/exact-match/standard_library": {
-      "member": 326
+      "member": 126
     },
     "matched/qualified-name/same_declaration": {
       "member": 57
@@ -151,7 +151,8 @@
       "unknown": 1
     },
     "missing/exact-match/standard_library": {
-      "Parameter": 36
+      "Parameter": 36,
+      "member": 200
     },
     "missing/fuzzy/other_declaration": {
       "member": 20,
@@ -208,9 +209,12 @@
   },
   "memberOrigins": {
     "matched/exact-match": {
-      "property": 323,
+      "property": 123,
       "new-RegExp": 1,
       "call-result": 2
+    },
+    "missing/exact-match": {
+      "property": 200
     },
     "missing/import": {
       "import": 4
@@ -260,16 +264,25 @@
       "other-file/on-parameter/member/elsewhere": 1
     },
     "standard_library": {
-      "library/this-field-new/member/elsewhere": 178,
-      "library/this-field-typed/member/elsewhere": 49,
+      "library/this-field-new/member/elsewhere": 6,
       "library/chain-variable/member/elsewhere": 56,
+      "library/this-field-typed/member/elsewhere": 32,
       "library/chain-parameter/member/elsewhere": 26,
-      "library/this-field-new/member/caller-file": 7,
       "library/on-new/member/elsewhere": 1,
       "library/chain-new/member/elsewhere": 2,
       "library/on-call/member/elsewhere": 2,
-      "library/chain-class/member/elsewhere": 1,
-      "library/this-field-typed/member/caller-file": 4
+      "library/chain-class/member/elsewhere": 1
+    }
+  },
+  "collections": {
+    "matched": {
+      "Map": 5,
+      "Set": 1
+    },
+    "missing": {
+      "Map": 170,
+      "Set": 22,
+      "WeakMap": 8
     }
   }
 }

@@ -251,7 +251,7 @@ python -B baseline/source_graph.py
 
 Both use the 218 .ts files under src at b4f30132ff1c80596efc96154861bfd3c344b17d.
 The first compares ordered extraction outputs after dropping timings and
-node update timestamps. All 218 files matched natively under v20. The comparison
+node update timestamps. All 218 files matched natively under v21. The comparison
 fails on any deferral. In src/db/spanner-push.ts at line 525, tree-sitter
 treats the array suffix of a TypeScript import type cast as an empty
 element access. TypeScript reports no syntax diagnostics. The kernel
@@ -284,6 +284,37 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v18 | 0 | 0 | 1400 | 0 |
 | v19 | 0 | 0 | 1397 | 0 |
 | v20 | 0 | 0 | 1394 | 0 |
+| v21 | 0 | 0 | 1594 | 0 |
+
+v21 declines 200 incorrect exact-name links. The compiler identified both
+the constructor and the method in the standard library for 170 Map, 22 Set
+and 8 WeakMap calls. All 3450 compiler-confirmed exact targets remain.
+Of 326 shared standard-library errors in v20, 126 remain, including six
+identified collection calls. The strict comparison counts every correction
+as a difference. CI runs `python -B baseline/source_graph.py --check-evidence`
+to compare the full sorted edge digests, restart result and recorded
+compiler audits without rewriting evidence. The default command still fails
+on any difference.
+
+The kernel only marks calls through directly initialized instance fields.
+It rejects conflicting bindings, mismatched type annotations, direct
+reassignment, ordinary nested functions and repeated method names sharing
+a source position. It cannot prove runtime identity across dynamic mutation,
+subclass overrides or project-wide declaration merging. An ambiguous chain
+in src/extraction/tree-sitter.ts line 4571 remains unchanged.
+
+The [v21 cost probe](../../baseline/syntax-v21.json) compared six rotated
+runs per mode on Windows. The median with hints increased from 574.9 ms on
+6d41c9e to 593.6 ms, slower in five pairs. Raw extraction took 459.7 ms.
+Median private bytes changed from 64,362,496 to 64,176,128, and peak working
+set from 67,764,224 to 67,688,448. The small memory differences do not
+establish a saving. The extra syntax walk is a candidate for optimization.
+Build the prior revision's release syntax_cost example separately, then run
+the current release probe with the path to that earlier executable.
+
+```powershell
+python -B baseline/syntax_cost.py --previous rust/target/syntax_v20.exe --compare-hint-changes --output baseline/syntax-v21.json
+```
 
 v20 binds a nested factory by lexical scope, name and declaration line.
 A nullable imported return such as `Promise<import('./api').Client | null>`
@@ -294,7 +325,7 @@ shadowing. The three restored calls are RepoRouter.resolve, RepoRouter.open
 and RepoRouter.listRepos. The compiler confirms 413 retained instance-method
 links and supports 14 more still missing.
 
-The [exact-call audit](../../baseline/call-audit.json) checks receiver and
+In v20 the [exact-call audit](../../baseline/call-audit.json) checks receiver and
 target positions for calls both engines linked. Of 861 sites where the
 compiler reported another declaration, 49 point to the same function value,
 32 share the same binding and 158 point to a declared implementation.
