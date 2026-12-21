@@ -28,12 +28,13 @@ for(const phase of ['initial','edits']){
 for(const [path,sample] of [
     ["f/A.DFM","object A: TA\r\n  OnCreate = Go\r\n  object B: TB [0]\r\n    OnClick = Hit\r\n  end\r\nend"],
     ["f/B.Fmx","\ufeffobject B: TB // \u{1f600}\n\u0085OnA = Skip\n\u00a0OnB = Found\nend"],
+    ["sample.lpr","program Sample; uses Colors; begin Paint; end."],
     ["empty.dfm",""],["binary.dfm","TPF0"],
     ["extra.dfm","end\nobject A: TA\nobject TLabel\nOnClick = X\nend\nobject C: TC\nend\nend"],
     ["events.fmx","object A: TA\nOnA = Mod.Handler\nonclick = lower\nOnB = nil\nend"],
     ["collection.dfm","object A: TA\nItems = <\nNested = <\nend>\nOnInner = Leak\nend>\nOnShow = Seen\nend"]
 ]) cases.push({path,sample,language:"pascal",native:true});
-for (const language of ["terraform","nix","erlang"]) for (const phase of ["initial","edits"]) {
+for (const language of ["terraform","nix","erlang","pascal"]) for (const phase of ["initial","edits"]) {
     const dir="rust/extraction/fixtures/"+language+"/"+phase;
     for (const file of fs.readdirSync(dir,{recursive:true,withFileTypes:true}).filter(f=>f.isFile())) {
         const path=require("node:path").join(file.parentPath,file.name);
@@ -48,6 +49,9 @@ assert.equal(sources.length,11);
 for(const path of sources){
     cases.push({path,sample:git("show",revision+":"+path),language:"terraform",native:true});
 }
+cases.push({path:"Kit.dpk",language:"pascal",native:false,sample:"package Kit; requires rtl; contains Colors; end."});
+cases.push({path:"Studio.dpr",language:"pascal",native:false,sample:"program Studio; uses Colors in 'Colors.pas'; begin end."});
+cases.push({path:"broken.pas",language:"pascal",native:false,sample:"unit Broken; interface type A = class("});
 cases.push({path:"broken.erl",language:"erlang",native:false,sample:"-module(broken).\nrun( -> ."});
 cases.push({path:"broken.sol",language:"solidity",native:false,sample:"contract Broken {"});
 cases.push({path:"broken.nix",language:"nix",native:false,sample:"let x = ; in {"});
@@ -67,7 +71,7 @@ async function main(){
     assert.equal(results.length,cases.length);
     await initGrammars();
     await loadGrammarsForLanguages(coverage.map(c=>c.language));
-    for(const language of ["terraform","nix","solidity","erlang"]){
+    for(const language of ["terraform","nix","solidity","erlang","pascal"]){
         const wasm=getParser(language).language;
         const nativeGrammar=JSON.parse(execFileSync("rust/target/release/examples/decode.exe",["--"+language+"-grammar"]));
         assert.deepEqual(nativeGrammar,{

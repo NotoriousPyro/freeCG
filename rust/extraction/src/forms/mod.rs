@@ -336,10 +336,8 @@ mod tests {
     }
 
     #[test]
-    fn units_and_dotfiles_defer() {
-        for path in [
-            "Form.pas", "App.dpr", "App.dpk", "App.lpr", ".dfm", "dir/.fmx",
-        ] {
+    fn dotfiles_and_unrelated_extensions_defer() {
+        for path in [".dfm", "dir/.fmx", "other.txt"] {
             assert!(
                 crate::extract(path, "pascal", "")
                     .unwrap_err()

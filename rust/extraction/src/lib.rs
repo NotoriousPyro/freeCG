@@ -7,11 +7,20 @@ mod liquid;
 pub mod local;
 mod mybatis;
 mod nix;
+mod pascal;
 mod razor;
 pub mod resolve;
 mod sfc;
 mod solidity;
 mod terraform;
+
+pub fn pascal_language() -> tree_sitter::Language {
+    unsafe extern "C" {
+        fn tree_sitter_pascal() -> *const ();
+    }
+    // SAFETY: build.rs links the Pascal parser with a static ABI 14 language.
+    unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_pascal) }.into()
+}
 
 pub fn erlang_language() -> tree_sitter::Language {
     unsafe extern "C" {
@@ -61,8 +70,18 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
         {
             return forms::extract(path, content)
         }
-        "terraform" | "nix" | "solidity" | "erlang" => {
+        "pascal"
+            if !std::path::Path::new(path).extension().is_some_and(|ext| {
+                ["pas", "dpr", "dpk", "lpr"]
+                    .iter()
+                    .any(|suffix| ext.eq_ignore_ascii_case(suffix))
+            }) =>
+        {
+            return Err("defer: unsupported Pascal extension".into())
+        }
+        "terraform" | "nix" | "solidity" | "erlang" | "pascal" => {
             let grammar = match language {
+                "pascal" => pascal_language(),
                 "erlang" => erlang_language(),
                 "solidity" => solidity_language(),
                 "nix" => nix_language(),
@@ -78,6 +97,13 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
                 return Err(format!("defer: malformed {language} source"));
             }
             return match language {
+                "pascal" => {
+                    let mut result = pascal::extract(path, content, root)?;
+                    if hints {
+                        resolve::annotate_pascal(&mut result, content, root);
+                    }
+                    Ok(result)
+                }
                 "erlang" => {
                     let mut result = erlang::extract(path, content, root)?;
                     if hints {

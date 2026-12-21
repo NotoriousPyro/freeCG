@@ -6,7 +6,7 @@ import scip
 
 parser=argparse.ArgumentParser()
 groups=parser.add_mutually_exclusive_group()
-for label in ("jrust","cfamily","eight","markup","components","loaders","forms","terraform","tf-source","nix","solidity","erlang"):
+for label in ("jrust","cfamily","eight","markup","components","loaders","forms","terraform","tf-source","nix","solidity","erlang","pascal"):
     groups.add_argument("--"+label,dest="group",action="store_const",const=label)
 group=parser.parse_args().group or "polyglot"
 fixtures=r.fixtures/group
@@ -36,14 +36,14 @@ with tempfile.TemporaryDirectory() as tmp:
     r.env=scip.env
     r.run(repo,"git","add",".")
     r.run(repo,"git","commit","-qm","polyglot fixture")
-    phases=("initial","edits","delete","rollback") if group=="forms" else ("initial","edits","rollback")
+    phases=("initial","edits","delete","rollback") if group in ("forms","pascal") else ("initial","edits","rollback")
     if group=="tf-source":
         phases=("initial",)
     for phase in phases:
         if phase!="initial":
             for path in (fixtures/"edits").iterdir():
                 if phase=="delete":
-                    if path.name=="Editor.dfm":
+                    if path.name in ("Editor.dfm","Drawing.dfm"):
                         (repo/path.name).unlink()
                 else:
                     shutil.copyfile(path if phase=="edits" else fixtures/"initial"/path.name,repo/path.name)
@@ -58,6 +58,21 @@ with tempfile.TemporaryDirectory() as tmp:
         targets=sorted([e["kind"],*names[e["source"]],*names[e["target"]],e["metadata"]] for e in oracle[1] if e["kind"] in ("calls","imports"))
         if group=="tf-source":
             assert {path for path,name in names.values()}==set(files)
+            correction=[]
+        elif group=="pascal":
+            handler="ClearClick" if phase=="edits" else "FillClick"
+            targets=sorted([e["kind"],*names[e["source"]],*names[e["target"]],e["metadata"]] for e in oracle[1] if e["kind"]!="contains")
+            pairs=[("Inspector.pas","Inspector.fmx")]
+            if phase!="delete":
+                pairs.insert(0,("Drawing.pas","Drawing.dfm"))
+            assert [(t[1],t[3]) for t in targets if "pascal-form" in (t[5] or "")]==pairs,targets
+            handlers=[] if phase=="delete" else [["CanvasButton","Drawing.pas",handler]]
+            assert [t[2:5] for t in targets if t[1]=="Drawing.dfm"]==handlers,targets
+            if phase=="rollback":
+                [dropped]=[e for e in oracle[1] if names[e["source"]][0]=="Drawing.pas"
+                           and names[e["target"]][0]=="Drawing.dfm" and "pascal-form" in (e["metadata"] or "")]
+                assert r.rows(synced[1])==r.rows(oracle[1])-r.rows([dropped])
+            assert sum(t[0]=="calls" and t[4]=="ResetColors" for t in targets)==3,targets
             correction=[]
         elif group=="erlang":
             [signature]=[n["signature"] for n in oracle[0] if n["file_path"]=="clip.erl" and n["name"]=="tt"]
@@ -211,12 +226,15 @@ for phase,state in report.items():
         for table,counts in state[mode].items():
             extra=len(state["alias_edges"]) if mode=="native" and table=="edges" else 0
             missing=int(group=="markup" and table=="edges" and (mode=="native" or phase!="initial"))
+            if group=="pascal" and table=="edges" and phase=="rollback" and mode=="sync":
+                missing=1
             if group=="erlang" and table=="edges" and phase=="edits" and mode=="native":
                 missing=1
             if group=="nix" and table=="edges" and mode=="sync" and phase!="initial":
                 missing=1
             assert counts["missing"]==missing and counts["extra"]==extra,(phase,mode,table,counts)
 if group=="markup": print("Confirmed unrelated Razor/Liquid false call on fresh TS. All other rows match.")
+elif group=="pascal": print("Native matched fresh Delphi graphs. TS sync dropped the restored form link.")
 elif group=="erlang": print("Confirmed TS suffix mismatch on halk:shade. All other Erlang graph rows matched.")
 elif group=="nix": print("Native matched fresh Nix graphs. TS sync dropped the option link on edit and rollback.")
 elif group!="polyglot": print(group,"targets and all graph rows matched across",len(report),"states.")

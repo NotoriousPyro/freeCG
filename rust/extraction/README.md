@@ -287,6 +287,12 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v21 | 0 | 0 | 1594 | 0 |
 | v26 | 0 | 0 | 1593 | 0 |
 
+### Pascal and Delphi
+
+- v28 adds [Pascal grammar sources](vendor/pascal/README.md), unit imports, receiver types, handler resolution and same-directory form links.
+- Run `python -B baseline/polyglot.py --pascal` to [replay](../../baseline/pascal.json) a handler change, form deletion and rollback. Rust matched 20 nodes and 23 edges with both forms and 17 nodes and 19 edges after deletion. TypeScript sync missed the restored Drawing.pas to Drawing.dfm link.
+- A Lazarus program parsed natively. A Delphi package with `requires` and `contains` and a project with `uses Colors in 'Colors.pas'` triggered fallback. Both cases are covered by `node baseline/decode.cjs --fallback`.
+
 ### Erlang
 
 - v27 adds [Erlang grammar sources](vendor/erlang/README.md) and routes modules, headers, escripts and OTP application resources. The parser matches the WASM ABI, state count, symbol names and field names. The original build revision is unknown.
@@ -332,8 +338,7 @@ for ordered component, edge, position and handler checks and
 Initial and edited graphs each had seven nodes and five containment edges,
 with three nodes and two containment edges after deletion. Rollback restored
 the original graph. Restarts parsed zero files. The PostgreSQL test accepts
-`--forms` with the other Git ingestion flags. Pascal units are still excluded
-from inventory, so handler references cannot yet link to unit methods.
+`--forms` with the other Git ingestion flags. Add `--pascal` to include units and handlers.
 
 The combined v22 walk reuses the factory cursor to collect field hints.
 The v21 cache identity stays valid. Both normalized extraction and the full

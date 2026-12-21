@@ -4,6 +4,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some("--terraform-grammar") => Some(freecg_extraction::terraform_language()),
         Some("--solidity-grammar") => Some(freecg_extraction::solidity_language()),
         Some("--erlang-grammar") => Some(freecg_extraction::erlang_language()),
+        Some("--pascal-grammar") => Some(freecg_extraction::pascal_language()),
         Some("--nix-grammar") => Some(freecg_extraction::nix_language()),
         _ => None,
     };

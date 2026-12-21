@@ -178,10 +178,10 @@
   {
     "language": "pascal",
     "extension": ".pas",
-    "native": false,
+    "native": true,
     "sample": "unit Greeter;\ninterface\nimplementation\nend.",
     "symbol": "Greeter",
-    "notes": "Fallback-only (wasm). Vendored tree-sitter-pascal.wasm. Also .dpr/.dpk/.lpr/.dfm/.fmx. Not in native kernel."
+    "notes": "Native Isopod/tree-sitter-pascal a3cef0f (ABI 14). DFM and FMX use the separate forms extractor."
   },
   {
     "language": "scala",

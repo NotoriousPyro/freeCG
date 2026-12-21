@@ -221,7 +221,12 @@ pub fn language(path: &str) -> Option<&'static str> {
         }
         "tf" | "tfvars" | "tofu" => Some("terraform"),
         "twig" => Some("twig"),
-        ext if ext.eq_ignore_ascii_case("dfm") || ext.eq_ignore_ascii_case("fmx") => Some("pascal"),
+        ext if ["dfm", "fmx", "pas", "dpr", "dpk", "lpr"]
+            .iter()
+            .any(|s| ext.eq_ignore_ascii_case(s)) =>
+        {
+            Some("pascal")
+        }
         "xml" => Some("xml"),
         "astro" => Some("astro"),
         "vue" => Some("vue"),
@@ -374,6 +379,10 @@ mod tests {
             ("demo.escript", "erlang"),
             ("test.APP.SRC", "erlang"),
             ("test.app", "erlang"),
+            ("Unit.pas", "pascal"),
+            ("App.dpr", "pascal"),
+            ("Library.dpk", "pascal"),
+            ("Tool.lpr", "pascal"),
             ("unit/Editor.DFM", "pascal"),
             ("Palette.Fmx", "pascal"),
             ("one.py", "python"),
@@ -438,7 +447,7 @@ mod tests {
     fn skips_unsupported_extensions_and_extensionless_names() {
         for skipped in [
             ".dfm",
-            "Unit.pas",
+            "Unit.pas.bak",
             "main.rs.bak",
             "README.md",
             "script.js.map",

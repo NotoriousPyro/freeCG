@@ -1,11 +1,12 @@
-# Audit of the 8 remaining language deferrals
+# Audit of the 7 remaining language deferrals
 
-- v23 handles Delphi DFM/FMX forms. Pascal units still require fallback.
+- v23 handles Delphi DFM/FMX forms.
 - v24 handles Terraform using a [regenerated ABI 14 parser](../vendor/terraform/README.md) and directory-scoped resolution.
 - v25 handles Nix with the [ABI 15 parser](../vendor/nix/README.md), static imports, calls and option references.
 - v26 handles Solidity with the [ABI 14 parser](../vendor/solidity/README.md), imports, inheritance and calls.
 - v27 handles Erlang, including OTP resources and behaviour dispatch.
-- The 8 remaining language samples each emit symbols or references in TypeScript. Keep explicit fallback until their native parsers and graph output are verified.
+- v28 adds Pascal units and links form events to methods.
+- The 7 remaining language samples each emit symbols or references in TypeScript. Keep explicit fallback until their native parsers and graph output are verified.
 - The original grammar inventory below was collected at 742a3ef.
 
 ## Evidence
@@ -16,7 +17,7 @@ Extractor paths are under `src/extraction/languages/` unless noted. "Core" is
 | Language | What the reference does | Grammar origin, WASM size | Port cost and blocker |
 |---|---|---|---|
 | pascal, forms only | `src/extraction/dfm-extractor.ts`, selected by extension in `extractFromSource` (Core 6721) | None | **Implemented.** Regex, line scan and a stack |
-| pascal, units | `pascal.ts` plus `visitPascalNode` (Core 6132) | Vendored, revision not recorded in `grammars.ts`, 0.7 MB | Medium. Find the grammar revision |
+| pascal, units | `pascal.ts` plus `visitPascalNode` (Core 6132) | Vendored, revision not recorded in `grammars.ts`, 0.7 MB | Implemented with a [metadata-matched parser](../vendor/pascal/README.md) |
 | terraform | `terraform.ts`, 675 lines, all in `visitNode` (211). Blocks, locals, module wiring, `.tfvars` | tree-sitter-hcl 1.2.0, terraform dialect, 0.09 MB | **Implemented.** Local module wiring and directory-scoped references |
 | nix | `nix.ts`, 332 lines, all in `visitNode` (197) | nix-community 3d0173d, regenerated with CLI 0.25.10 to ABI 15, 0.08 MB | **Implemented.** Regenerated from the pinned grammar |
 | erlang | `erlang.ts` plus a call branch (Core 3760). Merges clauses, reads exports, handles `.app` terms | WhatsApp a4edabc, ABI 14, 0.4 MB | **Implemented.** Verified grammar metadata, modules and behaviour dispatch |
@@ -79,27 +80,17 @@ Cases 1 to 9 were observed from the reference. Cases 10 and 11 are covered by Ru
 | 7 | `OnA = Mod.Handler`, `onclick = lower`, `OnB = nil` | Only `nil`, as a reference |
 | 8 | Leading U+FEFF, U+0085 before `OnA`, U+00A0 before `OnB` | A is found. `OnB` matches, `OnA` does not |
 | 9 | Name `Éa`; trailing comment with an emoji; empty file; content starting `TPF0` | `Éa` is skipped. Emoji counts as two columns. The other two yield just a file node |
-| 10 | `A.DFM`, `A.Fmx`, `.dfm`, `A.pas` | First two native, last two `defer:` |
+| 10 | `A.DFM`, `A.Fmx`, `.dfm`, `A.pas` | Only the dotfile defers for valid samples |
 | 11 | Rename a handler and a component, delete the form, restore it, restart | Native graph equals a fresh graph for the form, with no stale nodes |
-| 12 | `Form1.pas` beside `Form1.dfm` | Records the known gap below rather than claiming parity |
+| 12 | `Form1.pas` beside `Form1.dfm` | Check handler and unit-to-form links on restore |
 
 Existing reference tests worth porting start at
 `__tests__/extraction.test.ts:4982`.
 
-### Known gap after this slice
-
-Handler references remain unresolved. Their targets are methods in deferred
-`.pas` files, and `resolve/mod.rs` has no Pascal arm. The unit-to-form edge
-(`pascalFormEdges`, `src/resolution/callback-synthesizer.ts:2252`) also needs
-the `.pas` file node. So a form-only graph can match the reference, while a
-form plus unit project cannot. Report this as form extraction, not Delphi
-support.
-
 ## Remaining order
 
-1. **Pascal units** after verifying the grammar candidate.
-2. **CFScript**, then CFML with CFQuery together.
-3. **ArkTS, Objective-C, VB.NET and COBOL** require larger grammars, core branches or patched sources.
+1. **CFScript**, then CFML with CFQuery together.
+2. **ArkTS, Objective-C, VB.NET and COBOL** require larger grammars, core branches or patched sources.
 
 For each, match the native node-kind table to the WASM grammar before porting,
 as `__tests__/kernel-grammar-parity.test.ts` does today.

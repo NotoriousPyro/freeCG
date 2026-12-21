@@ -253,6 +253,8 @@ mod go;
 mod java;
 mod lexical;
 mod nix;
+mod pascal;
+pub(crate) use pascal::annotate as annotate_pascal;
 mod nix_options;
 mod python;
 mod rustlang;
@@ -758,6 +760,23 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
     indexes
 }
 
+/// A Delphi unit owns a form with the same stem in the same directory.
+/// Use the snapshot paths directly so a deleted form cannot survive a replay.
+fn pascal_form(files: &Files, path: &str, form: &Value) -> Option<Value> {
+    let (stem, ext) = path.rsplit_once('.')?;
+    if !ext.eq_ignore_ascii_case("dfm") && !ext.eq_ignore_ascii_case("fmx") {
+        return None;
+    }
+    let unit_path = format!("{stem}.pas");
+    let unit =
+        nodes(files.get(&unit_path)?).find(|n| n["kind"] == "file" && n["language"] == "pascal")?;
+    Some(json!({
+        "source":unit["id"],"target":form["id"],"kind":"references",
+        "line":unit["startLine"],"provenance":"heuristic",
+        "metadata":{"synthesizedBy":"pascal-form","registeredAt":unit_path}
+    }))
+}
+
 pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
     let mut result = Resolution::default();
     let names = declaration_index(files);
@@ -781,8 +800,13 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
         }
     }
     for (path, file) in files {
-        let language = unique(nodes(file).filter(|n| n["kind"] == "file"))
-            .and_then(|n| n["language"].as_str());
+        let file_node = unique(nodes(file).filter(|n| n["kind"] == "file"));
+        let language = file_node.and_then(|n| n["language"].as_str());
+        if language == Some("pascal") {
+            result
+                .edges
+                .extend(file_node.and_then(|node| pascal_form(files, path, node)));
+        }
         let local = language
             .and_then(|lang| indexes.get(lang))
             .unwrap_or(&empty);
@@ -800,6 +824,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                     .as_ref()
                     .and_then(|index| index.resolve(files, path, site)),
                 Some("erlang") => erlang::resolve(files, local, path, file, site),
+                Some("pascal") => pascal::resolve(files, local, path, file, site),
                 Some("solidity") => solidity::resolve(files, local, path, file, site),
                 Some("terraform") => terraform_index.resolve(path, site),
                 Some("csharp") => csharp::resolve(files, local, path, file, site),
@@ -862,6 +887,20 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn forms_pair_only_with_units_in_their_own_directory() {
+        let file = |path: &str| json!({"nodes":[{"id":path,"kind":"file","language":"pascal","startLine":1}],"unresolvedReferences":[]});
+        let mut files = Files::from(
+            ["a/UI.pas", "b/UI.dfm", "a/UI.FMX"].map(|path| (path.to_string(), file(path))),
+        );
+        let paired = resolve(&files);
+        assert_eq!(paired.edges.len(), 1);
+        assert_eq!(paired.edges[0]["source"], "a/UI.pas");
+        assert_eq!(paired.edges[0]["target"], "a/UI.FMX");
+        files.remove("a/UI.pas");
+        assert!(resolve(&files).edges.is_empty());
+    }
 
     fn site(kind: &str, name: &str, line: u64, column: u64) -> Value {
         json!({"fromNodeId":"caller", "referenceKind":kind, "referenceName":name,
