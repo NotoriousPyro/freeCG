@@ -1,0 +1,195 @@
+{
+  "pin": "b4f30132ff1c80596efc96154861bfd3c344b17d",
+  "os": "Windows-11-10.0.26300-SP0",
+  "cpu": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+  "logical": 24,
+  "ram": 102706532352,
+  "python": "3.13.4 (tags/v3.13.4:8a526ec, Jun  3 2025, 17:46:04) [MSC v.1943 64 bit (AMD64)]",
+  "sampler": "7.2.2",
+  "node": "v26.14.0",
+  "runs": [
+    {
+      "initial": {
+        "hash": "4309fd268c0d0172c4c7e7d98bb69adeac1a0ab6a450ceff618cdce0e323b25c",
+        "counts": {
+          "nodes": 5167,
+          "edges": 15116,
+          "files": 57,
+          "unresolved_refs": 0
+        },
+        "db_bytes": 9732096,
+        "export_mmap_limit": 0,
+        "disk_bytes": 9765093
+      },
+      "sync": {
+        "hash": "cde19ad56f5a5f7772132126071f71376dcc3cf3c37eeaa79e5dda2c0f359211",
+        "counts": {
+          "nodes": 5167,
+          "edges": 15116,
+          "files": 57,
+          "unresolved_refs": 0
+        },
+        "db_bytes": 9732096,
+        "export_mmap_limit": 0,
+        "disk_bytes": 9765093
+      },
+      "fresh": {
+        "hash": "cde19ad56f5a5f7772132126071f71376dcc3cf3c37eeaa79e5dda2c0f359211",
+        "counts": {
+          "nodes": 5167,
+          "edges": 15116,
+          "files": 57,
+          "unresolved_refs": 0
+        },
+        "db_bytes": 9748480,
+        "export_mmap_limit": 0,
+        "disk_bytes": 9781477
+      }
+    },
+    {
+      "initial": {
+        "hash": "4309fd268c0d0172c4c7e7d98bb69adeac1a0ab6a450ceff618cdce0e323b25c",
+        "counts": {
+          "nodes": 5167,
+          "edges": 15116,
+          "files": 57,
+          "unresolved_refs": 0
+        },
+        "db_bytes": 9732096,
+        "export_mmap_limit": 0,
+        "disk_bytes": 9765093
+      },
+      "sync": {
+        "hash": "cde19ad56f5a5f7772132126071f71376dcc3cf3c37eeaa79e5dda2c0f359211",
+        "counts": {
+          "nodes": 5167,
+          "edges": 15116,
+          "files": 57,
+          "unresolved_refs": 0
+        },
+        "db_bytes": 9732096,
+        "export_mmap_limit": 0,
+        "disk_bytes": 9765093
+      },
+      "fresh": {
+        "hash": "cde19ad56f5a5f7772132126071f71376dcc3cf3c37eeaa79e5dda2c0f359211",
+        "counts": {
+          "nodes": 5167,
+          "edges": 15116,
+          "files": 57,
+          "unresolved_refs": 0
+        },
+        "db_bytes": 9748480,
+        "export_mmap_limit": 0,
+        "disk_bytes": 9781477
+      }
+    }
+  ],
+  "after": {
+    "n": 2,
+    "min": 223.1556000187993,
+    "max": 246.20060017332435,
+    "p50": 234.67810009606183,
+    "p95": 246.20060017332435,
+    "ops_s": 4.261156024318697,
+    "errors": 0,
+    "max_private": 114835456,
+    "max_rss": 121544704
+  },
+  "callers": {
+    "n": 6,
+    "min": 224.04560004360974,
+    "max": 254.21719998121262,
+    "p50": 240.44470000080764,
+    "p95": 254.21719998121262,
+    "ops_s": 4.181147664998907,
+    "errors": 0,
+    "max_private": 115040256,
+    "max_rss": 120700928
+  },
+  "explore": {
+    "n": 6,
+    "min": 296.0151999723166,
+    "max": 305.8988999109715,
+    "p50": 301.66114994790405,
+    "p95": 305.8988999109715,
+    "ops_s": 3.3167459190647928,
+    "errors": 0,
+    "max_private": 122900480,
+    "max_rss": 150827008
+  },
+  "fresh": {
+    "n": 2,
+    "min": 1603.3150001894683,
+    "max": 1615.1304000522941,
+    "p50": 1609.2227001208812,
+    "p95": 1615.1304000522941,
+    "ops_s": 0.6214180299127536,
+    "errors": 0,
+    "max_private": 801222656,
+    "max_rss": 489197568
+  },
+  "index": {
+    "n": 2,
+    "min": 1956.1763999518007,
+    "max": 2014.3997999839485,
+    "p50": 1985.2880999678746,
+    "p95": 2014.3997999839485,
+    "ops_s": 0.5037052304983753,
+    "errors": 0,
+    "max_private": 805171200,
+    "max_rss": 489934848
+  },
+  "mcp": {
+    "n": 2,
+    "min": 517.2265998553485,
+    "max": 524.8080999590456,
+    "p50": 521.0173499071971,
+    "p95": 524.8080999590456,
+    "ops_s": 1.919321880889607,
+    "errors": 0,
+    "max_private": 210018304,
+    "max_rss": 197844992
+  },
+  "query": {
+    "n": 6,
+    "min": 223.68620010092854,
+    "max": 253.90359992161393,
+    "p50": 242.1346000628546,
+    "p95": 253.90359992161393,
+    "ops_s": 4.171317975380133,
+    "errors": 0,
+    "max_private": 114384896,
+    "max_rss": 121147392
+  },
+  "startup": {
+    "n": 2,
+    "min": 212.73440006189048,
+    "max": 224.50080001726747,
+    "p50": 218.61760003957897,
+    "p95": 224.50080001726747,
+    "ops_s": 4.574197136090406,
+    "errors": 0,
+    "max_private": 60809216,
+    "max_rss": 95129600
+  },
+  "sync": {
+    "n": 2,
+    "min": 626.6328999772668,
+    "max": 657.22809988074,
+    "p50": 641.9304999290034,
+    "p95": 657.22809988074,
+    "ops_s": 1.5578010393813637,
+    "errors": 0,
+    "max_private": 190947328,
+    "max_rss": 153227264
+  },
+  "warm_search": {
+    "n": 40,
+    "min": 0.4296000115573406,
+    "max": 12.96259998343885,
+    "p50": 0.5624500336125493,
+    "p95": 2.562599955126643,
+    "ops_s": 780.5167428181338
+  }
+}

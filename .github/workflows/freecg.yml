@@ -1,0 +1,36 @@
+name: freeCG
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: freecg-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  reference:
+    name: TypeScript reference and SQLite replay
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - run: python baseline/verify.py baseline/evidence
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: python -m pip install psutil==7.2.2
+      - run: python baseline/replay.py baseline/run-ci
+      - run: python baseline/verify.py baseline/run-ci baseline/evidence

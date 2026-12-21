@@ -1,0 +1,492 @@
+[
+  {
+    "label": "startup",
+    "args": [
+      "version"
+    ],
+    "ms": 224.50080001726747,
+    "exit": 0,
+    "private": 60661760,
+    "rss": 95129600,
+    "rpc_ms": [],
+    "stdout": "0.1.19\n",
+    "stderr": ""
+  },
+  {
+    "label": "index",
+    "args": [
+      "index",
+      "-q"
+    ],
+    "ms": 1956.1763999518007,
+    "exit": 0,
+    "private": 805171200,
+    "rss": 489934848,
+    "rpc_ms": [],
+    "stdout": "[i] No remote backend configured \u2014 building local knowledge only (run `spannercg setup` to create one).\n[i] Corpus: no excludes configured\n[i] Initialized .spannercg/ in <fixture>\\repo\n",
+    "stderr": ""
+  },
+  {
+    "label": "query",
+    "args": [
+      "query",
+      "target",
+      "-j"
+    ],
+    "ms": 253.90359992161393,
+    "exit": 0,
+    "private": 113831936,
+    "rss": 120094720,
+    "rpc_ms": [],
+    "stdout": "[\n  {\n    \"node\": {\n      \"id\": \"function:29aeb85eecf9d1572e1daf3eddd2ff87\",\n      \"kind\": \"function\",\n      \"name\": \"target\",\n      \"qualifiedName\": \"target\",\n      \"filePath\": \"target.ts\",\n      \"language\": \"typescript\",\n      \"startLine\": 1,\n      \"endLine\": 1,\n      \"startColumn\": 7,\n      \"endColumn\": 50,\n      \"signature\": \"(x: number)\",\n      \"visibility\": null,\n      \"isExported\": true,\n      \"isAsync\": false,\n      \"isStatic\": false,\n      \"isAbstract\": false,\n      \"updatedAt\": 1797875523458\n    },\n    \"score\": 118.31527326543218\n  },\n  {\n    \"node\": {\n      \"id\": \"file:target.ts\",\n      \"kind\": \"file\",\n      \"name\": \"target.ts\",\n      \"qualifiedName\": \"target.ts\",\n      \"filePath\": \"target.ts\",\n      \"language\": \"typescript\",\n      \"startLine\": 1,\n      \"endLine\": 2,\n      \"startColumn\": 0,\n      \"endColumn\": 0,\n      \"visibility\": null,\n      \"isExported\": false,\n      \"isAsync\": false,\n      \"isStatic\": false,\n      \"isAbstract\": false,\n      \"updatedAt\": 1797875523458\n    },\n    \"score\": 58.227701709605434\n  },\n  {\n    \"node\": {\n      \"id\": \"import:8996c5014ad13fdcc0e490cec89c6ccc\",\n      \"kind\": \"import\",\n      \"name\": \"./target\",\n      \"qualifiedName\": \"./target\",\n      \"filePath\": \"caller.ts\",\n      \"language\": \"typescript\",\n      \"startLine\": 1,\n      \"endLine\": 1,\n      \"startColumn\": 0,\n      \"endColumn\": 34,\n      \"signature\": \"import { target } from \\\"./target\\\";\",\n      \"visibility\": null,\n      \"isExported\": false,\n      \"isAsync\": false,\n      \"isStatic\": false,\n      \"isAbstract\": false,\n      \"updatedAt\": 1797875523407\n    },\n    \"score\": 26.260689088132295\n  }\n]\n",
+    "stderr": ""
+  },
+  {
+    "label": "callers",
+    "args": [
+      "callers",
+      "target",
+      "-j"
+    ],
+    "ms": 241.36479990556836,
+    "exit": 0,
+    "private": 114454528,
+    "rss": 120442880,
+    "rpc_ms": [],
+    "stdout": "{\n  \"symbol\": \"target\",\n  \"callers\": [\n    {\n      \"name\": \"caf\u00e9\",\n      \"kind\": \"function\",\n      \"filePath\": \"caller.ts\",\n      \"startLine\": 2\n    },\n    {\n      \"name\": \"caller.ts\",\n      \"kind\": \"file\",\n      \"filePath\": \"caller.ts\",\n      \"startLine\": 1\n    }\n  ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "label": "explore",
+    "args": [
+      "explore",
+      "target",
+      "--no-daemon"
+    ],
+    "ms": 305.8988999109715,
+    "exit": 0,
+    "private": 89001984,
+    "rss": 148709376,
+    "rpc_ms": [],
+    "stdout": "**Exploration: target**\n\nFound 3 symbols across 2 files.\n\n**Blast radius \u2014 what depends on these (update/verify before editing)**\n\n- `target` (target.ts:1) \u2014 2 callers in `caller.ts`; no tests found within 3 caller hops\n\n**Source Code**\n\n> The code below is the **verbatim source** of these files, line-numbered and byte-for-byte identical to what the Read tool returns \u2014 from your working tree where it matches the index, and from the indexed as-built copy for files not checked out here. It is NOT a summary, outline, or stale cache. Treat each block as a Read you have already performed: do not Read a file shown here.\n\n**`target.ts`** \u2014 target(function)\n\n```typescript\n1\texport function target(x: number) { return x + 1 }\n```\n\n**`caller.ts`** \u2014 caf\u00e9(function), caller.ts(file)\n\n```typescript\n1\timport { target } from \"./target\";\n2\texport function caf\u00e9(){ return target(1)+target(2) }\n```\n\n",
+    "stderr": ""
+  },
+  {
+    "label": "query",
+    "args": [
+      "query",
+      "target",
+      "-j"
+    ],
+    "ms": 223.68620010092854,
+    "exit": 0,
+    "private": 112848896,
+    "rss": 118231040,
+    "rpc_ms": [],
+    "stdout": "[\n  {\n    \"node\": {\n      \"id\": \"function:29aeb85eecf9d1572e1daf3eddd2ff87\",\n      \"kind\": \"function\",\n      \"name\": \"target\",\n      \"qualifiedName\": \"target\",\n      \"filePath\": \"target.ts\",\n      \"language\": \"typescript\",\n      \"startLine\": 1,\n      \"endLine\": 1,\n      \"startColumn\": 7,\n      \"endColumn\": 50,\n      \"signature\": \"(x: number)\",\n      \"visibility\": null,\n      \"isExported\": true,\n      \"isAsync\": false,\n      \"isStatic\": false,\n      \"isAbstract\": false,\n      \"updatedAt\": 1797875523458\n    },\n    \"score\": 118.31527326543218\n  },\n  {\n    \"node\": {\n      \"id\": \"file:target.ts\",\n      \"kind\": \"file\",\n      \"name\": \"target.ts\",\n      \"qualifiedName\": \"target.ts\",\n      \"filePath\": \"target.ts\",\n      \"language\": \"typescript\",\n      \"startLine\": 1,\n      \"endLine\": 2,\n      \"startColumn\": 0,\n      \"endColumn\": 0,\n      \"visibility\": null,\n      \"isExported\": false,\n      \"isAsync\": false,\n      \"isStatic\": false,\n      \"isAbstract\": false,\n      \"updatedAt\": 1797875523458\n    },\n    \"score\": 58.227701709605434\n  },\n  {\n    \"node\": {\n      \"id\": \"import:8996c5014ad13fdcc0e490cec89c6ccc\",\n      \"kind\": \"import\",\n      \"name\": \"./target\",\n      \"qualifiedName\": \"./target\",\n      \"filePath\": \"caller.ts\",\n      \"language\": \"typescript\",\n      \"startLine\": 1,\n      \"endLine\": 1,\n      \"startColumn\": 0,\n      \"endColumn\": 34,\n      \"signature\": \"import { target } from \\\"./target\\\";\",\n      \"visibility\": null,\n      \"isExported\": false,\n      \"isAsync\": false,\n      \"isStatic\": false,\n      \"isAbstract\": false,\n      \"updatedAt\": 1797875523407\n    },\n    \"score\": 26.260689088132295\n  }\n]\n",
+    "stderr": ""
+  },
+  {
+    "label": "callers",
+    "args": [
+      "callers",
+      "target",
+      "-j"
+    ],
+    "ms": 239.52460009604692,
+    "exit": 0,
+    "private": 78757888,
+    "rss": 116580352,
+    "rpc_ms": [],
+    "stdout": "{\n  \"symbol\": \"target\",\n  \"callers\": [\n    {\n      \"name\": \"caf\u00e9\",\n      \"kind\": \"function\",\n      \"filePath\": \"caller.ts\",\n      \"startLine\": 2\n    },\n    {\n      \"name\": \"caller.ts\",\n      \"kind\": \"file\",\n      \"filePath\": \"caller.ts\",\n      \"startLine\": 1\n    }\n  ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "label": "explore",
+    "args": [
+      "explore",
+      "target",
+      "--no-daemon"
+    ],
+    "ms": 304.19569998048246,
+    "exit": 0,
+    "private": 86589440,
+    "rss": 141262848,
+    "rpc_ms": [],
+    "stdout": "**Exploration: target**\n\nFound 3 symbols across 2 files.\n\n**Blast radius \u2014 what depends on these (update/verify before editing)**\n\n- `target` (target.ts:1) \u2014 2 callers in `caller.ts`; no tests found within 3 caller hops\n\n**Source Code**\n\n> The code below is the **verbatim source** of these files, line-numbered and byte-for-byte identical to what the Read tool returns \u2014 from your working tree where it matches the index, and from the indexed as-built copy for files not checked out here. It is NOT a summary, outline, or stale cache. Treat each block as a Read you have already performed: do not Read a file shown here.\n\n**`target.ts`** \u2014 target(function)\n\n```typescript\n1\texport function target(x: number) { return x + 1 }\n```\n\n**`caller.ts`** \u2014 caf\u00e9(function), caller.ts(file)\n\n```typescript\n1\timport { target } from \"./target\";\n2\texport function caf\u00e9(){ return target(1)+target(2) }\n```\n\n",
+    "stderr": ""
+  },
+  {
+    "label": "query",
+    "args": [
+      "query",
+      "target",
+      "-j"
+    ],
+    "ms": 231.1400999315083,
+    "exit": 0,
+    "private": 114241536,
+    "rss": 120463360,
+    "rpc_ms": [],
+    "stdout": "[\n  {\n    \"node\": {\n      \"id\": \"function:29aeb85eecf9d1572e1daf3eddd2ff87\",\n      \"kind\": \"function\",\n      \"name\": \"target\",\n      \"qualifiedName\": \"target\",\n      \"filePath\": \"target.ts\",\n      \"language\": \"typescript\",\n      \"startLine\": 1,\n      \"endLine\": 1,\n      \"startColumn\": 7,\n      \"endColumn\": 50,\n      \"signature\": \"(x: number)\",\n      \"visibility\": null,\n      \"isExported\": true,\n      \"isAsync\": false,\n      \"isStatic\": false,\n      \"isAbstract\": false,\n      \"updatedAt\": 1797875523458\n    },\n    \"score\": 118.31527326543218\n  },\n  {\n    \"node\": {\n      \"id\": \"file:target.ts\",\n      \"kind\": \"file\",\n      \"name\": \"target.ts\",\n      \"qualifiedName\": \"target.ts\",\n      \"filePath\": \"target.ts\",\n      \"language\": \"typescript\",\n      \"startLine\": 1,\n      \"endLine\": 2,\n      \"startColumn\": 0,\n      \"endColumn\": 0,\n      \"visibility\": null,\n      \"isExported\": false,\n      \"isAsync\": false,\n      \"isStatic\": false,\n      \"isAbstract\": false,\n      \"updatedAt\": 1797875523458\n    },\n    \"score\": 58.227701709605434\n  },\n  {\n    \"node\": {\n      \"id\": \"import:8996c5014ad13fdcc0e490cec89c6ccc\",\n      \"kind\": \"import\",\n      \"name\": \"./target\",\n      \"qualifiedName\": \"./target\",\n      \"filePath\": \"caller.ts\",\n      \"language\": \"typescript\",\n      \"startLine\": 1,\n      \"endLine\": 1,\n      \"startColumn\": 0,\n      \"endColumn\": 34,\n      \"signature\": \"import { target } from \\\"./target\\\";\",\n      \"visibility\": null,\n      \"isExported\": false,\n      \"isAsync\": false,\n      \"isStatic\": false,\n      \"isAbstract\": false,\n      \"updatedAt\": 1797875523407\n    },\n    \"score\": 26.260689088132295\n  }\n]\n",
+    "stderr": ""
+  },
+  {
+    "label": "callers",
+    "args": [
+      "callers",
+      "target",
+      "-j"
+    ],
+    "ms": 227.7967999689281,
+    "exit": 0,
+    "private": 78340096,
+    "rss": 116318208,
+    "rpc_ms": [],
+    "stdout": "{\n  \"symbol\": \"target\",\n  \"callers\": [\n    {\n      \"name\": \"caf\u00e9\",\n      \"kind\": \"function\",\n      \"filePath\": \"caller.ts\",\n      \"startLine\": 2\n    },\n    {\n      \"name\": \"caller.ts\",\n      \"kind\": \"file\",\n      \"filePath\": \"caller.ts\",\n      \"startLine\": 1\n    }\n  ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "label": "explore",
+    "args": [
+      "explore",
+      "target",
+      "--no-daemon"
+    ],
+    "ms": 296.0151999723166,
+    "exit": 0,
+    "private": 122900480,
+    "rss": 150827008,
+    "rpc_ms": [],
+    "stdout": "**Exploration: target**\n\nFound 3 symbols across 2 files.\n\n**Blast radius \u2014 what depends on these (update/verify before editing)**\n\n- `target` (target.ts:1) \u2014 2 callers in `caller.ts`; no tests found within 3 caller hops\n\n**Source Code**\n\n> The code below is the **verbatim source** of these files, line-numbered and byte-for-byte identical to what the Read tool returns \u2014 from your working tree where it matches the index, and from the indexed as-built copy for files not checked out here. It is NOT a summary, outline, or stale cache. Treat each block as a Read you have already performed: do not Read a file shown here.\n\n**`target.ts`** \u2014 target(function)\n\n```typescript\n1\texport function target(x: number) { return x + 1 }\n```\n\n**`caller.ts`** \u2014 caf\u00e9(function), caller.ts(file)\n\n```typescript\n1\timport { target } from \"./target\";\n2\texport function caf\u00e9(){ return target(1)+target(2) }\n```\n\n",
+    "stderr": ""
+  },
+  {
+    "label": "mcp",
+    "args": [
+      "serve",
+      "--mcp",
+      "--no-watch",
+      "-p",
+      "<fixture>\\repo"
+    ],
+    "ms": 524.8080999590456,
+    "exit": 0,
+    "private": 210018304,
+    "rss": 196648960,
+    "rpc_ms": [
+      206.62730000913143,
+      172.04470001161098,
+      62.13809992186725,
+      1.0065999813377857,
+      0.7718999404460192,
+      0.5903001874685287,
+      0.5892999470233917,
+      0.48940000124275684,
+      0.582600012421608,
+      0.5079999100416899,
+      0.45279995538294315,
+      0.4626000300049782,
+      0.4952000454068184,
+      0.4499999340623617,
+      0.4455000162124634,
+      0.4626000300049782,
+      2.5194999761879444,
+      12.96259998343885,
+      0.9063000325113535,
+      0.6130000110715628,
+      0.5783000960946083,
+      0.7627999875694513,
+      0.5465999711304903
+    ],
+    "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"spannercg\",\"version\":\"0.1.19\"},\"instructions\":\"# SpannerCG \u2014 code intelligence over an indexed knowledge graph\\n\\nUse `spannercg_explore` BEFORE `Read` or `Grep` in onboarded repositories (`spannercg.json` or `.spannercg/`) \u2014 both for questions and before editing. It is Read-equivalent: one call returns verbatim, line-numbered source (`<n>\\\\t<line>`, safe to `Edit` from) grouped by file, PLUS call paths (including dynamic dispatch like callbacks, React re-render, and JSX children) and blast-radius dependents. Pass `repo` to query another repo on the shared instance, or `spannercg_list_repos` to list them.\\n\\n## How to query\\n\\n- **Any code question, bug, or architecture survey** \u2192 call `spannercg_explore` with a natural-language question or relevant symbol/file names. Usually one call replaces dozens of grep/read round-trips (and avoids spawning a separate file-reading subagent).\\n- **Trace a flow (\\\"how does X reach Y?\\\")** \u2192 name the endpoint symbols in one `spannercg_explore` call (e.g. `mutateElement renderScene`); it returns the call path across dynamic-dispatch hops and their source.\\n- **Read or edit a named file or symbol** \u2192 include its name or path in `spannercg_explore` to get current line-numbered source with callers and blast radius attached. Overloaded names return every matching body in one call.\\n- **Need more detail?** Call `spannercg_explore` again with narrower names; treat returned source as already Read.\\n\\n## Anti-patterns\\n\\n- **Don't grep or Read first, and don't re-verify results with grep.** The graph comes from full AST/SCIP analysis; re-checking with grep is slower, less accurate, and wastes context. Use raw `Read`/`Grep` only for unindexed files (configs, docs) or details `spannercg_explore` omitted.\\n- **Don't reconstruct flows by hand** \u2014 pass both endpoints to `spannercg_explore`.\\n- **Check staleness banners after edits:**\\n  - \\\"\u26a0\ufe0f Some files referenced below were edited since the last index sync\u2026\\\" \u2192 `Read` only the listed files; still trust unflagged files.\\n  - \\\"\u26a0\ufe0f SpannerCG auto-sync is DISABLED\u2026\\\" \u2192 live watching stopped (whole index is frozen); `Read` files directly until resolved.\\n  - \\\"\u26a0 changed on disk after the last index sync\\\" (common with `projectPath`) \u2192 if full current source is shown, trust it as a Read; if source is omitted, `Read` that file directly (line numbers referencing it may have shifted).\\n\\n## Limitations\\n\\n- If a tool reports a project isn't indexed (no `spannercg.json` or `.spannercg/`), stop calling spannercg for that project for the rest of the session and use built-in tools. Indexing is the user's decision \u2014 never run `spannercg index` yourself.\\n- Local index lags file writes by ~1s; without SCIP, cross-file resolution is best-effort. Use the compiler, tests, and linter for live correctness checks.\\n\"}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"spannercg_explore\",\"description\":\"PRIMARY TOOL \u2014 call FIRST for almost any question OR before an edit: how does X work, architecture, a bug, where/what is X, surveying an area, or the symbols you are about to change. Returns the verbatim source of the relevant symbols grouped by file in ONE capped call (Read-equivalent \u2014 treat the shown source as already Read; do NOT re-open those files), plus the call path among them. Query can be a natural-language question OR a bag of symbol/file names. Usually the ONLY call you need \u2014 more accurate context, in far fewer tokens and round-trips than a search/Read/Grep loop. Budget: make at most 1 calls for this project (57 files indexed).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"description\":\"Symbol names, file names, or short code terms to explore (e.g., \\\"AuthService loginUser session-manager\\\", \\\"GraphTraverser BFS impact traversal.ts\\\"). For a flow question, name the symbols spanning the flow (e.g. \\\"mutateElement renderScene\\\"). A natural-language question works too \u2014 no prior spannercg_search needed.\"},\"maxFiles\":{\"type\":\"number\",\"description\":\"Maximum number of files to include source code from (default: 12)\",\"default\":12},\"projectPath\":{\"type\":\"string\",\"description\":\"Absolute path to the project to query (or any directory inside it) \u2014 spannercg uses the nearest .spannercg/ index at or above that path. Omit to use this session's default project. Pass it to query a second codebase, or when the server root has no index of its own (e.g. a monorepo where only sub-projects are indexed, so there is no default project).\"},\"repo\":{\"type\":\"string\",\"description\":\"Name of ANOTHER repo indexed on the shared instance to answer this call against, instead of the local project \u2014 e.g. \\\"intellij\\\", \\\"spring\\\". Use it to look into a codebase you have NOT checked out (returns verbatim source when the repo opted in to source storage, or indexed symbol signatures, line ranges, and call trails otherwise). A short name resolves leniently (unique suffix match); an unknown/ambiguous name returns the list of served repos. Omit for the local project. spannercg_list_repos shows what is available.\"}},\"required\":[\"query\"]},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}}]}}\n{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":6,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":8,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":9,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":10,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":11,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":12,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":13,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":14,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":15,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":16,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":17,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":18,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":19,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":20,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":21,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":22,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":23,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n",
+    "stderr": "[SpannerCG MCP] File watcher disabled \u2014 SPANNERCG_NO_WATCH=1 is set. The graph will not auto-update; run `spannercg sync` (or install the git sync hooks via `spannercg index`) to refresh.\n"
+  },
+  {
+    "label": "sync",
+    "args": [
+      "sync"
+    ],
+    "ms": 626.6328999772668,
+    "exit": 0,
+    "private": 190947328,
+    "rss": 153227264,
+    "rpc_ms": [],
+    "stdout": "T  Syncing codebase knowledge\n|\nScanning files...\nParsing code...\nParsing code... 2/3\nParsing code... 3/3\nConnecting symbol references...\n|\n*  Synced 5 changed files\n|\n\u2022  2 added, 1 modified, 2 removed - 6 symbols updated in 322ms\n|\n\u2014  Done\n\n",
+    "stderr": ""
+  },
+  {
+    "label": "after",
+    "args": [
+      "callers",
+      "target",
+      "-j"
+    ],
+    "ms": 223.1556000187993,
+    "exit": 0,
+    "private": 113180672,
+    "rss": 118378496,
+    "rpc_ms": [],
+    "stdout": "{\n  \"symbol\": \"target\",\n  \"callers\": [\n    {\n      \"name\": \"caf\u00e9\",\n      \"kind\": \"function\",\n      \"filePath\": \"caller.ts\",\n      \"startLine\": 2\n    },\n    {\n      \"name\": \"caller.ts\",\n      \"kind\": \"file\",\n      \"filePath\": \"caller.ts\",\n      \"startLine\": 1\n    }\n  ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "label": "fresh",
+    "args": [
+      "index",
+      "-q"
+    ],
+    "ms": 1603.3150001894683,
+    "exit": 0,
+    "private": 801222656,
+    "rss": 489197568,
+    "rpc_ms": [],
+    "stdout": "[i] No remote backend configured \u2014 building local knowledge only (run `spannercg setup` to create one).\n[i] Corpus: no excludes configured\n[i] Initialized .spannercg/ in <fixture>\\fresh\n",
+    "stderr": ""
+  },
+  {
+    "label": "startup",
+    "args": [
+      "version"
+    ],
+    "ms": 212.73440006189048,
+    "exit": 0,
+    "private": 60809216,
+    "rss": 94756864,
+    "rpc_ms": [],
+    "stdout": "0.1.19\n",
+    "stderr": ""
+  },
+  {
+    "label": "index",
+    "args": [
+      "index",
+      "-q"
+    ],
+    "ms": 2014.3997999839485,
+    "exit": 0,
+    "private": 794812416,
+    "rss": 483840000,
+    "rpc_ms": [],
+    "stdout": "[i] No remote backend configured \u2014 building local knowledge only (run `spannercg setup` to create one).\n[i] Corpus: no excludes configured\n[i] Initialized .spannercg/ in <fixture>\\repo\n",
+    "stderr": ""
+  },
+  {
+    "label": "query",
+    "args": [
+      "query",
+      "target",
+      "-j"
+    ],
+    "ms": 241.4496000856161,
+    "exit": 0,
+    "private": 112816128,
+    "rss": 118345728,
+    "rpc_ms": [],
+    "stdout": "[\n  {\n    \"node\": {\n      \"id\": \"function:29aeb85eecf9d1572e1daf3eddd2ff87\",\n      \"kind\": \"function\",\n      \"name\": \"target\",\n      \"qualifiedName\": \"target\",\n      \"filePath\": \"target.ts\",\n      \"language\": \"typescript\",\n      \"startLine\": 1,\n      \"endLine\": 1,\n      \"startColumn\": 7,\n      \"endColumn\": 50,\n      \"signature\": \"(x: number)\",\n      \"visibility\": null,\n      \"isExported\": true,\n      \"isAsync\": false,\n      \"isStatic\": false,\n      \"isAbstract\": false,\n      \"updatedAt\": 1797875531840\n    },\n    \"score\": 118.31527326543218\n  },\n  {\n    \"node\": {\n      \"id\": \"file:target.ts\",\n      \"kind\": \"file\",\n      \"name\": \"target.ts\",\n      \"qualifiedName\": \"target.ts\",\n      \"filePath\": \"target.ts\",\n      \"language\": \"typescript\",\n      \"startLine\": 1,\n      \"endLine\": 2,\n      \"startColumn\": 0,\n      \"endColumn\": 0,\n      \"visibility\": null,\n      \"isExported\": false,\n      \"isAsync\": false,\n      \"isStatic\": false,\n      \"isAbstract\": false,\n      \"updatedAt\": 1797875531840\n    },\n    \"score\": 58.227701709605434\n  },\n  {\n    \"node\": {\n      \"id\": \"import:8996c5014ad13fdcc0e490cec89c6ccc\",\n      \"kind\": \"import\",\n      \"name\": \"./target\",\n      \"qualifiedName\": \"./target\",\n      \"filePath\": \"caller.ts\",\n      \"language\": \"typescript\",\n      \"startLine\": 1,\n      \"endLine\": 1,\n      \"startColumn\": 0,\n      \"endColumn\": 34,\n      \"signature\": \"import { target } from \\\"./target\\\";\",\n      \"visibility\": null,\n      \"isExported\": false,\n      \"isAsync\": false,\n      \"isStatic\": false,\n      \"isAbstract\": false,\n      \"updatedAt\": 1797875531790\n    },\n    \"score\": 26.260689088132295\n  }\n]\n",
+    "stderr": ""
+  },
+  {
+    "label": "callers",
+    "args": [
+      "callers",
+      "target",
+      "-j"
+    ],
+    "ms": 224.04560004360974,
+    "exit": 0,
+    "private": 112439296,
+    "rss": 117497856,
+    "rpc_ms": [],
+    "stdout": "{\n  \"symbol\": \"target\",\n  \"callers\": [\n    {\n      \"name\": \"caf\u00e9\",\n      \"kind\": \"function\",\n      \"filePath\": \"caller.ts\",\n      \"startLine\": 2\n    },\n    {\n      \"name\": \"caller.ts\",\n      \"kind\": \"file\",\n      \"filePath\": \"caller.ts\",\n      \"startLine\": 1\n    }\n  ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "label": "explore",
+    "args": [
+      "explore",
+      "target",
+      "--no-daemon"
+    ],
+    "ms": 301.3510999735445,
+    "exit": 0,
+    "private": 89038848,
+    "rss": 147648512,
+    "rpc_ms": [],
+    "stdout": "**Exploration: target**\n\nFound 3 symbols across 2 files.\n\n**Blast radius \u2014 what depends on these (update/verify before editing)**\n\n- `target` (target.ts:1) \u2014 2 callers in `caller.ts`; no tests found within 3 caller hops\n\n**Source Code**\n\n> The code below is the **verbatim source** of these files, line-numbered and byte-for-byte identical to what the Read tool returns \u2014 from your working tree where it matches the index, and from the indexed as-built copy for files not checked out here. It is NOT a summary, outline, or stale cache. Treat each block as a Read you have already performed: do not Read a file shown here.\n\n**`target.ts`** \u2014 target(function)\n\n```typescript\n1\texport function target(x: number) { return x + 1 }\n```\n\n**`caller.ts`** \u2014 caf\u00e9(function), caller.ts(file)\n\n```typescript\n1\timport { target } from \"./target\";\n2\texport function caf\u00e9(){ return target(1)+target(2) }\n```\n\n",
+    "stderr": ""
+  },
+  {
+    "label": "query",
+    "args": [
+      "query",
+      "target",
+      "-j"
+    ],
+    "ms": 245.39520009420812,
+    "exit": 0,
+    "private": 78008320,
+    "rss": 115265536,
+    "rpc_ms": [],
+    "stdout": "[\n  {\n    \"node\": {\n      \"id\": \"function:29aeb85eecf9d1572e1daf3eddd2ff87\",\n      \"kind\": \"function\",\n      \"name\": \"target\",\n      \"qualifiedName\": \"target\",\n      \"filePath\": \"target.ts\",\n      \"language\": \"typescript\",\n      \"startLine\": 1,\n      \"endLine\": 1,\n      \"startColumn\": 7,\n      \"endColumn\": 50,\n      \"signature\": \"(x: number)\",\n      \"visibility\": null,\n      \"isExported\": true,\n      \"isAsync\": false,\n      \"isStatic\": false,\n      \"isAbstract\": false,\n      \"updatedAt\": 1797875531840\n    },\n    \"score\": 118.31527326543218\n  },\n  {\n    \"node\": {\n      \"id\": \"file:target.ts\",\n      \"kind\": \"file\",\n      \"name\": \"target.ts\",\n      \"qualifiedName\": \"target.ts\",\n      \"filePath\": \"target.ts\",\n      \"language\": \"typescript\",\n      \"startLine\": 1,\n      \"endLine\": 2,\n      \"startColumn\": 0,\n      \"endColumn\": 0,\n      \"visibility\": null,\n      \"isExported\": false,\n      \"isAsync\": false,\n      \"isStatic\": false,\n      \"isAbstract\": false,\n      \"updatedAt\": 1797875531840\n    },\n    \"score\": 58.227701709605434\n  },\n  {\n    \"node\": {\n      \"id\": \"import:8996c5014ad13fdcc0e490cec89c6ccc\",\n      \"kind\": \"import\",\n      \"name\": \"./target\",\n      \"qualifiedName\": \"./target\",\n      \"filePath\": \"caller.ts\",\n      \"language\": \"typescript\",\n      \"startLine\": 1,\n      \"endLine\": 1,\n      \"startColumn\": 0,\n      \"endColumn\": 34,\n      \"signature\": \"import { target } from \\\"./target\\\";\",\n      \"visibility\": null,\n      \"isExported\": false,\n      \"isAsync\": false,\n      \"isStatic\": false,\n      \"isAbstract\": false,\n      \"updatedAt\": 1797875531790\n    },\n    \"score\": 26.260689088132295\n  }\n]\n",
+    "stderr": ""
+  },
+  {
+    "label": "callers",
+    "args": [
+      "callers",
+      "target",
+      "-j"
+    ],
+    "ms": 248.06370004080236,
+    "exit": 0,
+    "private": 113422336,
+    "rss": 119136256,
+    "rpc_ms": [],
+    "stdout": "{\n  \"symbol\": \"target\",\n  \"callers\": [\n    {\n      \"name\": \"caf\u00e9\",\n      \"kind\": \"function\",\n      \"filePath\": \"caller.ts\",\n      \"startLine\": 2\n    },\n    {\n      \"name\": \"caller.ts\",\n      \"kind\": \"file\",\n      \"filePath\": \"caller.ts\",\n      \"startLine\": 1\n    }\n  ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "label": "explore",
+    "args": [
+      "explore",
+      "target",
+      "--no-daemon"
+    ],
+    "ms": 299.5698999147862,
+    "exit": 0,
+    "private": 89112576,
+    "rss": 149270528,
+    "rpc_ms": [],
+    "stdout": "**Exploration: target**\n\nFound 3 symbols across 2 files.\n\n**Blast radius \u2014 what depends on these (update/verify before editing)**\n\n- `target` (target.ts:1) \u2014 2 callers in `caller.ts`; no tests found within 3 caller hops\n\n**Source Code**\n\n> The code below is the **verbatim source** of these files, line-numbered and byte-for-byte identical to what the Read tool returns \u2014 from your working tree where it matches the index, and from the indexed as-built copy for files not checked out here. It is NOT a summary, outline, or stale cache. Treat each block as a Read you have already performed: do not Read a file shown here.\n\n**`target.ts`** \u2014 target(function)\n\n```typescript\n1\texport function target(x: number) { return x + 1 }\n```\n\n**`caller.ts`** \u2014 caf\u00e9(function), caller.ts(file)\n\n```typescript\n1\timport { target } from \"./target\";\n2\texport function caf\u00e9(){ return target(1)+target(2) }\n```\n\n",
+    "stderr": ""
+  },
+  {
+    "label": "query",
+    "args": [
+      "query",
+      "target",
+      "-j"
+    ],
+    "ms": 242.81960004009306,
+    "exit": 0,
+    "private": 114384896,
+    "rss": 121147392,
+    "rpc_ms": [],
+    "stdout": "[\n  {\n    \"node\": {\n      \"id\": \"function:29aeb85eecf9d1572e1daf3eddd2ff87\",\n      \"kind\": \"function\",\n      \"name\": \"target\",\n      \"qualifiedName\": \"target\",\n      \"filePath\": \"target.ts\",\n      \"language\": \"typescript\",\n      \"startLine\": 1,\n      \"endLine\": 1,\n      \"startColumn\": 7,\n      \"endColumn\": 50,\n      \"signature\": \"(x: number)\",\n      \"visibility\": null,\n      \"isExported\": true,\n      \"isAsync\": false,\n      \"isStatic\": false,\n      \"isAbstract\": false,\n      \"updatedAt\": 1797875531840\n    },\n    \"score\": 118.31527326543218\n  },\n  {\n    \"node\": {\n      \"id\": \"file:target.ts\",\n      \"kind\": \"file\",\n      \"name\": \"target.ts\",\n      \"qualifiedName\": \"target.ts\",\n      \"filePath\": \"target.ts\",\n      \"language\": \"typescript\",\n      \"startLine\": 1,\n      \"endLine\": 2,\n      \"startColumn\": 0,\n      \"endColumn\": 0,\n      \"visibility\": null,\n      \"isExported\": false,\n      \"isAsync\": false,\n      \"isStatic\": false,\n      \"isAbstract\": false,\n      \"updatedAt\": 1797875531840\n    },\n    \"score\": 58.227701709605434\n  },\n  {\n    \"node\": {\n      \"id\": \"import:8996c5014ad13fdcc0e490cec89c6ccc\",\n      \"kind\": \"import\",\n      \"name\": \"./target\",\n      \"qualifiedName\": \"./target\",\n      \"filePath\": \"caller.ts\",\n      \"language\": \"typescript\",\n      \"startLine\": 1,\n      \"endLine\": 1,\n      \"startColumn\": 0,\n      \"endColumn\": 34,\n      \"signature\": \"import { target } from \\\"./target\\\";\",\n      \"visibility\": null,\n      \"isExported\": false,\n      \"isAsync\": false,\n      \"isStatic\": false,\n      \"isAbstract\": false,\n      \"updatedAt\": 1797875531790\n    },\n    \"score\": 26.260689088132295\n  }\n]\n",
+    "stderr": ""
+  },
+  {
+    "label": "callers",
+    "args": [
+      "callers",
+      "target",
+      "-j"
+    ],
+    "ms": 254.21719998121262,
+    "exit": 0,
+    "private": 115040256,
+    "rss": 120700928,
+    "rpc_ms": [],
+    "stdout": "{\n  \"symbol\": \"target\",\n  \"callers\": [\n    {\n      \"name\": \"caf\u00e9\",\n      \"kind\": \"function\",\n      \"filePath\": \"caller.ts\",\n      \"startLine\": 2\n    },\n    {\n      \"name\": \"caller.ts\",\n      \"kind\": \"file\",\n      \"filePath\": \"caller.ts\",\n      \"startLine\": 1\n    }\n  ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "label": "explore",
+    "args": [
+      "explore",
+      "target",
+      "--no-daemon"
+    ],
+    "ms": 301.9711999222636,
+    "exit": 0,
+    "private": 87523328,
+    "rss": 141197312,
+    "rpc_ms": [],
+    "stdout": "**Exploration: target**\n\nFound 3 symbols across 2 files.\n\n**Blast radius \u2014 what depends on these (update/verify before editing)**\n\n- `target` (target.ts:1) \u2014 2 callers in `caller.ts`; no tests found within 3 caller hops\n\n**Source Code**\n\n> The code below is the **verbatim source** of these files, line-numbered and byte-for-byte identical to what the Read tool returns \u2014 from your working tree where it matches the index, and from the indexed as-built copy for files not checked out here. It is NOT a summary, outline, or stale cache. Treat each block as a Read you have already performed: do not Read a file shown here.\n\n**`target.ts`** \u2014 target(function)\n\n```typescript\n1\texport function target(x: number) { return x + 1 }\n```\n\n**`caller.ts`** \u2014 caf\u00e9(function), caller.ts(file)\n\n```typescript\n1\timport { target } from \"./target\";\n2\texport function caf\u00e9(){ return target(1)+target(2) }\n```\n\n",
+    "stderr": ""
+  },
+  {
+    "label": "mcp",
+    "args": [
+      "serve",
+      "--mcp",
+      "--no-watch",
+      "-p",
+      "<fixture>\\repo"
+    ],
+    "ms": 517.2265998553485,
+    "exit": 0,
+    "private": 180244480,
+    "rss": 197844992,
+    "rpc_ms": [
+      350.7782001979649,
+      15.463199932128191,
+      64.65690000914037,
+      1.0265999007970095,
+      0.6621000356972218,
+      0.515699852257967,
+      0.48779998905956745,
+      0.45229983516037464,
+      0.45330007560551167,
+      0.4694999661296606,
+      0.5284000653773546,
+      0.4510998260229826,
+      0.5097000394016504,
+      0.4502998199313879,
+      0.4296000115573406,
+      0.5413000471889973,
+      2.562599955126643,
+      11.742700124159455,
+      0.7682000286877155,
+      0.6935000419616699,
+      0.7116000633686781,
+      0.7639001123607159,
+      0.8320000488311052
+    ],
+    "stdout": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"spannercg\",\"version\":\"0.1.19\"},\"instructions\":\"# SpannerCG \u2014 code intelligence over an indexed knowledge graph\\n\\nUse `spannercg_explore` BEFORE `Read` or `Grep` in onboarded repositories (`spannercg.json` or `.spannercg/`) \u2014 both for questions and before editing. It is Read-equivalent: one call returns verbatim, line-numbered source (`<n>\\\\t<line>`, safe to `Edit` from) grouped by file, PLUS call paths (including dynamic dispatch like callbacks, React re-render, and JSX children) and blast-radius dependents. Pass `repo` to query another repo on the shared instance, or `spannercg_list_repos` to list them.\\n\\n## How to query\\n\\n- **Any code question, bug, or architecture survey** \u2192 call `spannercg_explore` with a natural-language question or relevant symbol/file names. Usually one call replaces dozens of grep/read round-trips (and avoids spawning a separate file-reading subagent).\\n- **Trace a flow (\\\"how does X reach Y?\\\")** \u2192 name the endpoint symbols in one `spannercg_explore` call (e.g. `mutateElement renderScene`); it returns the call path across dynamic-dispatch hops and their source.\\n- **Read or edit a named file or symbol** \u2192 include its name or path in `spannercg_explore` to get current line-numbered source with callers and blast radius attached. Overloaded names return every matching body in one call.\\n- **Need more detail?** Call `spannercg_explore` again with narrower names; treat returned source as already Read.\\n\\n## Anti-patterns\\n\\n- **Don't grep or Read first, and don't re-verify results with grep.** The graph comes from full AST/SCIP analysis; re-checking with grep is slower, less accurate, and wastes context. Use raw `Read`/`Grep` only for unindexed files (configs, docs) or details `spannercg_explore` omitted.\\n- **Don't reconstruct flows by hand** \u2014 pass both endpoints to `spannercg_explore`.\\n- **Check staleness banners after edits:**\\n  - \\\"\u26a0\ufe0f Some files referenced below were edited since the last index sync\u2026\\\" \u2192 `Read` only the listed files; still trust unflagged files.\\n  - \\\"\u26a0\ufe0f SpannerCG auto-sync is DISABLED\u2026\\\" \u2192 live watching stopped (whole index is frozen); `Read` files directly until resolved.\\n  - \\\"\u26a0 changed on disk after the last index sync\\\" (common with `projectPath`) \u2192 if full current source is shown, trust it as a Read; if source is omitted, `Read` that file directly (line numbers referencing it may have shifted).\\n\\n## Limitations\\n\\n- If a tool reports a project isn't indexed (no `spannercg.json` or `.spannercg/`), stop calling spannercg for that project for the rest of the session and use built-in tools. Indexing is the user's decision \u2014 never run `spannercg index` yourself.\\n- Local index lags file writes by ~1s; without SCIP, cross-file resolution is best-effort. Use the compiler, tests, and linter for live correctness checks.\\n\"}}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"spannercg_explore\",\"description\":\"PRIMARY TOOL \u2014 call FIRST for almost any question OR before an edit: how does X work, architecture, a bug, where/what is X, surveying an area, or the symbols you are about to change. Returns the verbatim source of the relevant symbols grouped by file in ONE capped call (Read-equivalent \u2014 treat the shown source as already Read; do NOT re-open those files), plus the call path among them. Query can be a natural-language question OR a bag of symbol/file names. Usually the ONLY call you need \u2014 more accurate context, in far fewer tokens and round-trips than a search/Read/Grep loop. Budget: make at most 1 calls for this project (57 files indexed).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"query\":{\"type\":\"string\",\"description\":\"Symbol names, file names, or short code terms to explore (e.g., \\\"AuthService loginUser session-manager\\\", \\\"GraphTraverser BFS impact traversal.ts\\\"). For a flow question, name the symbols spanning the flow (e.g. \\\"mutateElement renderScene\\\"). A natural-language question works too \u2014 no prior spannercg_search needed.\"},\"maxFiles\":{\"type\":\"number\",\"description\":\"Maximum number of files to include source code from (default: 12)\",\"default\":12},\"projectPath\":{\"type\":\"string\",\"description\":\"Absolute path to the project to query (or any directory inside it) \u2014 spannercg uses the nearest .spannercg/ index at or above that path. Omit to use this session's default project. Pass it to query a second codebase, or when the server root has no index of its own (e.g. a monorepo where only sub-projects are indexed, so there is no default project).\"},\"repo\":{\"type\":\"string\",\"description\":\"Name of ANOTHER repo indexed on the shared instance to answer this call against, instead of the local project \u2014 e.g. \\\"intellij\\\", \\\"spring\\\". Use it to look into a codebase you have NOT checked out (returns verbatim source when the repo opted in to source storage, or indexed symbol signatures, line ranges, and call trails otherwise). A short name resolves leniently (unique suffix match); an unknown/ambiguous name returns the list of served repos. Omit for the local project. spannercg_list_repos shows what is available.\"}},\"required\":[\"query\"]},\"annotations\":{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}}]}}\n{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":5,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":6,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":8,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":9,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":10,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":11,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":12,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":13,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":14,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":15,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":16,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":17,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":18,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":19,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":20,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":21,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":22,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n{\"jsonrpc\":\"2.0\",\"id\":23,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"**Search Results (3 found)**\\n\\n**target** (function)\\ntarget.ts:1\\n`(x: number)`\\n\\n**target.ts** (file)\\ntarget.ts:1\\n\\n**./target** (import)\\ncaller.ts:1\\n`import { target } from \\\"./target\\\";`\\n\"}]}}\n",
+    "stderr": "[SpannerCG MCP] File watcher disabled \u2014 SPANNERCG_NO_WATCH=1 is set. The graph will not auto-update; run `spannercg sync` (or install the git sync hooks via `spannercg index`) to refresh.\n"
+  },
+  {
+    "label": "sync",
+    "args": [
+      "sync"
+    ],
+    "ms": 657.22809988074,
+    "exit": 0,
+    "private": 168767488,
+    "rss": 146624512,
+    "rpc_ms": [],
+    "stdout": "T  Syncing codebase knowledge\n|\nScanning files...\nParsing code...\nParsing code... 2/3\nParsing code... 3/3\nConnecting symbol references...\n|\n*  Synced 5 changed files\n|\n\u2022  2 added, 1 modified, 2 removed - 6 symbols updated in 340ms\n|\n\u2014  Done\n\n",
+    "stderr": ""
+  },
+  {
+    "label": "after",
+    "args": [
+      "callers",
+      "target",
+      "-j"
+    ],
+    "ms": 246.20060017332435,
+    "exit": 0,
+    "private": 114835456,
+    "rss": 121544704,
+    "rpc_ms": [],
+    "stdout": "{\n  \"symbol\": \"target\",\n  \"callers\": [\n    {\n      \"name\": \"caf\u00e9\",\n      \"kind\": \"function\",\n      \"filePath\": \"caller.ts\",\n      \"startLine\": 2\n    },\n    {\n      \"name\": \"caller.ts\",\n      \"kind\": \"file\",\n      \"filePath\": \"caller.ts\",\n      \"startLine\": 1\n    }\n  ]\n}\n",
+    "stderr": ""
+  },
+  {
+    "label": "fresh",
+    "args": [
+      "index",
+      "-q"
+    ],
+    "ms": 1615.1304000522941,
+    "exit": 0,
+    "private": 788463616,
+    "rss": 477093888,
+    "rpc_ms": [],
+    "stdout": "[i] No remote backend configured \u2014 building local knowledge only (run `spannercg setup` to create one).\n[i] Corpus: no excludes configured\n[i] Initialized .spannercg/ in <fixture>\\fresh\n",
+    "stderr": ""
+  }
+]
