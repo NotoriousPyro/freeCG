@@ -1,33 +1,15 @@
-# How to contribute
+# Contributing to freeCG
 
-We'd love to accept your patches and contributions to this project.
+Open pull requests against `main` in [NotoriousPyro/freeCG](https://github.com/NotoriousPyro/freeCG).
+Keep changes focused and describe how you tested them. All submissions
+go through pull request review.
 
-## Before you begin
+For graph changes, include the source fixture, expected nodes or edges
+and the result after an edit and a clean rebuild. Explain any deliberate
+difference from the TypeScript reference. For performance changes,
+include the workload, versions, machine, repeated measurements and
+memory use. See [the baseline](baseline/README.md) for replay instructions.
 
-### Sign our Contributor License Agreement
-
-Contributions to this project must be accompanied by a
-[Contributor License Agreement](https://cla.developers.google.com/about) (CLA).
-You (or your employer) retain the copyright to your contribution; this simply
-gives us permission to use and redistribute your contributions as part of the
-project.
-
-If you or your current employer have already signed the Google CLA (even if it
-was for a different project), you probably don't need to do it again.
-
-Visit <https://cla.developers.google.com/> to see your current agreements or to
-sign a new one.
-
-### Review our community guidelines
-
-This project follows
-[Google's Open Source Community Guidelines](https://opensource.google/conduct/).
-
-## Contribution process
-
-### Code reviews
-
-All submissions, including submissions by project members, require review. We
-use GitHub pull requests for this purpose. Consult
-[GitHub Help](https://help.github.com/articles/about-pull-requests/) for more
-information on using pull requests.
+freeCG is independently maintained. Contributions sent separately to
+[upstream SpannerCG](https://github.com/cloudspannerecosystem/spannercg/blob/main/CONTRIBUTING.md)
+follow that project's contribution process.

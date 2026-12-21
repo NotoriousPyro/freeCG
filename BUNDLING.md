@@ -1,3 +1,5 @@
+> This document covers the upstream SpannerCG reference. See [freeCG](README.md) for the current project.
+
 # Distribution: self-contained bundles
 
 SpannerCG ships a **vendored Node runtime** alongside the app. Because Node 22.16+

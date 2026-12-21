@@ -1,8 +1,10 @@
+> This document covers the upstream SpannerCG reference. See [freeCG](README.md) for the current project.
+
 # Manage repos on the shared instance
 
 This guide is for the platform team that operates the shared SpannerCG instance. It covers the lifecycle of an indexed repo: onboarding, syncing, monitoring, and removal.
 
-If you haven't created an instance or indexed your first repo yet, complete the [quick start](README.md#get-started) first.
+If you haven't created an instance or indexed your first repo yet, complete the [quick start](REFERENCE.md#get-started) first.
 
 ## Table of contents
 
@@ -20,7 +22,7 @@ If you haven't created an instance or indexed your first repo yet, complete the 
 
 ## Prerequisites
 
-- You completed the [quick start](README.md#get-started): the shared instance exists, and this machine is configured through `spannercg setup`.
+- You completed the [quick start](REFERENCE.md#get-started): the shared instance exists, and this machine is configured through `spannercg setup`.
 - You are signed in to Google Cloud: `gcloud auth application-default login`.
 - Your account has the `roles/spanner.databaseUser` role on the instance. Creating new databases also requires `roles/spanner.databaseAdmin`.
 
@@ -64,7 +66,7 @@ Repeat these steps for each repo. All repos share the one instance, and engineer
 
 **Note:** The repo ID defaults to the repo's git origin name, such as `acme/payments-service`, or to the folder name when there is no origin. `index` confirms it once and writes it to `spannercg.json`. Cloud coordinates are never written to the repo; every command reads them from the machine config.
 
-**Note:** `spannercg index` works without `--scip`, but symbol references then resolve by best-effort name matching instead of compiler-verified data. Answer quality may vary. For the full output of each onboarding command, see the [quick start](README.md#get-started).
+**Note:** `spannercg index` works without `--scip`, but symbol references then resolve by best-effort name matching instead of compiler-verified data. Answer quality may vary. For the full output of each onboarding command, see the [quick start](REFERENCE.md#get-started).
 
 ## View every repo in the dashboard
 
