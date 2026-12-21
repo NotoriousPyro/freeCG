@@ -287,6 +287,14 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v21 | 0 | 0 | 1594 | 0 |
 | v26 | 0 | 0 | 1593 | 0 |
 
+### Erlang
+
+- v27 adds [Erlang grammar sources](vendor/erlang/README.md) and routes modules, headers, escripts and OTP application resources. The parser matches the WASM ABI, state count, symbol names and field names. The original build revision is unknown.
+- Run `python -B baseline/polyglot.py --erlang` for [nine files across three states](../../baseline/erlang.json). All 30 nodes and 33 edges matched on initial index and rollback. During the edit Rust omitted one erroneous reference edge. The reference linked `halk:shade` to `chalk:shade` by suffix. Rust requires the complete module name. All other rows matched. Restart parsed zero files.
+- Callback hints come from the same syntax tree as declarations. Resolution requires a single behaviour declaring that callback name and arity. It links exported implementations with a cap of 24 targets. Implementations are still selected by name. The reference merges adjacent clauses with the same name, including overloads with different arities.
+- Rust uses token locations for calls at column zero, ignores strings and counts binary expressions as one argument. The reference text matcher can differ. Fuzzy spelling and arbitrary dynamic modules remain unsupported.
+- The Unicode probe cuts a signature at 200 UTF-16 units inside an emoji. JavaScript retains a lone high surrogate in memory. Both the TypeScript SQLite index and Rust persist U+FFFD.
+
 ### Nullable TypeScript constructors
 
 - A constant initialized with a conditional between a named constructor and null can supply a receiver for optional calls. Both branch orders work. Two competing constructors, shadowed classes and type-only imports are excluded.

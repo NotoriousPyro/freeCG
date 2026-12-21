@@ -6,7 +6,7 @@ import scip
 
 parser=argparse.ArgumentParser()
 groups=parser.add_mutually_exclusive_group()
-for label in ("jrust","cfamily","eight","markup","components","loaders","forms","terraform","tf-source","nix","solidity"):
+for label in ("jrust","cfamily","eight","markup","components","loaders","forms","terraform","tf-source","nix","solidity","erlang"):
     groups.add_argument("--"+label,dest="group",action="store_const",const=label)
 group=parser.parse_args().group or "polyglot"
 fixtures=r.fixtures/group
@@ -28,6 +28,10 @@ with tempfile.TemporaryDirectory() as tmp:
             (repo/path).write_bytes(subprocess.check_output(["git","show",revision+":"+path]))
     else:
         shutil.copytree(fixtures/"initial",repo)
+    if group=="erlang":
+        # JS can leave an unpaired surrogate at the 200-unit signature limit.
+        # Compare the actual SQLite value after UTF-8 conversion.
+        (repo/"clip.erl").write_text("-module(clip).\n-type tt() :: '"+chr(0x1f600)*200+"'.\n",encoding="utf8")
     scip.setup(repo,home)
     r.env=scip.env
     r.run(repo,"git","add",".")
@@ -54,6 +58,15 @@ with tempfile.TemporaryDirectory() as tmp:
         targets=sorted([e["kind"],*names[e["source"]],*names[e["target"]],e["metadata"]] for e in oracle[1] if e["kind"] in ("calls","imports"))
         if group=="tf-source":
             assert {path for path,name in names.values()}==set(files)
+            correction=[]
+        elif group=="erlang":
+            [signature]=[n["signature"] for n in oracle[0] if n["file_path"]=="clip.erl" and n["name"]=="tt"]
+            assert signature.endswith(chr(0xfffd)) and len(signature.encode("utf-16-le"))==400
+            module="chalk" if phase=="edits" else "ink"
+            targets=sorted([e["kind"],*names[e["source"]],*names[e["target"]],e["metadata"]] for e in oracle[1] if e["kind"]!="contains")
+            assert any(t[2]=="run" and t[3]==module+".erl" and t[4]=="shade" for t in targets),targets
+            assert sorted(t[3] for t in targets if "erlang-behaviour" in (t[5] or ""))==["chalk.erl","ink.erl"],targets
+            assert {t[3] for t in targets if t[1]=="studio.app.src"}=={"paint.erl","palette.erl"},targets
             correction=[]
         elif group=="solidity":
             parent="Panel" if phase=="edits" else "Canvas"
@@ -163,6 +176,15 @@ with tempfile.TemporaryDirectory() as tmp:
         assert all(first[k]==second[k] for k in ("nodes","edges","incoming","key"))
         assert r.rows(first["edges"])==r.rows(first["incoming"])
         actual=r.normalize(first)
+        if group=="erlang" and phase=="edits":
+            # The TS suffix matcher treats halk:shade as chalk:shade.
+            [src]=[i for i,v in names.items() if v==("paint.erl","external")]
+            [dst]=[i for i,v in names.items() if v==("chalk.erl","shade")]
+            false_call=dict(kind="calls",source=src,target=dst,line=10,column=20,
+                            provenance=None,metadata=json.dumps(
+                                dict(confidence=0.85,resolvedBy="qualified-name",refName="halk::shade"),separators=(",",":")))
+            assert oracle[1].count(false_call)==1
+            assert r.rows(actual[1])==r.rows(oracle[1])-r.rows([false_call])
         if group=="markup":
             # The upstream JSX heuristic matches a Razor tag to an unrelated
             # Shopify render by name. It disappears on incremental TS sync.
@@ -189,10 +211,13 @@ for phase,state in report.items():
         for table,counts in state[mode].items():
             extra=len(state["alias_edges"]) if mode=="native" and table=="edges" else 0
             missing=int(group=="markup" and table=="edges" and (mode=="native" or phase!="initial"))
+            if group=="erlang" and table=="edges" and phase=="edits" and mode=="native":
+                missing=1
             if group=="nix" and table=="edges" and mode=="sync" and phase!="initial":
                 missing=1
             assert counts["missing"]==missing and counts["extra"]==extra,(phase,mode,table,counts)
 if group=="markup": print("Confirmed unrelated Razor/Liquid false call on fresh TS. All other rows match.")
+elif group=="erlang": print("Confirmed TS suffix mismatch on halk:shade. All other Erlang graph rows matched.")
 elif group=="nix": print("Native matched fresh Nix graphs. TS sync dropped the option link on edit and rollback.")
 elif group!="polyglot": print(group,"targets and all graph rows matched across",len(report),"states.")
 else: print("Python AST corroborates two alias corrections in each state. All remaining graph rows match.")

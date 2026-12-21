@@ -78,10 +78,10 @@ fn project_node(stmt: &mut Statement<'_>, raw: &Value) -> Result<Option<Node>> {
 
 fn metadata(value: &Value) -> Option<String> {
     // Match JSON.stringify order, including callback and promoted edge fields.
-    let keys: &[&str] = if value["synthesizedBy"] == "nix-option-path" {
-        &["synthesizedBy", "optionPath", "registeredAt"]
-    } else {
-        &["confidence", "resolvedBy", "refName", "refKind", "fnRef"]
+    let keys: &[&str] = match value["synthesizedBy"].as_str() {
+        Some("nix-option-path") => &["synthesizedBy", "optionPath", "registeredAt"],
+        Some("erlang-behaviour") => &["synthesizedBy", "via", "registeredAt"],
+        _ => &["confidence", "resolvedBy", "refName", "refKind", "fnRef"],
     };
     if let Some(map) = value.as_object() {
         if (3..=keys.len()).contains(&map.len())

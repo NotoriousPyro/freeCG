@@ -24,6 +24,46 @@ fn unique<T>(mut items: impl Iterator<Item = T>) -> Option<T> {
     items.next().is_none().then_some(first)
 }
 
+/// File-path matching shared by Erlang includes and non-relative Solidity imports.
+/// Exact path wins, then a same-directory suffix, then proximity. Preserve
+/// extraction order on ties. A basename alone must be unique.
+fn file_path_hit<'a>(names: &Names<'a>, path: &str, spec: &str) -> Option<Hit<'a>> {
+    fn directory(path: &str) -> &str {
+        path.rsplit_once('/').map_or("", |(dir, _)| dir)
+    }
+    let files = names
+        .get(spec.rsplit('/').next()?)?
+        .iter()
+        .copied()
+        .filter(|n| n["kind"] == "file");
+    let hit = |node, confidence| Hit {
+        node,
+        strategy: "file-path",
+        confidence,
+    };
+    if let Some(node) = files
+        .clone()
+        .find(|n| n["qualifiedName"] == spec || n["filePath"] == spec)
+    {
+        return Some(hit(node, 0.95));
+    }
+    let suffix = files.clone().filter(|n| {
+        ["filePath", "qualifiedName"]
+            .iter()
+            .any(|key| n[*key].as_str().is_some_and(|s| s.ends_with(spec)))
+    });
+    if let Some(node) = suffix.min_by_key(|n| {
+        let target = n["filePath"].as_str().unwrap_or_default();
+        (
+            directory(target) != directory(path),
+            std::cmp::Reverse(ranking::proximity(path, target)),
+        )
+    }) {
+        return Some(hit(node, 0.85));
+    }
+    unique(files).map(|node| hit(node, 0.7))
+}
+
 fn identifier(name: &str) -> bool {
     !name.is_empty()
         && name.chars().enumerate().all(|(i, c)| {
@@ -205,6 +245,9 @@ fn named_binding<'a>(import: &'a Value, local: &str) -> Option<(&'a str, Binding
 mod ccpp;
 mod csharp;
 mod dynamic;
+mod erlang;
+mod erlang_behaviour;
+pub(crate) use erlang_behaviour::annotate_erlang;
 mod factories;
 mod go;
 mod java;
@@ -756,6 +799,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                 Some("nix") => nix_index
                     .as_ref()
                     .and_then(|index| index.resolve(files, path, site)),
+                Some("erlang") => erlang::resolve(files, local, path, file, site),
                 Some("solidity") => solidity::resolve(files, local, path, file, site),
                 Some("terraform") => terraform_index.resolve(path, site),
                 Some("csharp") => csharp::resolve(files, local, path, file, site),
@@ -781,7 +825,10 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                 .filter(|h| h.strategy == "exact-match" && h.confidence == 0.9)
             {
                 if let Some(name) = site["referenceName"].as_str() {
-                    if shared_names.contains(name) {
+                    let module_only = language == Some("erlang")
+                        && h.node["kind"] == "namespace"
+                        && (site["referenceKind"] == "implements" || erlang::app_resource(path));
+                    if !module_only && shared_names.contains(name) {
                         let target = h.node["filePath"].as_str().unwrap_or_default();
                         h.confidence = if ranking::proximity(path, target) >= 30 {
                             0.7
@@ -801,6 +848,10 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                     .push(site.clone());
             }
         }
+    }
+    if indexes.contains_key("erlang") {
+        let extra = erlang_behaviour::edges(files, &result.edges);
+        result.edges.extend(extra);
     }
     if nix_index.is_some() {
         result.edges.extend(nix_options::edges(files));

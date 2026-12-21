@@ -314,10 +314,10 @@
   {
     "language": "erlang",
     "extension": ".erl",
-    "native": false,
+    "native": true,
     "sample": "-module(greeter).\n-export([greet/1]).\n\ngreet(Name) ->\n    io:format(\"Hello, ~s~n\", [Name]).",
     "symbol": "greet",
-    "notes": "Fallback-only (wasm). Vendored WhatsApp/tree-sitter-erlang (ELP). Also .hrl, .escript (first-class shebang node), and OTP .app/.app.src via isErlangAppFile. Not in native kernel."
+    "notes": "Native WhatsApp/tree-sitter-erlang a4edabc (ABI 14). Also .hrl, .escript and OTP .app/.app.src."
   },
   {
     "language": "terraform",

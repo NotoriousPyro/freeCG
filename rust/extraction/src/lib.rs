@@ -1,5 +1,6 @@
 //! Native extraction only. A deferred file must use the TypeScript oracle.
 pub mod decode;
+mod erlang;
 mod forms;
 pub mod header;
 mod liquid;
@@ -11,6 +12,14 @@ pub mod resolve;
 mod sfc;
 mod solidity;
 mod terraform;
+
+pub fn erlang_language() -> tree_sitter::Language {
+    unsafe extern "C" {
+        fn tree_sitter_erlang() -> *const ();
+    }
+    // SAFETY: build.rs links the Erlang parser with a static ABI 14 language.
+    unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_erlang) }.into()
+}
 
 pub fn solidity_language() -> tree_sitter::Language {
     unsafe extern "C" {
@@ -39,6 +48,10 @@ pub fn terraform_language() -> tree_sitter::Language {
 use serde_json::Value;
 
 pub fn extract(path: &str, language: &str, content: &str) -> Result<Value, String> {
+    extract_native(path, language, content, false)
+}
+
+fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Result<Value, String> {
     match language {
         "vue" | "svelte" | "astro" => return sfc::extract(path, language, content),
         "pascal"
@@ -48,8 +61,9 @@ pub fn extract(path: &str, language: &str, content: &str) -> Result<Value, Strin
         {
             return forms::extract(path, content)
         }
-        "terraform" | "nix" | "solidity" => {
+        "terraform" | "nix" | "solidity" | "erlang" => {
             let grammar = match language {
+                "erlang" => erlang_language(),
                 "solidity" => solidity_language(),
                 "nix" => nix_language(),
                 _ => terraform_language(),
@@ -64,6 +78,13 @@ pub fn extract(path: &str, language: &str, content: &str) -> Result<Value, Strin
                 return Err(format!("defer: malformed {language} source"));
             }
             return match language {
+                "erlang" => {
+                    let mut result = erlang::extract(path, content, root)?;
+                    if hints {
+                        resolve::annotate_erlang(&mut result, content, root);
+                    }
+                    Ok(result)
+                }
                 "solidity" => solidity::extract(path, content, root),
                 "nix" => nix::extract(path, content, root),
                 _ => terraform::extract(path, content, root),

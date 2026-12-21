@@ -208,6 +208,17 @@ pub fn language(path: &str) -> Option<&'static str> {
         "yaml" | "yml" => Some("yaml"),
         "nix" => Some("nix"),
         "sol" => Some("solidity"),
+        "erl" | "hrl" | "escript" => Some("erlang"),
+        ext if ext.eq_ignore_ascii_case("app")
+            || (ext.eq_ignore_ascii_case("src")
+                && Path::new(path)
+                    .file_stem()?
+                    .to_str()?
+                    .to_ascii_lowercase()
+                    .ends_with(".app")) =>
+        {
+            Some("erlang")
+        }
         "tf" | "tfvars" | "tofu" => Some("terraform"),
         "twig" => Some("twig"),
         ext if ext.eq_ignore_ascii_case("dfm") || ext.eq_ignore_ascii_case("fmx") => Some("pascal"),
@@ -358,6 +369,11 @@ mod tests {
             Some("deep/nested/mod.luau")
         );
         for (path, expected) in [
+            ("main.erl", "erlang"),
+            ("types.hrl", "erlang"),
+            ("demo.escript", "erlang"),
+            ("test.APP.SRC", "erlang"),
+            ("test.app", "erlang"),
             ("unit/Editor.DFM", "pascal"),
             ("Palette.Fmx", "pascal"),
             ("one.py", "python"),
@@ -395,6 +411,7 @@ mod tests {
             assert_eq!(classified(path).unwrap().as_deref(), Some(path));
             assert_eq!(language(path), Some(expected));
         }
+        assert_eq!(language("other.src"), None);
         // Non-ASCII UTF-8 names are valid and kept verbatim.
         assert_eq!(
             classified("src/caf\u{e9}.ts").unwrap().as_deref(),

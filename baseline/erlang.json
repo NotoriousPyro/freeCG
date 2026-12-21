@@ -1,0 +1,383 @@
+{
+  "initial": {
+    "alias_edges": [],
+    "parsed": 9,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "demo.escript",
+        "main",
+        "paint.erl",
+        "run",
+        "{\"confidence\":0.95,\"resolvedBy\":\"qualified-name\",\"refName\":\"paint::run\"}"
+      ],
+      [
+        "calls",
+        "paint.erl",
+        "external",
+        "ink.erl",
+        "shade",
+        "{\"confidence\":0.95,\"resolvedBy\":\"qualified-name\",\"refName\":\"ink::shade\"}"
+      ],
+      [
+        "calls",
+        "paint.erl",
+        "run",
+        "ink.erl",
+        "shade",
+        "{\"confidence\":0.95,\"resolvedBy\":\"qualified-name\",\"refName\":\"ink::shade\"}"
+      ],
+      [
+        "calls",
+        "paint.erl",
+        "run",
+        "paint.erl",
+        "adjust",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"adjust\"}"
+      ],
+      [
+        "calls",
+        "palette.erl",
+        "dispatch",
+        "chalk.erl",
+        "shade",
+        "{\"synthesizedBy\":\"erlang-behaviour\",\"via\":\"palette:shade/1\",\"registeredAt\":\"palette.erl:5\"}"
+      ],
+      [
+        "calls",
+        "palette.erl",
+        "dispatch",
+        "ink.erl",
+        "shade",
+        "{\"synthesizedBy\":\"erlang-behaviour\",\"via\":\"palette:shade/1\",\"registeredAt\":\"palette.erl:5\"}"
+      ],
+      [
+        "implements",
+        "chalk.erl",
+        "chalk",
+        "palette.erl",
+        "palette",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"palette\"}"
+      ],
+      [
+        "implements",
+        "ink.erl",
+        "ink",
+        "palette.erl",
+        "palette",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"palette\"}"
+      ],
+      [
+        "imports",
+        "paint.erl",
+        "paint",
+        "paint.hrl",
+        "paint.hrl",
+        "{\"confidence\":0.95,\"resolvedBy\":\"file-path\",\"refName\":\"paint.hrl\"}"
+      ],
+      [
+        "imports",
+        "studio.app.src",
+        "studio.app.src",
+        "palette.erl",
+        "palette",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"palette\"}"
+      ],
+      [
+        "references",
+        "paint.erl",
+        "adjust",
+        "paint.hrl",
+        "OFFSET",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"OFFSET\"}"
+      ],
+      [
+        "references",
+        "studio.app.src",
+        "studio.app.src",
+        "paint.erl",
+        "paint",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"paint\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 30,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 33,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 30,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 33,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "edits": {
+    "alias_edges": [],
+    "parsed": 1,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "demo.escript",
+        "main",
+        "paint.erl",
+        "run",
+        "{\"confidence\":0.95,\"resolvedBy\":\"qualified-name\",\"refName\":\"paint::run\"}"
+      ],
+      [
+        "calls",
+        "paint.erl",
+        "external",
+        "chalk.erl",
+        "shade",
+        "{\"confidence\":0.85,\"resolvedBy\":\"qualified-name\",\"refName\":\"halk::shade\"}"
+      ],
+      [
+        "calls",
+        "paint.erl",
+        "run",
+        "chalk.erl",
+        "shade",
+        "{\"confidence\":0.95,\"resolvedBy\":\"qualified-name\",\"refName\":\"chalk::shade\"}"
+      ],
+      [
+        "calls",
+        "paint.erl",
+        "run",
+        "paint.erl",
+        "adjust",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"adjust\"}"
+      ],
+      [
+        "calls",
+        "palette.erl",
+        "dispatch",
+        "chalk.erl",
+        "shade",
+        "{\"synthesizedBy\":\"erlang-behaviour\",\"via\":\"palette:shade/1\",\"registeredAt\":\"palette.erl:5\"}"
+      ],
+      [
+        "calls",
+        "palette.erl",
+        "dispatch",
+        "ink.erl",
+        "shade",
+        "{\"synthesizedBy\":\"erlang-behaviour\",\"via\":\"palette:shade/1\",\"registeredAt\":\"palette.erl:5\"}"
+      ],
+      [
+        "implements",
+        "chalk.erl",
+        "chalk",
+        "palette.erl",
+        "palette",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"palette\"}"
+      ],
+      [
+        "implements",
+        "ink.erl",
+        "ink",
+        "palette.erl",
+        "palette",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"palette\"}"
+      ],
+      [
+        "imports",
+        "paint.erl",
+        "paint",
+        "paint.hrl",
+        "paint.hrl",
+        "{\"confidence\":0.95,\"resolvedBy\":\"file-path\",\"refName\":\"paint.hrl\"}"
+      ],
+      [
+        "imports",
+        "studio.app.src",
+        "studio.app.src",
+        "palette.erl",
+        "palette",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"palette\"}"
+      ],
+      [
+        "references",
+        "paint.erl",
+        "adjust",
+        "paint.hrl",
+        "OFFSET",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"OFFSET\"}"
+      ],
+      [
+        "references",
+        "studio.app.src",
+        "studio.app.src",
+        "paint.erl",
+        "paint",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"paint\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 30,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 33,
+        "missing": 1,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 30,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 33,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "rollback": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "demo.escript",
+        "main",
+        "paint.erl",
+        "run",
+        "{\"confidence\":0.95,\"resolvedBy\":\"qualified-name\",\"refName\":\"paint::run\"}"
+      ],
+      [
+        "calls",
+        "paint.erl",
+        "external",
+        "ink.erl",
+        "shade",
+        "{\"confidence\":0.95,\"resolvedBy\":\"qualified-name\",\"refName\":\"ink::shade\"}"
+      ],
+      [
+        "calls",
+        "paint.erl",
+        "run",
+        "ink.erl",
+        "shade",
+        "{\"confidence\":0.95,\"resolvedBy\":\"qualified-name\",\"refName\":\"ink::shade\"}"
+      ],
+      [
+        "calls",
+        "paint.erl",
+        "run",
+        "paint.erl",
+        "adjust",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"adjust\"}"
+      ],
+      [
+        "calls",
+        "palette.erl",
+        "dispatch",
+        "chalk.erl",
+        "shade",
+        "{\"synthesizedBy\":\"erlang-behaviour\",\"via\":\"palette:shade/1\",\"registeredAt\":\"palette.erl:5\"}"
+      ],
+      [
+        "calls",
+        "palette.erl",
+        "dispatch",
+        "ink.erl",
+        "shade",
+        "{\"synthesizedBy\":\"erlang-behaviour\",\"via\":\"palette:shade/1\",\"registeredAt\":\"palette.erl:5\"}"
+      ],
+      [
+        "implements",
+        "chalk.erl",
+        "chalk",
+        "palette.erl",
+        "palette",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"palette\"}"
+      ],
+      [
+        "implements",
+        "ink.erl",
+        "ink",
+        "palette.erl",
+        "palette",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"palette\"}"
+      ],
+      [
+        "imports",
+        "paint.erl",
+        "paint",
+        "paint.hrl",
+        "paint.hrl",
+        "{\"confidence\":0.95,\"resolvedBy\":\"file-path\",\"refName\":\"paint.hrl\"}"
+      ],
+      [
+        "imports",
+        "studio.app.src",
+        "studio.app.src",
+        "palette.erl",
+        "palette",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"palette\"}"
+      ],
+      [
+        "references",
+        "paint.erl",
+        "adjust",
+        "paint.hrl",
+        "OFFSET",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"OFFSET\"}"
+      ],
+      [
+        "references",
+        "studio.app.src",
+        "studio.app.src",
+        "paint.erl",
+        "paint",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"paint\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 30,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 33,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 30,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 33,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  }
+}

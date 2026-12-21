@@ -83,7 +83,7 @@ impl Extractor {
     ) -> Result<Value, String> {
         let native = || {
             if !hints || !matches!(language, "typescript" | "tsx" | "javascript" | "jsx") {
-                return crate::extract(path, language, source);
+                return crate::extract_native(path, language, source, hints);
             }
             let mut sites = codegraph_kernel::ScriptHints::default();
             let raw = codegraph_kernel::extract_script_with_hints(

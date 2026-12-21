@@ -20,49 +20,10 @@ fn hit<'a>(node: &'a Value, strategy: &'static str, confidence: f64) -> Option<H
     })
 }
 
-fn directory(path: &str) -> &str {
-    path.rsplit_once('/').map_or("", |(dir, _)| dir)
-}
-
 /// The same file first, otherwise the original order.
 fn call_site_first<'a>(path: &str, mut list: Vec<&'a Value>) -> Vec<&'a Value> {
     list.sort_by_key(|n| n["filePath"] != path);
     list
-}
-
-fn imported_file<'a>(names: &Names<'a>, path: &str, spec: &str) -> Option<Hit<'a>> {
-    let candidates: Vec<_> = pool(names, spec.rsplit('/').next()?)
-        .iter()
-        .copied()
-        .filter(|n| n["kind"] == "file")
-        .collect();
-    if let Some(&node) = candidates
-        .iter()
-        .find(|n| n["qualifiedName"] == spec || n["filePath"] == spec)
-    {
-        return hit(node, "file-path", 0.95);
-    }
-    let ends = |v: &Value| v.as_str().is_some_and(|s| s.ends_with(spec));
-    let mut suffixed: Vec<_> = candidates
-        .iter()
-        .copied()
-        .filter(|n| ends(&n["qualifiedName"]) || ends(&n["filePath"]))
-        .collect();
-    if suffixed.is_empty() {
-        return match candidates[..] {
-            [only] => hit(only, "file-path", 0.7),
-            _ => None,
-        };
-    }
-    let same = |n: &&Value| n["filePath"].as_str().map(directory) == Some(directory(path));
-    if suffixed.iter().any(same) {
-        suffixed.retain(same);
-    }
-    // `min_by_key` keeps the first of equal scores.
-    let node = suffixed
-        .into_iter()
-        .min_by_key(|n| -ranking::proximity(path, n["filePath"].as_str().unwrap_or_default()))?;
-    hit(node, "file-path", 0.85)
 }
 
 fn words(text: &str) -> Vec<String> {
@@ -168,7 +129,7 @@ pub(super) fn resolve<'a>(
             )?;
             hit(node, "file-path", 0.7)
         }
-        "imports" => imported_file(names, path, name).or_else(|| {
+        "imports" => super::file_path_hit(names, path, name).or_else(|| {
             let node = nodes(file).find(|n| n["kind"] == "import" && n["name"] == name)?;
             Some(Hit::qualified(node))
         }),

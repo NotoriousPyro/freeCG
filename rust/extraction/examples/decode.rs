@@ -3,6 +3,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let grammar = match std::env::args().nth(1).as_deref() {
         Some("--terraform-grammar") => Some(freecg_extraction::terraform_language()),
         Some("--solidity-grammar") => Some(freecg_extraction::solidity_language()),
+        Some("--erlang-grammar") => Some(freecg_extraction::erlang_language()),
         Some("--nix-grammar") => Some(freecg_extraction::nix_language()),
         _ => None,
     };
@@ -15,7 +16,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .collect();
         println!(
             "{}",
-            json!({"abi":lang.abi_version(),"kinds":kinds,"fields":fields})
+            json!({"abi":lang.abi_version(),"states":lang.parse_state_count(),"kinds":kinds,"fields":fields})
         );
         return Ok(());
     }

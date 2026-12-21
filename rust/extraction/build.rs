@@ -1,5 +1,5 @@
 fn main() {
-    for grammar in ["terraform", "nix", "solidity"] {
+    for grammar in ["terraform", "nix", "solidity", "erlang"] {
         let dir = std::path::Path::new("vendor").join(grammar);
         println!("cargo:rerun-if-changed={}", dir.display());
         let mut build = cc::Build::new();

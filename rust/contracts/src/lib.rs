@@ -5,7 +5,7 @@ use std::sync::atomic::AtomicBool;
 pub const VERSION: u32 = 1;
 /// Bump when the native file set or projected graph semantics change.
 /// This also participates in the checkout key and CI file fingerprint.
-pub const NATIVE_SCOPE: &str = "native-source-v26";
+pub const NATIVE_SCOPE: &str = "native-source-v27";
 pub type Id = String;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct View {

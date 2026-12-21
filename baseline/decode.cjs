@@ -33,7 +33,7 @@ for(const [path,sample] of [
     ["events.fmx","object A: TA\nOnA = Mod.Handler\nonclick = lower\nOnB = nil\nend"],
     ["collection.dfm","object A: TA\nItems = <\nNested = <\nend>\nOnInner = Leak\nend>\nOnShow = Seen\nend"]
 ]) cases.push({path,sample,language:"pascal",native:true});
-for (const language of ["terraform","nix"]) for (const phase of ["initial","edits"]) {
+for (const language of ["terraform","nix","erlang"]) for (const phase of ["initial","edits"]) {
     const dir="rust/extraction/fixtures/"+language+"/"+phase;
     for (const file of fs.readdirSync(dir,{recursive:true,withFileTypes:true}).filter(f=>f.isFile())) {
         const path=require("node:path").join(file.parentPath,file.name);
@@ -48,6 +48,7 @@ assert.equal(sources.length,11);
 for(const path of sources){
     cases.push({path,sample:git("show",revision+":"+path),language:"terraform",native:true});
 }
+cases.push({path:"broken.erl",language:"erlang",native:false,sample:"-module(broken).\nrun( -> ."});
 cases.push({path:"broken.sol",language:"solidity",native:false,sample:"contract Broken {"});
 cases.push({path:"broken.nix",language:"nix",native:false,sample:"let x = ; in {"});
 cases.push({path:"broken.tf",language:"terraform",native:false,sample:'resource "oops" {'});
@@ -66,11 +67,11 @@ async function main(){
     assert.equal(results.length,cases.length);
     await initGrammars();
     await loadGrammarsForLanguages(coverage.map(c=>c.language));
-    for(const language of ["terraform","nix","solidity"]){
+    for(const language of ["terraform","nix","solidity","erlang"]){
         const wasm=getParser(language).language;
         const nativeGrammar=JSON.parse(execFileSync("rust/target/release/examples/decode.exe",["--"+language+"-grammar"]));
         assert.deepEqual(nativeGrammar,{
-            abi:wasm.abiVersion,
+            abi:wasm.abiVersion,states:wasm.stateCount,
             kinds:Array.from({length:wasm.nodeTypeCount},(_,i)=>wasm.nodeTypeForId(i)??""),
             fields:Array.from({length:wasm.fieldCount},(_,i)=>wasm.fieldNameForId(i+1)??"")
         });
