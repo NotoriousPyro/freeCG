@@ -19,6 +19,7 @@ mod extractors;
 mod fnref;
 mod ambient;
 mod factory;
+mod import_array;
 use crate::textutil as util;
 
 use crate::buffers::{
@@ -208,7 +209,11 @@ pub fn extract_with_hints(
     // type annotation). Erroring files are rare (0-0.42% across express/
     // excalidraw/vscode) and per-file wasm fallback keeps routing graph-neutral
     // by construction; clean files — 99.6%+ — stay on the fast path.
-    if tree.root_node().has_error() {
+    // One known TypeScript cast is valid despite an inserted identifier.
+    if tree.root_node().has_error()
+        && !(language == "typescript"
+            && import_array::equivalent(&mut parser, tree.root_node(), source))
+    {
         return Err("defer: parse tree contains errors — wasm recovery is canonical".to_string());
     }
 

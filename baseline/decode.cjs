@@ -25,6 +25,8 @@ for(const phase of ['initial','edits']){
         }
     }
 }
+cases.push({path:"typed-array.ts",language:"typescript",native:true,
+    sample:"const emoji = '\u{1f680}'; const x = read() as unknown as import('./types').Item[];"});
 function normalized(obj){
     const data=JSON.parse(JSON.stringify(obj));
     delete data.durationMs;

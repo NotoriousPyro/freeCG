@@ -7,7 +7,9 @@ const {Client} = require('../../node_modules/.pgtest/node_modules/pg');
 const bin = path.resolve('node_modules/.pgtest/node_modules/@embedded-postgres/windows-x64/native/bin');
 const schema = path.join(__dirname, 'schema');
 const sql = file => fs.readFileSync(path.join(schema,file),'utf8').replace(/^\uFEFF/,'');
-const work = fs.mkdtempSync(path.join(require('node:os').tmpdir(),'freecg-pg-'));
+// Windows runners can supply an 8.3 TEMP alias. Provision the exact
+// canonical path the publisher checks against Git discovery.
+const work = fs.realpathSync.native(fs.mkdtempSync(path.join(require('node:os').tmpdir(),'freecg-pg-')));
 const data = path.join(work,'data');
 const pw = path.join(work,'pw');
 const config = {user:'postgres',database:'postgres',host:'127.0.0.1',port:0,password:randomBytes(24).toString('hex')};

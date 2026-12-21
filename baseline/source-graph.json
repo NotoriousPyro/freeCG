@@ -1,5 +1,6 @@
 {
   "revision": "b4f30132ff1c80596efc96154861bfd3c344b17d",
+  "extractor": "native",
   "files": 218,
   "restart_parsed": 0,
   "nodes": {
@@ -9,12 +10,12 @@
   },
   "edges": {
     "expected": 19712,
-    "missing": 1401,
+    "missing": 1400,
     "extra": 0
   },
   "missing_by_kind": {
     "imports": 111,
-    "calls": 1290
+    "calls": 1289
   },
   "extra_by_kind": {},
   "missing_by_strategy": {
@@ -22,13 +23,13 @@
     "calls/exact-match": 76,
     "calls/fuzzy": 39,
     "calls/import": 4,
-    "calls/instance-method": 1165,
+    "calls/instance-method": 1164,
     "imports/exact-match": 111
   },
   "extra_by_strategy": {},
   "missing_methods": {
     "confidence": {
-      "0.65": 66,
+      "0.65": 65,
       "0.7": 1099
     },
     "frequent": [
@@ -96,7 +97,7 @@
   },
   "matched_methods": {
     "confidence": {
-      "0.65": 12,
+      "0.65": 13,
       "0.7": 41,
       "0.8": 7,
       "0.9": 346
@@ -131,6 +132,10 @@
         8
       ],
       [
+        "store.close",
+        8
+      ],
+      [
         "store.setMetadata",
         8
       ],
@@ -140,10 +145,6 @@
       ],
       [
         "r.bytes",
-        7
-      ],
-      [
-        "store.close",
         7
       ],
       [

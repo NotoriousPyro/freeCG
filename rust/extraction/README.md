@@ -11,7 +11,7 @@ python -B baseline/recovery.py --js
 ```
 
 The first comparison covers the 41 language samples in coverage/coverage.json
-and 80 additional source samples. The native decoder matched 107. The local
+and 81 additional source samples. The native decoder matched 108. The local
 adapter passed all 14 explicit deferrals to the WASM reference, including
 the two syntax-error cases. This verifies the adapter against the same
 reference extractor, without establishing native support for those inputs.
@@ -251,10 +251,15 @@ python -B baseline/source_graph.py
 
 Both use the 218 .ts files under src at b4f30132ff1c80596efc96154861bfd3c344b17d.
 The first compares ordered extraction outputs after dropping timings and
-node update timestamps. It matched 217 natively. The remaining file,
-src/db/spanner-push.ts, deferred to the local WASM adapter and matched.
-The WASM tree reports a missing identifier on line 525 at the array type
-following an import expression. Keep recovery enabled for this comparison.
+node update timestamps. All 218 files matched natively under v18. The comparison
+fails on any deferral. In src/db/spanner-push.ts at line 525, tree-sitter
+treats the array suffix of a TypeScript import type cast as an empty
+element access. TypeScript reports no syntax diagnostics. The kernel
+accepts only this missing-index shape and checks every node kind, field,
+missing flag and UTF-16 span against a second parse. Other error shapes
+still defer. The extra work is bounded to inputs up to 4 MiB.
+Native resolution now recovers the compiler-confirmed store.close call
+in this file. Full graph parity remains open.
 See [source-parity.json](../../baseline/source-parity.json).
 
 The second builds a temporary Git repository from just those sources.
@@ -276,6 +281,7 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v9 | 0 | 0 | 1333 | 0 |
 | v10 | 0 | 0 | 1409 | 0 |
 | v17 | 0 | 0 | 1401 | 0 |
+| v18 | 0 | 0 | 1400 | 0 |
 
 The reference contains 5395 nodes and 19712 edges. v4 recognizes type-only
 named imports. An initial approach reported 58 additional import edges
@@ -478,7 +484,7 @@ and reuses parent information for variable declarations. Tests exercise
 
 For the paired Windows run, the pre-change probe was built with the
 same full digest logic and saved locally in the ignored target directory.
-Use a saved earlier binary for the three-way run.
+Use the pre-v18 probe and a saved earlier binary for the three-way run. The v18 raw digest includes the newly supported file.
 
 ```powershell
 python -B baseline/syntax_cost.py --previous rust/target/syntax_v10.exe --output baseline/syntax-paired.json
@@ -524,7 +530,7 @@ The full comparison still exits with status 1.
 
 To reproduce the cost probe, build the release syntax_cost example on
 fa450bd, retain its executable under rust/target/syntax_v16.exe, rebuild
-the current example and run the following from the repository root.
+the example on b451049 and run the following from the repository root.
 
 ```powershell
 python -B baseline/syntax_cost.py --previous rust/target/syntax_v16.exe --compare-hint-changes --output baseline/syntax-v17.json

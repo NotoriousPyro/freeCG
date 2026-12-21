@@ -1,4 +1,4 @@
-"""Compare pinned TypeScript source graphs including local fallback and restart."""
+"""Compare pinned TypeScript source graphs with native extraction and restart."""
 import json, subprocess, tempfile, io, zipfile
 from collections import Counter
 from pathlib import Path
@@ -29,13 +29,13 @@ with tempfile.TemporaryDirectory() as tmp:
     r.run(repo,"git","commit","-qm","pinned TypeScript sources")
     r.run(repo,r.node,r.cli,"index","-q")
     oracle=r.graph(repo)
-    first=json.loads(r.run(root,r.exe,root,mode="fallback"))
-    second=json.loads(r.run(root,r.exe,root,mode="fallback"))
+    first=json.loads(r.run(root,r.exe,root,mode="native"))
+    second=json.loads(r.run(root,r.exe,root,mode="native"))
     assert first["parsed"]==len(paths) and second["parsed"]==0 and second["reused"]
     assert all(first[k]==second[k] for k in ["nodes","edges","incoming","key"])
     assert r.rows(first["incoming"])==r.rows(first["edges"])
     actual=r.normalize(first)
-    report=dict(revision=revision,files=len(paths),restart_parsed=second["parsed"],**r.compare(oracle,actual))
+    report=dict(revision=revision,extractor="native",files=len(paths),restart_parsed=second["parsed"],**r.compare(oracle,actual))
     left,right=r.rows(oracle[1]),r.rows(actual[1])
     report["missing_by_kind"]=types(left-right)
     report["extra_by_kind"]=types(right-left)

@@ -66,6 +66,7 @@ async function main(){
     }
     fs.writeFileSync('baseline/source-parity.json',JSON.stringify(report,null,2)+'\n');
     console.log({...report,deferred:Object.keys(report.deferred).length,differences:Object.keys(report.differences).length});
-    if(report.matched+Object.keys(report.deferred).length!==rows.length) process.exitCode=1;
+    assert.equal(rows.length,218);
+    assert.equal(report.matched,rows.length,'all pinned TypeScript files must match natively');
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

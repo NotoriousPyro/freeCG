@@ -6,7 +6,7 @@
       "same_declaration": 346
     },
     "matched/0.65": {
-      "same_declaration": 12
+      "same_declaration": 13
     },
     "matched/0.7": {
       "same_declaration": 41
@@ -22,7 +22,7 @@
     },
     "missing/0.65": {
       "other_declaration": 43,
-      "same_declaration": 9,
+      "same_declaration": 8,
       "no_signature": 5,
       "standard_library": 9
     }
@@ -66,14 +66,6 @@
     }
   },
   "supportedMisses": [
-    {
-      "file": "src/db/spanner-push.ts",
-      "line": 85,
-      "column": 10,
-      "name": "store.close",
-      "location": "src/db/spanner-store.ts:527:2",
-      "receiver": "SpannerStore"
-    },
     {
       "file": "src/registry/drop-repo.ts",
       "line": 130,

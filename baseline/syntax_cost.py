@@ -49,7 +49,7 @@ for i in range(args.pairs):
             digest=checksum
             data=json.loads(result)
             deferred=[r["deferred"] for r in data if "deferred" in r]
-            assert len(data)==218 and len(deferred)==1
+            assert len(data)==218 and not deferred, deferred
         assert digest==checksum,(mode,i)
         runs.append(dict(pair=i,mode=mode,ns=elapsed,private=mem.private,peak_ws=mem.peak_wset))
 if args.compare_hint_changes:

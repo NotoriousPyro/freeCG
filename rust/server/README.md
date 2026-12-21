@@ -71,7 +71,7 @@ environment. The TCP transport ignores FREECG_PRINCIPAL.
 
 Run freecg-ingest separately on the host. Set FREECG_WRITER_DATABASE to
 the publisher connection string and FREECG_SOURCES to a private authorization
-file. Each repository entry fixes the absolute checkout, private cache,
+file. Each repository entry fixes the canonical absolute checkout (expand Windows short names first), private cache,
 separate scratch directory, job token digest, exact approved HEAD commit and
 expected and next revisions. Provision all directories beforehand. Use a
 separate publisher token. The following values are illustrative.
