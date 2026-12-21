@@ -6,7 +6,7 @@ for the files.language and files.scip_doc_hash grants. Use the same pinned refer
 
 ```powershell
 cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-postgres --example check
-cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-server -p freecg-sync --all-features --bins
+cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-server -p freecg-sync -p freecg-cli --all-features --bins
 cargo test --manifest-path rust/Cargo.toml --release --locked -p freecg-sync --all-features
 node rust/postgres/test.cjs --restart --rust --server --ingest --sync --sync-report
 ```
@@ -27,6 +27,9 @@ native isolation before replacing it with a valid private edit. See
 readable separately.
 
 ## Local use
+
+The [freecg CLI](../cli/README.md#server-and-offline-use) offers the same operations and queries the result. The commands below
+remain for tests and inspection.
 
 Use the loopback service described in ../server/README.md with a protected
 tunnel for remote use. Supply FREECG_TOKEN in the client environment.

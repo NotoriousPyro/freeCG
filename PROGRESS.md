@@ -20,7 +20,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 |08 Team API|Local fixture gate verified|Authenticated loopback queries, bounded edges, opt-in source, approved Git commits, retry, rollback, revocation and four sessions passed. See rust/server/README.md and baseline/network.json. No public deployment or sustained capacity claim|
 |09 Sync|Local fixture gate verified|Full 126,121 application bytes, one-file delta 63,198, unchanged 482. Drop, corruption, revocation, offline restart, rollback, private overlay rebase and clean TypeScript graph parity passed. See rust/sync/README.md and baseline/sync.json. Whole graph in memory, manual retention, native overlay limits|
 |10 Extraction|Active|218/218 TypeScript files match. Full graph parity remains open. [Results and next steps](#goal-10-extraction)|
-|11 Native CLI and MCP|Local pilot active|[Rust CLI](rust/cli/README.md) passed on Windows. Linux replay pending. Goal 10 still blocks cutover.|
+|11 Native CLI and MCP|Local, server and offline pilot active|[Rust CLI](rust/cli/README.md) passed on Windows. Linux covers local use only. Goal 10 still blocks cutover.|
 |12 Release readiness|Pending|09 through 11, then paired CSR on/off across local and server workloads (baseline/DECISIONS.md) and full release checks|
 
 ## Goal 10. Extraction
@@ -31,7 +31,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - **Coverage** includes 41 languages in the [inventory](rust/extraction/coverage/coverage.json). All 41 inventory samples ran natively. Across the full suite 206 matched natively and 15 matched through fallback.
 - **Typed map cost** split [12 paired runs](baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
 - **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.
-- **Local verification** passed 330 workspace tests, 22 kernel tests and both SQLite fixture sets.
+- **Local verification** passed 340 workspace tests, 22 kernel tests and both SQLite fixture sets.
 - **Full graph parity still fails.** All 5,395 nodes match. Rust omits 1,598 reference edges and adds none. See the [graph comparison](baseline/source-graph.json).
 
 ### Remaining work
@@ -73,5 +73,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 ## Goal 11. Native CLI and MCP
 
 - **Local pilot** supports index, status, search, node, callers and callees. The [command guide](rust/cli/README.md) describes JSON output and compatibility limits.
-- **Windows** passed nine query tests and a Git-only PATH replay with restarts, linked checkouts, malformed input and rollback. Linux runs in the existing workspace job.
-- **Remaining** work includes search parity, configuration migration, remote and sync modes, MCP and session replay. Measure ranking and context assembly separately from traversal.
+- **Windows** passed nine query tests and a Git-only PATH replay with restarts, linked checkouts, malformed input and rollback. The same replay passed on hosted Linux at ec668c6.
+- **Server mode** lists, searches and reads nodes and calls over the authenticated loopback service. Results matched direct server replies. Denied grants, wrong generations and hostile replies failed without printing a token.
+- **Offline mode** fetched a full graph and a delta, then answered queries without a token after access was revoked. Private checkout edits and rollback passed. These network checks run on Windows only.
+- **Remaining** work includes search parity, configuration migration, MCP and session replay. Measure ranking and context assembly separately from traversal.

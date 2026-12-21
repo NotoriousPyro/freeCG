@@ -23,6 +23,8 @@ module.exports = async (work, reader, config) => {
     try {
         const [line]=await Promise.race([once(lines,"line"),closed.then(()=>{throw Error("listener exited")})]);
         const port=Number(line);
+        // Before sync, which rewrites the grants.
+        await require("../cli/tests/network/index.cjs")({port,token,otherToken});
         if(process.argv.includes("--sync")) {
             const saved=fs.readFileSync(grants);
             try {await require("../sync/test.cjs")({work,port,token,grants,config});}

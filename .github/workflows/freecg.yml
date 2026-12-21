@@ -85,7 +85,7 @@ jobs:
           python -m pip install psutil==7.2.2
           npm install --prefix node_modules/.pgtest --ignore-scripts --no-audit --no-fund '@embedded-postgres/windows-x64@17.12.0-beta.19' pg@8.23.1
           cargo +stable build --manifest-path rust/Cargo.toml --release --locked -p freecg-postgres --example check
-          cargo +stable build --manifest-path rust/Cargo.toml --release --locked -p freecg-server -p freecg-sync --all-features --bins
+          cargo +stable build --manifest-path rust/Cargo.toml --release --locked -p freecg-server -p freecg-sync -p freecg-cli --all-features --bins
           python baseline/replay.py baseline/run-sqlite
           python baseline/verify.py baseline/run-sqlite baseline/evidence
           python baseline/replay.py baseline/run-language --language

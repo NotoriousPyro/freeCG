@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 pub mod apply;
+pub mod client;
 pub mod export;
 pub const VERSION: u32 = 1;
 pub const CHUNK: usize = 32768;

@@ -13,3 +13,4 @@ freecg-contracts = { path = "../contracts" }
 freecg-overlay = { path = "../overlay", features = ["native"] }
 freecg-worktrees = { path = "../worktrees" }
 serde_json = "1"
+freecg-sync = { path = "../sync" }

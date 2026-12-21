@@ -250,6 +250,7 @@ version = "0.1.0"
 dependencies = [
  "freecg-contracts",
  "freecg-overlay",
+ "freecg-sync",
  "freecg-worktrees",
  "serde_json",
 ]

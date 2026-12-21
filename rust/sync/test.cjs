@@ -74,13 +74,45 @@ module.exports=async ({work,port,token,grants,config})=>{
     const fetch=(cache,g)=>invoke(cache,"fetch",proxy.address().port,g);
     const read=()=>invoke("local","offline");
     const overlay=()=>invoke("local","offline",path.join(work,"checkout"));
+    // The combined CLI must agree with the sync executable's own cache.
+    const cliCache=path.join(work,"cli-sync");
+    fs.mkdirSync(cliCache);
+    const cli=async (args,key)=>{
+        const env={...process.env,FREECG_EXTRACTOR:"invalid"};
+        delete env.FREECG_TOKEN;
+        if(key)env.FREECG_TOKEN=key;
+        const {stdout}=await exec(path.resolve("rust/target/release/freecg.exe"),
+            [...args,"--cache",cliCache,"--repository","project"],{windowsHide:true,timeout:15000,env});
+        return JSON.parse(stdout);
+    };
+    const cliFetch=g=>cli(["fetch","--port",String(proxy.address().port),"--generation",String(g)],token);
+    // No token here, so these can only read local data.
+    const cliRead=async (...extra)=>{
+        const {nodes}=await cli(["search","target","--limit","1",...extra]);
+        assert.equal(nodes[0].name,"target");
+        const {node}=await cli(["node",nodes[0].id,...extra]);
+        assert.deepEqual(node,nodes[0]);
+        return {node,calls:await cli(["callees",node.id,...extra])};
+    };
+    const cliCheck=async ()=>{
+        const got=await cliRead();
+        assert.deepEqual(got.node,(await read()).nodes.find(n=>n.id===got.node.id));
+        assert.equal(got.calls.edges.length,1);
+        assert.equal(got.calls.nodes[0].id,got.calls.edges[0].target);
+        return got;
+    };
     try{
+        await assert.rejects(cli(["search","target"]),/no usable freeCG data/);
+        await assert.rejects(cli(["rollback"]),/no usable freeCG data/);
+        assert.deepEqual(fs.readdirSync(cliCache),[]);
         allow(true);
         await visible(1);
         const cold=await fetch("local",1);
         await fetch("pair",1);
         assert.equal(cold.delta,false);
         compare(work,await read());
+        assert.equal((await cliFetch(1)).delta,false);
+        const cliFirst=await cliCheck();
         const privateEdit=async g=>{
             const state=await overlay();
             assert.equal(state.generation,g);
@@ -104,6 +136,14 @@ module.exports=async ({work,port,token,grants,config})=>{
             fs.writeFileSync(path.join(work,"checkout","private.jsx"),"export function privateView(){return <b/>}\n");
         }
         await privateEdit(1);
+        const cliPrivate=async ()=>{
+            const checkout=["--repo",path.join(work,"checkout")];
+            const {nodes}=await cli(["search","dirtyTarget","--limit","1",...checkout]);
+            assert.equal(nodes[0].name,"dirtyTarget");
+            assert.deepEqual(await cli(["node",cliFirst.node.id,...checkout]),{node:null});
+            assert.notEqual((await cli(["search","dirtyTarget"])).nodes[0]?.name,"dirtyTarget");
+        };
+        await cliPrivate();
         await visible(2);
         fault="drop";
         await assert.rejects(fetch("local",2),/interrupted|reset|forcibly closed/i);
@@ -119,11 +159,21 @@ module.exports=async ({work,port,token,grants,config})=>{
         assert.equal(resumed.resumed,1);
         const delta=await fetch("pair",2);
         assert.equal(delta.delta,true);
+        // The server retains one transfer, so a full download evicts this delta.
+        assert.equal((await cliFetch(2)).delta,true);
         const full=await fetch("fresh",2);
         assert.equal(full.delta,false);
         assert.ok(delta.wire<full.wire);
         allow(false);
+        await assert.rejects(cliFetch(2),/rejected/);
         compare(work,await read());
+        const cliSecond=await cliCheck();
+        assert.notDeepEqual(cliSecond.calls,cliFirst.calls);
+        await cliPrivate();
+        assert.deepEqual(await cli(["rollback"]),{rolledBack:true});
+        assert.deepEqual(await cliRead(),cliFirst);
+        assert.deepEqual(await cli(["rollback"]),{rolledBack:true});
+        assert.deepEqual(await cliRead(),cliSecond);
         await privateEdit(2);
         assert.equal((await overlay()).reused,true);
         await invoke("local","rollback");
