@@ -29,25 +29,27 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 - **Extraction** matched [218/218 pinned files](baseline/source-parity.json) natively. Restart parsed zero files.
 - **Coverage** includes 41 languages in the [inventory](rust/extraction/coverage/coverage.json). All 41 inventory samples ran natively. Across the full suite 206 matched natively and 15 matched through fallback.
+- **Typed map cost** split [12 paired runs](baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
 - **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.
-- **Local verification** passed 319 workspace tests, 20 kernel tests and both SQLite fixture sets.
-- **Full graph parity still fails.** All 5,395 nodes match. Rust omits 1,593 reference edges and adds none. See the [graph comparison](baseline/source-graph.json).
+- **Local verification** passed 320 workspace tests, 21 kernel tests and both SQLite fixture sets.
+- **Full graph parity still fails.** All 5,395 nodes match. Rust omits 1,592 reference edges and adds none. See the [graph comparison](baseline/source-graph.json).
 
 ### Remaining work
 
-- Resolve [13 compiler-supported method calls](baseline/method-audit.json). All 414 retained instance-method targets agree with the compiler.
+- Resolve [12 compiler-supported method calls](baseline/method-audit.json). All 415 retained instance-method targets agree with the compiler.
 - Investigate [126 standard-library calls](baseline/call-audit.json) that both engines still link to project methods.
 - Expand [language coverage](rust/extraction/language-audit/README.md) beyond samples, verify directory ordering and test real compiler data.
 - Keep the TypeScript reference executable until parity is demonstrated. Goal 11 depends on this work.
 
 ### Verified differences
 
+- Rust now follows the declared map value type to `FileWatcher.ingestEventForTests` at [watcher.ts line 995](src/sync/watcher.ts#L995). The TypeScript compiler confirmed the target.
 - [ArkTS](baseline/arkts.json) kept a state callback that TypeScript sync lost. In a [name collision](baseline/ark-collision.json), Rust chose the ArkTS struct while TypeScript chose a Svelte component.
 - [VB.NET](baseline/vbnet.json) matched all 16 nodes. After changing the declared type, Rust followed `RedBrush.Shade` while TypeScript kept `BlueBrush.Shade`.
 - [Delphi](baseline/pascal.json) matched fresh graphs across all four states. Rust restored the handler and unit-to-form link after deletion. TypeScript sync lost the latter.
 - [Erlang](baseline/erlang.json) matched all 30 nodes. Rust rejected one incorrect link from `halk:shade` to `chalk:shade` during an edit.
 - [Nix](baseline/nix.json) matched all 30 nodes and 29 edges in three fresh graphs. TypeScript sync lost one option link after edit and rollback.
-- The 1,593 omitted edges comprise 1,482 calls and [111 built-in fs imports](baseline/import-audit.json) that TypeScript links to one unrelated constant.
+- The 1,592 omitted edges comprise 1,481 calls and [111 built-in fs imports](baseline/import-audit.json) that TypeScript links to one unrelated constant.
 - Rust removed 200 incorrect collection links and 76 callback links while retaining all 3,450 compiler-confirmed exact calls.
 - Of 861 differing declaration positions, 81 share a binding or function value and 158 point to declared implementations.
 

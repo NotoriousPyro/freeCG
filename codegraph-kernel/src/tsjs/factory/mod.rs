@@ -15,6 +15,7 @@ struct Factory {
 enum Binding<'a> {
     Loader(&'a str),
     Factory(Factory),
+    MapValue(usize, &'a str),
     NestedFunction(u32),
     Parameter,
     Other,
@@ -89,6 +90,23 @@ fn awaited_result(decl: Node<'_>, source: &str) -> Option<Factory> {
         callee: format!("{owner}.{property}"),
         awaited: true,
     })
+}
+
+// A module-level const with an explicit value type is stable across closures.
+// Leave nested, annotated or structurally typed maps to the compiler.
+fn map_value<'a>(parent: Node<'_>, decl: Node<'_>, source: &'a str) -> Option<Binding<'a>> {
+    let value = decl.child_by_field_name("value")?;
+    if value.kind() != "new_expression"
+        || parent.child_by_field_name("kind")?.kind() != "const"
+        || decl.child_by_field_name("type").is_some()
+        || &source[value.child_by_field_name("constructor")?.byte_range()] != "Map"
+    {
+        return None;
+    }
+    let args = value.child_by_field_name("type_arguments")?;
+    let ty = args.named_child(1)?;
+    (args.named_child_count() == 2 && ty.kind() == "type_identifier")
+        .then(|| Binding::MapValue(decl.end_byte(), &source[ty.byte_range()]))
 }
 
 fn initializer(parent: Node<'_>, decl: Node<'_>, source: &str) -> Option<Factory> {
@@ -332,6 +350,7 @@ pub(super) fn factories(
         return Vec::new();
     }
     let mut collections = super::collections::Collections::new(source);
+    let mut map_import = false;
     let mut scopes = vec![Scope::default()];
     let mut calls = Vec::new();
     // Retain only the active ancestor chain. A wide block needs no
@@ -433,6 +452,15 @@ pub(super) fn factories(
             }
         }
         match kind {
+            // The walker already records other module bindings. Conservatively
+            // reject imports mentioning Map, including renamed imports.
+            "import_statement" if scope == 0 && !map_import => {
+                let clause = &source[node.byte_range()];
+                map_import = clause.contains("Map")
+                    && clause
+                        .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '$')
+                        .any(|part| part == "Map");
+            }
             "variable_declarator" => {
                 let Some(&(parent, _)) = ancestors.last() else {
                     return Vec::new();
@@ -442,11 +470,16 @@ pub(super) fn factories(
                 if let Some(pattern) = node.child_by_field_name("name") {
                     if pattern.kind() == "identifier" {
                         if let Some(name) = source.get(pattern.byte_range()) {
-                            scopes[target].bindings.insert(
-                                name,
+                            let map = if scope == 0 && !map_import {
+                                map_value(parent, node, source)
+                            } else {
+                                None
+                            };
+                            let binding = map.unwrap_or_else(|| {
                                 initializer(parent, node, source)
-                                    .map_or(Binding::Other, Binding::Factory),
-                            );
+                                    .map_or(Binding::Other, Binding::Factory)
+                            });
+                            scopes[target].bindings.insert(name, binding);
                         }
                     } else {
                         mask(&mut scopes[target], pattern, source);
@@ -539,6 +572,7 @@ pub(super) fn factories(
         }
     }
 
+    let builtin_map = !map_import && !scopes[0].bindings.contains_key("Map");
     if let Some(scan) = collections {
         *collection_calls = scan.finish(source);
     }
@@ -597,6 +631,34 @@ pub(super) fn factories(
             }
             // Lookup the factory owner in the initializer's scope.
             // A parameter or local variable masks an outer class/import.
+            if builtin_map && !factory.awaited {
+                if let Some(map) = factory.callee.strip_suffix(".get") {
+                    let mut lookup = scope;
+                    loop {
+                        if let Some(entry) = scopes[lookup].bindings.get(map) {
+                            if let Binding::MapValue(ready, ty) = entry {
+                                if *ready < factory.ready {
+                                    budget = budget.checked_sub(name.len() + ty.len() + 4)?;
+                                    return Some((
+                                        row as u32 + 1,
+                                        column,
+                                        name.to_owned(),
+                                        format!("new {ty}"),
+                                        false,
+                                        None,
+                                        None,
+                                    ));
+                                }
+                            }
+                            break;
+                        }
+                        let Some(parent) = scopes[lookup].parent else {
+                            break;
+                        };
+                        lookup = parent;
+                    }
+                }
+            }
             let constructor = factory.callee.strip_prefix("new ");
             let owner = constructor.unwrap_or(factory.callee.split('.').next()?);
             let mut module = None;
@@ -664,6 +726,25 @@ mod tests {
             .into_iter()
             .map(|(l, c, r, f, a, _, _)| (l, c, r, f, a))
             .collect()
+    }
+
+    #[test]
+    fn typed_map_values_respect_shadowing() {
+        let source = r#"
+            class Watcher { refresh() {} }
+            const byId = new Map<string, Watcher>();
+            function good() { const w = byId.get("a"); w?.refresh(); }
+            function hidden(byId: any) { const w = byId.get("a"); w.refresh(); }
+            const others = new Map<string, Watcher | Other>();
+            const x = others.get("a"); x?.refresh();
+        "#;
+        let calls = collect("typescript", source);
+        assert_eq!(calls.iter().filter(|c| c.3 == "new Watcher").count(), 1);
+        for prefix in ["class Map<K,V> {} ", "import { Map } from './local'; "] {
+            assert!(!collect("typescript", &format!("{prefix}{source}"))
+                .iter()
+                .any(|c| c.3 == "new Watcher"));
+        }
     }
 
     #[test]

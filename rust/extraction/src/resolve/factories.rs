@@ -244,6 +244,30 @@ pub(super) fn resolve<'a>(
 mod tests {
     use super::*;
     #[test]
+    fn map_lookup_rebinds_the_value_method_on_each_snapshot() {
+        use crate::local::Extractor;
+        let parse = |source: &str| {
+            Extractor::Native
+                .extract_for_resolution("main.ts", "typescript", source)
+                .unwrap()
+        };
+        for (method, expected) in [("tick() {}", 1), ("static tick() {}", 0), ("stop() {}", 0)] {
+            let data = parse(&format!(
+                "class Watcher {{ {method} }}
+                 const live = new Map<string, Watcher>();
+                 function fire() {{ const w = live.get('a'); if (w) w.tick(); }}"
+            ));
+            let files = super::super::Files::from([("main.ts".into(), data)]);
+            let links = super::super::resolve(&files);
+            let hits = links
+                .edges
+                .iter()
+                .filter(|e| e["metadata"]["refName"] == "w.tick");
+            assert_eq!(hits.count(), expected, "{method}");
+        }
+    }
+
+    #[test]
     fn nullable_constructor_rebinds_only_the_imported_class() {
         use crate::local::Extractor;
         let parse = |path: &str, source: &str| {

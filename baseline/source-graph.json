@@ -10,16 +10,16 @@
   },
   "edges": {
     "expected": 19712,
-    "missing": 1593,
+    "missing": 1592,
     "extra": 0
   },
   "edge_sha256": {
     "reference": "341f46163cfc70ceb82430eb443803067b95a8ecd763611f9f06b39196323c6c",
-    "native": "13c36069cb2f52b0188df7f5074abde684fd5dc4dca2c57a2344e69197cca4fd"
+    "native": "8e32080ff566355f8c6a912c8b564a3577c98e4da3ac711ed6b656c17f396bc6"
   },
   "missing_by_kind": {
     "imports": 111,
-    "calls": 1482
+    "calls": 1481
   },
   "extra_by_kind": {},
   "missing_by_strategy": {
@@ -27,14 +27,14 @@
     "calls/exact-match": 276,
     "calls/fuzzy": 39,
     "calls/import": 4,
-    "calls/instance-method": 1157,
+    "calls/instance-method": 1156,
     "imports/exact-match": 111
   },
   "extra_by_strategy": {},
   "missing_methods": {
     "confidence": {
       "0.65": 62,
-      "0.7": 1095
+      "0.7": 1094
     },
     "frequent": [
       [
@@ -102,7 +102,7 @@
   "matched_methods": {
     "confidence": {
       "0.65": 16,
-      "0.7": 45,
+      "0.7": 46,
       "0.8": 7,
       "0.9": 346
     },

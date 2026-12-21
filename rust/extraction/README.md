@@ -285,6 +285,23 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v20 | 0 | 0 | 1394 | 0 |
 | v21 | 0 | 0 | 1594 | 0 |
 | v26 | 0 | 0 | 1593 | 0 |
+| v34 | 0 | 0 | 1592 | 0 |
+
+### Typed map results
+
+- v34 follows immutable module-level bindings to `new Map<K, T>()` with a single named value type. A later `const item = map.get(key)` can supply that type to an instance call. The existing resolver requires a unique class and method in the current graph.
+- The compiler confirmed `w.ingestEventForTests` at src/sync/watcher.ts line 995. Tests cover shadowed collections, custom Map constructors, union value types, deleted methods and static replacements.
+- A module binding or import named Map disables this inference. The syntax pass cannot prove that the standard library has no ambient overrides.
+
+The [first implementation](../../baseline/syntax-v34.json) expanded the collection scan to 26 additional files. Its median was 583.4 ms against 575.2 ms for 139acaa. It lost eight of 12 pairs. The final implementation uses existing module bindings and checks import clauses.
+
+The [second measurement](../../baseline/syntax-v34-scoped.json) split 12 pairs evenly. The median was 570.5 ms against 569.4 ms. Median private bytes decreased by 128 KiB and median peak working set decreased by 178 KiB. Both trials produced identical raw graph and hint digests for the two implementations. These measurements do not establish a speedup or a stable memory reduction.
+
+For the second measurement, save the release syntax_cost.exe from 139acaa as `rust/target/syntax_139acaa.exe` before building the current release examples. Run from the repository root on Windows.
+
+```powershell
+python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --compare-hint-changes --pairs 12 --output baseline/syntax-v34-scoped.json
+```
 
 ### Objective-C and ArkTS
 
@@ -328,8 +345,8 @@ It does not compare persisted unresolved rows or exercise server fallback.
 ### Nullable TypeScript constructors
 
 - A constant initialized with a conditional between a named constructor and null can supply a receiver for optional calls. Both branch orders work. Two competing constructors, shadowed classes and type-only imports are excluded.
-- The resolver checks the class and instance method against the current snapshot. The compiler confirmed the recovered `router.warm()` at `src/mcp/engine.ts:249`. All 414 retained instance methods match the compiler. [13 confirmed misses remain](../../baseline/method-audit.json).
-- The [strict comparison](../../baseline/source-graph.json) still fails with 1,482 missing calls and 111 missing imports. The separate evidence replay checks the exact graph and audits.
+- The resolver checks the class and instance method against the current snapshot. The compiler confirmed the recovered `router.warm()` at `src/mcp/engine.ts:249`. At v34 all 415 retained instance methods match the compiler. [12 confirmed misses remain](../../baseline/method-audit.json).
+- The [strict comparison](../../baseline/source-graph.json) still fails with 1,481 missing calls and 111 missing imports. The separate evidence replay checks the exact graph and audits.
 
 ### Solidity
 

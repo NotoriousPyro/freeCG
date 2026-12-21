@@ -9,7 +9,7 @@
       "same_declaration": 16
     },
     "matched/0.7": {
-      "same_declaration": 45
+      "same_declaration": 46
     },
     "matched/0.8": {
       "same_declaration": 7
@@ -18,7 +18,7 @@
       "standard_library": 820,
       "no_signature": 23,
       "other_declaration": 244,
-      "same_declaration": 8
+      "same_declaration": 7
     },
     "missing/0.65": {
       "other_declaration": 43,
@@ -105,14 +105,6 @@
       "name": "cg.getWatcherDegradedReason",
       "location": "src/index.ts:1447:2",
       "receiver": "CodeGraph"
-    },
-    {
-      "file": "src/sync/watcher.ts",
-      "line": 995,
-      "column": 2,
-      "name": "w.ingestEventForTests",
-      "location": "src/sync/watcher.ts:763:2",
-      "receiver": "FileWatcher"
     },
     {
       "file": "src/setup/omni.ts",
