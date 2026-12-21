@@ -50,7 +50,8 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --component clippy
       - run: cargo +stable clippy --manifest-path rust/Cargo.toml --locked --workspace --all-features --all-targets -- -D warnings
-      - run: cargo +stable test --manifest-path codegraph-kernel/Cargo.toml --locked --no-default-features --lib tsjs:: --target-dir rust/target
+      - run: >-
+          cargo +stable test --manifest-path codegraph-kernel/Cargo.toml --locked --no-default-features --lib tsjs:: --target-dir rust/target
       - run: cargo +stable test --manifest-path rust/Cargo.toml --locked --workspace --all-features
       - uses: actions/setup-node@v4
         if: runner.os == 'Windows'
