@@ -1,0 +1,1099 @@
+//! Resolve decoded references against one repository-relative, slash-separated snapshot.
+//! Results are deltas: keep extraction edges separately. Sites retain decoder order
+//! within each file, including repeated calls to the same target.
+
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+type Files = BTreeMap<String, Value>;
+
+#[derive(Debug, Default, PartialEq)]
+pub struct Resolution {
+    /// Decoder edge shape, with the reference resolver's metadata.
+    pub edges: Vec<Value>,
+    /// Original unresolvedReferences grouped by owning file (filePath is optional).
+    pub unresolved: BTreeMap<String, Vec<Value>>,
+}
+
+fn nodes(file: &Value) -> impl Iterator<Item = &Value> {
+    file["nodes"].as_array().into_iter().flatten()
+}
+
+fn unique<T>(mut items: impl Iterator<Item = T>) -> Option<T> {
+    let first = items.next()?;
+    items.next().is_none().then_some(first)
+}
+
+fn identifier(name: &str) -> bool {
+    !name.is_empty()
+        && name.chars().enumerate().all(|(i, c)| {
+            c == '_' || c == '$' || c.is_alphabetic() || (i != 0 && c.is_ascii_digit())
+        })
+}
+
+struct Hit<'a> {
+    node: &'a Value,
+    strategy: &'static str,
+    confidence: f64,
+}
+
+impl<'a> Hit<'a> {
+    fn imported(node: &'a Value) -> Self {
+        Self {
+            node,
+            strategy: "import",
+            confidence: 0.9,
+        }
+    }
+
+    fn qualified(node: &'a Value) -> Self {
+        Self {
+            node,
+            strategy: "qualified-name",
+            confidence: 0.95,
+        }
+    }
+
+    fn edge(self, file: &Value, site: &Value) -> Option<Value> {
+        let source = site["fromNodeId"].as_str()?;
+        let original = site["referenceKind"].as_str()?;
+        let kind = match (original, self.node["kind"].as_str()?) {
+            ("function_ref", _) => "references",
+            ("calls", "class" | "struct") => "instantiates",
+            ("extends", "interface" | "protocol")
+                if nodes(file).any(|n| {
+                    n["id"] == source
+                        && !matches!(n["kind"].as_str(), Some("interface" | "protocol"))
+                }) =>
+            {
+                "implements"
+            }
+            _ => original,
+        };
+        let mut metadata = json!({"confidence": self.confidence,"resolvedBy":self.strategy,"refName":site["referenceName"]});
+        if kind != original {
+            metadata["refKind"] = original.into();
+        }
+        if original == "function_ref" {
+            metadata["fnRef"] = true.into();
+        }
+        Some(json!({
+            "source": source,
+            "target": self.node["id"].as_str()?,
+            "kind": kind,
+            "line": site["line"],
+            "column": site["column"],
+            "metadata": metadata
+        }))
+    }
+}
+
+fn script_module<'a>(
+    files: &'a Files,
+    path: &str,
+    spec: &str,
+    language: &str,
+) -> Option<&'a Value> {
+    if !spec.starts_with("./") && !spec.starts_with("../") {
+        return None;
+    }
+    let mut parts: Vec<_> = path.split('/').collect();
+    parts.pop();
+    for part in spec.split('/') {
+        match part {
+            "." => (),
+            ".." => {
+                parts.pop()?;
+            }
+            "" => return None,
+            _ => parts.push(part),
+        }
+    }
+    let base = parts.join("/");
+    // Match EXTENSION_RESOLUTION in src/resolution/import-resolver.ts.
+    // Select the file before checking exports, even for an explicit extension.
+    let suffixes: &[&str] = match language {
+        "javascript" => &[".js", ".jsx", ".mjs", ".cjs", "/index.js", "/index.jsx"],
+        "jsx" => &[".jsx", ".js", "/index.jsx", "/index.js"],
+        "typescript" => &[
+            ".ts",
+            ".tsx",
+            ".d.ts",
+            ".js",
+            ".jsx",
+            "/index.ts",
+            "/index.tsx",
+            "/index.js",
+        ],
+        "tsx" => &[
+            ".tsx",
+            ".ts",
+            ".d.ts",
+            ".js",
+            ".jsx",
+            "/index.tsx",
+            "/index.ts",
+            "/index.js",
+        ],
+        _ => return None,
+    };
+    suffixes
+        .iter()
+        .find_map(|suffix| files.get(&format!("{base}{suffix}")))
+        .or_else(|| files.get(&base))
+}
+
+#[derive(Debug, PartialEq)]
+enum Binding {
+    Value,
+    Type,
+    InlineUnaliasedType,
+    DefaultType,
+}
+
+// Import refs use the local spelling. Only accept ordinary named clauses whose
+// signature proves the original name, including an optional alias.
+fn named_binding<'a>(import: &'a Value, local: &str) -> Option<(&'a str, Binding)> {
+    let clause = import["signature"]
+        .as_str()?
+        .strip_prefix("import")?
+        .trim_start();
+    let type_clause = clause.strip_prefix("type").map(str::trim_start);
+    let clause = type_clause.unwrap_or(clause);
+    if type_clause.is_some() && !clause.starts_with('{') {
+        let (original, tail) = clause.split_once(char::is_whitespace)?;
+        let source = tail
+            .trim_start()
+            .strip_prefix("from")?
+            .trim()
+            .trim_end_matches(';')
+            .trim();
+        return (original == local && quoted(source)? == import["name"].as_str()?)
+            .then_some((original, Binding::DefaultType));
+    }
+    let (names, tail) = clause.strip_prefix('{')?.split_once('}')?;
+    let source = tail
+        .trim_start()
+        .strip_prefix("from")?
+        .trim()
+        .trim_end_matches(';')
+        .trim();
+    if quoted(source)? != import["name"].as_str()? {
+        return None;
+    }
+    unique(names.split(',').filter_map(|item| {
+        // "type as T" aliases an ordinary export named type. A leading
+        // type modifier in "type A as T" belongs only to that specifier.
+        let words: Vec<_> = item.split_whitespace().collect();
+        let default = if type_clause.is_some() {
+            Binding::Type
+        } else {
+            Binding::Value
+        };
+        let (original, binding, mode) = match words.as_slice() {
+            [name] => (*name, *name, default),
+            [name, "as", alias] => (*name, *alias, default),
+            ["type", name] => (*name, *name, Binding::InlineUnaliasedType),
+            ["type", name, "as", alias] => (*name, *alias, Binding::Type),
+            _ => return None,
+        };
+        (binding == local && identifier(original)).then_some((original, mode))
+    }))
+}
+
+mod ccpp;
+mod csharp;
+mod dynamic;
+mod factories;
+mod go;
+mod java;
+mod lexical;
+mod python;
+mod rustlang;
+mod typed;
+pub use factories::annotate_factories;
+pub(crate) use go::annotate as annotate_go;
+mod forward;
+mod methods;
+pub use forward::annotate_exports;
+mod ranking;
+mod receiver;
+pub use receiver::annotate_receivers;
+fn builtin(name: &str) -> bool {
+    matches!(
+        name,
+        "console"
+            | "window"
+            | "document"
+            | "global"
+            | "process"
+            | "Promise"
+            | "Array"
+            | "Object"
+            | "String"
+            | "Number"
+            | "Boolean"
+            | "Date"
+            | "Math"
+            | "JSON"
+            | "RegExp"
+            | "Error"
+            | "Map"
+            | "Set"
+            | "setTimeout"
+            | "setInterval"
+            | "clearTimeout"
+            | "clearInterval"
+            | "fetch"
+            | "require"
+            | "module"
+            | "exports"
+            | "__dirname"
+            | "__filename"
+            | "useState"
+            | "useEffect"
+            | "useContext"
+            | "useReducer"
+            | "useCallback"
+            | "useMemo"
+            | "useRef"
+            | "useLayoutEffect"
+            | "useImperativeHandle"
+            | "useDebugValue"
+    )
+}
+
+type Names<'a> = BTreeMap<&'a str, Vec<&'a Value>>;
+
+fn declaration_index(files: &Files) -> Names<'_> {
+    let mut names = Names::new();
+    for node in files.values().flat_map(nodes) {
+        if node["kind"] == "import"
+            || !matches!(
+                node["language"].as_str(),
+                None | Some("typescript" | "tsx" | "javascript" | "jsx")
+            )
+        {
+            continue;
+        }
+        if let Some(name) = node["name"].as_str() {
+            names.entry(name).or_default().push(node);
+        }
+    }
+    names
+}
+
+fn reachable(files: &Files, path: &str, site: &Value, node: &Value) -> bool {
+    if node["kind"] != "function" {
+        return true;
+    }
+    let Some((parent, _)) = node["qualifiedName"]
+        .as_str()
+        .and_then(|q| q.rsplit_once("::"))
+    else {
+        return true;
+    };
+    let Some(owner) = node["filePath"].as_str() else {
+        return false;
+    };
+    let Some(file) = files.get(owner) else {
+        return false;
+    };
+    let mut nested = false;
+    for container in nodes(file).filter(|n| {
+        n["qualifiedName"] == parent && matches!(n["kind"].as_str(), Some("function" | "method"))
+    }) {
+        let (Some(start), Some(end)) = (
+            container["startLine"].as_u64(),
+            container["endLine"].as_u64(),
+        ) else {
+            continue;
+        };
+        if node["startLine"].as_u64().is_some_and(|l| l >= start)
+            && node["endLine"].as_u64().is_some_and(|l| l <= end)
+        {
+            nested = true;
+            if path == owner
+                && site["line"]
+                    .as_u64()
+                    .is_some_and(|l| (start..=end).contains(&l))
+            {
+                return true;
+            }
+        }
+    }
+    !nested
+}
+
+fn exact<'a>(
+    names: &Names<'a>,
+    files: &Files,
+    path: &str,
+    language: &str,
+    site: &Value,
+) -> Option<Hit<'a>> {
+    let pool = names.get(site["referenceName"].as_str()?)?;
+    if site["referenceKind"] == "function_ref" {
+        let functions: Vec<_> = pool
+            .iter()
+            .copied()
+            .filter(|n| n["kind"] == "function" && n["id"] != site["fromNodeId"])
+            .collect();
+        let local: Vec<_> = functions
+            .iter()
+            .copied()
+            .filter(|n| n["filePath"] == path)
+            .collect();
+        let (node, confidence) = if local.is_empty() {
+            (unique(functions.into_iter())?, 0.8)
+        } else {
+            (
+                *local.iter().min_by_key(|n| n["startLine"].as_u64())?,
+                if local.len() == 1 { 0.95 } else { 0.9 },
+            )
+        };
+        return Some(Hit {
+            node,
+            confidence,
+            strategy: "function-ref",
+        });
+    }
+    let candidates: Vec<_> = pool
+        .iter()
+        .copied()
+        .filter(|n| reachable(files, path, site, n))
+        .collect();
+    let (node, confidence) = ranking::choose(path, language, site, &candidates)?;
+    Some(Hit {
+        node,
+        strategy: "exact-match",
+        confidence,
+    })
+}
+
+// Build once per file. A None entry is ambiguous or unsupported and
+// must not accidentally fall through to bare name resolution.
+type Bindings<'a> = BTreeMap<&'a str, Option<(&'a Value, &'a str, Binding)>>;
+fn bindings(file: &Value) -> Bindings<'_> {
+    let mut result = Bindings::new();
+    let imports: Vec<_> = nodes(file).filter(|n| n["kind"] == "import").collect();
+    for binding in file["unresolvedReferences"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| r["referenceKind"] == "imports")
+    {
+        let Some(name) = binding["referenceName"].as_str().filter(|s| identifier(s)) else {
+            continue;
+        };
+        let Some(line) = binding["line"].as_u64() else {
+            continue;
+        };
+        let mut covering = imports
+            .iter()
+            .copied()
+            .filter(|n| {
+                n["startLine"].as_u64().is_some_and(|l| l <= line)
+                    && n["endLine"].as_u64().is_some_and(|l| l >= line)
+            })
+            .peekable();
+        if covering.peek().is_none() {
+            continue;
+        }
+        let entry =
+            unique(covering.filter_map(|n| {
+                named_binding(n, name).map(|(original, mode)| (n, original, mode))
+            }));
+        result
+            .entry(name)
+            .and_modify(|v| *v = None)
+            .or_insert(entry);
+    }
+    for node in nodes(file).filter(|n| n["kind"] != "import" && n["kind"] != "method") {
+        if let Some(slot) = node["name"].as_str().and_then(|name| result.get_mut(name)) {
+            *slot = None;
+        }
+    }
+    result
+}
+
+fn script_reference<'a>(
+    bindings: &Bindings<'a>,
+    names: &Names<'a>,
+    files: &'a Files,
+    path: &str,
+    language: &str,
+    file: &'a Value,
+    site: &'a Value,
+) -> Option<Hit<'a>> {
+    let name = site["referenceName"].as_str()?;
+    let kind = site["referenceKind"].as_str()?;
+    if kind == "calls" && site["parameterCall"] == true {
+        return None;
+    }
+    if kind == "imports" && (name.starts_with("./") || name.starts_with("../")) {
+        // The qualified-name lookup takes the first local declaration,
+        // even for subsequent imports of the same module.
+        let import = nodes(file).find(|n| n["kind"] == "import" && n["name"] == name)?;
+        return Some(Hit::qualified(import));
+    }
+    if kind == "calls" && name.contains('.') {
+        let (owner, member) = name.split_once('.')?;
+        if site.get("factory").is_some() {
+            return factories::resolve(names, files, file, path, language, site);
+        }
+        if let Some(binding) = bindings.get(owner) {
+            let (import, original, mode) = binding.as_ref()?;
+            if *mode != Binding::Value {
+                return None;
+            }
+            let module = script_module(files, path, import["name"].as_str()?, language)?;
+            let (target, symbol) = forward::lookup(files, module, original, language)?;
+            if symbol["kind"] == "class" {
+                let qualified = format!("{}::{member}", symbol["qualifiedName"].as_str()?);
+                return unique(
+                    nodes(target)
+                        .filter(|n| n["kind"] == "method" && n["qualifiedName"] == qualified),
+                )
+                .map(Hit::imported);
+            }
+        }
+        return receiver::resolve(names, path, language, site);
+    }
+    if builtin(name)
+        || !identifier(name)
+        || !matches!(
+            kind,
+            "calls"
+                | "imports"
+                | "references"
+                | "instantiates"
+                | "extends"
+                | "implements"
+                | "function_ref"
+        )
+    {
+        return None;
+    }
+    let Some(binding) = bindings.get(name) else {
+        if kind == "imports" {
+            // A re-export without a local binding is still an import site.
+            // Require both the declared module path and the reference's
+            // exact-name ranking to identify the same declaration.
+            let line = site["line"].as_u64()?;
+            let export = unique(file["forwarded"].as_array()?.iter().filter(|e| {
+                e["name"] == name
+                    && e["line"].as_u64().is_some_and(|l| l <= line)
+                    && e["end"].as_u64().is_some_and(|l| l >= line)
+            }))?;
+            let module = script_module(files, path, export["module"].as_str()?, language)?;
+            let (_, symbol) = forward::lookup(files, module, name, language)?;
+            let hit = exact(names, files, path, language, site)?;
+            return (hit.node["id"] == symbol["id"]).then_some(hit);
+        }
+        return exact(names, files, path, language, site);
+    };
+    let (import, original, mode) = binding.as_ref()?;
+    if *mode != Binding::Value && matches!(kind, "calls" | "instantiates" | "function_ref") {
+        return None;
+    }
+    if kind == "imports"
+        && file["forwarded"].as_array().into_iter().flatten().any(|e| {
+            e["name"] == name
+                && e["module"] != import["name"]
+                && site["line"].as_u64().is_some_and(|l| {
+                    e["line"].as_u64().unwrap_or_default() <= l
+                        && l <= e["end"].as_u64().unwrap_or_default()
+                })
+        })
+    {
+        return None;
+    }
+    let spec = import["name"].as_str()?;
+    let Some(target) = script_module(files, path, spec, language) else {
+        // Bare module names must have a matching ambient declaration.
+        // Never use an arbitrary same-named project symbol for a package.
+        if original != &name || spec.starts_with('.') || *mode == Binding::DefaultType {
+            return None;
+        }
+        let hit = exact(names, files, path, language, site)?;
+        let owner = files.get(hit.node["filePath"].as_str()?)?;
+        let line = hit.node["startLine"].as_u64()?;
+        let container = unique(owner["ambient"].as_array()?.iter().filter(|a| {
+            a[1].as_u64().is_some_and(|start| start <= line)
+                && a[2].as_u64().is_some_and(|end| end >= line)
+        }))?;
+        return (container[0] == spec && hit.node["isExported"] == true).then_some(hit);
+    };
+    if original == &name
+        && *mode != Binding::DefaultType
+        && target["localExports"]
+            .as_array()
+            .is_some_and(|list| list.iter().any(|n| n == name))
+    {
+        let hit = exact(names, files, path, language, site)?;
+        if hit.node["qualifiedName"] == name
+            && hit.node["isExported"] != true
+            && nodes(target).any(|n| std::ptr::eq(n, hit.node))
+        {
+            return Some(hit);
+        }
+    }
+    let (_, symbol) = forward::lookup(files, target, original, language)?;
+    if *mode == Binding::DefaultType {
+        if target["defaultExport"] != name {
+            return None;
+        }
+        let mut hit = exact(names, files, path, language, site)?;
+        // Name ranking supplies reference metadata. The explicit module
+        // and its default declaration determine the actual destination.
+        hit.node = symbol;
+        return Some(hit);
+    }
+    // extractJSImports keeps the literal "type A" when there is no
+    // alias. The oracle therefore falls through to name matching for A.
+    // Only accept a unique match corroborated by the module export.
+    if *mode == Binding::InlineUnaliasedType {
+        let candidate = unique(names.get(name)?.iter().copied())?;
+        return (symbol["isExported"] == true && candidate["id"] == symbol["id"]).then_some(Hit {
+            node: symbol,
+            strategy: "exact-match",
+            confidence: if symbol["language"].as_str().unwrap_or(language) == language {
+                0.9
+            } else {
+                0.5
+            },
+        });
+    }
+    (symbol["isExported"] == true
+        && symbol["kind"] != "import"
+        && (kind != "function_ref"
+            || matches!(symbol["kind"].as_str(), Some("function" | "method"))))
+    .then_some(Hit::imported(symbol))
+}
+
+fn quoted(text: &str) -> Option<&str> {
+    let quote = text.chars().next()?;
+    if !matches!(quote, '\'' | '"') {
+        return None;
+    }
+    let inner = text.strip_prefix(quote)?.strip_suffix(quote)?;
+    (!inner.contains(quote) && !inner.contains('\\')).then_some(inner)
+}
+
+// The kernel can extract just the first string of a concatenation. Check the
+// entire argument before trusting the extracted module name.
+fn static_require(import: &Value) -> Option<&str> {
+    let name = import["name"].as_str()?;
+    let arg = import["signature"]
+        .as_str()?
+        .strip_prefix("require")?
+        .trim()
+        .strip_prefix('(')?
+        .strip_suffix(')')?
+        .trim();
+    if let Some(literal) = quoted(arg) {
+        return (literal == name && !name.is_empty()).then_some(name);
+    }
+    let path = arg.strip_prefix("script.")?;
+    (path.split('.').all(identifier) && path.rsplit('.').next()? == name).then_some(name)
+}
+
+fn lua_module<'a>(
+    files: &'a Files,
+    path: &str,
+    import: &Value,
+    for_call: bool,
+) -> Option<&'a Value> {
+    let base = static_require(import)?.replace('.', "/");
+    let suffixes = [".lua", ".luau", "/init.lua", "/init.luau"].map(|s| format!("{base}{s}"));
+    let mut call_target = None;
+    for suffix in suffixes {
+        let mut candidates = files.iter().filter(|(candidate, _)| {
+            candidate
+                .strip_suffix(&suffix)
+                .is_some_and(|dir| dir.is_empty() || dir.ends_with('/'))
+        });
+        let Some((candidate, module)) = candidates.next() else {
+            continue;
+        };
+        // Preserve uncertainty when more than one path has the same suffix.
+        if candidates.next().is_some() {
+            return None;
+        }
+        if candidate == path {
+            continue;
+        }
+        // The import resolver prefers a direct file to an init file. A
+        // receiver call still requires a unique module across all suffixes.
+        if !for_call {
+            return Some(module);
+        }
+        if call_target.replace(module).is_some() {
+            return None;
+        }
+    }
+    call_target
+}
+
+fn luau<'a>(files: &'a Files, path: &str, file: &Value, site: &Value) -> Option<Hit<'a>> {
+    let name = site["referenceName"].as_str()?;
+    let imports = nodes(file).filter(|n| n["kind"] == "import");
+    match site["referenceKind"].as_str()? {
+        "imports" => {
+            let import = unique(imports.filter(|n| {
+                n["name"] == name
+                    && n["startLine"] == site["line"]
+                    && n["startColumn"] == site["column"]
+            }))?;
+            let module = lua_module(files, path, import, false)?;
+            Some(Hit::imported(unique(
+                nodes(module).filter(|n| n["kind"] == "file"),
+            )?))
+        }
+        "calls" => {
+            let (receiver, method) = name.split_once(['.', ':'])?;
+            if !identifier(receiver) || !identifier(method) {
+                return None;
+            }
+            let var =
+                unique(nodes(file).filter(|n| n["kind"] == "variable" && n["name"] == receiver))?;
+            let signature = var["signature"].as_str()?.strip_prefix('=')?.trim();
+            let import =
+                unique(imports.filter(|n| {
+                    n["signature"] == signature && n["startLine"] == var["startLine"]
+                }))?;
+            let position = |n: &Value| Some((n["startLine"].as_u64()?, n["startColumn"].as_u64()?));
+            if position(var)? >= position(import)?
+                || position(import)? >= (site["line"].as_u64()?, site["column"].as_u64()?)
+            {
+                return None;
+            }
+            let module = lua_module(files, path, import, true)?;
+            let node =
+                unique(nodes(module).filter(|n| n["kind"] == "method" && n["name"] == method))?;
+            Some(Hit {
+                node,
+                strategy: "instance-method",
+                confidence: 0.7,
+            })
+        }
+        _ => None,
+    }
+}
+
+// Keep the script family and Go package index separate. All other
+// language slices share the same per-language declaration lookup.
+fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
+    let mut indexes = BTreeMap::new();
+    for node in files
+        .values()
+        .flat_map(nodes)
+        .filter(|n| n["kind"] != "import")
+    {
+        let (Some(lang), Some(name)) = (node["language"].as_str(), node["name"].as_str()) else {
+            continue;
+        };
+        if !matches!(
+            lang,
+            "javascript" | "typescript" | "tsx" | "jsx" | "go" | "luau"
+        ) {
+            indexes
+                .entry(lang)
+                .or_insert_with(Names::new)
+                .entry(name)
+                .or_default()
+                .push(node);
+        }
+    }
+    indexes
+}
+
+pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
+    let mut result = Resolution::default();
+    let names = declaration_index(files);
+    let go_index = go::Index::new(files);
+    let indexes = language_indexes(files);
+    let empty = Names::new();
+    let mut shared_names = std::collections::BTreeSet::new();
+    if !indexes.is_empty() || !go_index.0.is_empty() {
+        let mut seen = std::collections::BTreeSet::new();
+        for name in indexes
+            .values()
+            .flat_map(|index| index.keys())
+            .chain(go_index.0.keys())
+            .chain(names.keys())
+        {
+            if !seen.insert(*name) {
+                shared_names.insert(*name);
+            }
+        }
+    }
+    for (path, file) in files {
+        let language = unique(nodes(file).filter(|n| n["kind"] == "file"))
+            .and_then(|n| n["language"].as_str());
+        let local = language
+            .and_then(|lang| indexes.get(lang))
+            .unwrap_or(&empty);
+        let bindings = bindings(file);
+        for site in file["unresolvedReferences"]
+            .as_array()
+            .into_iter()
+            .flatten()
+        {
+            let mut hit = match language {
+                Some(lang @ ("typescript" | "tsx" | "javascript" | "jsx")) => {
+                    script_reference(&bindings, &names, files, path, lang, file, site)
+                }
+                Some("csharp") => csharp::resolve(files, local, path, file, site),
+                Some("c" | "cpp") => ccpp::resolve(files, local, path, file, site),
+                Some("java") => java::resolve(files, local, path, file, site),
+                Some("rust") => rustlang::resolve(files, local, path, file, site),
+                Some("python") => python::resolve(files, local, path, file, site),
+                Some("go") => go::resolve(&go_index, path, file, site),
+                Some("luau") => luau(files, path, file, site),
+                Some("kotlin" | "swift" | "dart") => typed::resolve(files, local, path, file, site),
+                Some("ruby" | "php") => dynamic::resolve(files, local, path, file, site),
+                Some("lua") => luau(files, path, file, site)
+                    .or_else(|| lexical::resolve(local, path, file, site)),
+                Some("r" | "scala") => lexical::resolve(local, path, file, site),
+                _ => None,
+            };
+            // The reference counts candidates before filtering by language.
+            // Keep foreign names out of target selection but account for ties.
+            if let Some(h) = hit
+                .as_mut()
+                .filter(|h| h.strategy == "exact-match" && h.confidence == 0.9)
+            {
+                if let Some(name) = site["referenceName"].as_str() {
+                    if shared_names.contains(name) {
+                        let target = h.node["filePath"].as_str().unwrap_or_default();
+                        h.confidence = if ranking::proximity(path, target) >= 30 {
+                            0.7
+                        } else {
+                            0.4
+                        };
+                    }
+                }
+            }
+            if let Some(edge) = hit.and_then(|h| h.edge(file, site)) {
+                result.edges.push(edge);
+            } else {
+                result
+                    .unresolved
+                    .entry(path.clone())
+                    .or_default()
+                    .push(site.clone());
+            }
+        }
+    }
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn site(kind: &str, name: &str, line: u64, column: u64) -> Value {
+        json!({"fromNodeId":"caller", "referenceKind":kind, "referenceName":name,
+               "line":line, "column":column})
+    }
+
+    #[test]
+    fn local_calls_keep_sites_and_decline_duplicate_declarations() {
+        let function = json!({"id":"f","kind":"function","language":"typescript","name":"f","qualifiedName":"f"});
+        let dynamic = site("calls", "table[key]", 3, 1);
+        let mut files = Files::from([(
+            "a.ts".into(),
+            json!({
+                "nodes":[{"kind":"file","language":"typescript"},function],
+                "unresolvedReferences":[site("calls","f",2,1),site("calls","f",2,6),dynamic]
+            }),
+        )]);
+        let result = resolve(&files);
+        assert_eq!(result.edges.len(), 2);
+        assert_eq!(result.edges[0]["target"], "f");
+        assert_eq!(result.edges[1]["column"], 6);
+        assert_eq!(result.unresolved["a.ts"], vec![dynamic]);
+        files.get_mut("a.ts").unwrap()["nodes"]
+            .as_array_mut()
+            .unwrap()
+            .push(function);
+        assert_eq!(resolve(&files).unresolved["a.ts"].len(), 3);
+    }
+
+    #[test]
+    fn unbound_call_requires_one_top_level_function() {
+        let mut files = Files::from([
+            (
+                "use.js".into(),
+                json!({"nodes":[{"kind":"file","language":"javascript"}],"unresolvedReferences":[site("calls","tool",2,3)]}),
+            ),
+            (
+                "common.cjs".into(),
+                json!({"nodes":[{"name":"tool","kind":"function","language":"javascript","qualifiedName":"tool","id":"f"}]}),
+            ),
+        ]);
+        assert_eq!(
+            resolve(&files).edges[0]["metadata"],
+            json!({"confidence":0.9,"resolvedBy":"exact-match","refName":"tool"})
+        );
+        files.insert("other.js".into(), files["common.cjs"].clone());
+        assert!(resolve(&files).edges.is_empty());
+        files.remove("other.js");
+        files.get_mut("common.cjs").unwrap()["nodes"][0]["qualifiedName"] = "outer::tool".into();
+        assert!(resolve(&files).edges.is_empty());
+    }
+
+    #[test]
+    fn type_only_imports_bind_without_authorizing_calls() {
+        for clause in ["type { f as g }", "{ value, type f as g }", "{ type g }"] {
+            let signature = format!("import {clause} from './lib';");
+            let source = json!({"nodes":[{"kind":"file","language":"typescript"},
+                {"kind":"import","name":"./lib","startLine":1,"endLine":1,"signature":signature}],
+                "unresolvedReferences":[site("imports","g",1,16),site("calls","g",2,0)]});
+            let original = if clause.contains(" as ") { "f" } else { "g" };
+            let target = json!({"nodes":[{"id":"export","name":original,"kind":"function","qualifiedName":original,"isExported":true}]});
+            let result = resolve(&Files::from([
+                ("a.ts".into(), source),
+                ("lib.ts".into(), target),
+            ]));
+            assert_eq!(result.edges.len(), 1);
+            assert_eq!(result.edges[0]["kind"], "imports");
+            assert_eq!(result.edges[0]["target"], "export");
+            assert_eq!(
+                result.edges[0]["metadata"]["resolvedBy"],
+                if original == "g" {
+                    "exact-match"
+                } else {
+                    "import"
+                }
+            );
+        }
+        let ordinary = json!({"signature":"import { type as g } from './lib';","name":"./lib"});
+        assert_eq!(
+            named_binding(&ordinary, "g"),
+            Some(("type", Binding::Value))
+        );
+    }
+
+    #[test]
+    fn named_alias_requires_a_unique_exported_target() {
+        let source = json!({
+            "nodes":[{"kind":"file","language":"typescript"},
+                {"kind":"import","id":"binding","name":"../lib","startLine":1,"endLine":1,
+                 "startColumn":0,"signature":"import { f as g } from '../lib';"}],
+            "unresolvedReferences":[site("imports","../lib",1,0),site("imports","g",1,14),
+                                    site("calls","g",2,0)]
+        });
+        let target = json!({"nodes":[{"id":"f","kind":"function","qualifiedName":"f",
+                                      "isExported":true}]});
+        let mut files = Files::from([
+            ("src/a.ts".into(), source),
+            ("lib.ts".into(), target.clone()),
+        ]);
+        let result = resolve(&files);
+        assert!(result.unresolved.is_empty());
+        assert_eq!(result.edges[0]["target"], "binding");
+        assert_eq!(result.edges[1]["target"], "f");
+        assert_eq!(result.edges[2]["metadata"]["resolvedBy"], "import");
+        files.get_mut("lib.ts").unwrap()["nodes"][0]["isExported"] = false.into();
+        assert_eq!(resolve(&files).edges.len(), 1);
+        files.insert("lib/index.ts".into(), target);
+        // The private direct declaration still shadows the exported index entry.
+        assert_eq!(resolve(&files).edges.len(), 1);
+        files.get_mut("lib.ts").unwrap()["nodes"][0]["isExported"] = true.into();
+        assert_eq!(resolve(&files), result);
+    }
+
+    fn caller(language: &str, spec: &str) -> Value {
+        json!({
+            "nodes":[{"kind":"file","language":language},
+                {"kind":"import","id":"binding","name":spec,"startLine":1,"endLine":1,
+                 "startColumn":0,"signature":format!("import {{ render }} from '{spec}';")}],
+            "unresolvedReferences":[site("imports",spec,1,0),site("imports","render",1,9),
+                                    site("calls","render",2,0)]
+        })
+    }
+
+    fn check(files: &Files, expected: &[&str]) {
+        let result = resolve(files);
+        assert!(result.unresolved.is_empty());
+        assert_eq!(result.edges.len(), expected.len() * 3);
+        for (edges, target) in result.edges.as_chunks::<3>().0.iter().zip(expected) {
+            assert_eq!(edges[0]["target"], "binding");
+            assert_eq!(edges[1]["target"], *target);
+            assert_eq!(edges[2]["target"], *target);
+        }
+        let bytes = serde_json::to_vec(files).unwrap();
+        assert_eq!(resolve(&serde_json::from_slice(&bytes).unwrap()), result);
+    }
+
+    #[test]
+    fn javascript_and_jsx_select_distinct_candidates_across_deletions() {
+        let mut files = Files::from([
+            ("a.js".into(), caller("javascript", "./view")),
+            ("b.jsx".into(), caller("jsx", "./view")),
+            ("c.ts".into(), caller("typescript", "./view")),
+            ("d.js".into(), caller("javascript", "./view.ts")),
+        ]);
+        for id in [
+            "view.ts",
+            "view.js",
+            "view.jsx",
+            "view.mjs",
+            "view.cjs",
+            "view/index.js",
+            "view/index.jsx",
+        ] {
+            files.insert(
+                id.into(),
+                json!({"nodes":[{"kind":"function","id":id,"name":"render",
+                    "qualifiedName":"render","isExported":true}]}),
+            );
+        }
+        check(&files, &["view.js", "view.jsx", "view.ts", "view.ts"]);
+        files.remove("view.ts");
+        assert_eq!(resolve(&files).unresolved["d.js"].len(), 2);
+        files.remove("d.js");
+        check(&files, &["view.js", "view.jsx", "view.js"]);
+        files.remove("view.js");
+        check(&files, &["view.jsx", "view.jsx", "view.jsx"]);
+        files.remove("view.jsx");
+        for target in ["view.mjs", "view.cjs", "view/index.js"] {
+            check(&files, &[target, "view/index.jsx", "view/index.js"]);
+            files.remove(target);
+        }
+        assert_eq!(resolve(&files).unresolved["c.ts"].len(), 2);
+        files.remove("c.ts");
+        check(&files, &["view/index.jsx", "view/index.jsx"]);
+        files.remove("view/index.jsx");
+        let result = resolve(&files);
+        assert_eq!(result.unresolved["a.js"].len(), 2);
+        assert_eq!(result.unresolved["b.jsx"].len(), 2);
+    }
+
+    #[test]
+    fn javascript_does_not_skip_a_private_function_or_infer_typescript() {
+        let mut files = Files::from([
+            ("a.js".into(), caller("javascript", "./view")),
+            (
+                "view.js".into(),
+                json!({"nodes":[{"kind":"function","id":"private",
+                    "qualifiedName":"render","isExported":false}]}),
+            ),
+        ]);
+        for id in ["view.ts", "view.jsx"] {
+            files.insert(
+                id.into(),
+                json!({"nodes":[{"kind":"function","id":id,"qualifiedName":"render",
+                    "isExported":true}]}),
+            );
+        }
+        assert_eq!(resolve(&files).unresolved["a.js"].len(), 2);
+        files.remove("view.js");
+        check(&files, &["view.jsx"]);
+        files.remove("view.jsx");
+        assert_eq!(resolve(&files).unresolved["a.js"].len(), 2);
+    }
+
+    #[test]
+    fn named_imports_follow_caller_order_across_removals_and_reload() {
+        let mut files = Files::from([
+            ("src/a.ts".into(), caller("typescript", "./view")),
+            ("src/b.tsx".into(), caller("tsx", "./view")),
+            ("src/c.ts".into(), caller("typescript", "./view.tsx")),
+            ("src/d.tsx".into(), caller("tsx", "./view.ts")),
+        ]);
+        for id in ["view.ts", "view.tsx", "view/index.ts", "view/index.tsx"] {
+            let language = if id.ends_with(".tsx") {
+                "tsx"
+            } else {
+                "typescript"
+            };
+            files.insert(
+                format!("src/{id}"),
+                json!({"nodes":[{"kind":"file","language":language},
+                    {"kind":"function","id":id,"name":"render",
+                     "qualifiedName":"render","isExported":true}]}),
+            );
+        }
+        check(&files, &["view.ts", "view.tsx", "view.tsx", "view.ts"]);
+        files.remove("src/view.ts");
+        assert_eq!(resolve(&files).unresolved["src/d.tsx"].len(), 2);
+        files.remove("src/d.tsx");
+        check(&files, &["view.tsx", "view.tsx", "view.tsx"]);
+        files.remove("src/view.tsx");
+        assert_eq!(resolve(&files).unresolved["src/c.ts"].len(), 2);
+        files.remove("src/c.ts");
+        check(&files, &["view/index.ts", "view/index.tsx"]);
+        files.remove("src/view/index.tsx");
+        check(&files, &["view/index.ts", "view/index.ts"]);
+    }
+
+    #[test]
+    fn relative_candidates_precede_literal_paths_and_stop_at_repository_root() {
+        let mut files = Files::new();
+        for path in ["lib.js", "lib.js.ts", "lib.d.ts", "lib/index.ts"] {
+            files.insert(path.into(), json!(path));
+        }
+        let lookup = |spec| script_module(&files, "src/page.ts", spec, "typescript");
+        assert_eq!(lookup("../lib.js"), files.get("lib.js.ts"));
+        assert_eq!(lookup("../lib"), files.get("lib.d.ts"));
+        assert_eq!(lookup("../lib/index.ts"), files.get("lib/index.ts"));
+        assert_eq!(lookup("../../lib"), None);
+        assert_eq!(lookup("lib"), None);
+    }
+
+    #[test]
+    fn luau_receiver_must_bind_to_a_unique_static_module() {
+        let source = json!({
+            "nodes":[{"kind":"file","language":"luau"},
+                {"kind":"variable","name":"m","startLine":1,"startColumn":6,
+                 "signature":"= require(script.Parent.math)"},
+                {"kind":"import","name":"math","startLine":1,"startColumn":10,
+                 "signature":"require(script.Parent.math)"},
+                {"kind":"import","name":"math","startLine":2,"startColumn":0,
+                 "signature":"require(\"math\" .. suffix)"}],
+            "unresolvedReferences":[site("imports","math",1,10),site("imports","math",2,0),
+                                    site("calls","m.double",3,0),site("calls","x.double",3,12)]
+        });
+        let module = json!({"nodes":[{"kind":"file","id":"math"},
+            {"kind":"method","name":"double","id":"M::double"}]});
+        let mut files = Files::from([
+            ("use.luau".into(), source),
+            ("math.luau".into(), module.clone()),
+        ]);
+        let result = resolve(&files);
+        assert_eq!(result.edges.len(), 2);
+        assert_eq!(result.edges[0]["target"], "math");
+        assert_eq!(result.edges[1]["target"], "M::double");
+        assert_eq!(result.unresolved["use.luau"].len(), 2);
+        files.insert("other/math/init.lua".into(), module.clone());
+        let ambiguous = resolve(&files);
+        assert_eq!(ambiguous.edges.len(), 1);
+        assert_eq!(ambiguous.edges[0]["kind"], "imports");
+        files.insert("other/math.luau".into(), module);
+        assert!(resolve(&files).edges.is_empty());
+    }
+
+    #[test]
+    fn dotted_string_require_resolves_init_file() {
+        let files = Files::from([
+            (
+                "use.luau".into(),
+                json!({
+                    "nodes":[{"kind":"file","language":"luau"},
+                        {"kind":"import","name":"pkg.math","startLine":1,"startColumn":0,
+                         "signature":"require('pkg.math')"}],
+                    "unresolvedReferences":[site("imports","pkg.math",1,0)]
+                }),
+            ),
+            (
+                "src/pkg/math/init.luau".into(),
+                json!({"nodes":[{"kind":"file","id":"math"}]}),
+            ),
+        ]);
+        assert_eq!(resolve(&files).edges[0]["target"], "math");
+    }
+}

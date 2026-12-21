@@ -1,0 +1,77 @@
+// Local Windows integration test. Only starts a new password-protected loopback cluster.
+const fs = require('node:fs');
+const path = require('node:path');
+const {execFileSync} = require('node:child_process');
+const {randomBytes} = require('node:crypto');
+const {Client} = require('../../node_modules/.pgtest/node_modules/pg');
+const bin = path.resolve('node_modules/.pgtest/node_modules/@embedded-postgres/windows-x64/native/bin');
+const schema = path.join(__dirname, 'schema');
+const sql = file => fs.readFileSync(path.join(schema,file),'utf8').replace(/^\uFEFF/,'');
+const work = fs.mkdtempSync(path.join(require('node:os').tmpdir(),'freecg-pg-'));
+const data = path.join(work,'data');
+const pw = path.join(work,'pw');
+const config = {user:'postgres',database:'postgres',host:'127.0.0.1',port:0,password:randomBytes(24).toString('hex')};
+const run = (exe,...args) => execFileSync(path.join(bin,exe+'.exe'),args,{windowsHide:true,stdio:'inherit'});
+async function main() {
+    fs.writeFileSync(pw,config.password+'\n',{flag:'wx'});
+    run('initdb','-D',data,'-U',config.user,'--auth=scram-sha-256','--pwfile='+pw,'--encoding=UTF8','--locale=C');
+    fs.unlinkSync(pw);
+    const start=()=>run('pg_ctl','-D',data,'-l',path.join(work,'log'),'-o','-h 127.0.0.1 -p '+config.port,'-w','start');
+    const probe=require('node:net').createServer();
+    await new Promise((resolve,reject)=>probe.once('error',reject).listen(0,'127.0.0.1',resolve));
+    config.port=probe.address().port;
+    await new Promise(resolve=>probe.close(resolve));
+    let running=false;
+    const client = new Client(config);
+    try {
+        start();
+        running=true;
+        await client.connect();
+        console.log((await client.query('select version()')).rows);
+        await client.query(sql('001_initial_schema.sql'));
+        for (const f of fs.readdirSync(path.join(schema,'tests')).filter(f=>f.startsWith('test_'))) {
+            const body=sql('tests/'+f).replace('\\ir harness.sql',()=>sql('tests/harness.sql'));
+            await client.query(body);
+            console.log('PASS',f);
+        }
+        await client.query(sql("002_publication_receipts.sql"));
+        if(process.argv.includes("--ingest")) await require("../server/ingest.cjs")(work,config,client);
+        const other=new Client(config);
+        await other.connect();
+        try { await require("./parity.cjs")(client,other); }
+        finally { await other.end(); }
+        const rust = args => execFileSync(path.resolve("rust/target/release/examples/check.exe"),args,{
+            windowsHide:true,stdio:"inherit",
+            env:{...process.env,TEST_WORK:work,TEST_PORT:String(config.port),TEST_PW:config.password}
+        });
+        const reader = {...config,user:"freecg_reader",password:randomBytes(24).toString("hex")};
+        if(process.argv.includes("--server")) {
+            await client.query("CREATE ROLE freecg_reader LOGIN CONNECTION LIMIT 8 PASSWORD '"+reader.password+"'");
+            await client.query(fs.readFileSync(path.join(__dirname,"../server/reader.sql"),"utf8"));
+            const limited = new Client(reader);
+            await limited.connect();
+            try {
+                for (const sql of ["UPDATE publications SET published_at=0 WHERE FALSE","SELECT * FROM publication_receipts LIMIT 0"]) {
+                    await require("node:assert/strict").rejects(limited.query(sql),{code:"42501"});
+                }
+            } finally {await limited.end();}
+        }
+        await client.end();
+        if(process.argv.includes("--rust")) rust(["--import"]);
+        if (process.argv.includes("--restart")) {
+            run("pg_ctl","-D",data,"-m","immediate","-w","stop");
+            running=false;
+            start();
+            running=true;
+        }
+        if(process.argv.includes("--rust")) rust([]);
+        if(process.argv.includes("--server")) {
+            require("../server/test.cjs")(work,reader);
+            await require("../server/network.cjs")(work,reader,config);
+        }
+    } finally {
+        if (running) run('pg_ctl','-D',data,'-m','fast','-w','stop');
+        fs.rmSync(work,{recursive:true});
+    }
+}
+main().catch(e=>{console.error(e);process.exitCode=1});

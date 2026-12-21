@@ -1,0 +1,5 @@
+-- Apply after migrations 001 and 002 with a dedicated freecg_reader login.
+GRANT USAGE ON SCHEMA public TO freecg_reader;
+GRANT SELECT ON schema_migrations, publications, generations, nodes, edges TO freecg_reader;
+GRANT EXECUTE ON FUNCTION freecg_visible(text) TO freecg_reader;
+GRANT SELECT(repository, generation, path, content_hash, language, size, scip_doc_hash) ON files TO freecg_reader;

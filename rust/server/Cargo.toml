@@ -1,0 +1,26 @@
+[package]
+name = "freecg-server"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+base64 = "0.23"
+freecg-sync = {path="../sync"}
+freecg-contracts = { path = "../contracts" }
+freecg-postgres = { path = "../postgres" }
+postgres = "0.19"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+sha2 = "0.10"
+freecg-worktrees = {path="../worktrees",optional=true}
+freecg-overlay = {path="../overlay",features=["native"],optional=true}
+
+[features]
+ingest = ["dep:freecg-overlay","dep:freecg-worktrees"]
+
+[[bin]]
+name = "freecg-ingest"
+path = "src/bin/ingest.rs"
+required-features = ["ingest"]

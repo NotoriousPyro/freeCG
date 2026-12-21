@@ -1,0 +1,13 @@
+[package]
+name = "freecg-sqlite"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+freecg-contracts = { path = "../contracts" }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde_json = "1"

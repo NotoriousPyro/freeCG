@@ -1,0 +1,174 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const {execFileSync,spawnSync} = require("node:child_process");
+const {randomBytes,createHash} = require("node:crypto");
+const {DatabaseSync} = require("node:sqlite");
+
+module.exports = async (work,config,client) => {
+    const directory = name => {
+        const value = path.join(work,name);
+        fs.mkdirSync(value);
+        return value;
+    };
+    const checkout=directory("checkout"), cache=directory("cache"), scratch=directory("scratch");
+    const bodies=directory("bodies"),home=directory("home"), sources=path.join(work,"sources.json");
+    const env={...process.env,HOME:home,USERPROFILE:home,APPDATA:home,LOCALAPPDATA:home,
+        XDG_CONFIG_HOME:home,GIT_CONFIG_NOSYSTEM:"1",GIT_CONFIG_GLOBAL:"NUL",
+        SPANNERCG_NO_DAEMON:"1",SPANNERCG_NO_WATCH:"1"};
+    const run=(cwd,exe,...args)=>execFileSync(exe,args,{cwd,env,windowsHide:true,encoding:"utf8",timeout:30000}).trim();
+    const git=(...args)=>run(checkout,"git",...args);
+    git("init","-q","-b","main");
+    git("config","user.name","Codex");
+    git("config","user.email","codex@openai.com");
+    git("config","core.autocrlf","false");
+    const write=(file,body)=>fs.writeFileSync(path.join(checkout,file),body);
+    write("caller.ts",'import {target} from "./target"; export function same(){return target()}\n');
+    const padding=process.argv.includes("--sync")?Array.from({length:75},(_,i)=>"export function pad"+i+"(){}\n").join(""):"";
+    write("target.ts",padding?"function prior(){return 0}\nexport function target(){return prior()}\n"+padding.replaceAll("pad","edit"):"export function target(){return 0}\n");
+    write("stable.ts","export function stable(){}\n"+padding);
+    const files=["target.ts","caller.ts","stable.ts"];
+    if(process.argv.includes("--js")){
+        const fixtures=path.resolve("rust/extraction/fixtures/js_paths/initial");
+        fs.mkdirSync(path.join(checkout,"lib"));
+        for(const file of ["use.js","bridge.ts","view.jsx","lib/index.js"]){
+            files.push(file);
+            write(file,fs.readFileSync(path.join(fixtures,file)));
+        }
+        files.push("lib.mjs");
+        write("lib.mjs","export function libFn(){return 42}\n");
+    }
+    if(process.argv.includes("--polyglot")){
+        const fixtures=path.resolve("rust/extraction/fixtures/polyglot/initial");
+        // Strict server parity uses an unaliased Python import. The
+        // separate alias correction is verified in baseline/polyglot.py.
+        for(const file of ["py_a.py","math.go","use.go"]){
+            files.push(file);
+            write(file,fs.readFileSync(path.join(fixtures,file)));
+        }
+        files.push("py_direct.py");
+        write("py_direct.py","from py_a import calculate\n\ndef use_direct(x):\n    return calculate(x)\n");
+    }
+    for(const group of ["jrust","cfamily","eight","markup"]){
+        if(!process.argv.includes("--"+group))continue;
+        const fixtures=path.resolve("rust/extraction/fixtures",group,"initial");
+        for(const file of fs.readdirSync(fixtures)){
+            files.push(file);
+            // The separate polyglot collision probe covers the false JSX call.
+            const source=fs.readFileSync(path.join(fixtures,file),"utf8");
+            write(file,file==="Card.cshtml"?source.replace("ProductTitle","ProductHeader"):source);
+        }
+    }
+    const scip=process.argv.includes("--scip");
+    const artifact=path.join(work,"input.scip");
+    let artifacts=[artifact];
+    function fixture(v){
+        return JSON.parse(run(path.resolve("rust/extraction/fixtures/scip"),"python","-B","-c",
+            "import json,sys,cases; files,raw=cases.case(int(sys.argv[1])); print(json.dumps([files,raw.hex()]))",String(v)));
+    }
+    if(scip){
+        for(const [name,source] of Object.entries(fixture(2)[0])){
+            files.push(name);
+            write(name,source);
+        }
+    }
+    git("add",".");
+    git("commit","-qm","initial fixture");
+    const token=randomBytes(32).toString("hex");
+    const publisher_sha256=createHash("sha256").update(token).digest("hex");
+    const password=randomBytes(24).toString("hex");
+    await client.query("CREATE ROLE freecg_writer LOGIN PASSWORD '"+password+"'");
+    await client.query(fs.readFileSync(path.resolve("rust/server/writer.sql"),"utf8"));
+    const publish=(job,denied=false)=>{
+        const proc=spawnSync(path.resolve("rust/target/release/freecg-ingest.exe"),[],{
+            cwd:work,windowsHide:true,timeout:30000,input:JSON.stringify(job)+"\n",encoding:"utf8",
+            env:{...env,FREECG_SOURCES:sources,FREECG_WRITER_DATABASE:
+                "host=127.0.0.1 user=freecg_writer dbname=postgres port="+config.port+" password="+password}
+        });
+        assert.equal(proc.status,denied?1:0,proc.stderr);
+        if(denied){assert.equal(proc.stdout,"");return;}
+        return JSON.parse(proc.stdout);
+    };
+    const approve=(expected,generation)=>{
+        const commit=git("rev-parse","HEAD");
+        const source={checkout,cache,scratch,publisher_sha256,commit,expected,generation,...(generation===2?{bodies}:{})};
+        if(scip){
+            const parts=generation===1?[fixture(2)[1]]:JSON.parse(run(path.resolve("rust/extraction/fixtures/scip"),
+                "python","-B","-c","import json,multi; print(json.dumps([b.hex() for b in multi.multi()[1:]]))"));
+            const pins=parts.map((hex,i)=>{
+                const file=i===0?artifact:path.join(work,i+".scip");
+                const data=Buffer.from(hex,"hex");
+                fs.writeFileSync(file,data);
+                return {path:file,sha256:createHash("sha256").update(data).digest("hex")};
+            });
+            artifacts=pins.map(pin=>pin.path);
+            source.scip=generation===1?pins[0]:pins;
+        }
+        fs.writeFileSync(sources,JSON.stringify({project:source}));
+        return {repository:"project",token,commit,expected,generation};
+    };
+    const compare=async generation=>{
+        const clean=directory("clean"+generation);
+        for(const file of files){
+            fs.mkdirSync(path.dirname(path.join(clean,file)),{recursive:true});
+            fs.writeFileSync(path.join(clean,file),execFileSync("git",["show","HEAD:"+file],{cwd:checkout,env,windowsHide:true,timeout:30000}));
+        }
+        run(clean,"git","init","-q");
+        run(clean,process.execPath,path.resolve("dist/bin/codegraph.js"),"index","-q",...(scip?["--scip",...artifacts]:[]));
+        const db=new DatabaseSync(path.join(clean,".spannercg","spannercg.db"),{readOnly:true});
+        const graph={};
+        try {
+            for(const t of ["nodes","edges","files","unresolved_refs",...(scip?["scip_defs","scip_ext_refs"]:[])])
+                graph[t]=db.prepare("SELECT * FROM "+t).all();
+        }finally{db.close();}
+        await require("../postgres/parity.cjs").compare(client,"project",generation,graph);
+    };
+    const initial=approve(0,1);
+    for(const override of [{repository:"wrong"},{commit:"0".repeat(40)},{token:"0".repeat(64)},
+        {expected:1,generation:2},{checkout:home}]) publish({...initial,...override},true);
+    write("private.ts","export function privateUncommitted(){}\n");
+    write("target.ts","export function dirtyTarget(){}\n");
+    if(scip){
+        const good=fs.readFileSync(artifact);
+        fs.writeFileSync(artifact,Buffer.from(fixture(3)[1],"hex"));
+        publish(initial,true);
+        fs.writeFileSync(artifact,good);
+        publish({...initial,scip:artifact},true);
+    }
+    const first=publish(initial);
+    assert.equal(first.parsed,files.length);
+    assert.equal(first.replay,false);
+    assert.equal(publish(initial).replay,true);
+    await compare(1);
+    assert.deepEqual(fs.readdirSync(bodies),[]);
+    write("target.ts","function local(){return 1}\nexport function target(){return local()}\n"+padding.replaceAll("pad","edit"));
+    git("add","target.ts");
+    git("commit","-qm","one file edit");
+    publish(initial,true);
+    const next=approve(1,2);
+    write("target.ts","never publish these dirty bytes");
+    if(scip){
+        const approved=JSON.parse(fs.readFileSync(sources));
+        fs.writeFileSync(sources,JSON.stringify({project:{...approved.project,scip:[]}}));
+        publish(next,true);
+        fs.writeFileSync(sources,JSON.stringify(approved));
+        const good=fs.readFileSync(artifacts[2]);
+        fs.copyFileSync(artifacts[1],artifacts[2]);
+        publish(next,true);
+        fs.writeFileSync(artifacts[2],good);
+    }
+    const second=publish(next);
+    assert.equal(second.parsed,1);
+    assert.ok(second.reused_nodes>0);
+    assert.equal(publish(next).replay,true);
+    publish(initial,true);
+    await compare(2);
+    if(scip){
+        const {rows}=await client.query("SELECT generation,occ_count FROM scip_ext_refs WHERE repository='project'");
+        assert.deepEqual(rows,[{generation:"2",occ_count:"2"}]);
+        console.log("PASS compiler SCIP artifact authorization, external references and fresh TS parity");
+    }
+    assert.equal(fs.readdirSync(bodies).length,files.length);
+    assert.equal((await client.query("SELECT count(*)::int AS n FROM files WHERE repository='project' AND path='private.ts'")).rows[0].n,0);
+    console.log("PASS approved Git ingestion, incremental replay, dirty file isolation and fresh TS parity");
+};

@@ -1,0 +1,496 @@
+# Local extraction migration
+
+Run these commands from the repository root with the pinned TypeScript
+reference built in dist and the dependencies described in baseline/README.md.
+
+```powershell
+cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-extraction -p freecg-overlay --all-features --examples
+node baseline/decode.cjs --fallback
+python -B baseline/recovery.py
+python -B baseline/recovery.py --js
+```
+
+The first comparison covers the 41 language samples in coverage/coverage.json
+and 66 additional source samples. The native decoder matched 89. The local
+adapter passed all 18 explicit deferrals to the WASM reference, including
+the two syntax-error cases. This verifies the adapter against the same
+reference extractor, without establishing native support for those inputs.
+
+The second comparison tests real Git checkouts in separate processes against
+fresh and incremental TypeScript indexes. See baseline/recovery.json for
+node and edge multiset differences, including locations, attributes, metadata,
+provenance and repeated edges. Exclude timestamps and edge row IDs. Incoming
+and outgoing rows must agree and a restarted process must reuse its cache.
+The nineteen TypeScript states cover competing files, inline and clause-level
+type imports, changed bindings, repeated imports, deletions, malformed
+inputs, receiver edits, re-export redirection, factory edits and repair. The Rust path
+matched a fresh graph in seventeen states. The other two states cover
+the default import and callback corrections under v8 and v10. The pinned TypeScript sync
+path retained two stale targets in each of the named and star re-export cases, detailed below. Unresolved reference rows are
+checked separately by baseline/decode.cjs on the earlier language fixture.
+
+## Selecting the client extractor
+
+Native is the default and needs no Node executable. For a trusted local
+migration checkout, the sync client's offline command with a checkout
+argument accepts these launch settings when built with the native feature.
+
+```powershell
+$env:FREECG_REFERENCE_NODE = (Get-Command node.exe).Source
+$env:FREECG_REFERENCE_SCRIPT = (Resolve-Path scripts/freecg-reference.cjs).Path
+$env:FREECG_EXTRACTOR = "fallback"
+```
+
+- `native` rejects unsupported files in the selected slice.
+- `fallback` uses the local reference only for an explicit kernel deferral.
+- `reference` forces TypeScript extraction on local cache misses. The Rust
+  resolver still runs. Use the original CLI for a full pipeline rollback.
+
+Only use trusted absolute paths. The adapter passes file content via stdin,
+clears inherited credentials and Node preload settings, and limits each
+reference process to 15 seconds and 32 MiB output. A failed recovery stops
+the overlay update. The previous committed graph can still be opened offline.
+The publisher always uses native extraction. Reference-built backups have
+a separate scope. The mode, paths, expected reference revision and native
+configuration participate in cache identity. Rebuild with a fresh cache if
+replacing the reference binaries in place. The adapter trusts the selected
+build and does not verify its provenance.
+
+This is an incremental migration path. Each deferred cache miss starts a
+Node process. No performance benefit is claimed. The native checkout inventory uses the same
+classification for committed and private files. It includes TypeScript
+(.ts, .mts, .cts), TSX, JavaScript (.js, .mjs, .cjs, .xsjs, .xsjslib),
+JSX, Luau, Python (.py, .pyw), Go (.go), Rust (.rs) and Java (.java). Wider resolution, SCIP handling and other file types remain
+pending.
+
+## Further local comparisons
+
+After building, run `python -B baseline/polyglot.py` with each switch.
+
+| Switch | Scope and limitations |
+| --- | --- |
+| `--cfamily` | C, C++, C# and a .h file switching grammar. Macro expansion, pointer shadowing and overloads remain partial. |
+| `--eight` | Kotlin, Swift, Dart, Ruby, PHP, R, Lua and Scala. Each file calls a helper with the same name. These fixtures cover lexical calls, not complete module or receiver inference. |
+| `--markup` | Razor markup, Liquid, YAML, Twig and properties. Embedded C# blocks defer. The last three formats track files only. Framework extensions remain pending. |
+
+The markup fixture exposes a cross-language false call. The JSX heuristic
+in src/resolution/callback-synthesizer.ts selects a same-name component
+without checking the language. The Razor tag cannot invoke a Shopify
+snippet in this fixture. Fresh TypeScript adds that edge, incremental
+TypeScript drops it on edit and rollback, and Rust consistently omits it.
+The probe verifies the full discrepant row. Server ingestion uses distinct
+tag and snippet names to check strict equality.
+
+## Rust and Java
+
+Run `python -B baseline/polyglot.py --jrust` after building the examples.
+The v12 scope includes Rust free functions and explicit crate imports,
+Java methods and static calls. Each language has its own candidate index.
+Cross-language name collisions affect exact-match confidence. The fixture
+intentionally reuses helper and twice in both languages and renames twice
+to triple before reverting. The test checks target paths, metadata and
+both edge directions after process restart. Trait dispatch, module layout
+outside the supported crate paths, Java inheritance and overload selection
+remain incomplete.
+
+## Python and Go
+
+Run `python -B baseline/polyglot.py` after building the examples above.
+The v11 scope rebuilds native and local-reference checkout receipts.
+Python supports local callable declarations, parameter masking and
+explicit from imports with bounded re-exports. Go supports bare calls
+within a package directory and rejects ambiguous cross-file variants.
+Both build candidate indexes once per snapshot. Python does not yet
+model arbitrary assignment shadowing or package search paths. Go uses
+conservative declaration-wide masks and does not interpret build tags.
+
+See baseline/polyglot.json for the initial commit, three changed files
+and rollback. Each state compares incoming and outgoing edges, repeats
+in a new process and checks against both fresh and synced reference
+indexes. The reference omits the import and call for the compute alias.
+Python ast independently identifies the selected module and locations.
+The test checks both additional edges including exact target, metadata
+and position, and requires all other rows to match. Files are never
+executed. The separate --polyglot server check uses direct imports.
+
+## JavaScript and JSX
+
+The --js replay adds ten states in baseline/js-recovery.json. It compares
+decoded nodes and both edge directions with a fresh TypeScript graph and
+checks incremental TypeScript results against the same reference. It includes
+an actual JSX expression, competing modules, aliases, syntax recovery,
+cross-language calls and process restarts.
+
+| Available candidates for ./lib | JS caller | JSX caller | TypeScript caller |
+|---|---|---|---|
+| lib.js, lib.jsx, lib/index.js | lib.js | lib.jsx | lib.js |
+| Remove lib.js | lib.jsx | lib.jsx | lib.jsx |
+| Remove lib.jsx too | lib/index.js | lib/index.js | lib/index.js |
+| Add lib.cjs | lib.cjs | lib/index.js | lib/index.js |
+| Also add lib.mjs | lib.mjs | lib/index.js | lib/index.js |
+
+One destructured require fixture produced no explicit import binding in
+the decoder. The reference resolved a bare call to a unique top-level
+function by exact name with confidence 0.9 for JavaScript and 0.5 for
+TypeScript calling JavaScript. The resolver now uses a per-snapshot name
+index for this case. A globally ambiguous name with no local declaration
+remains unresolved. This does not model the complete CommonJS module system.
+Package exports, path aliases, computed requires and ambiguous-candidate
+ranking need separate evidence. The replay covers graph behavior, not a
+performance comparison.
+
+## Optional SCIP input
+
+The Rust path accepts ordered local SCIP protobuf indexes for a committed
+Git snapshot. The caller supplies the artifact for the exact commit. No build
+tool runs. A matching checksum proves the approved bytes were read. It cannot
+establish that the compiler processed the intended source revision.
+
+Run from the repository root with the reference built and Git available.
+
+```powershell
+cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-overlay --features native --example scip
+python -B baseline/scip.py
+```
+
+The example accepts CACHE CHECKOUT BACKUP and zero or more artifact paths. Use
+absolute paths and a fresh backup outside the cache and Git checkout. The
+library entry point is freecg_overlay::checkout::bootstrap_scip. The artifact
+digest participates in the baseline identity. The extraction cache key omits
+that digest because compiler binding happens after source decoding.
+
+The fixture compares normalized nodes, edges, files, unresolved references,
+SCIP definitions and external references against a fresh TypeScript index.
+It also compares all three artifact versions with the TypeScript incremental
+path. See ../../baseline/scip.json for table counts, graph hashes and call
+sites. The fixture has two covered files and one uncovered caller.
+
+| State | Source parses | Compiler links | Bound definitions | External rows |
+|---|---:|---:|---:|---:|
+| No artifact | 3 | 0 | 0 | 0 |
+| Add compiler evidence | 0 | 1 | 2 | 0 |
+| Edit two files and regenerate | 2 | 2 | 3 | 0 |
+| Regenerate artifact only | 0 | 2 | 3 | 1 |
+| Disable compiler evidence | 0 | 0 | 0 | 0 |
+
+All process restarts reused the published graph. Two external occurrences
+aggregated into one row. Empty and truncated inputs failed before publication.
+Unrelated dirty edits preserved both compiler links in both directions.
+Changing their target invalidated both, and restoring it recovered both.
+An edited endpoint invalidates the source file's whole compiler partition
+in a private overlay. The ordinary resolver handles that file until its
+committed content returns. Unchanged uncovered files still use ordinary
+resolution, and covered imports and exports remain eligible for resolution.
+
+The input cap is 64 MiB. The decoder budgets 256 MiB for requested vector
+capacity, copied strings and hashes. Neither limit bounds total process memory.
+The current implementation decodes the artifact and rebuilds the SQLite
+snapshot on a new digest. Zero source parses does not imply zero rebuild
+cost. The binder has unit coverage for constructors, interfaces, nested
+containers, duplicate sites, self-links, unique suffix
+matching and ambiguous paths. The differential test covers a small synthetic
+TypeScript corpus. Large real artifacts, derived
+bridges and complete cross-language semantics remain unverified.
+
+### Ordered compiler inputs
+
+Run `python -B baseline/scip_multi.py` with psutil available after the same
+build. Local arguments may be files or directories. Directories expand
+depth first in native path order, including lowercase .scip files only.
+Use explicit files when ordering matters. The reference uses localeCompare,
+which can order mixed case, punctuation and non-ASCII names differently.
+The last document for a path wins. An ordered list of content hashes
+identifies a multi-file graph. A single file retains its original identity.
+
+The corpus accepts at most 4096 artifacts and 64 MiB combined. Directory
+depth is capped at 64 with up to 4096 candidate entries per directory.
+Each protobuf must independently contain documents. All inputs share
+the decoder allocation budget. Empty directories, a truncated middle input
+and a record split across files failed without replacing the prior graph.
+Changing only the second file and reversing duplicate documents matched
+TypeScript sync with zero source parses. Restart also parsed zero files.
+
+The four alternating pairs in [the raw report](../../baseline/scip-multi.json)
+each use fresh Git repositories and caches on Windows. Setup is excluded.
+Two synthetic artifacts total 17,400 bytes across 200 TypeScript files.
+All six normalized tables matched in each pair including 500 nodes, 600
+edges and 200 definitions. The native reader saw 100 compiler links in
+each traversal direction.
+
+| Whole process median | Wall ms | Sampled peak RSS MiB | Sampled peak private MiB |
+|---|---:|---:|---:|
+| TypeScript index with WASM | 1241.75 | 368.6 | 671.1 |
+| Rust release example | 700.85 | 27.1 | 41.6 |
+
+Timing includes startup. The Rust example also opens and syncs a checkout
+and reads both edge directions. OS caches were uncontrolled. The sampler
+waits 10 ms between process-tree scans. Short peaks may be missed and
+shared resident pages counted more than once. Windows private bytes include
+nonresident allocations. These measurements cover only these commands and
+small generated documents. They cannot isolate decoder cost or predict
+large compiler workloads.
+
+
+## Pinned repository differential
+
+After the example build above, run these commands at the repository root.
+
+```powershell
+node baseline/source-parity.cjs
+python -B baseline/source_graph.py
+```
+
+Both use the 218 .ts files under src at b4f30132ff1c80596efc96154861bfd3c344b17d.
+The first compares ordered extraction outputs after dropping timings and
+node update timestamps. It matched 217 natively. The remaining file,
+src/db/spanner-push.ts, deferred to the local WASM adapter and matched.
+The WASM tree reports a missing identifier on line 525 at the array type
+following an import expression. Keep recovery enabled for this comparison.
+See [source-parity.json](../../baseline/source-parity.json).
+
+The second builds a temporary Git repository from just those sources.
+It compares normalized node and edge multisets with a fresh TypeScript
+index, checks both traversal directions and reopens the local cache.
+**This command exits 1 while any graph differences remain.** It writes
+[source-graph.json](../../baseline/source-graph.json) before exiting.
+It does not compare persisted unresolved rows or exercise server fallback.
+
+| Local resolver | Missing nodes | Extra nodes | Missing edges | Extra edges |
+|---|---:|---:|---:|---:|
+| v3 | 0 | 0 | 8596 | 280 |
+| v4 | 0 | 0 | 8372 | 280 |
+| v5 | 0 | 0 | 2133 | 0 |
+| v6 experiment including weak method guesses | 0 | 0 | 967 | 0 |
+| v6 retained | 0 | 0 | 1479 | 0 |
+| v7 | 0 | 0 | 1434 | 0 |
+| v8 | 0 | 0 | 1343 | 0 |
+| v9 | 0 | 0 | 1333 | 0 |
+| v10 | 0 | 0 | 1409 | 0 |
+
+The reference contains 5395 nodes and 19712 edges. v4 recognizes type-only
+named imports. An initial approach reported 58 additional import edges
+with different metadata. The TypeScript import mapper treats an unaliased
+inline type differently from an alias or a clause-level type import.
+For that inline form v4 requires a unique name match corroborated by the
+export. A type-only binding cannot authorize a runtime call. The scope
+change invalidates older checkout keys and CI fingerprints.
+
+v5 adds named import resolution for references, constructors and
+inheritance, callback metadata, lexical restrictions on nested functions
+and exact-name ranking for the script family. The first local import node
+wins for repeated module specifiers. Exact-name ties preserve the candidate
+order from the path-sorted snapshot. The reference lookup order can vary.
+The native ambiguity limit is fixed at the upstream default of 500 to
+keep graph identity independent of environment variables. The TypeScript
+override is outside the tested configuration. A new cache scope prevents
+reuse of old results. The new link fixtures matched 31 nodes and 43 edges
+before edits and 30 nodes and 42 edges after edits, including restarts.
+
+### v6 receiver and re-export evidence
+
+The v6 checkout collects local type hints from parameters, annotations and
+constructors on cache misses. It uses line-based patterns and function
+ranges. Comments, strings, shadowing, nested scopes, long generated lines,
+inheritance and overloads can defeat this heuristic. The raw kernel format
+is unchanged. Named relative re-exports are followed for up to 32 lookup
+steps with cycle detection. Wildcard exports and packages remain open.
+
+The methods fixture redirects a named re-export from m10mcore.ts to
+m10malt.ts. The unchanged m10mconsumer.ts import and call both reached the
+new target in Rust and fresh TypeScript. Pinned TypeScript sync retained
+the old target on both edges. baseline/recovery.py compares the complete
+row multisets and records this exact upstream difference under
+methods_edits.sync.edges.verified_stale_targets. It rejects any additional
+difference and requires full Rust agreement. Both native states matched
+fresh indexes with 31 nodes and 42 edges before edits and 32 and 46 after.
+
+The pinned comparison now also runs baseline/method-audit.cjs with the
+installed TypeScript compiler (5.9.3 in this run). This separate check
+matches property call sites by file, line, UTF-16 column and member. It
+compares the resolved signature declaration file and line to the graph
+target range. It uses the same isolated 218 sources with standard libraries,
+without project config or external packages. This is static evidence.
+Interface declarations can differ from runtime implementations.
+
+| Instance-method group | Same declaration | Standard library | Other declaration | Unresolved |
+|---|---:|---:|---:|---:|
+| Retained 0.8 and 0.9 | 353 | 0 | 0 | 0 |
+| Reference 0.65 and 0.7 | 74 | 829 | 287 | 28 |
+
+The [weak matching experiment](../../baseline/method-audit-weak.json)
+added 512 matching edges using unique method names or word overlap. Of
+those, 319 resolved to standard-library signatures, 112 to other project
+declarations, 17 lacked a signature and 64 agreed. Removed those rules
+from the default path. The [updated audit](../../baseline/method-audit.json)
+still evaluates all 1571 reference method edges. The v6 result had
+74 supported misses among 1218 omitted method guesses.
+
+### v7 factory receivers
+
+The native checkout uses the existing syntax tree to collect const bindings
+initialized by direct factories, including awaited promises and relative
+literal dynamic imports. The cache stores the callee and site. Resolution
+consults the current provider declaration and its explicit return type each
+time. A method-name or word-overlap heuristic can reproduce the reference
+score only when it selects the same method as the return-type lookup.
+The legacy Node tables and raw decoder output remain unchanged. The
+reference-only extractor does not generate the additional syntax hints.
+
+The factory fixtures check that changing the provider alone redirects the
+consumer call from FirstParcel::deliver to SecondParcel::deliver. Both
+states matched fresh TypeScript with 28 nodes and 40 edges, including
+the reopened native graph. Run the kernel tests separately as the kernel
+is a path dependency outside the Rust workspace.
+
+```powershell
+cargo test --manifest-path codegraph-kernel/Cargo.toml --offline --locked --no-default-features --release --lib tsjs::factory --target-dir rust/target/kernel-tests
+```
+
+The compiler check now requires target name, file and exact starting line
+and column. The replay fails on any retained instance-method disagreement.
+Of 1571 instance-method sites, all 398 retained calls agreed, including 45
+new factory results. The 1173 missing calls split into 829 standard-library
+declarations, 287 other project declarations, 28 without a resolved
+signature and 29 at the same declaration. See supportedMisses in the audit
+for the remaining receiver expressions. The full gate still counts every
+difference, with 18278 of 19712 edges matching and no extra edges.
+
+This is static evidence for the pinned corpus. Overloads, generic type
+parameters, default imports using aliases, wrappers around dynamic imports,
+mutable assignments and unions require further coverage. Factory evidence
+is skipped beyond 250000 syntax nodes or depth 256 and output strings are
+budgeted at 8 MiB. The 8 MiB budget does not cap total memory.
+
+### v8 import evidence
+
+Run `python -B baseline/source_graph.py` to regenerate the compiler audits
+and the strict graph report. It exits 1 while any graph difference remains.
+The new resolver checks named re-exports against both the module chain
+and the reference ranking. Class methods no longer mask file imports.
+Default type imports with matching names require syntax evidence of a
+default export. The cache scope changes to native-ts-js-luau-v8 and its
+local fallback counterpart. No changes to the raw extraction tables.
+
+The pinned graph gains 63 imports, 21 references and 7 calls. TypeScript
+5.9.3 independently agrees on the declarations of 1454 matched import
+edges. Another 666 matched edges point at local import nodes by design.
+Of 116 missing imports, 111 reference external fs and five have compiler
+support. These include two ResolutionResult sites through a star export,
+two ambient web-tree-sitter declarations and a separately exported constant.
+See baseline/import-audit.json. All compiler audits use an isolated
+program without project configuration or installed ambient types.
+
+The new fixture imports Foo from ./foo and then ./alt. The original
+indexer chooses alt.ts in both states. Rust follows the explicit path.
+The test records both raw graphs' differing import and type reference
+targets, checks the chosen declaration against the compiler in both states,
+and requires every other row to match. Aliased defaults and modules
+without native syntax hints still need work.
+
+### v9 exports and call audit
+
+The native and local fallback cache scopes advance to v9. On a successful
+native parse the resolver reads direct star exports, unaliased local
+export lists and bare ambient modules from the same syntax tree.
+Star traversal limits the pending and processed modules to a combined
+budget of 32, rejects distinct destinations and terminates on cycles.
+A named export overrides stars. A declaration reached through multiple
+paths is one destination. Ambient matching is limited to .d.ts module
+body lines with an explicit export. Aliases, merged modules, type-only
+stars and module augmentation still need coverage.
+
+The pinned graph recovers five imports, four references and one
+constructor edge. All 1459 matched import declarations agree with
+the compiler. The other 666 matched import edges are local import nodes.
+All 111 outstanding imports refer to the external fs module. Redirecting
+starBridge.ts changes both the import and the call in starConsumer.ts in
+Rust and fresh TypeScript. TypeScript sync keeps both old destinations.
+See baseline/recovery.json for the full rows.
+
+The separate baseline/call-audit.json checks non-instance calls using
+the compiler signature and declaration start, allowing export modifiers.
+All 1641 matched import calls and 57 qualified calls agree. Among 4818
+matched exact-name calls, 3450 agree, 362 resolve to standard-library
+signatures, 901 point to other declaration positions, 104 have no signature
+and one site is ambiguous. Different declarations can include overloads,
+callback types or implementation versus signature differences. Do not
+treat every discrepancy as a proven wrong target. One confirmed error
+is src/ui/shimmer-progress.ts line 120. Both graphs bind a Promise resolve
+callback to the unrelated Astro resolver in src/resolution/frameworks/astro.ts
+line 58. The four missing import calls use library signatures, all 39 fuzzy
+misses have different compiler locations and six synthetic interface calls
+have no direct call site. The graph comparison still fails on any mismatch.
+
+### v10 callback bindings
+
+The native syntax walk now distinguishes direct parameters from other
+lexical bindings, including across closures and with default values.
+The resolver leaves these calls unresolved. A caller may supply a different
+function at runtime. Destructuring remains separate because a dynamic
+import can supply actual exported functions. The cache scope advances
+to v10. The raw kernel and reference extraction contracts stay unchanged.
+
+The new fixture removes only the spurious edge at callbacks.ts line 8.
+Line 16 retains its edge. Renaming the parameter restores the line 8 edge
+and the restarted graph agrees. The strict pinned graph now has 76 more
+differences. All 76 are direct parameter calls according to TypeScript
+5.9.3, including 36 library signatures and 40 other declarations.
+The 3450 compiler-supported exact matches survive, including runInstaller.
+The remaining 326 shared library signatures are member calls. The 861
+other positions include 717 member and 144 variable calls. See
+baseline/call-audit.json for the binding breakdown.
+
+#### Native syntax cost on Windows
+
+```powershell
+cargo build --manifest-path rust/Cargo.toml --release --offline --locked -p freecg-extraction --example syntax_cost
+python -B baseline/syntax_cost.py
+```
+
+Six alternating raw and enriched process pairs use the pinned 218 files
+in memory. See baseline/syntax-cost.json. Median extraction time rose from
+472.2 to 589.7 ms (+24.9%). Median private bytes with results retained
+rose by 1.17 MiB and median process peak working set by 1.25 MiB.
+All twelve outputs had the same digest after removing timing, timestamps
+and internal hints. Both paths deferred src/db/spanner-push.ts.
+This measures all native syntax hints together, including factories,
+exports and parameters. Timing excludes input, serialization, fallback,
+graph resolution and storage. Memory includes input and process overhead.
+Profile the extra syntax walk before claiming a net speedup.
+
+#### Cursor optimization with unchanged v10 semantics
+
+A temporary phase timer over two runs attributed 110 ms per corpus
+to walking syntax and 1.7 ms to evaluating collected calls. The new
+walk keeps a single tree cursor and ancestor chain, skips leaf nodes
+and reuses parent information for variable declarations. Tests exercise
+1000 sibling blocks and the depth cutoff.
+
+For the paired Windows run, the pre-change probe was built with the
+same full digest logic and saved locally in the ignored target directory.
+Use a saved earlier binary for the three-way run.
+
+```powershell
+python -B baseline/syntax_cost.py --previous rust/target/syntax_v10.exe --output baseline/syntax-paired.json
+```
+
+Six runs per mode rotate and reverse order. Median times were 472.0 ms
+raw, 593.6 ms with the previous walk and 560.2 ms with the new walk.
+The new walk won all six pairs. Median peak working set fell from
+67399680 to 66617344 bytes. Raw and enriched rows match after stripping
+hints. Full enriched digests including hints also match across both
+implementations after removing timestamps and timing. This covers the
+218-file corpus with the same one deferral. It excludes end-to-end indexing.
+
+### Investigated examples at the pinned revision
+
+- In src/context/index.ts, findRelevantContext creates nodes as a Map on
+  line 449. The reference attributes nodes.set on line 1198 to the unrelated
+  LRUCache.set in src/resolution/lru-cache.ts with confidence 0.7. Treat
+  method-name-only matching as a hypothesis requiring receiver checks.
+- In src/ui/shimmer-worker.ts line 10, the module specifier fs in the
+  writeSync import resolves to a function-local fs binding at src/utils.ts
+  line 439. The binding is not the imported Node module declaration.
+- In src/extraction/index.ts the named import on line 36 and later
+  re-export on line 2956 both mention isSourceFile. v6 resolves the call
+  on line 1234 to src/extraction/grammars.ts via the local import.

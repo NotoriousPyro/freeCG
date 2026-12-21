@@ -1,0 +1,82 @@
+﻿const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const zlib = require('node:zlib');
+
+function load(folder, phase) {
+    const root = path.resolve('baseline',folder);
+    const {hash} = JSON.parse(fs.readFileSync(path.join(root,'report.json'))).runs[0][phase];
+    return JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root,hash+'.json.gz'))));
+}
+
+async function importGraph(client, repo, generation, graph) {
+    await client.query('SELECT freecg_stage_generation($1,$2)',[repo,generation]);
+    for(const table of ['nodes','edges','files','unresolved_refs']) {
+        const started=performance.now();
+        const rows = graph[table];
+        if(!rows.length) continue;
+        // Column names come only from the disposable server's catalog.
+        const cols = (await client.query(
+            "SELECT quote_ident(column_name) AS name FROM information_schema.columns WHERE table_schema='public' AND table_name=$1 AND is_generated='NEVER' AND is_identity='NO' AND column_name NOT IN ('repository','generation') ORDER BY ordinal_position",
+            [table])).rows.map(r=>r.name);
+        const names = cols.join(',');
+        const input = rows.map(r=>({...r,updated_at:0,modified_at:0,indexed_at:0}));
+        await client.query('INSERT INTO '+table+'(repository,generation,'+names+') SELECT $1,$2,'+names+
+            ' FROM jsonb_populate_recordset(NULL::'+table+',$3)',[repo,generation,JSON.stringify(input)]);
+        if(table==="nodes" && !process.argv.includes("--skip-analyze")) await client.query("ANALYZE nodes");
+        console.log("import",repo,generation,table,rows.length,Math.round(performance.now()-started),"ms");
+    }
+}
+
+async function compare(client,repo,generation,graph) {
+    const start=performance.now();
+    for(const table of ['nodes','edges','files','unresolved_refs','scip_defs','scip_ext_refs']) {
+        if(!graph[table])continue;
+        const rows=(await client.query('SELECT to_jsonb(t) AS data FROM '+table+
+            ' t WHERE repository=$1 AND generation=$2',[repo,generation])).rows;
+        assert.equal(rows.length,graph[table].length);
+        const normalize = r => {
+            const result={};
+            for(const key of Object.keys(r).sort()) {
+                if(['repository','generation','updated_at','modified_at','indexed_at','search_vector'].includes(key)) continue;
+                if(key==='id' && table!=='nodes') continue;
+                result[key]=typeof r[key]==='boolean'?Number(r[key]):r[key];
+            }
+            return JSON.stringify(result);
+        };
+        const expected=graph[table].map(normalize).sort();
+        const actual=rows.map(r=>normalize(r.data)).sort();
+        actual.forEach((row,i)=>assert.equal(row,expected[i]));
+    }
+    console.log("compare",repo,generation,Math.round(performance.now()-start),"ms");
+}
+
+module.exports=async function parity(client,other) {
+    const first=load('evidence','initial');
+    const edited=load('evidence','sync');
+    const language=load('language','initial');
+    for(const [repo,graph] of [['one',first],['two',language]]) {
+        await client.query('SELECT freecg_register_repository($1)',[repo]);
+        await importGraph(client,repo,1,graph);
+        await client.query('SELECT freecg_publish($1,1,NULL)',[repo]);
+        await compare(client,repo,1,graph);
+    }
+    await client.query('BEGIN');
+    await importGraph(client,'one',2,edited);
+    await client.query('ROLLBACK');
+    assert.equal((await client.query("SELECT freecg_visible('one') v")).rows[0].v,'1');
+    await importGraph(client,'one',2,edited);
+    await importGraph(client,'one',3,edited);
+    const race=await Promise.allSettled([client.query("SELECT freecg_publish('one',2,1)"),
+                                         other.query("SELECT freecg_publish('one',3,1)")]);
+    assert.equal(race.filter(r=>r.status==='fulfilled').length,1);
+    assert.equal(race.find(r=>r.status==='rejected').reason.code,'40001');
+    const active=(await client.query("SELECT freecg_visible('one') v")).rows[0].v;
+    await compare(other,'one',active,edited);
+    await compare(other,'one',1,first);
+    await compare(other,'two',1,language);
+    console.log('PASS normalized imports, rollback/retry, concurrent publishers and pinned generations');
+};
+
+
+module.exports.compare = compare;
