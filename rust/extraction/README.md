@@ -286,6 +286,16 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v20 | 0 | 0 | 1394 | 0 |
 | v21 | 0 | 0 | 1594 | 0 |
 
+### Terraform
+
+- v24 adds native Terraform extraction and local resolution. See the [grammar source and regeneration instructions](vendor/terraform/README.md). The decode test compares ABI, node kinds and fields with WASM. Malformed input defers.
+- `python -B baseline/polyglot.py --tf-source` matched [250 nodes and 805 edges](../../baseline/tf-source.json) across the 11 pinned Terraform files. Restart parsed zero files.
+- `python -B baseline/polyglot.py --terraform` matched [17 nodes and 24 edges](../../baseline/terraform.json) before, during and after a switch between two modules with identical contents. The fixture includes nested tfvars and OpenTofu locals. PostgreSQL ingestion verifies a single stored body for identical committed bytes.
+- Module hints are transient. Extraction cache hits reread and verify Terraform bytes to avoid storing defaults. The cost is unmeasured.
+- Resolution stays within the selected directory. A unique sibling match alone is insufficient, even when the reference accepts it. Remote modules and dynamic paths remain outside this check.
+
+### Delphi forms in the cache
+
 The v23 cache scope includes Delphi form paths. The [language audit](language-audit/README.md)
 tracks outstanding grammar dependencies. Run `node baseline/decode.cjs --fallback`
 for ordered component, edge, position and handler checks and

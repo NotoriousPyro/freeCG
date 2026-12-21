@@ -1,0 +1,41 @@
+{
+  "initial": {
+    "alias_edges": [],
+    "parsed": 11,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "imports",
+        "terraform/main.tf",
+        "spannercg",
+        "terraform/modules/spannercg/main.tf",
+        "main.tf",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"module.spannercg:file\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 250,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 805,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 250,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 805,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  }
+}

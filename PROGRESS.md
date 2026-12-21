@@ -28,15 +28,16 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 ### Current results
 
 - **Extraction** matched [218/218 pinned files](baseline/source-parity.json) natively. Restart parsed zero files.
-- **Coverage** includes 41 languages in the [inventory](rust/extraction/coverage/coverage.json). 119 samples matched natively and 14 matched through fallback.
-- **Local verification** passed 182 workspace tests, 19 kernel tests and both SQLite fixture sets.
+- **Coverage** includes 41 languages in the [inventory](rust/extraction/coverage/coverage.json). 137 samples matched natively and 14 matched through fallback.
+- **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.
+- **Local verification** passed 194 workspace tests, 19 kernel tests and both SQLite fixture sets.
 - **Full graph parity still fails.** All 5,395 nodes match. Rust omits 1,594 reference edges and adds none. See the [graph comparison](baseline/source-graph.json).
 
 ### Remaining work
 
 - Resolve [14 compiler-supported method calls](baseline/method-audit.json). All 413 retained instance-method targets agree with the compiler.
 - Investigate [126 standard-library calls](baseline/call-audit.json) that both engines still link to project methods.
-- Complete the [remaining language ports](rust/extraction/language-audit/README.md), directory ordering checks and real compiler-data tests. Terraform is in progress.
+- Complete the [remaining language ports](rust/extraction/language-audit/README.md), directory ordering checks and real compiler-data tests. 11 languages still need fallback.
 - Keep the TypeScript reference executable until parity is demonstrated. Goal 11 depends on this work.
 
 ### Verified differences

@@ -322,9 +322,9 @@
   {
     "language": "terraform",
     "extension": ".tf",
-    "native": false,
+    "native": true,
     "sample": "resource \"aws_s3_bucket\" \"greeter\" {\n  bucket = \"hello-world\"\n}",
-    "symbol": "greeter",
-    "notes": "Fallback-only (wasm). Vendored tree-sitter-terraform.wasm from @tree-sitter-grammars/tree-sitter-hcl 1.2.0 (tree-sitter-wasms ships no HCL). Also .tfvars/.tofu. Not in native kernel."
+    "symbol": "aws_s3_bucket.greeter",
+    "notes": "Native Terraform dialect from tree-sitter-hcl 1.2.0, including .tfvars and .tofu. Syntax errors defer."
   }
 ]

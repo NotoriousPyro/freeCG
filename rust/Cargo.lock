@@ -264,11 +264,14 @@ dependencies = [
 name = "freecg-extraction"
 version = "0.1.0"
 dependencies = [
+ "cc",
  "codegraph-kernel",
  "freecg-contracts",
  "regex",
  "serde_json",
  "sha2 0.10.9",
+ "tree-sitter",
+ "tree-sitter-language",
 ]
 
 [[package]]

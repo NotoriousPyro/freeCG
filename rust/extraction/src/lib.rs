@@ -8,6 +8,16 @@ mod mybatis;
 mod razor;
 pub mod resolve;
 mod sfc;
+mod terraform;
+
+pub fn terraform_language() -> tree_sitter::Language {
+    unsafe extern "C" {
+        fn tree_sitter_terraform() -> *const ();
+    }
+    // SAFETY: build.rs links the generated Terraform parser, which returns
+    // a static TSLanguage with tree-sitter ABI 14.
+    unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_terraform) }.into()
+}
 use serde_json::Value;
 
 pub fn extract(path: &str, language: &str, content: &str) -> Result<Value, String> {
@@ -19,6 +29,20 @@ pub fn extract(path: &str, language: &str, content: &str) -> Result<Value, Strin
             }) =>
         {
             return forms::extract(path, content)
+        }
+        "terraform" => {
+            let mut parser = tree_sitter::Parser::new();
+            parser
+                .set_language(&terraform_language())
+                .map_err(|e| e.to_string())?;
+            let tree = parser
+                .parse(content, None)
+                .ok_or("defer: Terraform parser cancelled")?;
+            let root = tree.root_node();
+            if root.has_error() {
+                return Err("defer: malformed Terraform source".into());
+            }
+            return terraform::extract(path, content, root);
         }
         "xml" => return mybatis::extract(path, content),
         "liquid" => return liquid::extract(path, content),

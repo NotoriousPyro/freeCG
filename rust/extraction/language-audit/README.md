@@ -1,23 +1,9 @@
-# Audit of the 12 remaining language deferrals
+# Audit of the 11 remaining language deferrals
 
-The initial survey at 742a3ef used source inspection and the built TypeScript reference. The v23 form tests now compare both implementations.
-
-## Conclusion
-
-1. **Delphi DFM/FMX forms** have a native extractor in v23. They are routed as `pascal`, but the
-   reference parses them with a 167-line regex extractor and no grammar. They
-   yield real component nodes, containment and event-handler references.
-2. This covers only forms. `.pas`, `.dpr`, `.dpk` and `.lpr` must
-   still defer, and the deferral count stays at 12.
-3. No deferred language can reuse a grammar already in the kernel. Each of the
-   12 loads its own WASM grammar, and none has parser source in
-   `codegraph-kernel/third_party` or a crate in the local Cargo registry.
-4. After forms, Terraform is the best full-language candidate, then Nix. Both
-   need grammar source added first.
-
-`rust/extraction/src/lib.rs` still returns `defer:` for the 12 general language samples. None should join the
-empty-result branch used for YAML, Twig and properties, because the reference
-emits symbols or references for every one of them.
+- v23 handles Delphi DFM/FMX forms. Pascal units still require fallback.
+- v24 handles Terraform using a [regenerated ABI 14 parser](../vendor/terraform/README.md) and directory-scoped resolution.
+- The 11 remaining language samples each emit symbols or references in TypeScript. Keep explicit fallback until their native parsers and graph output are verified.
+- The original grammar inventory below was collected at 742a3ef. Nix is the next candidate.
 
 ## Evidence
 
@@ -28,7 +14,7 @@ Extractor paths are under `src/extraction/languages/` unless noted. "Core" is
 |---|---|---|---|
 | pascal, forms only | `src/extraction/dfm-extractor.ts`, selected by extension in `extractFromSource` (Core 6721) | None | **Implemented.** Regex, line scan and a stack |
 | pascal, units | `pascal.ts` plus `visitPascalNode` (Core 6132) | Vendored, revision not recorded in `grammars.ts`, 0.7 MB | Medium. Find the grammar revision |
-| terraform | `terraform.ts`, 675 lines, all in `visitNode` (211). Blocks, locals, module wiring, `.tfvars` | tree-sitter-hcl 1.2.0, terraform dialect, 0.09 MB | Medium. Self-contained walker. Useful edges also need `resolution/frameworks/terraform.ts` |
+| terraform | `terraform.ts`, 675 lines, all in `visitNode` (211). Blocks, locals, module wiring, `.tfvars` | tree-sitter-hcl 1.2.0, terraform dialect, 0.09 MB | **Implemented.** Local module wiring and directory-scoped references |
 | nix | `nix.ts`, 332 lines, all in `visitNode` (197) | nix-community 3d0173d, regenerated with CLI 0.25.10 to ABI 15, 0.08 MB | Medium. Upstream's checked-in parser is ABI 13, so the regenerated C is needed |
 | erlang | `erlang.ts` plus a call branch (Core 3760). Merges clauses, reads exports, handles `.app` terms | WhatsApp grammar, revision not recorded, 0.4 MB | Medium to high. Resolver has module-only rules (`name-matcher.ts` 2398) |
 | solidity | `solidity.ts`, 290 lines, plus generic Core paths | tree-sitter-wasms 0.1.13, JoranHonig b239a95, 0.4 MB | Medium. Revision is known |
@@ -106,17 +92,12 @@ the `.pas` file node. So a form-only graph can match the reference, while a
 form plus unit project cannot. Report this as form extraction, not Delphi
 support.
 
-## Order after forms
+## Remaining order
 
-1. **Terraform.** Compact grammar with a named release and a self-contained
-   walker. Ship it with the same-directory resolver, otherwise generic name
-   matching can link unrelated modules.
-2. **Nix.** Similar shape, once the regenerated parser C is reproduced.
-3. **Solidity**, then **Erlang** and **Pascal units** after their revisions are
-   identified.
-4. **CFScript**, then CFML with CFQuery together.
-5. **ArkTS, Objective-C, VB.NET and COBOL.** Larger grammars, core branches or
-   patched sources.
+1. **Nix** after reproducing the regenerated C parser.
+2. **Solidity**, then **Erlang** and **Pascal units** after identifying their revisions.
+3. **CFScript**, then CFML with CFQuery together.
+4. **ArkTS, Objective-C, VB.NET and COBOL** require larger grammars, core branches or patched sources.
 
 For each, match the native node-kind table to the WASM grammar before porting,
 as `__tests__/kernel-grammar-parity.test.ts` does today.

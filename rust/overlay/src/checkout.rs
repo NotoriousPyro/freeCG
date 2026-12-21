@@ -151,7 +151,17 @@ fn decode(
         .map_err(storage)?;
     if let Some((text, sum)) = cached {
         if hash(format!("{k}{text}")) == sum {
-            if let Ok(data) = serde_json::from_str(&text) {
+            if let Ok(mut data) = serde_json::from_str(&text) {
+                // Terraform defaults are input data. Rebuild transient hints
+                // from verified bytes instead of storing them in extracts.
+                if language(path) == Some("terraform") {
+                    let bytes = content()?;
+                    if hash(&bytes) != expected {
+                        return Err(Error::Conflict);
+                    }
+                    let source = std::str::from_utf8(&bytes).map_err(|_| Error::Unsupported)?;
+                    freecg_extraction::resolve::annotate_terraform(&mut data, source);
+                }
                 return Ok((data, 0));
             }
         }
@@ -180,6 +190,9 @@ fn decode(
         params![k, text, hash(format!("{k}{text}"))],
     )
     .map_err(storage)?;
+    if lang == "terraform" {
+        freecg_extraction::resolve::annotate_terraform(&mut data, source);
+    }
     Ok((data, 1))
 }
 

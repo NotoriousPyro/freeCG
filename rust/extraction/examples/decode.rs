@@ -1,5 +1,19 @@
 use serde_json::{json, Value};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if std::env::args().nth(1).as_deref() == Some("--terraform-grammar") {
+        let lang = freecg_extraction::terraform_language();
+        let kinds: Vec<_> = (0..lang.node_kind_count())
+            .map(|i| lang.node_kind_for_id(i as u16).unwrap_or(""))
+            .collect();
+        let fields: Vec<_> = (1..=lang.field_count())
+            .map(|i| lang.field_name_for_id(i as u16).unwrap_or(""))
+            .collect();
+        println!(
+            "{}",
+            json!({"abi":lang.abi_version(),"kinds":kinds,"fields":fields})
+        );
+        return Ok(());
+    }
     let cases: Vec<(String, String, String)> = serde_json::from_reader(std::io::stdin().lock())?;
     let extractor = if std::env::args().nth(1).as_deref() == Some("--local") {
         freecg_extraction::local::Extractor::local()?

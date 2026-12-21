@@ -210,9 +210,11 @@ mod java;
 mod lexical;
 mod python;
 mod rustlang;
+mod terraform;
 mod typed;
 pub use factories::annotate_factories;
 pub(crate) use go::annotate as annotate_go;
+pub use terraform::annotate_terraform;
 mod forward;
 mod methods;
 pub use forward::annotate_exports;
@@ -696,7 +698,7 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
         };
         if !matches!(
             lang,
-            "javascript" | "typescript" | "tsx" | "jsx" | "go" | "luau"
+            "javascript" | "typescript" | "tsx" | "jsx" | "go" | "luau" | "terraform"
         ) {
             indexes
                 .entry(lang)
@@ -713,6 +715,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
     let mut result = Resolution::default();
     let names = declaration_index(files);
     let go_index = go::Index::new(files);
+    let terraform_index = terraform::Index::new(files);
     let indexes = language_indexes(files);
     let empty = Names::new();
     let mut shared_names = std::collections::BTreeSet::new();
@@ -745,6 +748,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                 Some(lang @ ("typescript" | "tsx" | "javascript" | "jsx")) => {
                     script_reference(&bindings, &names, files, path, lang, file, site)
                 }
+                Some("terraform") => terraform_index.resolve(path, site),
                 Some("csharp") => csharp::resolve(files, local, path, file, site),
                 Some("c" | "cpp") => ccpp::resolve(files, local, path, file, site),
                 Some("java") => java::resolve(files, local, path, file, site),

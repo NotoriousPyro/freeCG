@@ -49,6 +49,17 @@ module.exports = async (work,config,client) => {
         files.push("py_direct.py");
         write("py_direct.py","from py_a import calculate\n\ndef use_direct(x):\n    return calculate(x)\n");
     }
+    if(process.argv.includes("--terraform")){
+        const fixtures=path.resolve("rust/extraction/fixtures/terraform/initial");
+        for(const entry of fs.readdirSync(fixtures,{recursive:true,withFileTypes:true})){
+            if(!entry.isFile()) continue;
+            const input=path.join(entry.parentPath,entry.name);
+            const file=path.relative(fixtures,input).split(path.sep).join("/");
+            files.push(file);
+            fs.mkdirSync(path.dirname(path.join(checkout,file)),{recursive:true});
+            write(file,fs.readFileSync(input));
+        }
+    }
     for(const group of ["jrust","cfamily","eight","markup","components","loaders","forms"]){
         if(!process.argv.includes("--"+group))continue;
         const fixtures=path.resolve("rust/extraction/fixtures",group,"initial");
@@ -168,7 +179,16 @@ module.exports = async (work,config,client) => {
         assert.deepEqual(rows,[{generation:"2",occ_count:"2"}]);
         console.log("PASS compiler SCIP artifact authorization, external references and fresh TS parity");
     }
-    assert.equal(fs.readdirSync(bodies).length,files.length);
+    // Identical committed bytes at different paths share a single body.
+    const digest=data=>createHash("sha256").update(data).digest("hex");
+    const expectedBodies=new Set();
+    for(const file of files){
+        const raw=execFileSync("git",["show",next.commit+":"+file],{cwd:checkout,env,windowsHide:true,timeout:30000});
+        const key=digest(JSON.stringify([next.repository,next.generation,digest(raw)]));
+        expectedBodies.add(key);
+        assert.equal(digest(fs.readFileSync(path.join(bodies,key))),digest(raw),file);
+    }
+    assert.deepEqual(fs.readdirSync(bodies).sort(),[...expectedBodies].sort());
     assert.equal((await client.query("SELECT count(*)::int AS n FROM files WHERE repository='project' AND path='private.ts'")).rows[0].n,0);
     console.log("PASS approved Git ingestion, incremental replay, dirty file isolation and fresh TS parity");
 };

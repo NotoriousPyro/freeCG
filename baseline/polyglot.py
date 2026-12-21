@@ -6,7 +6,7 @@ import scip
 
 parser=argparse.ArgumentParser()
 groups=parser.add_mutually_exclusive_group()
-for label in ("jrust","cfamily","eight","markup","components","loaders","forms"):
+for label in ("jrust","cfamily","eight","markup","components","loaders","forms","terraform","tf-source"):
     groups.add_argument("--"+label,dest="group",action="store_const",const=label)
 group=parser.parse_args().group or "polyglot"
 fixtures=r.fixtures/group
@@ -17,12 +17,24 @@ with tempfile.TemporaryDirectory() as tmp:
     home=root/"home"
     home.mkdir()
     (root/"cache").mkdir()
-    shutil.copytree(fixtures/"initial",repo)
+    if group=="tf-source":
+        import subprocess
+        revision="b4f30132ff1c80596efc96154861bfd3c344b17d"
+        paths=subprocess.check_output(["git","ls-tree","-r","--name-only",revision,"terraform"],text=True).splitlines()
+        files=[p for p in paths if p.endswith(".tf")]
+        assert len(files)==11
+        for path in files:
+            (repo/path).parent.mkdir(parents=True,exist_ok=True)
+            (repo/path).write_bytes(subprocess.check_output(["git","show",revision+":"+path]))
+    else:
+        shutil.copytree(fixtures/"initial",repo)
     scip.setup(repo,home)
     r.env=scip.env
     r.run(repo,"git","add",".")
     r.run(repo,"git","commit","-qm","polyglot fixture")
     phases=("initial","edits","delete","rollback") if group=="forms" else ("initial","edits","rollback")
+    if group=="tf-source":
+        phases=("initial",)
     for phase in phases:
         if phase!="initial":
             for path in (fixtures/"edits").iterdir():
@@ -40,7 +52,17 @@ with tempfile.TemporaryDirectory() as tmp:
         synced=r.graph(repo)
         names={n["id"]:(n["file_path"],n["name"]) for n in oracle[0]}
         targets=sorted([e["kind"],*names[e["source"]],*names[e["target"]],e["metadata"]] for e in oracle[1] if e["kind"] in ("calls","imports"))
-        if group=="forms":
+        if group=="tf-source":
+            assert {path for path,name in names.values()}==set(files)
+            correction=[]
+        elif group=="terraform":
+            child="green" if phase=="edits" else "blue"
+            targets=sorted([e["kind"],*names[e["source"]],*names[e["target"]],e["metadata"]] for e in oracle[1] if e["kind"]!="contains")
+            assert any(t[1]=="envs/prod.tfvars" and t[3]=="main.tf" for t in targets),targets
+            assert {t[4] for t in targets if t[1]=="main.tf" and t[3]==child+"/main.tf"}=={"main.tf","cidr","id"},targets
+            assert all(t[3] in ("main.tf",child+"/main.tf") for t in targets if t[1]=="main.tf")
+            correction=[]
+        elif group=="forms":
             expected={"Thumbnail" if phase in ("edits","delete") else "Preview","Palette"}
             if phase!="delete":
                 expected.update({"Editor","Actions","CloseButton" if phase=="edits" else "SaveButton"})

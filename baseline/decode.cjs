@@ -4,7 +4,7 @@ const {execFileSync} = require('node:child_process');
 const {isDeepStrictEqual} = require('node:util');
 process.env.SPANNERCG_KERNEL='0';
 const {LANGUAGES}=require('../dist/types');
-const {initGrammars,loadGrammarsForLanguages}=require('../dist/extraction/grammars');
+const {initGrammars,loadGrammarsForLanguages,getParser}=require('../dist/extraction/grammars');
 const {extractFromSource}=require('../dist/extraction/tree-sitter');
 const coverage=require('../rust/extraction/coverage/coverage.json');
 const cases=coverage.map(c=>({...c,path:'sample'+(c.extension??'.cfm')}));
@@ -33,6 +33,22 @@ for(const [path,sample] of [
     ["events.fmx","object A: TA\nOnA = Mod.Handler\nonclick = lower\nOnB = nil\nend"],
     ["collection.dfm","object A: TA\nItems = <\nNested = <\nend>\nOnInner = Leak\nend>\nOnShow = Seen\nend"]
 ]) cases.push({path,sample,language:"pascal",native:true});
+for (const phase of ["initial","edits"]) {
+    const dir="rust/extraction/fixtures/terraform/"+phase;
+    for (const file of fs.readdirSync(dir,{recursive:true,withFileTypes:true}).filter(f=>f.isFile())) {
+        const path=require("node:path").join(file.parentPath,file.name);
+        cases.push({path:require("node:path").relative(dir,path).replaceAll("\\","/"),
+            sample:fs.readFileSync(path,"utf8"),language:"terraform",native:true});
+    }
+}
+const revision="b4f30132ff1c80596efc96154861bfd3c344b17d";
+const git=(...args)=>execFileSync("git",args,{encoding:"utf8",windowsHide:true});
+const sources=git("ls-tree","-r","--name-only",revision,"terraform").split(/\r?\n/).filter(p=>p.endsWith(".tf"));
+assert.equal(sources.length,11);
+for(const path of sources){
+    cases.push({path,sample:git("show",revision+":"+path),language:"terraform",native:true});
+}
+cases.push({path:"broken.tf",language:"terraform",native:false,sample:'resource "oops" {'});
 cases.push({path:"typed-array.ts",language:"typescript",native:true,
     sample:"const emoji = '\u{1f680}'; const x = read() as unknown as import('./types').Item[];"});
 function normalized(obj){
@@ -43,11 +59,18 @@ function normalized(obj){
 }
 async function main(){
     const results=JSON.parse(execFileSync('rust/target/release/examples/decode.exe',[],{
-        input:JSON.stringify(cases.map(c=>[c.path,c.language,c.sample]))
+        maxBuffer:8*1024*1024,input:JSON.stringify(cases.map(c=>[c.path,c.language,c.sample]))
     }));
     assert.equal(results.length,cases.length);
     await initGrammars();
     await loadGrammarsForLanguages(coverage.map(c=>c.language));
+    const wasm=getParser("terraform").language;
+    const nativeGrammar=JSON.parse(execFileSync("rust/target/release/examples/decode.exe",["--terraform-grammar"]));
+    assert.deepEqual(nativeGrammar,{
+        abi:wasm.abiVersion,
+        kinds:Array.from({length:wasm.nodeTypeCount},(_,i)=>wasm.nodeTypeForId(i)??""),
+        fields:Array.from({length:wasm.fieldCount},(_,i)=>wasm.fieldNameForId(i+1)??"")
+    });
     let passed=0, deferred=0, failed=0;
     for (const [i,c] of cases.entries()){
         const actual=results[i];
