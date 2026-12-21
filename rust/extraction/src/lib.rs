@@ -1,4 +1,6 @@
 //! Native extraction only. A deferred file must use the TypeScript oracle.
+mod cfml;
+mod cfscript;
 pub mod decode;
 mod erlang;
 mod forms;
@@ -13,6 +15,30 @@ pub mod resolve;
 mod sfc;
 mod solidity;
 mod terraform;
+
+pub fn cfml_language() -> tree_sitter::Language {
+    extern "C" {
+        fn tree_sitter_cfml() -> *const ();
+    }
+    // SAFETY: build.rs links the generated static ABI 15 parser.
+    unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_cfml) }.into()
+}
+
+pub fn cfscript_language() -> tree_sitter::Language {
+    extern "C" {
+        fn tree_sitter_cfscript() -> *const ();
+    }
+    // SAFETY: build.rs links the generated static ABI 15 parser.
+    unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_cfscript) }.into()
+}
+
+pub fn cfquery_language() -> tree_sitter::Language {
+    extern "C" {
+        fn tree_sitter_cfquery() -> *const ();
+    }
+    // SAFETY: build.rs links the generated static ABI 15 parser.
+    unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_cfquery) }.into()
+}
 
 pub fn pascal_language() -> tree_sitter::Language {
     unsafe extern "C" {
@@ -62,6 +88,7 @@ pub fn extract(path: &str, language: &str, content: &str) -> Result<Value, Strin
 
 fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Result<Value, String> {
     match language {
+        "cfml" | "cfscript" => return cfml::extract(path, content, language),
         "vue" | "svelte" | "astro" => return sfc::extract(path, language, content),
         "pascal"
             if std::path::Path::new(path).extension().is_some_and(|ext| {
@@ -79,8 +106,9 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
         {
             return Err("defer: unsupported Pascal extension".into())
         }
-        "terraform" | "nix" | "solidity" | "erlang" | "pascal" => {
+        "terraform" | "nix" | "solidity" | "erlang" | "pascal" | "cfquery" => {
             let grammar = match language {
+                "cfquery" => cfquery_language(),
                 "pascal" => pascal_language(),
                 "erlang" => erlang_language(),
                 "solidity" => solidity_language(),
@@ -97,6 +125,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
                 return Err(format!("defer: malformed {language} source"));
             }
             return match language {
+                "cfquery" => cfscript::extract(path, content, language, root),
                 "pascal" => {
                     let mut result = pascal::extract(path, content, root)?;
                     if hints {

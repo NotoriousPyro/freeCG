@@ -824,6 +824,19 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                     .as_ref()
                     .and_then(|index| index.resolve(files, path, site)),
                 Some("erlang") => erlang::resolve(files, local, path, file, site),
+                Some("cfml" | "cfscript") => lexical::resolve_cf(
+                    local,
+                    indexes
+                        .get(if language == Some("cfml") {
+                            "cfscript"
+                        } else {
+                            "cfml"
+                        })
+                        .unwrap_or(&empty),
+                    path,
+                    file,
+                    site,
+                ),
                 Some("pascal") => pascal::resolve(files, local, path, file, site),
                 Some("solidity") => solidity::resolve(files, local, path, file, site),
                 Some("terraform") => terraform_index.resolve(path, site),

@@ -207,6 +207,8 @@ pub fn language(path: &str) -> Option<&'static str> {
         "lua" => Some("lua"),
         "yaml" | "yml" => Some("yaml"),
         "nix" => Some("nix"),
+        "cfm" | "cfc" => Some("cfml"),
+        "cfs" => Some("cfscript"),
         "sol" => Some("solidity"),
         "erl" | "hrl" | "escript" => Some("erlang"),
         ext if ext.eq_ignore_ascii_case("app")
@@ -379,6 +381,9 @@ mod tests {
             ("demo.escript", "erlang"),
             ("test.APP.SRC", "erlang"),
             ("test.app", "erlang"),
+            ("Page.cfm", "cfml"),
+            ("Table.cfc", "cfml"),
+            ("Brush.cfs", "cfscript"),
             ("Unit.pas", "pascal"),
             ("App.dpr", "pascal"),
             ("Library.dpk", "pascal"),

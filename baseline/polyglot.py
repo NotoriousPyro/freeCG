@@ -6,7 +6,7 @@ import scip
 
 parser=argparse.ArgumentParser()
 groups=parser.add_mutually_exclusive_group()
-for label in ("jrust","cfamily","eight","markup","components","loaders","forms","terraform","tf-source","nix","solidity","erlang","pascal"):
+for label in ("jrust","cfamily","eight","markup","components","loaders","forms","terraform","tf-source","nix","solidity","erlang","pascal","cfml"):
     groups.add_argument("--"+label,dest="group",action="store_const",const=label)
 group=parser.parse_args().group or "polyglot"
 fixtures=r.fixtures/group
@@ -58,6 +58,14 @@ with tempfile.TemporaryDirectory() as tmp:
         targets=sorted([e["kind"],*names[e["source"]],*names[e["target"]],e["metadata"]] for e in oracle[1] if e["kind"] in ("calls","imports"))
         if group=="tf-source":
             assert {path for path,name in names.values()}==set(files)
+            correction=[]
+        elif group=="cfml":
+            expected="eraseSwatch" if phase=="edits" else "paintSwatch"
+            assert len(oracle[0])==12 and len(oracle[1])==13
+            assert sorted((t[2],t[4]) for t in targets)==sorted([
+                ("area","width"),("area","width"),("fillSwatch","paintSwatch"),
+                ("redrawSwatch",expected),("View.cfm","paintSwatch")
+            ]),targets
             correction=[]
         elif group=="pascal":
             handler="ClearClick" if phase=="edits" else "FillClick"

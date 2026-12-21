@@ -274,26 +274,26 @@
   {
     "language": "cfml",
     "extension": ".cfc",
-    "native": false,
+    "native": true,
     "sample": "<cfcomponent displayname=\"Greeter\">\n  <cffunction name=\"greet\" returntype=\"string\">\n    <cfreturn \"Hello\">\n  </cffunction>\n</cfcomponent>",
-    "symbol": "Greeter",
-    "notes": "Fallback-only (wasm). Vendored tree-sitter-cfml.wasm (tag-aware). Also .cfm. Custom CfmlExtractor dialect-switches to cfscript/cfquery grammars via injections; expandGrammarLanguages pulls in cfscript+cfquery. Not in native kernel."
+    "symbol": "sample",
+    "notes": "Tag and bare components (.cfc and .cfm). Component names come from the file stem."
   },
   {
     "language": "cfscript",
     "extension": ".cfs",
-    "native": false,
+    "native": true,
     "sample": "component {\n  public string function greet(string name) {\n    return \"Hello, \" & arguments.name;\n  }\n}",
     "symbol": "greet",
-    "notes": "Fallback-only (wasm). Vendored tree-sitter-cfscript.wasm. Pure CFScript files (.cfs) plus <cfscript> bodies delegated from cfml. Not in native kernel."
+    "notes": "Standalone scripts and embedded CFScript bodies."
   },
   {
     "language": "cfquery",
     "extension": null,
-    "native": false,
-    "sample": "SELECT id, name\nFROM users\nWHERE id = :userId",
-    "symbol": "userId",
-    "notes": "Fallback-only (wasm). Vendored tree-sitter-cfquery.wasm, but NO direct extension in EXTENSION_MAP; reached only as the <cfquery> SQL body injected from cfml files. Symbol field is a named query parameter, not a file-level declaration. Not in native kernel."
+    "native": true,
+    "sample": "SELECT id FROM colors WHERE id = #paintSwatch()#",
+    "symbol": null,
+    "notes": "Embedded SQL only. Hash expressions can contain script calls. Named parameters are not declarations."
   },
   {
     "language": "cobol",

@@ -34,12 +34,12 @@ for(const [path,sample] of [
     ["events.fmx","object A: TA\nOnA = Mod.Handler\nonclick = lower\nOnB = nil\nend"],
     ["collection.dfm","object A: TA\nItems = <\nNested = <\nend>\nOnInner = Leak\nend>\nOnShow = Seen\nend"]
 ]) cases.push({path,sample,language:"pascal",native:true});
-for (const language of ["terraform","nix","erlang","pascal"]) for (const phase of ["initial","edits"]) {
+for (const language of ["terraform","nix","erlang","pascal","cfml"]) for (const phase of ["initial","edits"]) {
     const dir="rust/extraction/fixtures/"+language+"/"+phase;
     for (const file of fs.readdirSync(dir,{recursive:true,withFileTypes:true}).filter(f=>f.isFile())) {
         const path=require("node:path").join(file.parentPath,file.name);
         cases.push({path:require("node:path").relative(dir,path).replaceAll("\\","/"),
-            sample:fs.readFileSync(path,"utf8"),language,native:true});
+            sample:fs.readFileSync(path,"utf8"),language:file.name.endsWith(".cfs")?"cfscript":language,native:true});
     }
 }
 const revision="b4f30132ff1c80596efc96154861bfd3c344b17d";
@@ -49,6 +49,14 @@ assert.equal(sources.length,11);
 for(const path of sources){
     cases.push({path,sample:git("show",revision+":"+path),language:"terraform",native:true});
 }
+for (const [path,language,sample] of [
+    ["TagStyle.cfc","cfml",'<cfcomponent extends="Parent">\n<cffunction name="load" access="private" returntype="numeric">\n<cfquery name="q">SELECT 1 WHERE owner = #currentUser()#</cfquery>\n</cffunction>\n</cfcomponent>'],
+    ["Model.cfc","cfml",'component extends="Base" implements="IDisplay,ISave" {\n public string function label(string name) { return trim(name); }\n}'],
+    ["Control.cfm","cfml",'<cfcomponent>\n<cfscript>\nfunction configure() {}\n</cfscript>\n<cffunction name="outer">\n<cfscript>\nfunction inner() {}\n</cfscript>\n</cffunction>\n</cfcomponent>'],
+    ["Utility.cfs","cfscript",'function save() { var box = new Box(); box.open(); }'],
+    ["Empty.cfm","cfml",""]
+]) cases.push({path,language,sample,native:true});
+cases.push({path:"broken.cfc",language:"cfml",native:false,sample:"component { function ("});
 cases.push({path:"Kit.dpk",language:"pascal",native:false,sample:"package Kit; requires rtl; contains Colors; end."});
 cases.push({path:"Studio.dpr",language:"pascal",native:false,sample:"program Studio; uses Colors in 'Colors.pas'; begin end."});
 cases.push({path:"broken.pas",language:"pascal",native:false,sample:"unit Broken; interface type A = class("});
@@ -71,7 +79,7 @@ async function main(){
     assert.equal(results.length,cases.length);
     await initGrammars();
     await loadGrammarsForLanguages(coverage.map(c=>c.language));
-    for(const language of ["terraform","nix","solidity","erlang","pascal"]){
+    for(const language of ["terraform","nix","solidity","erlang","pascal","cfml","cfscript","cfquery"]){
         const wasm=getParser(language).language;
         const nativeGrammar=JSON.parse(execFileSync("rust/target/release/examples/decode.exe",["--"+language+"-grammar"]));
         assert.deepEqual(nativeGrammar,{

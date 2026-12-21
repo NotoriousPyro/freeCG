@@ -1,0 +1,215 @@
+{
+  "initial": {
+    "alias_edges": [],
+    "parsed": 4,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Canvas.cfc",
+        "area",
+        "Canvas.cfc",
+        "width",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"width\"}"
+      ],
+      [
+        "calls",
+        "Canvas.cfc",
+        "area",
+        "Canvas.cfc",
+        "width",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"width\"}"
+      ],
+      [
+        "calls",
+        "Palette.cfc",
+        "fillSwatch",
+        "Brush.cfs",
+        "paintSwatch",
+        "{\"confidence\":0.5,\"resolvedBy\":\"exact-match\",\"refName\":\"paintSwatch\"}"
+      ],
+      [
+        "calls",
+        "View.cfm",
+        "View.cfm",
+        "Brush.cfs",
+        "paintSwatch",
+        "{\"confidence\":0.5,\"resolvedBy\":\"exact-match\",\"refName\":\"paintSwatch\"}"
+      ],
+      [
+        "calls",
+        "View.cfm",
+        "redrawSwatch",
+        "Brush.cfs",
+        "paintSwatch",
+        "{\"confidence\":0.5,\"resolvedBy\":\"exact-match\",\"refName\":\"paintSwatch\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "edits": {
+    "alias_edges": [],
+    "parsed": 1,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Canvas.cfc",
+        "area",
+        "Canvas.cfc",
+        "width",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"width\"}"
+      ],
+      [
+        "calls",
+        "Canvas.cfc",
+        "area",
+        "Canvas.cfc",
+        "width",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"width\"}"
+      ],
+      [
+        "calls",
+        "Palette.cfc",
+        "fillSwatch",
+        "Brush.cfs",
+        "paintSwatch",
+        "{\"confidence\":0.5,\"resolvedBy\":\"exact-match\",\"refName\":\"paintSwatch\"}"
+      ],
+      [
+        "calls",
+        "View.cfm",
+        "View.cfm",
+        "Brush.cfs",
+        "paintSwatch",
+        "{\"confidence\":0.5,\"resolvedBy\":\"exact-match\",\"refName\":\"paintSwatch\"}"
+      ],
+      [
+        "calls",
+        "View.cfm",
+        "redrawSwatch",
+        "Brush.cfs",
+        "eraseSwatch",
+        "{\"confidence\":0.5,\"resolvedBy\":\"exact-match\",\"refName\":\"eraseSwatch\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "rollback": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Canvas.cfc",
+        "area",
+        "Canvas.cfc",
+        "width",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"width\"}"
+      ],
+      [
+        "calls",
+        "Canvas.cfc",
+        "area",
+        "Canvas.cfc",
+        "width",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"width\"}"
+      ],
+      [
+        "calls",
+        "Palette.cfc",
+        "fillSwatch",
+        "Brush.cfs",
+        "paintSwatch",
+        "{\"confidence\":0.5,\"resolvedBy\":\"exact-match\",\"refName\":\"paintSwatch\"}"
+      ],
+      [
+        "calls",
+        "View.cfm",
+        "View.cfm",
+        "Brush.cfs",
+        "paintSwatch",
+        "{\"confidence\":0.5,\"resolvedBy\":\"exact-match\",\"refName\":\"paintSwatch\"}"
+      ],
+      [
+        "calls",
+        "View.cfm",
+        "redrawSwatch",
+        "Brush.cfs",
+        "paintSwatch",
+        "{\"confidence\":0.5,\"resolvedBy\":\"exact-match\",\"refName\":\"paintSwatch\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  }
+}

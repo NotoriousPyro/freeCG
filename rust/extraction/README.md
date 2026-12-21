@@ -287,6 +287,12 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v21 | 0 | 0 | 1594 | 0 |
 | v26 | 0 | 0 | 1593 | 0 |
 
+### CFML, CFScript and CFQuery
+
+- v29 adds the [three grammars](vendor/cfml/README.md). Files ending in .cfc, .cfm and .cfs can contain components, tags and scripts. CFQuery runs inside query bodies.
+- Run `python -B baseline/polyglot.py --cfml` to [replay four files](../../baseline/cfml.json). All 12 nodes and 13 edges matched in three states. The script switched functions, while the call inside SQL kept its original target. Restart parsed zero files.
+- Cross-file calls require a unique top-level function. Ambiguous names and shadowed parameters stay unresolved. Malformed bodies defer the whole file. The deep expression test covers native stack use separately from parity.
+
 ### Pascal and Delphi
 
 - v28 adds [Pascal grammar sources](vendor/pascal/README.md), unit imports, receiver types, handler resolution and same-directory form links.

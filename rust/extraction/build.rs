@@ -1,6 +1,20 @@
 fn main() {
-    for grammar in ["terraform", "nix", "solidity", "erlang", "pascal"] {
-        let dir = std::path::Path::new("vendor").join(grammar);
+    println!("cargo:rerun-if-changed=vendor/cfml/common");
+    for grammar in [
+        "terraform",
+        "nix",
+        "solidity",
+        "erlang",
+        "pascal",
+        "cfml",
+        "cfscript",
+        "cfquery",
+    ] {
+        let vendor = std::path::Path::new("vendor");
+        let dir = match grammar {
+            "cfml" | "cfscript" | "cfquery" => vendor.join("cfml").join(grammar).join("src"),
+            _ => vendor.join(grammar),
+        };
         println!("cargo:rerun-if-changed={}", dir.display());
         let mut build = cc::Build::new();
         if dir.join("scanner.c").exists() {

@@ -1,0 +1,2 @@
+function paintSwatch() { return 1; }
+function eraseSwatch() { return 0; }

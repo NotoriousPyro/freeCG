@@ -8,12 +8,35 @@ pub(super) fn resolve<'a>(
     file: &Value,
     site: &Value,
 ) -> Option<Hit<'a>> {
+    resolve_scoped(names, None, path, file, site)
+}
+
+pub(super) fn resolve_cf<'a>(
+    names: &Names<'a>,
+    other: &Names<'a>,
+    path: &str,
+    file: &Value,
+    site: &Value,
+) -> Option<Hit<'a>> {
+    resolve_scoped(names, Some(other), path, file, site)
+}
+
+fn resolve_scoped<'a>(
+    names: &Names<'a>,
+    other: Option<&Names<'a>>,
+    path: &str,
+    file: &Value,
+    site: &Value,
+) -> Option<Hit<'a>> {
     if site["referenceKind"] != "calls" || site["parameterCall"] == true {
         return None;
     }
     let name = site["referenceName"].as_str().filter(|n| identifier(n))?;
     let source = nodes(file).find(|n| n["id"] == site["fromNodeId"])?;
-    let pool = names.get(name)?;
+    let pool = names.get(name).map_or(&[][..], Vec::as_slice);
+    if pool.is_empty() && other.is_none() {
+        return None;
+    }
     if pool.len() > 500 {
         return None;
     }
@@ -66,7 +89,19 @@ pub(super) fn resolve<'a>(
             });
         }
         if scope.is_empty() {
-            return None;
+            // CFML can call a top-level script function from a tag or SQL
+            // expression. Do not guess between files or expose nested methods.
+            let foreign = other?;
+            let node = unique(
+                pool.iter()
+                    .copied()
+                    .chain(foreign.get(name).into_iter().flatten().copied()),
+            )?;
+            return (node["kind"] == "function" && node["qualifiedName"] == name).then_some(Hit {
+                node,
+                strategy: "exact-match",
+                confidence: if pool.is_empty() { 0.5 } else { 0.9 },
+            });
         }
         scope = scope.rsplit_once("::").map_or("", |(parent, _)| parent);
     }
@@ -76,6 +111,26 @@ pub(super) fn resolve<'a>(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn cf_script_calls_respect_shadowing_and_ambiguity() {
+        let target = json!({"filePath":"brush.cfs","qualifiedName":"paint","language":"cfscript","kind":"function"});
+        let mut file = json!({"nodes":[{"id":"a","qualifiedName":"run","signature":"run(x)"}]});
+        let site = json!({"fromNodeId":"a","referenceName":"paint","referenceKind":"calls"});
+        let same = Names::new();
+        let other = Names::from([("paint", vec![&target])]);
+        let resolve = |names: &Names<'_>, file: &Value| {
+            resolve_cf(&same, names, "view.cfm", file, &site).map(|h| h.confidence)
+        };
+        assert_eq!(resolve(&other, &file), Some(0.5));
+        let duplicate = json!({"filePath":"other.cfs","qualifiedName":"paint","kind":"function"});
+        assert_eq!(
+            resolve(&Names::from([("paint", vec![&target, &duplicate])]), &file),
+            None
+        );
+        file["nodes"][0]["signature"] = json!("run(paint)");
+        assert_eq!(resolve(&other, &file), None);
+    }
 
     #[test]
     fn lua_requires_an_earlier_unshadowed_local() {
