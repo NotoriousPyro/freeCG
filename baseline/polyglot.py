@@ -6,7 +6,7 @@ import scip
 
 parser=argparse.ArgumentParser()
 groups=parser.add_mutually_exclusive_group()
-for label in ("jrust","cfamily","eight","markup","components"):
+for label in ("jrust","cfamily","eight","markup","components","loaders"):
     groups.add_argument("--"+label,dest="group",action="store_const",const=label)
 group=parser.parse_args().group or "polyglot"
 fixtures=r.fixtures/group
@@ -35,7 +35,14 @@ with tempfile.TemporaryDirectory() as tmp:
         synced=r.graph(repo)
         names={n["id"]:(n["file_path"],n["name"]) for n in oracle[0]}
         targets=sorted([e["kind"],*names[e["source"]],*names[e["target"]],e["metadata"]] for e in oracle[1] if e["kind"] in ("calls","imports"))
-        if group=="components":
+        if group=="loaders":
+            name="deliverParcel" if phase=="edits" else "deliverItem"
+            assert [e[:5] for e in targets]==[
+                ["calls","use.ts","ship","store.ts",name],
+                ["calls","use.ts","ship","store.ts","open"],
+                ["calls","use.ts","ship","use.ts","loadWarehouse"]],targets
+            correction=[]
+        elif group=="components":
             suffix="New" if phase=="edits" else ""
             assert [e[:5] for e in targets]==[
                 ["calls","Badge.svelte","Badge","Badge.svelte","badgeText"+suffix],

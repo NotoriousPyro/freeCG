@@ -1,0 +1,167 @@
+{
+  "initial": {
+    "alias_edges": [],
+    "parsed": 2,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "use.ts",
+        "ship",
+        "store.ts",
+        "deliverItem",
+        "{\"confidence\":0.7,\"resolvedBy\":\"instance-method\",\"refName\":\"item.deliverItem\"}"
+      ],
+      [
+        "calls",
+        "use.ts",
+        "ship",
+        "store.ts",
+        "open",
+        "{\"confidence\":0.7,\"resolvedBy\":\"instance-method\",\"refName\":\"Store.open\"}"
+      ],
+      [
+        "calls",
+        "use.ts",
+        "ship",
+        "use.ts",
+        "loadWarehouse",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"loadWarehouse\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 7,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 7,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "edits": {
+    "alias_edges": [],
+    "parsed": 2,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "use.ts",
+        "ship",
+        "store.ts",
+        "deliverParcel",
+        "{\"confidence\":0.7,\"resolvedBy\":\"instance-method\",\"refName\":\"item.deliverParcel\"}"
+      ],
+      [
+        "calls",
+        "use.ts",
+        "ship",
+        "store.ts",
+        "open",
+        "{\"confidence\":0.7,\"resolvedBy\":\"instance-method\",\"refName\":\"Store.open\"}"
+      ],
+      [
+        "calls",
+        "use.ts",
+        "ship",
+        "use.ts",
+        "loadWarehouse",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"loadWarehouse\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 7,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 7,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "rollback": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "use.ts",
+        "ship",
+        "store.ts",
+        "deliverItem",
+        "{\"confidence\":0.7,\"resolvedBy\":\"instance-method\",\"refName\":\"item.deliverItem\"}"
+      ],
+      [
+        "calls",
+        "use.ts",
+        "ship",
+        "store.ts",
+        "open",
+        "{\"confidence\":0.7,\"resolvedBy\":\"instance-method\",\"refName\":\"Store.open\"}"
+      ],
+      [
+        "calls",
+        "use.ts",
+        "ship",
+        "use.ts",
+        "loadWarehouse",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"loadWarehouse\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 7,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 7,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  }
+}

@@ -1,24 +1,12 @@
 //! Astro frontmatter and scripts use TypeScript. Preserve block-relative IDs,
 //! then translate row positions into the enclosing component.
-use super::{append_script, Bundle};
+use super::{append_script, pattern, Bundle, CALL, COMPONENT_TAG, COVERED, SCRIPT};
 use regex::Regex;
 use serde_json::json;
 use std::sync::LazyLock;
 
-macro_rules! pattern {
-    ($name:ident,$pattern:literal) => {
-        static $name: LazyLock<Regex> = LazyLock::new(|| Regex::new($pattern).unwrap());
-    };
-}
-pattern!(SCRIPT, r"(?s)<script(?:\s[^>]*)?>(.*?)</script>");
-pattern!(
-    COVER,
-    r"(?s)<script(?:\s[^>]*)?>.*?</script>|<style(?:\s[^>]*)?>.*?</style>"
-);
-pattern!(EXPR, r"\{([^}/][^}]*)\}");
-pattern!(OPEN, r"\{([^}/][^}]*)$");
-pattern!(CALL, r"(?-u:\b)([a-zA-Z_$][a-zA-Z0-9_$.]*)\s*\(");
-pattern!(TAG, r"<([A-Z][a-zA-Z0-9_$]*)(?-u:\b)");
+static EXPR: LazyLock<Regex> = LazyLock::new(|| pattern(r"\{([^}/][^}]*)\}"));
+static OPEN: LazyLock<Regex> = LazyLock::new(|| pattern(r"\{([^}/][^}]*)$"));
 
 pub(super) fn populate(path: &str, source: &str, id: &str, out: &mut Bundle) -> Result<(), String> {
     let lines: Vec<_> = source.split('\n').collect();
@@ -43,9 +31,9 @@ pub(super) fn populate(path: &str, source: &str, id: &str, out: &mut Bundle) -> 
         .collect();
     let line_at = |pos| starts.partition_point(|&i| i <= pos) - 1;
     for cap in SCRIPT.captures_iter(source) {
-        block(out, id, path, &cap[1], line_at(cap.get(1).unwrap().start()))?;
+        block(out, id, path, &cap[2], line_at(cap.get(2).unwrap().start()))?;
     }
-    for m in COVER.find_iter(source) {
+    for m in COVERED.find_iter(source) {
         covered[line_at(m.start())..=line_at(m.end())].fill(true);
     }
     let refs = &mut out.refs;
@@ -69,7 +57,7 @@ pub(super) fn populate(path: &str, source: &str, id: &str, out: &mut Bundle) -> 
         }
     }
     for (i, line) in visible {
-        for cap in TAG.captures_iter(line) {
+        for cap in COMPONENT_TAG.captures_iter(line) {
             if matches!(&cap[1], "Fragment" | "Code" | "Debug") {
                 continue;
             }

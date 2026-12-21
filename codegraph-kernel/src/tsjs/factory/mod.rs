@@ -12,7 +12,8 @@ struct Factory {
     awaited: bool,
 }
 
-enum Binding {
+enum Binding<'a> {
+    Loader(&'a str),
     Factory(Factory),
     Parameter,
     Other,
@@ -23,8 +24,8 @@ struct Scope<'a> {
     parent: Option<usize>,
     var_scope: usize,
     // Local declarations mask outer bindings even before initialization.
-    dynamic: HashMap<&'a str, (usize, &'a str)>,
-    bindings: HashMap<&'a str, Binding>,
+    dynamic: HashMap<&'a str, (usize, Module<'a>, bool)>,
+    bindings: HashMap<&'a str, Binding<'a>>,
 }
 
 fn member<'a>(node: Node<'a>) -> Option<(Node<'a>, Node<'a>)> {
@@ -130,8 +131,78 @@ fn mask<'a>(scope: &mut Scope<'a>, pattern: Node<'_>, source: &'a str) {
     }
 }
 
-// Only literal, relative module specifiers and unaliased destructuring.
-fn dynamic_module<'a>(parent: Node<'_>, decl: Node<'_>, source: &'a str) -> Option<&'a str> {
+#[derive(Clone, Copy)]
+enum Module<'a> {
+    Literal(&'a str),
+    Loader(&'a str),
+}
+
+impl<'a> Module<'a> {
+    fn resolve(self, scopes: &[Scope<'a>], mut at: usize) -> Option<&'a str> {
+        let loader = match self {
+            Self::Literal(spec) => return Some(spec),
+            Self::Loader(name) => name,
+        };
+        loop {
+            if let Some(binding) = scopes[at].bindings.get(loader) {
+                return match binding {
+                    Binding::Loader(spec) => Some(*spec),
+                    _ => None,
+                };
+            }
+            at = scopes[at].parent?;
+        }
+    }
+}
+
+// An explicit module return type corroborates a literal import. A loader
+// with a second return path could select a different module at runtime.
+fn loader<'a>(function: Node<'_>, source: &'a str) -> Option<&'a str> {
+    let ty = source.get(function.child_by_field_name("return_type")?.byte_range())?;
+    if !ty.contains("typeof import(") {
+        return None;
+    }
+    let body = function.child_by_field_name("body")?;
+    let mut stmt = body.named_child(0)?;
+    if body.named_child_count() != 1 {
+        return None;
+    }
+    if stmt.kind() == "try_statement" {
+        if stmt.child_by_field_name("finalizer").is_some() {
+            return None;
+        }
+        let catch = stmt.child_by_field_name("handler")?;
+        if source.get(catch.byte_range())?.contains("return") {
+            return None;
+        }
+        let inner = stmt.child_by_field_name("body")?;
+        if inner.named_child_count() != 1 {
+            return None;
+        }
+        stmt = inner.named_child(0)?;
+    }
+    if stmt.kind() != "return_statement" {
+        return None;
+    }
+    let mut call = stmt.named_child(0)?;
+    if call.kind() == "await_expression" {
+        call = call.named_child(0)?;
+    }
+    let spec = literal_import(call, source)?;
+    let annotation = ty
+        .strip_prefix(':')?
+        .trim()
+        .strip_prefix("Promise<typeof import(")?
+        .strip_suffix(")>")?;
+    let quoted = source.get(
+        call.child_by_field_name("arguments")?
+            .named_child(0)?
+            .byte_range(),
+    )?;
+    (annotation == quoted).then_some(spec)
+}
+
+fn dynamic_module<'a>(parent: Node<'_>, decl: Node<'_>, source: &'a str) -> Option<Module<'a>> {
     if parent.child_by_field_name("kind")?.kind() != "const" {
         return None;
     }
@@ -140,6 +211,16 @@ fn dynamic_module<'a>(parent: Node<'_>, decl: Node<'_>, source: &'a str) -> Opti
         return None;
     }
     let call = value.named_child(0)?;
+    let target = callee(call, false)?;
+    if target.kind() == "identifier"
+        && call.child_by_field_name("arguments")?.named_child_count() == 0
+    {
+        return Some(Module::Loader(source.get(target.byte_range())?));
+    }
+    literal_import(call, source).map(Module::Literal)
+}
+
+fn literal_import<'a>(call: Node<'_>, source: &'a str) -> Option<&'a str> {
     if callee(call, false)?.kind() != "import" {
         return None;
     }
@@ -225,6 +306,13 @@ pub(super) fn factories(
         ) {
             if let Some(name) = node.child_by_field_name("name") {
                 mask(&mut scopes[scope], name, source);
+                if scope == 0 && kind == "function_declaration" {
+                    if let Some(spec) = loader(node, source) {
+                        scopes[0]
+                            .bindings
+                            .insert(&source[name.byte_range()], Binding::Loader(spec));
+                    }
+                }
             }
         }
         if function
@@ -291,15 +379,28 @@ pub(super) fn factories(
                         mask(&mut scopes[target], pattern, source);
                         if pattern.kind() == "object_pattern" {
                             if let Some(module) = dynamic_module(parent, node, source) {
-                                for key in pattern
-                                    .named_children(&mut pattern.walk())
-                                    .filter(|n| n.kind() == "shorthand_property_identifier_pattern")
-                                {
-                                    if let Some(name) = source.get(key.byte_range()) {
-                                        scopes[target]
-                                            .dynamic
-                                            .insert(name, (node.end_byte(), module));
-                                    }
+                                for key in pattern.named_children(&mut pattern.walk()) {
+                                    let (binding, default) = match key.kind() {
+                                        "shorthand_property_identifier_pattern" => (key, false),
+                                        "pair_pattern"
+                                            if key.child_by_field_name("key").is_some_and(
+                                                |k| &source[k.byte_range()] == "default",
+                                            ) =>
+                                        {
+                                            let Some(value) = key
+                                                .child_by_field_name("value")
+                                                .filter(|v| v.kind() == "identifier")
+                                            else {
+                                                continue;
+                                            };
+                                            (value, true)
+                                        }
+                                        _ => continue,
+                                    };
+                                    scopes[target].dynamic.insert(
+                                        &source[binding.byte_range()],
+                                        (node.end_byte(), module, default),
+                                    );
                                 }
                             }
                         }
@@ -385,6 +486,25 @@ pub(super) fn factories(
                 parameters.push((row as u32 + 1, column, name.to_owned()));
                 return None;
             }
+            // A default import can itself receive the static method call.
+            // "default" cannot be a bare JS factory identifier.
+            if !bare {
+                if let Some(&(ready, origin, true)) = scopes[scope].dynamic.get(name) {
+                    if byte < ready {
+                        return None;
+                    }
+                    let spec = origin.resolve(&scopes, scope)?;
+                    budget = budget.checked_sub(name.len() + spec.len() + 7)?;
+                    return Some((
+                        row as u32 + 1,
+                        column,
+                        name.to_owned(),
+                        "default".to_owned(),
+                        false,
+                        Some(spec.to_owned()),
+                    ));
+                }
+            }
             let Binding::Factory(factory) = binding else {
                 return None;
             };
@@ -395,11 +515,14 @@ pub(super) fn factories(
             // A parameter or local variable masks an outer class/import.
             let owner = factory.callee.split('.').next()?;
             let mut module = None;
+            let mut default = false;
             while owner != "this" {
-                if let Some(&(ready, spec)) = scopes[scope].dynamic.get(owner) {
+                if let Some(&(ready, origin, is_default)) = scopes[scope].dynamic.get(owner) {
                     if ready > factory.ready {
                         return None;
                     }
+                    let spec = origin.resolve(&scopes, scope)?;
+                    default = is_default;
                     module = Some(spec);
                     break;
                 }
@@ -417,7 +540,11 @@ pub(super) fn factories(
                 row as u32 + 1,
                 column,
                 name.to_owned(),
-                factory.callee.clone(),
+                if default {
+                    format!("default.{}", factory.callee.split_once('.')?.1)
+                } else {
+                    factory.callee.clone()
+                },
                 factory.awaited,
                 module.map(str::to_owned),
             ))
@@ -500,6 +627,33 @@ mod tests {
                 ]
             );
         }
+    }
+
+    #[test]
+    fn typed_loader_preserves_default_and_respects_shadowing() {
+        let source = r#"async function load(): Promise<typeof import('./store')> {
+            try { return await import('./store'); } catch (err) { throw err; }
+        }
+        async function use(){
+            const {default: Service}=await load();
+            const x=Service.open(); x.flush();
+        }
+        async function masked(load:any){
+            const {default: Service}=await load();
+            const x=Service.open(); x.flush();
+        }"#;
+        let hits = collect("typescript", source);
+        assert_eq!(hits.len(), 2);
+        assert_eq!(hits[0].3, "default");
+        assert_eq!(hits[1].3, "default.open");
+        assert!(collect(
+            "typescript",
+            &source.replace(
+                "return await import('./store')",
+                "return await import('./other')"
+            )
+        )
+        .is_empty());
     }
 
     #[test]

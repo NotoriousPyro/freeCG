@@ -17,7 +17,7 @@ for (const folder of ['initial','edits']){
     }
 }
 for(const phase of ['initial','edits']){
-    for(const group of ['polyglot','jrust','cfamily','eight','markup','components']){
+    for(const group of ['polyglot','jrust','cfamily','eight','markup','components','loaders']){
         const dir='rust/extraction/fixtures/'+group+'/'+phase;
         for(const file of fs.readdirSync(dir)){
             cases.push({path:file,sample:fs.readFileSync(dir+'/'+file,'utf8'),

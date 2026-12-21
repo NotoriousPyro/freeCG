@@ -11,7 +11,7 @@ python -B baseline/recovery.py --js
 ```
 
 The first comparison covers the 41 language samples in coverage/coverage.json
-and 76 additional source samples. The native decoder matched 103. The local
+and 80 additional source samples. The native decoder matched 107. The local
 adapter passed all 14 explicit deferrals to the WASM reference, including
 the two syntax-error cases. This verifies the adapter against the same
 reference extractor, without establishing native support for those inputs.
@@ -71,6 +71,7 @@ After building, run `python -B baseline/polyglot.py` with each switch.
 | --- | --- |
 | `--cfamily` | C, C++, C# and a .h file switching grammar. Macro expansion, pointer shadowing and overloads remain partial. |
 | `--eight` | Kotlin, Swift, Dart, Ruby, PHP, R, Lua and Scala. Each file calls a helper with the same name. These fixtures cover lexical calls, not complete module or receiver inference. |
+| `--loaders` | A typed lazy import, default alias, static open and instance call. Rename and rollback check the provider and caller together. |
 | `--components` | Vue, Svelte, Astro, MyBatis and plain XML. The Svelte and Astro templates call local functions after an emoji. The Vue reference extracts the function but emits no call site for this interpolation. |
 | `--markup` | Razor markup, Liquid, YAML, Twig and properties. Embedded C# blocks defer. The last three formats track files only. Framework extensions remain pending. |
 
@@ -274,6 +275,7 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v8 | 0 | 0 | 1343 | 0 |
 | v9 | 0 | 0 | 1333 | 0 |
 | v10 | 0 | 0 | 1409 | 0 |
+| v17 | 0 | 0 | 1401 | 0 |
 
 The reference contains 5395 nodes and 19712 edges. v4 recognizes type-only
 named imports. An initial approach reported 58 additional import edges
@@ -502,3 +504,35 @@ implementations after removing timestamps and timing. This covers the
 - In src/extraction/index.ts the named import on line 36 and later
   re-export on line 2956 both mention isSourceFile. v6 resolves the call
   on line 1234 to src/extraction/grammars.ts via the local import.
+
+### v17 typed lazy imports
+
+A module helper must return the same relative literal import as its
+declared Promise type. The supported body is a single return, optionally
+wrapped in a try with a non-returning catch. The kernel rejects a shadowing
+parameter, mismatched module or finally block. The resolver rebinds the
+default class and static method from the current snapshot. Inferred
+receiver links still require a matching declaration and reference score.
+Arbitrary wrappers, computed module names and runtime reassignment remain
+outside this evidence.
+
+The pinned project recovered eight calls. Of 1,571 instance-method links,
+all 406 retained targets agree with the TypeScript compiler. Among the
+remaining 1,165, the compiler reports 829 standard library targets,
+287 other declarations, 28 without signatures and 21 supported misses.
+The full comparison still exits with status 1.
+
+To reproduce the cost probe, build the release syntax_cost example on
+fa450bd, retain its executable under rust/target/syntax_v16.exe, rebuild
+the current example and run the following from the repository root.
+
+```powershell
+python -B baseline/syntax_cost.py --previous rust/target/syntax_v16.exe --compare-hint-changes --output baseline/syntax-v17.json
+```
+
+Across six rotated pairs the medians were 473.9 ms raw, 550.8 ms with
+the prior hints and 544.8 ms with the new hints. Two pairs were slower.
+Private memory rose from 63,696,896 to 63,959,040 bytes and peak working
+set rose from 67,203,072 to 67,483,648 bytes. The normalized raw digest
+matched across all runs. The two hint digests were individually stable
+and distinct as expected. This measures extraction only.

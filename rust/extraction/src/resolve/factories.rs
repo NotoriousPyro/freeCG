@@ -105,6 +105,30 @@ pub(super) fn resolve<'a>(
 ) -> Option<Hit<'a>> {
     let (receiver, method) = site["referenceName"].as_str()?.split_once('.')?;
     let callee = site["factory"]["callee"].as_str()?;
+    if callee == "default" {
+        let module = script_module(files, path, site["factory"]["module"].as_str()?, lang)?;
+        let exported = module["defaultExport"].as_str()?;
+        let (provider, symbol) = forward::lookup(files, module, exported, lang)?;
+        if symbol["kind"] != "class" {
+            return None;
+        }
+        let qualified = format!("{}::{method}", symbol["name"].as_str()?);
+        let node = unique(
+            nodes(provider).filter(|n| n["kind"] == "method" && n["qualifiedName"] == qualified),
+        )?;
+        if node["isStatic"] != true {
+            return None;
+        }
+        if let Some(hit) = super::methods::choose(names, path, lang, receiver, method) {
+            return std::ptr::eq(hit.node, node).then_some(hit);
+        }
+        let confidence = super::methods::corroborated(names, path, lang, receiver, method, node)?;
+        return Some(Hit {
+            node,
+            strategy: "instance-method",
+            confidence,
+        });
+    }
     let (provider, factory) = if let Some((owner, member)) = callee.split_once('.') {
         let (provider, ty) = if owner == "this" {
             let caller =
@@ -112,7 +136,12 @@ pub(super) fn resolve<'a>(
             (file, caller["qualifiedName"].as_str()?.rsplit_once("::")?.0)
         } else if let Some(spec) = site["factory"]["module"].as_str() {
             let module = script_module(files, path, spec, lang)?;
-            let (provider, symbol) = forward::lookup(files, module, owner, lang)?;
+            let exported = if owner == "default" {
+                module["defaultExport"].as_str()?
+            } else {
+                owner
+            };
+            let (provider, symbol) = forward::lookup(files, module, exported, lang)?;
             if symbol["kind"] != "class" {
                 return None;
             }

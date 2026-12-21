@@ -49,7 +49,7 @@ module.exports = async (work,config,client) => {
         files.push("py_direct.py");
         write("py_direct.py","from py_a import calculate\n\ndef use_direct(x):\n    return calculate(x)\n");
     }
-    for(const group of ["jrust","cfamily","eight","markup","components"]){
+    for(const group of ["jrust","cfamily","eight","markup","components","loaders"]){
         if(!process.argv.includes("--"+group))continue;
         const fixtures=path.resolve("rust/extraction/fixtures",group,"initial");
         for(const file of fs.readdirSync(fixtures)){

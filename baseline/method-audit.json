@@ -9,7 +9,7 @@
       "same_declaration": 12
     },
     "matched/0.7": {
-      "same_declaration": 33
+      "same_declaration": 41
     },
     "matched/0.8": {
       "same_declaration": 7
@@ -18,7 +18,7 @@
       "standard_library": 820,
       "no_signature": 23,
       "other_declaration": 244,
-      "same_declaration": 20
+      "same_declaration": 12
     },
     "missing/0.65": {
       "other_declaration": 43,
@@ -131,14 +131,6 @@
       "receiver": "RepoRouter"
     },
     {
-      "file": "src/bin/codegraph.ts",
-      "line": 1722,
-      "column": 18,
-      "name": "eCg.pushToSpanner",
-      "location": "src/index.ts:2328:2",
-      "receiver": "CodeGraph"
-    },
-    {
       "file": "src/sync/watcher.ts",
       "line": 995,
       "column": 2,
@@ -187,51 +179,11 @@
       "receiver": "CodeGraph"
     },
     {
-      "file": "src/bin/codegraph.ts",
-      "line": 2038,
-      "column": 30,
-      "name": "cg.getIndexBuildInfo",
-      "location": "src/index.ts:1514:2",
-      "receiver": "CodeGraph"
-    },
-    {
       "file": "src/mcp/tools.ts",
       "line": 5014,
       "column": 30,
       "name": "cg.getPendingReferenceCount",
       "location": "src/index.ts:1600:2",
-      "receiver": "CodeGraph"
-    },
-    {
-      "file": "src/bin/codegraph.ts",
-      "line": 2040,
-      "column": 31,
-      "name": "cg.getIndexState",
-      "location": "src/index.ts:1501:2",
-      "receiver": "CodeGraph"
-    },
-    {
-      "file": "src/bin/codegraph.ts",
-      "line": 2043,
-      "column": 32,
-      "name": "cg.getPendingReferenceCount",
-      "location": "src/index.ts:1600:2",
-      "receiver": "CodeGraph"
-    },
-    {
-      "file": "src/bin/codegraph.ts",
-      "line": 2601,
-      "column": 32,
-      "name": "cg.getSegmentMatches",
-      "location": "src/index.ts:1728:2",
-      "receiver": "CodeGraph"
-    },
-    {
-      "file": "src/bin/codegraph.ts",
-      "line": 2599,
-      "column": 35,
-      "name": "cg.healSegmentVocabIfEmpty",
-      "location": "src/index.ts:1833:2",
       "receiver": "CodeGraph"
     },
     {
@@ -241,14 +193,6 @@
       "name": "handler.executeReadTool",
       "location": "src/mcp/tools.ts:1748:2",
       "receiver": "ToolHandler"
-    },
-    {
-      "file": "src/bin/codegraph.ts",
-      "line": 2039,
-      "column": 39,
-      "name": "cg.isIndexStale",
-      "location": "src/index.ts:1528:2",
-      "receiver": "CodeGraph"
     },
     {
       "file": "src/resolution/resolver-worker.ts",
@@ -264,14 +208,6 @@
       "column": 57,
       "name": "cg.isAttached",
       "location": "src/index.ts:2597:2",
-      "receiver": "CodeGraph"
-    },
-    {
-      "file": "src/bin/codegraph.ts",
-      "line": 1012,
-      "column": 6,
-      "name": "cg.uninitialize",
-      "location": "src/index.ts:2650:2",
       "receiver": "CodeGraph"
     },
     {

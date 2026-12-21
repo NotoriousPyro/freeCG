@@ -98,7 +98,7 @@ publication fingerprints. A new native generation after the earlier
 three-language receipt invalidates prior file fingerprints. Keep full v10
 imports separate. Add --js to the --ingest --sync integration run to test
 mixed committed sources, fresh TypeScript parity and a private JSX overlay.
-Add --polyglot for Python direct imports and Go package calls, --jrust for Rust and Java, --cfamily for C, C++ and C#, --eight for the eight same-name helpers, --markup for templates and file-only formats and --components for Svelte, Vue, Astro and XML.
+Add --polyglot for Python direct imports and Go package calls, --jrust for Rust and Java, --cfamily for C, C++ and C#, --eight for the eight same-name helpers, --markup for templates and file-only formats, --components for Svelte, Vue, Astro and XML and --loaders for a typed dynamic import.
 
 Source bodies default to off. To enable them, supply the absolute private
 directory in the publisher's optional bodies field and set FREECG_BODIES

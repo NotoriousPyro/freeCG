@@ -12,10 +12,13 @@ assert len(cases)==218
 payload=json.dumps(cases).encode()+b"\n"
 parser=argparse.ArgumentParser()
 parser.add_argument("--previous",type=Path,help="Earlier syntax_cost binary with full hint digest support")
+parser.add_argument("--compare-hint-changes",action="store_true",help="Require distinct old/new hint digests but identical raw graphs")
 parser.add_argument("--pairs",type=int,default=6)
 parser.add_argument("--output",type=Path,default=Path("baseline/syntax-cost.json"))
 args=parser.parse_args()
 assert args.pairs>0
+if args.compare_hint_changes and not args.previous:
+    parser.error("--compare-hint-changes requires --previous")
 modes=["raw","hints"]
 if args.previous:
     modes.append("previous")
@@ -39,7 +42,7 @@ for i in range(args.pairs):
             result,_=p.communicate(b"\n",timeout=60)
             assert p.returncode==0
         full, result=result.split(b"\n",1)
-        key="raw" if mode=="raw" else "hints"
+        key=mode if args.compare_hint_changes else ("raw" if mode=="raw" else "hints")
         assert full_digest.setdefault(key,full.decode())==full.decode(),(mode,i,"hint mismatch")
         checksum=hashlib.sha256(result).hexdigest()
         if not digest:
@@ -49,6 +52,8 @@ for i in range(args.pairs):
             assert len(data)==218 and len(deferred)==1
         assert digest==checksum,(mode,i)
         runs.append(dict(pair=i,mode=mode,ns=elapsed,private=mem.private,peak_ws=mem.peak_wset))
+if args.compare_hint_changes:
+    assert full_digest["hints"]!=full_digest["previous"],"expected a change to the hints"
 summary={mode:{key:statistics.median(r[key] for r in runs if r["mode"]==mode)
                for key in ("ns","private","peak_ws")} for mode in modes}
 report=dict(revision=revision,files=len(cases),deferred=deferred,normalized_sha256=digest,full_sha256=full_digest,medians=summary,runs=runs)

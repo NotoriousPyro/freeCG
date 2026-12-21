@@ -1,5 +1,5 @@
-//! Vue and Svelte single-file components, ported from
-//! `src/extraction/{vue,svelte}-extractor.ts`. Script blocks go through
+//! Vue, Astro and Svelte single-file components, ported from
+//! `src/extraction/{vue,astro,svelte}-extractor.ts`. Script blocks go through
 //! `crate::extract`; markup is scanned line by line. Columns are UTF-16 units.
 
 mod astro;
@@ -25,7 +25,8 @@ static COVERED: LazyLock<Regex> = LazyLock::new(|| {
 static TYPESCRIPT: LazyLock<Regex> =
     LazyLock::new(|| pattern(r#"lang{ws}*={ws}*["'](?:ts|typescript)["']"#));
 static VUE_TAG: LazyLock<Regex> = LazyLock::new(|| pattern(r"<([A-Za-z][A-Za-z0-9_-]*)(?-u:\b)"));
-static SVELTE_TAG: LazyLock<Regex> = LazyLock::new(|| pattern(r"<([A-Z][a-zA-Z0-9_$]*)(?-u:\b)"));
+static COMPONENT_TAG: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"<([A-Z][a-zA-Z0-9_$]*)(?-u:\b)"));
 static EXPRESSION: LazyLock<Regex> = LazyLock::new(|| pattern(r"\{([^}#/:@][^}]*)\}"));
 static CALL: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"(?-u:\b)([a-zA-Z_$][A-Za-z0-9_$.]*){ws}*\("));
@@ -115,6 +116,7 @@ fn scripts(
     parent: &str,
     out: &mut Bundle,
 ) -> Result<(), String> {
+    let (mut cursor, mut line) = (0, 0);
     for found in SCRIPT.captures_iter(source) {
         let whole = found.get(0).expect("match");
         let attrs = found.get(1).map_or("", |m| m.as_str());
@@ -126,7 +128,9 @@ fn scripts(
         };
         // Content starts after the opening tag's `>`, on that same line.
         let opening = whole.as_str().split('>').next().unwrap_or("");
-        let offset = newlines(&source[..whole.start()]) + newlines(opening);
+        line += newlines(&source[cursor..whole.start()]);
+        cursor = whole.start();
+        let offset = line + newlines(opening);
         append_script(out, parent, path, language, script, content, offset)?;
     }
     Ok(())
@@ -257,7 +261,7 @@ fn template(path: &str, language: &str, source: &str, from: &str, out: &mut Bund
             }
         }
     }
-    let tag = if svelte { &SVELTE_TAG } else { &VUE_TAG };
+    let tag = if svelte { &COMPONENT_TAG } else { &VUE_TAG };
     for &(line, text) in &lines {
         let (mut at, mut column) = (0, 0);
         for found in tag.captures_iter(text) {

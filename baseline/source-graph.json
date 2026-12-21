@@ -9,12 +9,12 @@
   },
   "edges": {
     "expected": 19712,
-    "missing": 1409,
+    "missing": 1401,
     "extra": 0
   },
   "missing_by_kind": {
     "imports": 111,
-    "calls": 1298
+    "calls": 1290
   },
   "extra_by_kind": {},
   "missing_by_strategy": {
@@ -22,14 +22,14 @@
     "calls/exact-match": 76,
     "calls/fuzzy": 39,
     "calls/import": 4,
-    "calls/instance-method": 1173,
+    "calls/instance-method": 1165,
     "imports/exact-match": 111
   },
   "extra_by_strategy": {},
   "missing_methods": {
     "confidence": {
       "0.65": 66,
-      "0.7": 1107
+      "0.7": 1099
     },
     "frequent": [
       [
@@ -97,7 +97,7 @@
   "matched_methods": {
     "confidence": {
       "0.65": 12,
-      "0.7": 33,
+      "0.7": 41,
       "0.8": 7,
       "0.9": 346
     },
