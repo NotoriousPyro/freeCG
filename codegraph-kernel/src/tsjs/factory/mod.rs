@@ -303,10 +303,13 @@ pub(super) fn factories(
     root: Node<'_>,
     source: &str,
     parameters: &mut Vec<(u32, u32, String)>,
+    collection_calls: &mut Vec<(u32, u32, String)>,
 ) -> Vec<crate::FactorySite> {
+    collection_calls.clear();
     if root.descendant_count() > MAX_NODES {
         return Vec::new();
     }
+    let mut collections = super::collections::Collections::new(source);
     let mut scopes = vec![Scope::default()];
     let mut calls = Vec::new();
     // Retain only the active ancestor chain. A wide block needs no
@@ -323,6 +326,9 @@ pub(super) fn factories(
         }
         let inherited = scope;
         let kind = node.kind();
+        if let Some(scan) = &mut collections {
+            scan.observe(node, kind, source);
+        }
         let function = matches!(
             kind,
             "function_declaration"
@@ -483,8 +489,12 @@ pub(super) fn factories(
         // before asking the grammar to translate a symbol to its kind.
         if node.named_child_count() > 0 && cursor.goto_first_child() {
             ancestors.push((node, inherited));
-            if cursor.node().named_child_count() > 0 && cursor.node().is_named() {
+            let first = cursor.node();
+            if first.named_child_count() > 0 && first.is_named() {
                 continue;
+            }
+            if let Some(scan) = &mut collections {
+                scan.leaf(first, source);
             }
         } else {
             scope = inherited;
@@ -495,6 +505,9 @@ pub(super) fn factories(
                 if next.named_child_count() > 0 && next.is_named() {
                     continue 'walk;
                 }
+                if let Some(scan) = &mut collections {
+                    scan.leaf(next, source);
+                }
             }
             let Some((_, outer)) = ancestors.pop() else {
                 break 'walk;
@@ -504,6 +517,9 @@ pub(super) fn factories(
         }
     }
 
+    if let Some(scan) = collections {
+        *collection_calls = scan.finish(source);
+    }
     // Calls are in source order. Count each prefix once even on minified lines.
     let mut previous = (usize::MAX, 0usize, 0u32);
     let mut budget = MAX_OUTPUT_BYTES;
@@ -621,7 +637,7 @@ mod tests {
             "{}",
             tree.root_node().to_sexp()
         );
-        factories(tree.root_node(), source, &mut Vec::new())
+        factories(tree.root_node(), source, &mut Vec::new(), &mut Vec::new())
             .into_iter()
             .map(|(l, c, r, f, a, _, _)| (l, c, r, f, a))
             .collect()
@@ -669,21 +685,23 @@ mod tests {
         let tree = parser.parse(&source, None).unwrap();
         assert!(!tree.root_node().has_error());
         let mut parameters = Vec::new();
-        let hits = factories(tree.root_node(), &source, &mut parameters);
+        let hits = factories(tree.root_node(), &source, &mut parameters, &mut Vec::new());
         assert_eq!(parameters.len(), 1000);
         assert_eq!(hits.len(), 2000);
         assert!(hits
             .chunks_exact(2)
             .all(|pair| pair[0].3 == "other" && pair[1].3 == "make"));
         let deep = format!(
-            "function f(cb:()=>void){{cb(); const x=make(); x.run(); {}0{};}}",
+            "class C {{ m=new Map(); run(){{ this.m.get(1); }} }} function f(cb:()=>void){{cb(); const x=make(); x.run(); {}0{};}}",
             "(".repeat(MAX_DEPTH + 1),
             ")".repeat(MAX_DEPTH + 1)
         );
         let tree = parser.parse(&deep, None).unwrap();
         assert!(!tree.root_node().has_error());
         parameters.clear();
-        assert!(factories(tree.root_node(), &deep, &mut parameters).is_empty());
+        let mut collections = vec![(1, 0, "stale".to_owned())];
+        assert!(factories(tree.root_node(), &deep, &mut parameters, &mut collections).is_empty());
+        assert!(collections.is_empty());
         assert!(parameters.is_empty());
     }
 
@@ -698,7 +716,7 @@ mod tests {
             let tree = parser.parse(source, None).unwrap();
             assert!(!tree.root_node().has_error());
             let mut parameters = Vec::new();
-            factories(tree.root_node(), source, &mut parameters);
+            factories(tree.root_node(), source, &mut parameters, &mut Vec::new());
             let column = |s: &str| source[..source.find(s).unwrap()].encode_utf16().count() as u32;
             assert_eq!(
                 parameters,
@@ -750,7 +768,7 @@ mod tests {
             .set_language(&crate::langs::grammar_for("typescript").unwrap())
             .unwrap();
         let tree = parser.parse(source, None).unwrap();
-        let hits = factories(tree.root_node(), source, &mut Vec::new());
+        let hits = factories(tree.root_node(), source, &mut Vec::new(), &mut Vec::new());
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].5.as_deref(), Some("./store"));
     }

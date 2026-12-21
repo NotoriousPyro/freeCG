@@ -65,25 +65,43 @@ fn builtin_method(ty: &str, method: &str) -> bool {
     }
 }
 
-pub(super) fn calls(root: Node<'_>, source: &str) -> Vec<(u32, u32, String)> {
-    if root.descendant_count() > 250_000
-        || !source.contains("class")
-        || !source.contains("this.")
-        || !(source.contains("new Map")
-            || source.contains("new Set")
-            || source.contains("new Weak"))
-    {
-        return Vec::new();
+#[derive(Default)]
+pub(super) struct Collections<'tree, 'src> {
+    fields: HashMap<(usize, &'src str), Option<&'src str>>,
+    shadow: HashSet<&'src str>,
+    writes: HashSet<&'src str>,
+    sites: Vec<(Node<'tree>, usize, &'src str, &'src str)>,
+}
+
+impl<'tree, 'src> Collections<'tree, 'src> {
+    pub(super) fn new(source: &str) -> Option<Self> {
+        (source.contains("class")
+            && source.contains("this.")
+            && (source.contains("new Map")
+                || source.contains("new Set")
+                || source.contains("new Weak")))
+        .then(Self::default)
     }
-    let mut fields = HashMap::new();
-    let mut shadow = HashSet::new();
-    let mut writes = HashSet::new();
-    let mut sites = Vec::new();
-    let mut cursor = root.walk();
-    let mut depth = 0usize;
-    loop {
-        let node = cursor.node();
-        match node.kind() {
+
+    // The scope walker skips leaves. Only identifiers with the length of
+    // Map, Set, WeakMap or WeakSet can affect collection shadowing.
+    #[inline]
+    pub(super) fn leaf(&mut self, node: Node<'tree>, source: &'src str) {
+        if matches!(node.end_byte() - node.start_byte(), 3 | 7)
+            && TYPES.contains(&&source[node.byte_range()])
+        {
+            self.observe(node, node.kind(), source);
+        }
+    }
+
+    pub(super) fn observe(&mut self, node: Node<'tree>, kind: &str, source: &'src str) {
+        let Self {
+            fields,
+            shadow,
+            writes,
+            sites,
+        } = self;
+        match kind {
             // Any competing use of a constructor name as a binding in
             // this file disables its hints, even in a disjoint scope.
             "identifier" | "shorthand_property_identifier_pattern" | "type_identifier" => {
@@ -145,46 +163,38 @@ pub(super) fn calls(root: Node<'_>, source: &str) -> Vec<(u32, u32, String)> {
             }
             _ => (),
         }
-        if cursor.goto_first_child() {
-            depth += 1;
-            if depth > 256 {
-                return Vec::new();
-            }
-            continue;
-        }
-        while !cursor.goto_next_sibling() {
-            if !cursor.goto_parent() {
-                break;
-            }
-            depth -= 1;
-        }
-        if depth == 0 {
-            break;
-        }
     }
-    let mut previous = (usize::MAX, 0, 0u32);
-    sites
-        .into_iter()
-        .filter_map(|(node, body, name, method)| {
-            let ty = fields.get(&(body, name)).copied().flatten()?;
-            if shadow.contains(ty) || writes.contains(name) || !builtin_method(ty, method) {
-                return None;
-            }
-            let pos = node.start_position();
-            let byte = node.start_byte();
-            if previous.0 != pos.row {
-                previous = (pos.row, byte - pos.column, 0);
-            }
-            let col = previous.2 + crate::textutil::utf16_len(&source[previous.1..byte]) as u32;
-            previous = (pos.row, byte, col);
-            Some((pos.row as u32 + 1, col, method.to_owned()))
-        })
-        .collect()
+
+    pub(super) fn finish(self, source: &str) -> Vec<(u32, u32, String)> {
+        let Self {
+            fields,
+            shadow,
+            writes,
+            sites,
+        } = self;
+        let mut previous = (usize::MAX, 0, 0u32);
+        sites
+            .into_iter()
+            .filter_map(|(node, body, name, method)| {
+                let ty = fields.get(&(body, name)).copied().flatten()?;
+                if shadow.contains(ty) || writes.contains(name) || !builtin_method(ty, method) {
+                    return None;
+                }
+                let pos = node.start_position();
+                let byte = node.start_byte();
+                if previous.0 != pos.row {
+                    previous = (pos.row, byte - pos.column, 0);
+                }
+                let col = previous.2 + crate::textutil::utf16_len(&source[previous.1..byte]) as u32;
+                previous = (pos.row, byte, col);
+                Some((pos.row as u32 + 1, col, method.to_owned()))
+            })
+            .collect()
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     fn collect(source: &str) -> Vec<(u32, u32, String)> {
         let mut parser = tree_sitter::Parser::new();
         parser
@@ -192,8 +202,26 @@ mod tests {
             .unwrap();
         let tree = parser.parse(source, None).unwrap();
         assert!(!tree.root_node().has_error());
-        calls(tree.root_node(), source)
+        let mut sites = Vec::new();
+        super::super::factory::factories(tree.root_node(), source, &mut Vec::new(), &mut sites);
+        sites
     }
+    #[test]
+    fn check_late_shadowing_and_utf16_positions() {
+        let src = "class C { f(){ '\u{1f600}'; this.m.get(1); this.s.has(1); } m=new WeakMap(); s=new Set(); }";
+        let column = |needle| src[..src.find(needle).unwrap()].encode_utf16().count() as u32;
+        let set = (1, column("this.s"), "has".to_owned());
+        assert_eq!(
+            collect(src),
+            vec![(1, column("this.m"), "get".into()), set.clone()]
+        );
+        assert_eq!(
+            collect(&format!("{src} const {{ WeakMap }} = custom;")),
+            vec![set]
+        );
+        assert!(collect(&format!("{src} function f(WeakMap:any, Set:any) {{}}")).is_empty());
+    }
+
     #[test]
     fn collection_calls_require_an_unshadowed_constructor_and_instance() {
         let src="class C { f(){ this.m.get(1); (()=>this.m.has(1))(); function g(){this.m.get(1)} } m=new Map(); static h(){this.m.get(1)} }";

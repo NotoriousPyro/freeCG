@@ -286,6 +286,27 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v20 | 0 | 0 | 1394 | 0 |
 | v21 | 0 | 0 | 1594 | 0 |
 
+The combined v22 walk reuses the factory cursor to collect field hints.
+The v21 cache identity stays valid. Both normalized extraction and the full
+hint digest matched across all 218 inputs, as did the two graph digests and
+compiler audits. A depth limit discards partial results for both hint sets.
+
+| Windows release comparison | Prior median | Combined median | Faster pairs |
+|---|---:|---:|---:|
+| [v21](../../baseline/syntax-v22.json) | 607.9 ms | 567.9 ms | 11/12 |
+| [v20](../../baseline/syntax-v20-v22.json) | 568.4 ms | 571.4 ms | 6/12 |
+
+Compared with v21, median private bytes dropped by 16 KiB and median peak
+working set grew by 54 KiB. The combined walk retained all 200 corrections
+with mixed timings against v20. Each comparison includes a rotating raw
+control. To repeat, save release syntax_cost executables from 742a3ef and
+6d41c9e as syntax_v21.exe and syntax_v20.exe, then rebuild the current probe.
+
+```powershell
+python -B baseline/syntax_cost.py --previous rust/target/syntax_v21.exe --pairs 12 --output baseline/syntax-v22.json
+python -B baseline/syntax_cost.py --previous rust/target/syntax_v20.exe --compare-hint-changes --pairs 12 --output baseline/syntax-v20-v22.json
+```
+
 v21 declines 200 incorrect exact-name links. The compiler identified both
 the constructor and the method in the standard library for 170 Map, 22 Set
 and 8 WeakMap calls. All 3450 compiler-confirmed exact targets remain.
