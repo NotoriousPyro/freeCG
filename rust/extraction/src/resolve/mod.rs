@@ -756,7 +756,9 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                 Some("ruby" | "php") => dynamic::resolve(files, local, path, file, site),
                 Some("lua") => luau(files, path, file, site)
                     .or_else(|| lexical::resolve(local, path, file, site)),
-                Some("r" | "scala") => lexical::resolve(local, path, file, site),
+                Some("r" | "scala" | "astro" | "vue" | "svelte") => {
+                    lexical::resolve(local, path, file, site)
+                }
                 _ => None,
             };
             // The reference counts candidates before filtering by language.

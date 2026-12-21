@@ -22,4 +22,4 @@ for phase, info in report["runs"][0].items():
         print(phase, flush=True)
         subprocess.run(["cargo","test","--release","--offline","--locked","--manifest-path",
                         "rust/Cargo.toml","-p","freecg-sqlite","--test","parity","--","--ignored","--nocapture"],
-                       env=dict(os.environ,FREECG_DB=str(db)),check=True)
+                       env=dict(os.environ,FREECG_DB=str(db),FREECG_PARITY_FIXTURE="language" if "--language" in sys.argv else "cycle"),check=True)

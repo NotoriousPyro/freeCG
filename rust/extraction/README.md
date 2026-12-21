@@ -11,8 +11,8 @@ python -B baseline/recovery.py --js
 ```
 
 The first comparison covers the 41 language samples in coverage/coverage.json
-and 66 additional source samples. The native decoder matched 89. The local
-adapter passed all 18 explicit deferrals to the WASM reference, including
+and 76 additional source samples. The native decoder matched 103. The local
+adapter passed all 14 explicit deferrals to the WASM reference, including
 the two syntax-error cases. This verifies the adapter against the same
 reference extractor, without establishing native support for those inputs.
 
@@ -71,7 +71,15 @@ After building, run `python -B baseline/polyglot.py` with each switch.
 | --- | --- |
 | `--cfamily` | C, C++, C# and a .h file switching grammar. Macro expansion, pointer shadowing and overloads remain partial. |
 | `--eight` | Kotlin, Swift, Dart, Ruby, PHP, R, Lua and Scala. Each file calls a helper with the same name. These fixtures cover lexical calls, not complete module or receiver inference. |
+| `--components` | Vue, Svelte, Astro, MyBatis and plain XML. The Svelte and Astro templates call local functions after an emoji. The Vue reference extracts the function but emits no call site for this interpolation. |
 | `--markup` | Razor markup, Liquid, YAML, Twig and properties. Embedded C# blocks defer. The last three formats track files only. Framework extensions remain pending. |
+
+The v16 component pass translates embedded script locations to the source
+file while keeping the original block-relative symbol IDs. The two recorded
+template calls have column 6 in UTF-16 units. See baseline/components.json
+for the five-file edit, restart and rollback comparison. Multiple script
+blocks can produce duplicate IDs. Module resolution and framework-specific
+links remain incomplete.
 
 The markup fixture exposes a cross-language false call. The JSX heuristic
 in src/resolution/callback-synthesizer.ts selects a same-name component

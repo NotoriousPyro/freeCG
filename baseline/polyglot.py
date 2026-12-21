@@ -6,7 +6,7 @@ import scip
 
 parser=argparse.ArgumentParser()
 groups=parser.add_mutually_exclusive_group()
-for label in ("jrust","cfamily","eight","markup"):
+for label in ("jrust","cfamily","eight","markup","components"):
     groups.add_argument("--"+label,dest="group",action="store_const",const=label)
 group=parser.parse_args().group or "polyglot"
 fixtures=r.fixtures/group
@@ -35,7 +35,16 @@ with tempfile.TemporaryDirectory() as tmp:
         synced=r.graph(repo)
         names={n["id"]:(n["file_path"],n["name"]) for n in oracle[0]}
         targets=sorted([e["kind"],*names[e["source"]],*names[e["target"]],e["metadata"]] for e in oracle[1] if e["kind"] in ("calls","imports"))
-        if group=="markup":
+        if group=="components":
+            suffix="New" if phase=="edits" else ""
+            assert [e[:5] for e in targets]==[
+                ["calls","Badge.svelte","Badge","Badge.svelte","badgeText"+suffix],
+                ["calls","Star.astro","Star","Star.astro","starText"+suffix]],targets
+            assert ("Panel.vue","panelText"+suffix) in names.values()
+            assert ("Mapper.xml","findOrder" if suffix else "findProduct") in names.values()
+            assert sorted((e["line"],e["column"]) for e in oracle[1] if e["kind"]=="calls")==[(6,6),(7,6)]
+            correction=[]
+        elif group=="markup":
             title="OrderTitle" if phase=="edits" else "ProductTitle"
             assert [e[:5] for e in targets]==[["calls","Card.cshtml","Card","card.liquid",title]],targets
             assert {"Card.cshtml","card.liquid"} <= {path for path,name in names.values()}

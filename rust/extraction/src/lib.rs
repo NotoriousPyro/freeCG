@@ -3,12 +3,16 @@ pub mod decode;
 pub mod header;
 mod liquid;
 pub mod local;
+mod mybatis;
 mod razor;
 pub mod resolve;
+mod sfc;
 use serde_json::Value;
 
 pub fn extract(path: &str, language: &str, content: &str) -> Result<Value, String> {
     match language {
+        "vue" | "svelte" | "astro" => return sfc::extract(path, language, content),
+        "xml" => return mybatis::extract(path, content),
         "liquid" => return liquid::extract(path, content),
         "razor" => return razor::extract(path, content),
         // Framework-specific symbols belong to a later resolution pass.

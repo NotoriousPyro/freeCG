@@ -46,9 +46,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --component clippy
       - run: cargo +stable clippy --manifest-path rust/Cargo.toml --locked --workspace --all-features --all-targets -- -D warnings
+      - run: cargo +stable test --manifest-path codegraph-kernel/Cargo.toml --locked --no-default-features --lib tsjs:: --target-dir rust/target
       - run: cargo +stable test --manifest-path rust/Cargo.toml --locked --workspace --all-features
       - uses: actions/setup-node@v4
         if: runner.os == 'Windows'
@@ -68,6 +70,24 @@ jobs:
           cargo +stable build --manifest-path rust/Cargo.toml --release --locked -p freecg-extraction -p freecg-overlay --all-features --examples
           node baseline/decode.cjs --fallback
           python -B baseline/polyglot.py
-          foreach ($group in 'jrust','cfamily','eight','markup') {
+          foreach ($group in 'jrust','cfamily','eight','markup','components') {
             python -B baseline/polyglot.py "--$group"
           }
+      - name: Verify SQLite, PostgreSQL restart, Git ingestion and offline sync
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install psutil==7.2.2
+          npm install --prefix node_modules/.pgtest --ignore-scripts --no-audit --no-fund '@embedded-postgres/windows-x64@17.12.0-beta.19' pg@8.23.1
+          cargo +stable build --manifest-path rust/Cargo.toml --release --locked -p freecg-postgres --example check
+          cargo +stable build --manifest-path rust/Cargo.toml --release --locked -p freecg-server -p freecg-sync --all-features --bins
+          python baseline/replay.py baseline/run-sqlite
+          python baseline/verify.py baseline/run-sqlite baseline/evidence
+          python baseline/replay.py baseline/run-language --language
+          python baseline/check-reader.py baseline/run-sqlite
+          python baseline/check-reader.py baseline/run-language --language
+          Copy-Item baseline/run-sqlite/0-*.db baseline/evidence/
+          Copy-Item baseline/run-language/0-initial.db baseline/language/
+          node baseline/search.cjs baseline/evidence/0-sync.db baseline/search.json
+          node rust/postgres/test.cjs --restart --rust --server --ingest --sync --js --scip --polyglot --jrust --cfamily --eight --markup --components

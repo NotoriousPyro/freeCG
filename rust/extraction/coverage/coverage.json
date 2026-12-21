@@ -146,26 +146,26 @@
   {
     "language": "svelte",
     "extension": ".svelte",
-    "native": false,
+    "native": true,
     "sample": "<script>\n  export function greet(name) {\n    return 'Hello, ' + name;\n  }\n</script>\n\n<h1>{greet('world')}</h1>",
     "symbol": "greet",
-    "notes": "Fallback-only, no own grammar. Custom extractor delegates <script> block to the TS/JS extractor (expandGrammarLanguages pulls in typescript+javascript). Not in native kernel."
+    "notes": "Native Rust adapter, no own grammar. Custom extractor delegates <script> block to the TS/JS extractor (expandGrammarLanguages pulls in typescript+javascript). Not in native kernel."
   },
   {
     "language": "vue",
     "extension": ".vue",
-    "native": false,
+    "native": true,
     "sample": "<script>\nexport function greet(name) {\n  return 'Hello, ' + name;\n}\n</script>\n\n<template><h1>{{ greet('world') }}</h1></template>",
     "symbol": "greet",
-    "notes": "Fallback-only, no own grammar. Custom extractor delegates <script> to TS/JS extractor. Not in native kernel."
+    "notes": "Native Rust adapter, no own grammar. Custom extractor delegates <script> to TS/JS extractor. Not in native kernel."
   },
   {
     "language": "astro",
     "extension": ".astro",
-    "native": false,
+    "native": true,
     "sample": "---\nfunction greet(name: string): string {\n  return `Hello, ${name}`;\n}\n---\n<h1>{greet('world')}</h1>",
     "symbol": "greet",
-    "notes": "Fallback-only, no own grammar. Custom extractor delegates frontmatter/<script> to TS/JS extractor. Not in native kernel."
+    "notes": "Native Rust adapter, no own grammar. Custom extractor delegates frontmatter/<script> to TS/JS extractor. Not in native kernel."
   },
   {
     "language": "liquid",
@@ -258,10 +258,10 @@
   {
     "language": "xml",
     "extension": ".xml",
-    "native": false,
+    "native": true,
     "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<mapper namespace=\"com.example.GreeterMapper\">\n</mapper>",
-    "symbol": "com.example.GreeterMapper",
-    "notes": "No grammar. MyBatis mapper extractor matches <mapper namespace=...> and emits SQL-statement nodes; other XML returns empty. Not in native kernel."
+    "symbol": null,
+    "notes": "No grammar. MyBatis mapper extractor matches <mapper namespace=...> and emits SQL-statement nodes; other XML produces only a file node. Not in native kernel."
   },
   {
     "language": "properties",

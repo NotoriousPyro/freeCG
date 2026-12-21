@@ -103,14 +103,29 @@ fn upstream() {
                 .iter()
                 .any(|n| n["name"] == "old.ts")
     );
-    let cycle = id("g0_0");
-    let expected = callees(&reader, cycle, 110, &cancel).unwrap();
-    assert_eq!(expected.len(), 100);
+    let (start, count) = match std::env::var("FREECG_PARITY_FIXTURE").as_deref() {
+        Ok("language") => {
+            let incoming = callers(&reader, id("double"), 1, &cancel).unwrap();
+            assert!(incoming.iter().any(|(n, _)| n.name == "use.luau"));
+            let direct = callees(&reader, id("use.luau"), 1, &cancel).unwrap();
+            assert!(direct
+                .iter()
+                .any(|(n, e)| n.name == "math.luau" && e.kind == "imports"));
+            assert!(direct
+                .iter()
+                .any(|(n, e)| n.name == "double" && e.kind == "calls"));
+            (id("use.luau"), 2)
+        }
+        Ok("cycle") => (id("g0_0"), 100),
+        _ => panic!("choose a known fixture through baseline/check-reader.py"),
+    };
+    let expected = callees(&reader, start, 110, &cancel).unwrap();
+    assert_eq!(expected.len(), count);
     std::thread::scope(|scope| {
         for _ in 0..4 {
             scope.spawn(|| {
                 let other = SqliteReader::open(&path, view.clone()).unwrap();
-                assert_eq!(callees(&other, cycle, 110, &cancel).unwrap(), expected);
+                assert_eq!(callees(&other, start, 110, &cancel).unwrap(), expected);
             });
         }
     });

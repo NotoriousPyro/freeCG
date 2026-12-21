@@ -1,4 +1,4 @@
-//! Bare same-file functions in R and Lua, and methods of a Scala object.
+//! Same-file lexical calls in component scripts, R, Lua and Scala.
 use super::{identifier, nodes, unique, Hit, Names};
 use serde_json::Value;
 
@@ -18,7 +18,7 @@ pub(super) fn resolve<'a>(
         return None;
     }
     let mut scope = source["qualifiedName"].as_str()?;
-    if source["kind"] == "file" {
+    if matches!(source["kind"].as_str(), Some("file" | "component")) {
         scope = "";
     }
     loop {

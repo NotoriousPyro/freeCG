@@ -8,6 +8,7 @@ cargo test --release --locked --offline --manifest-path rust/Cargo.toml
 python baseline/check-reader.py baseline/run-new
 python baseline/probe.py baseline/run-new baseline/run-new/probe.json
 python baseline/replay.py baseline/run-language --language
+python baseline/check-reader.py baseline/run-language --language
 ```
 
 Fetch the locked crates before using offline mode on a new machine. The ignored
@@ -82,8 +83,8 @@ node baseline/decode.cjs
 node baseline/search.cjs baseline/evidence/0-sync.db baseline/search.json
 ```
 
-The decoder matched 20 single-language smoke cases and 12 valid fixture files.
-The other 21 languages and two malformed inputs deferred. The resolver test
+The v16 decoder matched 103 samples across the smoke cases and edit fixtures.
+Twelve languages and two malformed inputs deferred to the reference. The resolver test
 uses WASM fallback for malformed files. The initial graph had 29 nodes, 26
 edges and three unresolved references. After edits both incremental and fresh
 graphs had 29 nodes, 25 edges and three unresolved references. The test

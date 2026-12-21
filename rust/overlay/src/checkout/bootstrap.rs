@@ -151,9 +151,11 @@ fn build(
     }
     for (path, digest) in &inventory {
         check(cancel)?;
-        // Razor has a component root, and file-only formats have no nodes.
+        // Templates can have component roots, and file-only formats have no nodes.
         let lang = match language(path) {
-            Some(lang @ ("yaml" | "twig" | "properties" | "razor")) => lang,
+            Some(
+                lang @ ("yaml" | "twig" | "properties" | "razor" | "astro" | "vue" | "svelte"),
+            ) => lang,
             _ => files[path]["nodes"]
                 .as_array()
                 .and_then(|nodes| nodes.iter().find(|n| n["kind"] == "file"))
@@ -182,7 +184,7 @@ fn build(
     }
     let scope = match extractor {
         Extractor::Native => freecg_contracts::NATIVE_SCOPE,
-        Extractor::Local { .. } => "local-reference-source-v15",
+        Extractor::Local { .. } => "local-reference-source-v16",
     };
     tx.execute("INSERT INTO project_metadata(key,value,updated_at) VALUES ('freecg_commit',?,0),('freecg_scope',?,0)",params![git.head,scope]).map_err(storage)?;
     check(cancel)?;
