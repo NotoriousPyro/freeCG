@@ -28,20 +28,21 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 ### Current results
 
 - **Extraction** matched [218/218 pinned files](baseline/source-parity.json) natively. Restart parsed zero files.
-- **Coverage** includes 41 languages in the [inventory](rust/extraction/coverage/coverage.json). 183 samples matched natively and 14 matched through fallback.
+- **Coverage** includes 41 languages in the [inventory](rust/extraction/coverage/coverage.json). 189 samples matched natively and 14 matched through fallback.
 - **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.
-- **Local verification** passed 282 workspace tests, 20 kernel tests and both SQLite fixture sets.
+- **Local verification** passed 298 workspace tests, 20 kernel tests and both SQLite fixture sets.
 - **Full graph parity still fails.** All 5,395 nodes match. Rust omits 1,593 reference edges and adds none. See the [graph comparison](baseline/source-graph.json).
 
 ### Remaining work
 
 - Resolve [13 compiler-supported method calls](baseline/method-audit.json). All 414 retained instance-method targets agree with the compiler.
 - Investigate [126 standard-library calls](baseline/call-audit.json) that both engines still link to project methods.
-- Complete the [remaining language ports](rust/extraction/language-audit/README.md), directory ordering checks and real compiler-data tests. ArkTS, Objective-C, VB.NET and COBOL still need fallback.
+- Complete the [remaining language ports](rust/extraction/language-audit/README.md), directory ordering checks and real compiler-data tests. ArkTS, Objective-C and COBOL still need fallback.
 - Keep the TypeScript reference executable until parity is demonstrated. Goal 11 depends on this work.
 
 ### Verified differences
 
+- [VB.NET](baseline/vbnet.json) matched all 16 nodes. After changing the declared type, Rust followed `RedBrush.Shade` while TypeScript kept `BlueBrush.Shade`.
 - [Delphi](baseline/pascal.json) matched fresh graphs across all four states. Rust restored the handler and unit-to-form link after deletion. TypeScript sync lost the latter.
 - [Erlang](baseline/erlang.json) matched all 30 nodes. Rust rejected one incorrect link from `halk:shade` to `chalk:shade` during an edit.
 - [Nix](baseline/nix.json) matched all 30 nodes and 29 edges in three fresh graphs. TypeScript sync lost one option link after edit and rollback.

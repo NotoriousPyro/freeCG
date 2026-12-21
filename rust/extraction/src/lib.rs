@@ -15,6 +15,7 @@ pub mod resolve;
 mod sfc;
 mod solidity;
 mod terraform;
+mod vbnet;
 
 pub fn cfml_language() -> tree_sitter::Language {
     extern "C" {
@@ -38,6 +39,14 @@ pub fn cfquery_language() -> tree_sitter::Language {
     }
     // SAFETY: build.rs links the generated static ABI 15 parser.
     unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_cfquery) }.into()
+}
+
+pub fn vbnet_language() -> tree_sitter::Language {
+    extern "C" {
+        fn tree_sitter_vbnet() -> *const ();
+    }
+    // SAFETY: build.rs links the generated static ABI 15 parser.
+    unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_vbnet) }.into()
 }
 
 pub fn pascal_language() -> tree_sitter::Language {
@@ -106,9 +115,17 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
         {
             return Err("defer: unsupported Pascal extension".into())
         }
-        "terraform" | "nix" | "solidity" | "erlang" | "pascal" | "cfquery" => {
+        "terraform" | "nix" | "solidity" | "erlang" | "pascal" | "vbnet" | "cfquery" => {
+            let prepared;
+            let content = if language == "vbnet" {
+                prepared = vbnet::with_final_newline(content);
+                prepared.as_ref()
+            } else {
+                content
+            };
             let grammar = match language {
                 "cfquery" => cfquery_language(),
+                "vbnet" => vbnet_language(),
                 "pascal" => pascal_language(),
                 "erlang" => erlang_language(),
                 "solidity" => solidity_language(),
@@ -126,6 +143,13 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
             }
             return match language {
                 "cfquery" => cfscript::extract(path, content, language, root),
+                "vbnet" => {
+                    let mut result = vbnet::extract(path, content, root)?;
+                    if hints {
+                        resolve::annotate_vbnet(&mut result, content, root);
+                    }
+                    Ok(result)
+                }
                 "pascal" => {
                     let mut result = pascal::extract(path, content, root)?;
                     if hints {

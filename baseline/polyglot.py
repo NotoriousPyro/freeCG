@@ -6,7 +6,7 @@ import scip
 
 parser=argparse.ArgumentParser()
 groups=parser.add_mutually_exclusive_group()
-for label in ("jrust","cfamily","eight","markup","components","loaders","forms","terraform","tf-source","nix","solidity","erlang","pascal","cfml"):
+for label in ("jrust","cfamily","eight","markup","components","loaders","forms","terraform","tf-source","nix","solidity","erlang","pascal","cfml","vbnet"):
     groups.add_argument("--"+label,dest="group",action="store_const",const=label)
 group=parser.parse_args().group or "polyglot"
 fixtures=r.fixtures/group
@@ -58,6 +58,15 @@ with tempfile.TemporaryDirectory() as tmp:
         targets=sorted([e["kind"],*names[e["source"]],*names[e["target"]],e["metadata"]] for e in oracle[1] if e["kind"] in ("calls","imports"))
         if group=="tf-source":
             assert {path for path,name in names.values()}==set(files)
+            correction=[]
+        elif group=="vbnet":
+            expected="RedBrush" if phase=="edits" else "BlueBrush"
+            assert f"Dim blueBrush As New {expected}()" in (repo/"Studio.vb").read_text()
+            assert len(oracle[0])==16 and len(oracle[1])==17
+            [call]=[e for e in oracle[1] if e["kind"]=="calls"]
+            assert names[call["target"]]==("BlueBrush.vb","Shade")
+            [owner]=[e for e in oracle[1] if e["kind"]=="instantiates"]
+            assert names[owner["target"]]==(expected+".vb",expected)
             correction=[]
         elif group=="cfml":
             expected="eraseSwatch" if phase=="edits" else "paintSwatch"
@@ -199,6 +208,11 @@ with tempfile.TemporaryDirectory() as tmp:
         assert all(first[k]==second[k] for k in ("nodes","edges","incoming","key"))
         assert r.rows(first["edges"])==r.rows(first["incoming"])
         actual=r.normalize(first)
+        if group=="vbnet":
+            [method]=[i for i,n in names.items() if n==(expected+".vb","Shade")]
+            # The reference capitalizes the variable name even after a type change.
+            corrected=dict(call,target=method)
+            assert r.rows(actual[1])==r.rows([corrected if e==call else e for e in oracle[1]])
         if group=="erlang" and phase=="edits":
             # The TS suffix matcher treats halk:shade as chalk:shade.
             [src]=[i for i,v in names.items() if v==("paint.erl","external")]
@@ -238,10 +252,13 @@ for phase,state in report.items():
                 missing=1
             if group=="erlang" and table=="edges" and phase=="edits" and mode=="native":
                 missing=1
+            if group=="vbnet" and table=="edges" and phase=="edits" and mode=="native":
+                missing=extra=1
             if group=="nix" and table=="edges" and mode=="sync" and phase!="initial":
                 missing=1
             assert counts["missing"]==missing and counts["extra"]==extra,(phase,mode,table,counts)
 if group=="markup": print("Confirmed unrelated Razor/Liquid false call on fresh TS. All other rows match.")
+elif group=="vbnet": print("Rust followed the changed declaration. TS kept the old receiver target. All other rows matched.")
 elif group=="pascal": print("Native matched fresh Delphi graphs. TS sync dropped the restored form link.")
 elif group=="erlang": print("Confirmed TS suffix mismatch on halk:shade. All other Erlang graph rows matched.")
 elif group=="nix": print("Native matched fresh Nix graphs. TS sync dropped the option link on edit and rollback.")

@@ -209,6 +209,7 @@ pub fn language(path: &str) -> Option<&'static str> {
         "nix" => Some("nix"),
         "cfm" | "cfc" => Some("cfml"),
         "cfs" => Some("cfscript"),
+        "vb" => Some("vbnet"),
         "sol" => Some("solidity"),
         "erl" | "hrl" | "escript" => Some("erlang"),
         ext if ext.eq_ignore_ascii_case("app")
@@ -384,6 +385,7 @@ mod tests {
             ("Page.cfm", "cfml"),
             ("Table.cfc", "cfml"),
             ("Brush.cfs", "cfscript"),
+            ("Module.vb", "vbnet"),
             ("Unit.pas", "pascal"),
             ("App.dpr", "pascal"),
             ("Library.dpk", "pascal"),

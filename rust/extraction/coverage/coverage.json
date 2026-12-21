@@ -306,10 +306,10 @@
   {
     "language": "vbnet",
     "extension": ".vb",
-    "native": false,
+    "native": true,
     "sample": "Public Class Greeter\n    Public Function Greet(name As String) As String\n        Return \"Hello, \" & name\n    End Function\nEnd Class",
     "symbol": "Greeter",
-    "notes": "Fallback-only (wasm). Vendored patched govindbanura/tree-sitter-vbnet. Not in native kernel."
+    "notes": "Patched govindbanura/tree-sitter-vbnet, regenerated with CLI 0.25.10."
   },
   {
     "language": "erlang",

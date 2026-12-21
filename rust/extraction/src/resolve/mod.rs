@@ -253,6 +253,8 @@ mod go;
 mod java;
 mod lexical;
 mod nix;
+mod vbnet;
+pub(crate) use vbnet::annotate as annotate_vbnet;
 mod pascal;
 pub(crate) use pascal::annotate as annotate_pascal;
 mod nix_options;
@@ -837,6 +839,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                     file,
                     site,
                 ),
+                Some("vbnet") => vbnet::resolve(files, local, path, file, site),
                 Some("pascal") => pascal::resolve(files, local, path, file, site),
                 Some("solidity") => solidity::resolve(files, local, path, file, site),
                 Some("terraform") => terraform_index.resolve(path, site),

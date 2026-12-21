@@ -61,7 +61,7 @@ module.exports = async (work,config,client) => {
             write(file,fs.readFileSync(input));
         }
     }
-    for(const group of ["jrust","cfamily","eight","markup","components","loaders","forms","solidity","erlang","pascal","cfml"]){
+    for(const group of ["jrust","cfamily","eight","markup","components","loaders","forms","solidity","erlang","pascal","cfml","vbnet"]){
         if(!process.argv.includes("--"+group))continue;
         const fixtures=path.resolve("rust/extraction/fixtures",group,"initial");
         for(const file of fs.readdirSync(fixtures)){

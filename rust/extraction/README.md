@@ -287,6 +287,12 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v21 | 0 | 0 | 1594 | 0 |
 | v26 | 0 | 0 | 1593 | 0 |
 
+### VB.NET
+
+- v30 adds the [patched VB.NET grammar](vendor/vbnet/README.md). The parser receives a final newline when the source lacks one, matching TypeScript preprocessing.
+- Run `python -B baseline/polyglot.py --vbnet` to [replay the receiver change](../../baseline/vbnet.json). Initial index and rollback matched 16 nodes and 17 edges. On edit both TypeScript paths kept the method from the variable name. Rust used the method declared on the new type. Every other row matched.
+- The correction covers simple method-local `As New` declarations with a unique class and method. This is a syntax-based check. Full VB.NET compiler binding and overload resolution remain unverified.
+
 ### CFML, CFScript and CFQuery
 
 - v29 adds the [three grammars](vendor/cfml/README.md). Files ending in .cfc, .cfm and .cfs can contain components, tags and scripts. CFQuery runs inside query bodies.
