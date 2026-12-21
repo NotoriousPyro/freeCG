@@ -208,6 +208,8 @@ mod factories;
 mod go;
 mod java;
 mod lexical;
+mod nix;
+mod nix_options;
 mod python;
 mod rustlang;
 mod terraform;
@@ -717,6 +719,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
     let go_index = go::Index::new(files);
     let terraform_index = terraform::Index::new(files);
     let indexes = language_indexes(files);
+    let nix_index = indexes.contains_key("nix").then(|| nix::Index::new(files));
     let empty = Names::new();
     let mut shared_names = std::collections::BTreeSet::new();
     if !indexes.is_empty() || !go_index.0.is_empty() {
@@ -748,6 +751,9 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                 Some(lang @ ("typescript" | "tsx" | "javascript" | "jsx")) => {
                     script_reference(&bindings, &names, files, path, lang, file, site)
                 }
+                Some("nix") => nix_index
+                    .as_ref()
+                    .and_then(|index| index.resolve(files, path, site)),
                 Some("terraform") => terraform_index.resolve(path, site),
                 Some("csharp") => csharp::resolve(files, local, path, file, site),
                 Some("c" | "cpp") => ccpp::resolve(files, local, path, file, site),
@@ -792,6 +798,9 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                     .push(site.clone());
             }
         }
+    }
+    if nix_index.is_some() {
+        result.edges.extend(nix_options::edges(files));
     }
     result
 }

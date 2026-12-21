@@ -1,10 +1,13 @@
 fn main() {
-    println!("cargo:rerun-if-changed=vendor/terraform");
-    cc::Build::new()
-        .include("vendor/terraform")
-        .file("vendor/terraform/parser.c")
-        .file("vendor/terraform/scanner.c")
-        .std("c11")
-        .warnings(false)
-        .compile("tree-sitter-terraform");
+    for grammar in ["terraform", "nix"] {
+        let dir = std::path::Path::new("vendor").join(grammar);
+        println!("cargo:rerun-if-changed={}", dir.display());
+        cc::Build::new()
+            .include(&dir)
+            .file(dir.join("parser.c"))
+            .file(dir.join("scanner.c"))
+            .std("c11")
+            .warnings(false)
+            .compile(&format!("tree-sitter-{grammar}"));
+    }
 }

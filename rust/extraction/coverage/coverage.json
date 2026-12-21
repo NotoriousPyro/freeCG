@@ -234,10 +234,10 @@
   {
     "language": "nix",
     "extension": ".nix",
-    "native": false,
+    "native": true,
     "sample": "{ pkgs }: {\n  greet = name: \"Hello, ${name}\";\n}",
     "symbol": "greet",
-    "notes": "Fallback-only (wasm). Vendored tree-sitter-nix.wasm built from nix-community @3d0173d (ABI 15); not shipped by tree-sitter-wasms. Not in native kernel."
+    "notes": "Native tree-sitter-nix regenerated at 3d0173d (ABI 15). Static imports and same-file calls."
   },
   {
     "language": "yaml",

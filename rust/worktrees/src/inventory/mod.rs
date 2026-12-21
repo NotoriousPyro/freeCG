@@ -206,6 +206,7 @@ pub fn language(path: &str) -> Option<&'static str> {
         "r" | "R" => Some("r"),
         "lua" => Some("lua"),
         "yaml" | "yml" => Some("yaml"),
+        "nix" => Some("nix"),
         "tf" | "tfvars" | "tofu" => Some("terraform"),
         "twig" => Some("twig"),
         ext if ext.eq_ignore_ascii_case("dfm") || ext.eq_ignore_ascii_case("fmx") => Some("pascal"),

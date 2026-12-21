@@ -286,6 +286,14 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v20 | 0 | 0 | 1394 | 0 |
 | v21 | 0 | 0 | 1594 | 0 |
 
+### Nix
+
+- v25 adds a [regenerated Nix grammar](vendor/nix/README.md). The extraction comparison checks ABI, node kinds and field names against WASM. Malformed files defer.
+- Run `python -B baseline/polyglot.py --nix` to [replay](../../baseline/nix.json) a switch between two directories and rollback. All 30 nodes and 29 edges matched a fresh index in each state. Restart parsed zero files.
+- Static imports link to files. Dynamic expressions and channels stay unresolved. A call to a function found only in a different file stays unresolved.
+- The fixture links `config.services.agent.enable` to the nested declaration. Two files declare `ports`, so the ambiguous write stays unlinked. The incremental TypeScript index loses the enable link after edit and rollback. The test checks the exact missing edge.
+- A signature clipped inside a surrogate pair at 100 UTF-16 units can differ from JavaScript. Rust substitutes U+FFFD. The fixture does not cover extreme nesting or all module systems.
+
 ### Terraform
 
 - v24 adds native Terraform extraction and local resolution. See the [grammar source and regeneration instructions](vendor/terraform/README.md). The decode test compares ABI, node kinds and fields with WASM. Malformed input defers.

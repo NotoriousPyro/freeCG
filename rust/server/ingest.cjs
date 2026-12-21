@@ -49,8 +49,9 @@ module.exports = async (work,config,client) => {
         files.push("py_direct.py");
         write("py_direct.py","from py_a import calculate\n\ndef use_direct(x):\n    return calculate(x)\n");
     }
-    if(process.argv.includes("--terraform")){
-        const fixtures=path.resolve("rust/extraction/fixtures/terraform/initial");
+    for(const group of ["terraform","nix"]){
+        if(!process.argv.includes("--"+group))continue;
+        const fixtures=path.resolve("rust/extraction/fixtures",group,"initial");
         for(const entry of fs.readdirSync(fixtures,{recursive:true,withFileTypes:true})){
             if(!entry.isFile()) continue;
             const input=path.join(entry.parentPath,entry.name);

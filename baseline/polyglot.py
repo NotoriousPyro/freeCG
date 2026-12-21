@@ -6,7 +6,7 @@ import scip
 
 parser=argparse.ArgumentParser()
 groups=parser.add_mutually_exclusive_group()
-for label in ("jrust","cfamily","eight","markup","components","loaders","forms","terraform","tf-source"):
+for label in ("jrust","cfamily","eight","markup","components","loaders","forms","terraform","tf-source","nix"):
     groups.add_argument("--"+label,dest="group",action="store_const",const=label)
 group=parser.parse_args().group or "polyglot"
 fixtures=r.fixtures/group
@@ -54,6 +54,17 @@ with tempfile.TemporaryDirectory() as tmp:
         targets=sorted([e["kind"],*names[e["source"]],*names[e["target"]],e["metadata"]] for e in oracle[1] if e["kind"] in ("calls","imports"))
         if group=="tf-source":
             assert {path for path,name in names.values()}==set(files)
+            correction=[]
+        elif group=="nix":
+            child="beta" if phase=="edits" else "alpha"
+            options=[e for e in oracle[1] if "nix-option-path" in (e["metadata"] or "")]
+            assert [json.loads(e["metadata"])["optionPath"] for e in options]==["services.agent.enable"],options
+            # TS sync drops this specific synthesized edge when the writer changes.
+            assert r.rows(synced[1]) == (r.rows(oracle[1]) if phase=="initial" else r.rows(oracle[1])-r.rows(options))
+            targets.extend([e["kind"],*names[e["source"]],*names[e["target"]],e["metadata"]] for e in options)
+            assert {t[3] for t in targets if t[0]=="imports"}=={"common.nix","helper.nix",child+"/default.nix"},targets
+            assert all(t[1]==t[3] for t in targets if t[0]=="calls"),targets
+            assert any(t[2]=="run" and t[4]=="double" for t in targets),targets
             correction=[]
         elif group=="terraform":
             child="green" if phase=="edits" else "blue"
@@ -166,7 +177,10 @@ for phase,state in report.items():
         for table,counts in state[mode].items():
             extra=len(state["alias_edges"]) if mode=="native" and table=="edges" else 0
             missing=int(group=="markup" and table=="edges" and (mode=="native" or phase!="initial"))
+            if group=="nix" and table=="edges" and mode=="sync" and phase!="initial":
+                missing=1
             assert counts["missing"]==missing and counts["extra"]==extra,(phase,mode,table,counts)
 if group=="markup": print("Confirmed unrelated Razor/Liquid false call on fresh TS. All other rows match.")
+elif group=="nix": print("Native matched fresh Nix graphs. TS sync dropped the option link on edit and rollback.")
 elif group!="polyglot": print(group,"targets and all graph rows matched across",len(report),"states.")
 else: print("Python AST corroborates two alias corrections in each state. All remaining graph rows match.")

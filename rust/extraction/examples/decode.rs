@@ -1,7 +1,11 @@
 use serde_json::{json, Value};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    if std::env::args().nth(1).as_deref() == Some("--terraform-grammar") {
-        let lang = freecg_extraction::terraform_language();
+    let grammar = match std::env::args().nth(1).as_deref() {
+        Some("--terraform-grammar") => Some(freecg_extraction::terraform_language()),
+        Some("--nix-grammar") => Some(freecg_extraction::nix_language()),
+        _ => None,
+    };
+    if let Some(lang) = grammar {
         let kinds: Vec<_> = (0..lang.node_kind_count())
             .map(|i| lang.node_kind_for_id(i as u16).unwrap_or(""))
             .collect();

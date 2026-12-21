@@ -184,7 +184,7 @@ fn build(
     }
     let scope = match extractor {
         Extractor::Native => freecg_contracts::NATIVE_SCOPE,
-        Extractor::Local { .. } => "local-reference-source-v24",
+        Extractor::Local { .. } => "local-reference-source-v25",
     };
     tx.execute("INSERT INTO project_metadata(key,value,updated_at) VALUES ('freecg_commit',?,0),('freecg_scope',?,0)",params![git.head,scope]).map_err(storage)?;
     check(cancel)?;

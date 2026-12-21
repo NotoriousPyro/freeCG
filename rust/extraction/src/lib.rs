@@ -5,10 +5,19 @@ pub mod header;
 mod liquid;
 pub mod local;
 mod mybatis;
+mod nix;
 mod razor;
 pub mod resolve;
 mod sfc;
 mod terraform;
+
+pub fn nix_language() -> tree_sitter::Language {
+    unsafe extern "C" {
+        fn tree_sitter_nix() -> *const ();
+    }
+    // SAFETY: build.rs links the generated Nix parser with a static ABI 15 language.
+    unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_nix) }.into()
+}
 
 pub fn terraform_language() -> tree_sitter::Language {
     unsafe extern "C" {
@@ -30,17 +39,23 @@ pub fn extract(path: &str, language: &str, content: &str) -> Result<Value, Strin
         {
             return forms::extract(path, content)
         }
-        "terraform" => {
+        "terraform" | "nix" => {
+            let grammar = if language == "nix" {
+                nix_language()
+            } else {
+                terraform_language()
+            };
             let mut parser = tree_sitter::Parser::new();
-            parser
-                .set_language(&terraform_language())
-                .map_err(|e| e.to_string())?;
+            parser.set_language(&grammar).map_err(|e| e.to_string())?;
             let tree = parser
                 .parse(content, None)
-                .ok_or("defer: Terraform parser cancelled")?;
+                .ok_or("defer: parser cancelled")?;
             let root = tree.root_node();
             if root.has_error() {
-                return Err("defer: malformed Terraform source".into());
+                return Err(format!("defer: malformed {language} source"));
+            }
+            if language == "nix" {
+                return nix::extract(path, content, root);
             }
             return terraform::extract(path, content, root);
         }

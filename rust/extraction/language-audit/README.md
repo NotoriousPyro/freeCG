@@ -1,9 +1,10 @@
-# Audit of the 11 remaining language deferrals
+# Audit of the 10 remaining language deferrals
 
 - v23 handles Delphi DFM/FMX forms. Pascal units still require fallback.
 - v24 handles Terraform using a [regenerated ABI 14 parser](../vendor/terraform/README.md) and directory-scoped resolution.
-- The 11 remaining language samples each emit symbols or references in TypeScript. Keep explicit fallback until their native parsers and graph output are verified.
-- The original grammar inventory below was collected at 742a3ef. Nix is the next candidate.
+- v25 handles Nix with the [ABI 15 parser](../vendor/nix/README.md), static imports, calls and option references.
+- The 10 remaining language samples each emit symbols or references in TypeScript. Keep explicit fallback until their native parsers and graph output are verified.
+- The original grammar inventory below was collected at 742a3ef.
 
 ## Evidence
 
@@ -15,7 +16,7 @@ Extractor paths are under `src/extraction/languages/` unless noted. "Core" is
 | pascal, forms only | `src/extraction/dfm-extractor.ts`, selected by extension in `extractFromSource` (Core 6721) | None | **Implemented.** Regex, line scan and a stack |
 | pascal, units | `pascal.ts` plus `visitPascalNode` (Core 6132) | Vendored, revision not recorded in `grammars.ts`, 0.7 MB | Medium. Find the grammar revision |
 | terraform | `terraform.ts`, 675 lines, all in `visitNode` (211). Blocks, locals, module wiring, `.tfvars` | tree-sitter-hcl 1.2.0, terraform dialect, 0.09 MB | **Implemented.** Local module wiring and directory-scoped references |
-| nix | `nix.ts`, 332 lines, all in `visitNode` (197) | nix-community 3d0173d, regenerated with CLI 0.25.10 to ABI 15, 0.08 MB | Medium. Upstream's checked-in parser is ABI 13, so the regenerated C is needed |
+| nix | `nix.ts`, 332 lines, all in `visitNode` (197) | nix-community 3d0173d, regenerated with CLI 0.25.10 to ABI 15, 0.08 MB | **Implemented.** Regenerated from the pinned grammar |
 | erlang | `erlang.ts` plus a call branch (Core 3760). Merges clauses, reads exports, handles `.app` terms | WhatsApp grammar, revision not recorded, 0.4 MB | Medium to high. Resolver has module-only rules (`name-matcher.ts` 2398) |
 | solidity | `solidity.ts`, 290 lines, plus generic Core paths | tree-sitter-wasms 0.1.13, JoranHonig b239a95, 0.4 MB | Medium. Revision is known |
 | arkts | `arkts.ts` spreads `typescriptExtractor`, adds structs and decorators. Core 4010 adds UI calls | tree-sitter-arkts 0.2.0, 4.4 MB | High. See below |
@@ -94,10 +95,9 @@ support.
 
 ## Remaining order
 
-1. **Nix** after reproducing the regenerated C parser.
-2. **Solidity**, then **Erlang** and **Pascal units** after identifying their revisions.
-3. **CFScript**, then CFML with CFQuery together.
-4. **ArkTS, Objective-C, VB.NET and COBOL** require larger grammars, core branches or patched sources.
+1. **Solidity**, then **Erlang** and **Pascal units** after identifying their revisions.
+2. **CFScript**, then CFML with CFQuery together.
+3. **ArkTS, Objective-C, VB.NET and COBOL** require larger grammars, core branches or patched sources.
 
 For each, match the native node-kind table to the WASM grammar before porting,
 as `__tests__/kernel-grammar-parity.test.ts` does today.
