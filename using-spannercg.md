@@ -1,3 +1,5 @@
+> This document covers the upstream SpannerCG reference. See [freeCG](README.md) for the current project.
+
 # Use SpannerCG with your AI agent
 
 This guide is for engineers who use the shared graph through an AI coding agent. It covers agent configuration, asking questions within and across repos, searching code in the dashboard, and verifying that everything works.
@@ -19,7 +21,7 @@ You never index anything. You read graphs that the platform team already publish
 ## Prerequisites
 
 - Your platform team has onboarded repos to a shared Google Cloud Spanner instance (or you have indexed repos into a local Spanner Omni container on this machine). To check, run `spannercg repos`.
-- You configured this machine once with `spannercg connect` (for a team Cloud Spanner instance) or `spannercg setup --backend omni` (for a local Spanner Omni container on `localhost:15000`). The [quick start](README.md#get-started) covers both.
+- You configured this machine once with `spannercg connect` (for a team Cloud Spanner instance) or `spannercg setup --backend omni` (for a local Spanner Omni container on `localhost:15000`). The [quick start](REFERENCE.md#get-started) covers both.
 - You use an agent that supports MCP, such as Claude Code, Cursor, Codex CLI, opencode, Hermes Agent, Gemini CLI, Antigravity, or Kiro.
 
 ## How your agent uses SpannerCG
@@ -286,7 +288,7 @@ Same causes as the first two checks in [Verify your setup](#verify-your-setup): 
 
 ### `Could not connect to local Spanner Omni (omni @ localhost:15000) (ECONNREFUSED)`
 
-If this machine is configured for local Spanner Omni (`backend: 'omni'`), verify that the local container is running (`docker ps`) or start it with `docker start spannercg-omni` (see [Run locally with Spanner Omni instead of Cloud Spanner](README.md#run-locally-with-spanner-omni-instead-of-cloud-spanner)). If `Database "…" is missing on local Spanner Omni` appears after a container recreation, the previous container was started without `-v spannercg-omni:/spanner`; re-run `spannercg setup --backend omni` and `spannercg index`.
+If this machine is configured for local Spanner Omni (`backend: 'omni'`), verify that the local container is running (`docker ps`) or start it with `docker start spannercg-omni` (see [Run locally with Spanner Omni instead of Cloud Spanner](REFERENCE.md#run-locally-with-spanner-omni-instead-of-cloud-spanner)). If `Database "…" is missing on local Spanner Omni` appears after a container recreation, the previous container was started without `-v spannercg-omni:/spanner`; re-run `spannercg setup --backend omni` and `spannercg index`.
 
 ### Background helper processes accumulate
 
@@ -312,4 +314,4 @@ Your connection settings live in `~/.config/spannercg/config.json` (`%APPDATA%\s
 ## What's next
 
 - For the platform-team side, see [Manage repos on the shared instance](repo-management.md).
-- To get started from zero, see the [quick start](README.md#get-started).
+- To get started from zero, see the [quick start](REFERENCE.md#get-started).

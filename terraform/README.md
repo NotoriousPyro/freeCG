@@ -1,3 +1,5 @@
+> This document covers the upstream SpannerCG reference. See [freeCG](../README.md) for the current project.
+
 # Deploy SpannerCG with Terraform
 
 This directory provides an Infrastructure-as-Code alternative (and companion) to `spannercg setup` for platform teams deploying SpannerCG on Google Cloud.

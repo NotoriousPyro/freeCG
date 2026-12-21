@@ -1,3 +1,5 @@
+> This document covers the upstream SpannerCG reference. See [freeCG](../README.md) for the current project.
+
 # SpannerCG Plugin
 
 **One shared code graph for your whole team, served from Google Cloud Spanner.**
