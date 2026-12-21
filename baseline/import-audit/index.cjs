@@ -1,6 +1,7 @@
 // Classify reference import edges against compiler alias symbols. Static only:
 // no project config is loaded and nothing is executed or written.
 const path = require('node:path');
+const {isBuiltin} = require('node:module');
 
 module.exports = function audit(ts, program, paths, sites) {
     const checker = program.getTypeChecker();
@@ -68,8 +69,16 @@ module.exports = function audit(ts, program, paths, sites) {
         return relative(source.fileName)+':'+(line+1)+':'+character;
     }
 
+    // `builtin` sits beside the status: an external specifier that names a
+    // Node module, as opposed to any other package the corpus does not hold.
     function classify(site) {
         const ref = refs.get([relative(site.file),site.line,site.column,site.name].join('|'));
+        const result = status(site,ref);
+        const specifier = ref?.specifier?.text;
+        if (result.status!=='external' || !specifier || !isBuiltin(specifier)) return result;
+        return {...result,builtin:true,specifier};
+    }
+    function status(site,ref) {
         if (!ref) return {status:'unknown',reason:ref===null?'duplicate_site':'missing_site'};
         const spec = ref.specifier?.text;
         const local = spec!==undefined && /^\.\.?(\/|$)/.test(spec);
@@ -95,10 +104,17 @@ module.exports = function audit(ts, program, paths, sites) {
         return {status:'other_declaration',location:describe(inside)};
     }
 
-    const counts = {}, examples = {}, supportedMisses = [];
+    const counts = {}, examples = {}, supportedMisses = [], builtins = new Map();
     for (const site of sites) {
         const {group,strategy,file,line,column,name,target,start} = site;
-        const {status,location,reason} = classify(site);
+        const {status,location,reason,builtin,specifier} = classify(site);
+        if (group==='missing' && builtin) {
+            const {targetName,kind} = site;
+            const id = JSON.stringify([specifier,target,start,site.startColumn,targetName,kind]);
+            const row = builtins.get(id)??{specifier,target,start,targetName,kind,count:0};
+            row.count++;
+            builtins.set(id,row);
+        }
         const key = group+'/'+strategy;
         const tally = counts[key]??={};
         tally[status] = (tally[status]??0)+1;
@@ -107,10 +123,11 @@ module.exports = function audit(ts, program, paths, sites) {
             supportedMisses.push({strategy,status,file,line,column,name,target,location});
         }
         if (!supported) {
-            examples[key+'/'+status]??={file,line,column,name,target,start,location,reason};
+            examples[key+'/'+status]??={file,line,column,name,target,start,location,reason,builtin};
         }
     }
-    return {counts,examples,supportedMisses};
+    const missingBuiltins = [...builtins].sort(([a],[b])=>a<b?-1:a>b?1:0).map(([,row])=>row);
+    return {counts,examples,supportedMisses,missingBuiltins};
 };
 
 // The extractor may start a node after `export`, `default` and `declare`.

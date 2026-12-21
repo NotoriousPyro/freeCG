@@ -54,11 +54,46 @@ fn callee(call: Node<'_>, allow_optional: bool) -> Option<Node<'_>> {
     call.child_by_field_name("function")
 }
 
-fn initializer(parent: Node<'_>, decl: Node<'_>, source: &str) -> Option<Factory> {
-    if parent.child_by_field_name("kind")?.kind() != "const" {
+// A declared factory result also covers a let assigned in separate branches.
+// Keep the owner symbolic so provider edits invalidate its resolved methods.
+fn awaited_result(decl: Node<'_>, source: &str) -> Option<Factory> {
+    fn inner<'a>(ty: Node<'a>, expected: &str, source: &str) -> Option<Node<'a>> {
+        if ty.kind() != "generic_type"
+            || source.get(ty.child_by_field_name("name")?.byte_range())? != expected
+        {
+            return None;
+        }
+        let args = ty.child_by_field_name("type_arguments")?;
+        (args.named_child_count() == 1).then(|| args.named_child(0))?
+    }
+    let annotation = decl.child_by_field_name("type")?;
+    if annotation.has_error() || annotation.named_child_count() != 1 {
         return None;
     }
-    if decl.child_by_field_name("type").is_some() {
+    let result = inner(annotation.named_child(0)?, "Awaited", source)?;
+    let query = inner(result, "ReturnType", source)?;
+    if query.kind() != "type_query" || query.named_child_count() != 1 {
+        return None;
+    }
+    let (owner, property) = member(query.named_child(0)?)?;
+    if owner.kind() != "identifier" {
+        return None;
+    }
+    let owner = source.get(owner.byte_range())?;
+    let property = source.get(property.byte_range())?;
+    Some(Factory {
+        ready: decl.end_byte(),
+        callee: format!("{owner}.{property}"),
+        awaited: true,
+    })
+}
+
+fn initializer(parent: Node<'_>, decl: Node<'_>, source: &str) -> Option<Factory> {
+    let kind = parent.child_by_field_name("kind")?.kind();
+    if kind == "let" && decl.child_by_field_name("value").is_none() {
+        return awaited_result(decl, source);
+    }
+    if kind != "const" || decl.child_by_field_name("type").is_some() {
         return None;
     }
     let value = decl.child_by_field_name("value")?;
@@ -571,6 +606,34 @@ mod tests {
             .into_iter()
             .map(|(l, c, r, f, a, _)| (l, c, r, f, a))
             .collect()
+    }
+
+    #[test]
+    fn branch_assigned_factory_result_is_scoped() {
+        let src = "let x: Awaited<ReturnType<typeof Store.open>>; x = await Store.open(); x.close(); { let x: Other; x.close(); }";
+        assert_eq!(
+            collect("typescript", src),
+            vec![(
+                1,
+                src.find("x.close").unwrap() as u32,
+                "x".into(),
+                "Store.open".into(),
+                true
+            )]
+        );
+        for ty in [
+            "ReturnType<typeof Store.open>",
+            "Awaited<ReturnType<typeof Store.open>> | null",
+            "Awaited<ReturnType<typeof ns.Store.open>>",
+            "Awaited<ReturnType<typeof Store.open>[]>",
+        ] {
+            assert!(collect("typescript", &format!("let x: {ty}; x.close();")).is_empty());
+        }
+        assert!(collect(
+            "typescript",
+            "function f(Store: any) { let x: Awaited<ReturnType<typeof Store.open>>; x.close(); }"
+        )
+        .is_empty());
     }
 
     #[test]

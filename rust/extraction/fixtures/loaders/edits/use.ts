@@ -5,6 +5,7 @@ async function loadWarehouse(): Promise<typeof import('./store')> {
 }
 export async function ship() {
     const { default: Store } = await loadWarehouse();
-    const item = await Store.open();
+    let item: Awaited<ReturnType<typeof Store.open>>;
+    item = await Store.open();
     item.deliverParcel();
 }

@@ -31,8 +31,19 @@
       "column": 0,
       "name": "fs",
       "target": "src/utils.ts",
-      "start": 439
+      "start": 439,
+      "builtin": true
     }
   },
-  "supportedMisses": []
+  "supportedMisses": [],
+  "missingBuiltins": [
+    {
+      "specifier": "fs",
+      "target": "src/utils.ts",
+      "start": 439,
+      "targetName": "fs",
+      "kind": "constant",
+      "count": 111
+    }
+  ]
 }

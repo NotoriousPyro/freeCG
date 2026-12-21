@@ -9,7 +9,7 @@
       "same_declaration": 13
     },
     "matched/0.7": {
-      "same_declaration": 41
+      "same_declaration": 44
     },
     "matched/0.8": {
       "same_declaration": 7
@@ -18,7 +18,7 @@
       "standard_library": 820,
       "no_signature": 23,
       "other_declaration": 244,
-      "same_declaration": 12
+      "same_declaration": 9
     },
     "missing/0.65": {
       "other_declaration": 43,
@@ -131,14 +131,6 @@
       "receiver": "FileWatcher"
     },
     {
-      "file": "src/bin/codegraph.ts",
-      "line": 1550,
-      "column": 20,
-      "name": "cg.pushToSpanner",
-      "location": "src/index.ts:2328:2",
-      "receiver": "CodeGraph"
-    },
-    {
       "file": "src/setup/omni.ts",
       "line": 190,
       "column": 23,
@@ -163,14 +155,6 @@
       "receiver": "RepoRouter | null"
     },
     {
-      "file": "src/bin/codegraph.ts",
-      "line": 1548,
-      "column": 30,
-      "name": "cg.hasSpannerBackend",
-      "location": "src/index.ts:2592:2",
-      "receiver": "CodeGraph"
-    },
-    {
       "file": "src/mcp/tools.ts",
       "line": 5014,
       "column": 30,
@@ -193,14 +177,6 @@
       "name": "r.getResolutionContext",
       "location": "src/resolution/index.ts:1507:2",
       "receiver": "ReferenceResolver"
-    },
-    {
-      "file": "src/bin/codegraph.ts",
-      "line": 1548,
-      "column": 57,
-      "name": "cg.isAttached",
-      "location": "src/index.ts:2597:2",
-      "receiver": "CodeGraph"
     },
     {
       "file": "src/mcp/engine.ts",

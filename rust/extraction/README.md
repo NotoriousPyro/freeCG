@@ -251,7 +251,7 @@ python -B baseline/source_graph.py
 
 Both use the 218 .ts files under src at b4f30132ff1c80596efc96154861bfd3c344b17d.
 The first compares ordered extraction outputs after dropping timings and
-node update timestamps. All 218 files matched natively under v18. The comparison
+node update timestamps. All 218 files matched natively under v19. The comparison
 fails on any deferral. In src/db/spanner-push.ts at line 525, tree-sitter
 treats the array suffix of a TypeScript import type cast as an empty
 element access. TypeScript reports no syntax diagnostics. The kernel
@@ -282,6 +282,25 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v10 | 0 | 0 | 1409 | 0 |
 | v17 | 0 | 0 | 1401 | 0 |
 | v18 | 0 | 0 | 1400 | 0 |
+| v19 | 0 | 0 | 1397 | 0 |
+
+v19 recognizes an uninitialized `let` with an explicit
+`Awaited<ReturnType<typeof Owner.method>>` annotation. The resolver looks up
+the static method and its declared result in the current snapshot. This
+recovers three compiler-confirmed calls in src/bin/codegraph.ts across
+branches that initialize the same variable. The syntax hint assumes the
+standard utility types and does not check definite assignment or custom
+type aliases. The loader edit fixture switches from direct initialization
+to this annotation, renames the called method and then rolls back.
+All 410 retained instance-method links agree with the compiler. It also
+supports 17 links still missing from the native result.
+
+The import audit groups missing built-in imports by specifier and target.
+All 111 refer to Node's `fs`, while the reference targets a local constant
+in src/utils.ts at line 439. These remain in the strict difference count.
+Run `node --test baseline/import-audit/index.test.cjs` for the classification
+fixtures and see [import-audit.json](../../baseline/import-audit.json) for
+the pinned counts.
 
 The reference contains 5395 nodes and 19712 edges. v4 recognizes type-only
 named imports. An initial approach reported 58 additional import edges

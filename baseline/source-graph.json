@@ -10,12 +10,12 @@
   },
   "edges": {
     "expected": 19712,
-    "missing": 1400,
+    "missing": 1397,
     "extra": 0
   },
   "missing_by_kind": {
     "imports": 111,
-    "calls": 1289
+    "calls": 1286
   },
   "extra_by_kind": {},
   "missing_by_strategy": {
@@ -23,14 +23,14 @@
     "calls/exact-match": 76,
     "calls/fuzzy": 39,
     "calls/import": 4,
-    "calls/instance-method": 1164,
+    "calls/instance-method": 1161,
     "imports/exact-match": 111
   },
   "extra_by_strategy": {},
   "missing_methods": {
     "confidence": {
       "0.65": 65,
-      "0.7": 1099
+      "0.7": 1096
     },
     "frequent": [
       [
@@ -98,7 +98,7 @@
   "matched_methods": {
     "confidence": {
       "0.65": 13,
-      "0.7": 41,
+      "0.7": 44,
       "0.8": 7,
       "0.9": 346
     },
@@ -156,11 +156,11 @@
         6
       ],
       [
-        "cg.warmCallNeighborhood",
+        "cg.isAttached",
         5
       ],
       [
-        "db.getDb",
+        "cg.warmCallNeighborhood",
         5
       ]
     ]
