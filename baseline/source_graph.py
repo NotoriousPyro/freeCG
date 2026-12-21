@@ -90,6 +90,8 @@ with tempfile.TemporaryDirectory() as tmp:
         cwd=repo,env=r.env,timeout=90,input=json.dumps(dict(paths=paths,sites=sites,imports=imports,otherCalls=calls)).encode()))
     other=audit.pop("otherCalls")
     assert sum(sum(t.values()) for t in other["counts"].values())==len(calls)
+    for status in ("same_declaration","other_declaration","standard_library"):
+        assert sum(other["exactCalls"].get(status,{}).values())==other["counts"]["matched/exact-match"].get(status,0)
     Path("baseline/call-audit.json").write_text(json.dumps(dict(revision=revision,compiler=audit["compiler"],**other),indent=2)+"\n",encoding="utf8")
     for key,bindings in other["bindingCounts"].items():
         if key.endswith("/standard_library"):

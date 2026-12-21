@@ -70,7 +70,7 @@ jobs:
           npm run build
           cargo +stable build --manifest-path rust/Cargo.toml --release --locked -p freecg-extraction -p freecg-overlay --all-features --examples
           node baseline/decode.cjs --fallback
-          node --test baseline/import-audit/index.test.cjs
+          node --test baseline/import-audit/index.test.cjs baseline/call-analysis/index.test.cjs
           node baseline/source-parity.cjs
           python -B baseline/polyglot.py
           foreach ($group in 'jrust','cfamily','eight','markup','components','loaders') {

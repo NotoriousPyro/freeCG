@@ -6,7 +6,7 @@
       "same_declaration": 346
     },
     "matched/0.65": {
-      "same_declaration": 13
+      "same_declaration": 16
     },
     "matched/0.7": {
       "same_declaration": 44
@@ -22,7 +22,7 @@
     },
     "missing/0.65": {
       "other_declaration": 43,
-      "same_declaration": 8,
+      "same_declaration": 5,
       "no_signature": 5,
       "standard_library": 9
     }
@@ -107,22 +107,6 @@
       "receiver": "CodeGraph"
     },
     {
-      "file": "src/bin/codegraph.ts",
-      "line": 2430,
-      "column": 15,
-      "name": "router.open",
-      "location": "src/mcp/repo-router.ts:243:2",
-      "receiver": "RepoRouter"
-    },
-    {
-      "file": "src/bin/codegraph.ts",
-      "line": 2408,
-      "column": 16,
-      "name": "router.resolve",
-      "location": "src/mcp/repo-router.ts:229:2",
-      "receiver": "RepoRouter"
-    },
-    {
       "file": "src/sync/watcher.ts",
       "line": 995,
       "column": 2,
@@ -145,14 +129,6 @@
       "name": "cg.getFiles",
       "location": "src/index.ts:2037:2",
       "receiver": "CodeGraph"
-    },
-    {
-      "file": "src/bin/codegraph.ts",
-      "line": 2449,
-      "column": 26,
-      "name": "router.listRepos",
-      "location": "src/mcp/repo-router.ts:159:2",
-      "receiver": "RepoRouter | null"
     },
     {
       "file": "src/mcp/tools.ts",

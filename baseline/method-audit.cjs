@@ -3,6 +3,7 @@
 const ts = require('typescript');
 const fs = require('node:fs');
 const path = require('node:path');
+const callAnalysis = require('./call-analysis/index.cjs');
 const memberOrigin = require('./member-audit/index.cjs');
 const importAudit = require('./import-audit/index.cjs');
 const {paths,sites,imports,otherCalls=[]} = JSON.parse(fs.readFileSync(0,'utf8'));
@@ -28,7 +29,7 @@ for (const file of paths) {
     visit(source);
 }
 const counts = {}, examples={}, supportedMisses=[];
-const other={counts:{},examples:{},supportedMisses:[],bindingCounts:{},parameterExamples:{},memberOrigins:{}};
+const other={counts:{},examples:{},supportedMisses:[],bindingCounts:{},parameterExamples:{},memberOrigins:{},exactCalls:{}};
 function classifyBinding(node) {
     if (!node) return "unknown";
     const expr=node.expression;
@@ -62,6 +63,11 @@ for (const site of [...sites,...otherCalls]) {
     }
     if (site.strategy) {
         const key=group+'/'+site.strategy;
+        if (key==='matched/exact-match' && declaration) {
+            const category=callAnalysis(ts,program,node,declaration,site);
+            const tally=other.exactCalls[status]??={};
+            tally[category]=(tally[category]??0)+1;
+        }
         const binding=classifyBinding(node);
         if (binding==='member' && status==='standard_library') {
             const origin=memberOrigin(ts,checker,node);

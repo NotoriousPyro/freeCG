@@ -215,5 +215,61 @@
     "missing/import": {
       "import": 4
     }
+  },
+  "exactCalls": {
+    "same_declaration": {
+      "same-declaration/bare-function": 2017,
+      "same-declaration/on-this": 1062,
+      "same-declaration/this-field-typed": 208,
+      "same-declaration/bare-destructured": 140,
+      "same-declaration/this-field-new": 1,
+      "same-declaration/on-new": 2,
+      "same-declaration/on-call": 7,
+      "same-declaration/chain-await": 1,
+      "same-declaration/on-await": 1,
+      "same-declaration/chain-variable": 1,
+      "same-declaration/on-variable": 9,
+      "same-declaration/on-other": 1
+    },
+    "other_declaration": {
+      "other-file/chain-variable/function/caller-file": 26,
+      "other-file/this-field-typed/member/caller-file": 157,
+      "same-function-value/bare-variable": 49,
+      "other-file/bare-variable/member/elsewhere": 62,
+      "implementation/this-field-typed/member/elsewhere": 148,
+      "same-binding/on-this": 22,
+      "other-file/chain-parameter/member/elsewhere": 7,
+      "other-file/chain-variable/member/elsewhere": 5,
+      "other-file/this-field-typed/member/elsewhere": 238,
+      "implementation/on-call/member/elsewhere": 6,
+      "other-position/this-field-new/member/elsewhere": 4,
+      "other-file/chain-this/member/elsewhere": 20,
+      "other-file/on-call/member/elsewhere": 30,
+      "other-file/bare-variable/function/elsewhere": 17,
+      "other-file/on-new/member/caller-file": 1,
+      "implementation/on-this/member/caller-file": 4,
+      "other-file/on-variable/member/elsewhere": 4,
+      "other-file/chain-parameter/function/caller-file": 23,
+      "other-position/this-field-typed/member/caller-file": 8,
+      "other-file/chain-variable/member/caller-file": 11,
+      "same-binding/bare-variable": 10,
+      "other-file/on-destructured/member/elsewhere": 1,
+      "other-position/on-this/member/caller-file": 1,
+      "other-file/bare-destructured/member/elsewhere": 5,
+      "other-position/bare-variable/member/caller-file": 1,
+      "other-file/on-parameter/member/elsewhere": 1
+    },
+    "standard_library": {
+      "library/this-field-new/member/elsewhere": 178,
+      "library/this-field-typed/member/elsewhere": 49,
+      "library/chain-variable/member/elsewhere": 56,
+      "library/chain-parameter/member/elsewhere": 26,
+      "library/this-field-new/member/caller-file": 7,
+      "library/on-new/member/elsewhere": 1,
+      "library/chain-new/member/elsewhere": 2,
+      "library/on-call/member/elsewhere": 2,
+      "library/chain-class/member/elsewhere": 1,
+      "library/this-field-typed/member/caller-file": 4
+    }
   }
 }

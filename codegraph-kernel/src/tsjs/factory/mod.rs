@@ -15,6 +15,7 @@ struct Factory {
 enum Binding<'a> {
     Loader(&'a str),
     Factory(Factory),
+    NestedFunction(u32),
     Parameter,
     Other,
 }
@@ -341,6 +342,15 @@ pub(super) fn factories(
         ) {
             if let Some(name) = node.child_by_field_name("name") {
                 mask(&mut scopes[scope], name, source);
+                if scope != 0
+                    && kind == "function_declaration"
+                    && node.child_by_field_name("return_type").is_some()
+                {
+                    scopes[scope].bindings.insert(
+                        &source[name.byte_range()],
+                        Binding::NestedFunction(node.start_position().row as u32 + 1),
+                    );
+                }
                 if scope == 0 && kind == "function_declaration" {
                     if let Some(spec) = loader(node, source) {
                         scopes[0]
@@ -537,6 +547,7 @@ pub(super) fn factories(
                         "default".to_owned(),
                         false,
                         Some(spec.to_owned()),
+                        None,
                     ));
                 }
             }
@@ -551,6 +562,7 @@ pub(super) fn factories(
             let owner = factory.callee.split('.').next()?;
             let mut module = None;
             let mut default = false;
+            let mut nested = None;
             while owner != "this" {
                 if let Some(&(ready, origin, is_default)) = scopes[scope].dynamic.get(owner) {
                     if ready > factory.ready {
@@ -564,7 +576,13 @@ pub(super) fn factories(
                 if scope == 0 {
                     break;
                 }
-                if scopes[scope].bindings.contains_key(owner) {
+                if let Some(binding) = scopes[scope].bindings.get(owner) {
+                    if let Binding::NestedFunction(line) = binding {
+                        if owner == factory.callee {
+                            nested = Some(*line);
+                            break;
+                        }
+                    }
                     return None;
                 }
                 scope = scopes[scope].parent?;
@@ -582,6 +600,7 @@ pub(super) fn factories(
                 },
                 factory.awaited,
                 module.map(str::to_owned),
+                nested,
             ))
         })
         .collect()
@@ -604,7 +623,7 @@ mod tests {
         );
         factories(tree.root_node(), source, &mut Vec::new())
             .into_iter()
-            .map(|(l, c, r, f, a, _)| (l, c, r, f, a))
+            .map(|(l, c, r, f, a, _, _)| (l, c, r, f, a))
             .collect()
     }
 

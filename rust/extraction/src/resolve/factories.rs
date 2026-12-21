@@ -10,7 +10,9 @@ pub fn annotate_factories(file: &mut Value, hints: Vec<codegraph_kernel::Factory
     }
     let map: BTreeMap<_, _> = hints
         .iter()
-        .map(|(l, c, r, f, a, module)| ((*l as u64, *c as u64, r.as_str()), (f, a, module)))
+        .map(|(l, c, r, f, a, module, nested)| {
+            ((*l as u64, *c as u64, r.as_str()), (f, a, module, nested))
+        })
         .collect();
     for site in file["unresolvedReferences"]
         .as_array_mut()
@@ -31,8 +33,11 @@ pub fn annotate_factories(file: &mut Value, hints: Vec<codegraph_kernel::Factory
             site["column"].as_u64().unwrap_or_default(),
             receiver,
         );
-        if let Some((callee, awaited, module)) = map.get(&key) {
+        if let Some((callee, awaited, module, nested)) = map.get(&key).copied() {
             site["factory"] = json!({"callee":callee,"awaited":awaited,"module":module});
+            if let Some(line) = nested {
+                site["factory"]["declarationLine"] = json!(line);
+            }
         }
     }
 }
@@ -74,7 +79,9 @@ fn class<'a>(
     (symbol["kind"] == "class").then_some((target, symbol["name"].as_str()?))
 }
 
-fn declared_result(node: &Value, awaited: bool) -> Option<&str> {
+// A null alternative supplies no methods. Use the single concrete class
+// for navigation only, without inferring that the call is safe at runtime.
+fn declared_result(node: &Value, awaited: bool) -> Option<(Option<&str>, &str)> {
     let raw = node["returnType"]
         .as_str()
         .or_else(|| {
@@ -92,7 +99,17 @@ fn declared_result(node: &Value, awaited: bool) -> Option<&str> {
     } else {
         raw
     };
-    identifier(ty).then_some(ty)
+    let ty = match ty.split_once('|') {
+        Some((left, right)) if right.trim() == "null" => left.trim(),
+        Some((left, right)) if left.trim() == "null" => right.trim(),
+        Some(_) => return None,
+        None => ty,
+    };
+    if let Some(import) = ty.strip_prefix("import(") {
+        let (spec, name) = import.rsplit_once(").")?;
+        return identifier(name).then_some((Some(quoted(spec.trim())?), name));
+    }
+    (identifier(ty) && ty != "null").then_some((None, ty))
 }
 
 pub(super) fn resolve<'a>(
@@ -157,6 +174,12 @@ pub(super) fn resolve<'a>(
             return None;
         }
         (provider, factory)
+    } else if let Some(line) = site["factory"]["declarationLine"].as_u64() {
+        let factory =
+            unique(nodes(file).filter(|n| {
+                n["kind"] == "function" && n["name"] == callee && n["startLine"] == line
+            }))?;
+        (file, factory)
     } else {
         if nodes(file).any(|n| n["kind"] == "import" && super::named_binding(n, callee).is_some()) {
             return None;
@@ -166,8 +189,29 @@ pub(super) fn resolve<'a>(
         )?;
         (file, factory)
     };
-    let result = declared_result(factory, site["factory"]["awaited"].as_bool()?)?;
-    let (target, owner) = class(files, provider, result, lang)?;
+    let (spec, result) = declared_result(factory, site["factory"]["awaited"].as_bool()?)?;
+    let (target, owner) = if let Some(spec) = spec {
+        // The annotation is relative to the factory declaration, even when
+        // the caller imports that factory through another directory.
+        let module = script_module(files, factory["filePath"].as_str()?, spec, lang)?;
+        let (target, symbol) = forward::lookup(files, module, result, lang)?;
+        if symbol["kind"] != "class"
+            || (module["inlineDefault"] == true
+                && module["defaultExport"] == result
+                && !module["localExports"]
+                    .as_array()
+                    .is_some_and(|exports| exports.iter().any(|name| name == result)))
+        {
+            return None;
+        }
+        (target, symbol["name"].as_str()?)
+    } else {
+        // A nested declaration may have local type aliases invisible to file lookup.
+        if site["factory"].get("declarationLine").is_some() {
+            return None;
+        }
+        class(files, provider, result, lang)?
+    };
     let qualified = format!("{owner}::{method}");
     let node =
         unique(nodes(target).filter(|n| n["kind"] == "method" && n["qualifiedName"] == qualified))?;
@@ -188,11 +232,73 @@ pub(super) fn resolve<'a>(
 mod tests {
     use super::*;
     #[test]
+    fn nested_factory_follows_only_the_visible_provider() {
+        use crate::local::Extractor;
+        let parse = |path, source| {
+            Extractor::Native
+                .extract_for_resolution(path, "typescript", source)
+                .unwrap()
+        };
+        let source = r#"async function run() {
+          const client = await create();
+          if (client) client.send();
+          async function create(): Promise<import('./api').Client | null> { return null; }
+          async function masked(create: any) { const x = await create(); x.send(); }
+        }"#;
+        let caller = parse("src/use.ts", source);
+        let mut files = super::super::Files::from([("src/use.ts".into(), caller)]);
+        let sent = |files: &super::super::Files| {
+            super::super::resolve(files)
+                .edges
+                .iter()
+                .filter(|e| {
+                    e["metadata"]["refName"]
+                        .as_str()
+                        .is_some_and(|s| s.ends_with(".send"))
+                })
+                .count()
+        };
+        let path = "src/api.ts";
+        let api = parse(path, "export class Client { send() {} }");
+        files.insert(path.into(), api.clone());
+        assert_eq!(sent(&files), 1);
+        files.insert(
+            path.into(),
+            parse(path, "export class Client { receive() {} }"),
+        );
+        assert_eq!(sent(&files), 0);
+        files.remove(path);
+        assert_eq!(sent(&files), 0);
+        files.insert(path.into(), api);
+        assert_eq!(sent(&files), 1);
+    }
+
+    #[test]
     fn returns_must_be_unambiguous_and_awaited() {
         let promise = json!({"signature":"(a: string): Promise<Client>"});
-        assert_eq!(declared_result(&promise, true), Some("Client"));
+        assert_eq!(declared_result(&promise, true), Some((None, "Client")));
         assert_eq!(declared_result(&promise, false), None);
-        for ty in ["Client | null", "A & B", "Promise<Promise<A>>", "Client[]"] {
+        for ty in [
+            "Promise<import('./api').Client | null>",
+            "Promise<null | import('./api').Client>",
+        ] {
+            let node = json!({"signature":format!("(): {ty}")});
+            assert_eq!(
+                declared_result(&node, true),
+                Some((Some("./api"), "Client"))
+            );
+            assert_eq!(declared_result(&node, false), None);
+        }
+        for ty in [
+            "Client | Other",
+            "null",
+            "import(path).Client",
+            "import('./api').Client | null | Other",
+            "import('./api').ns.Client",
+            "A & B",
+            "Promise<Promise<A>>",
+            "Client[]",
+        ] {
             assert_eq!(declared_result(&json!({"returnType":ty}), true), None);
         }
     }

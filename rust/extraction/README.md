@@ -251,7 +251,7 @@ python -B baseline/source_graph.py
 
 Both use the 218 .ts files under src at b4f30132ff1c80596efc96154861bfd3c344b17d.
 The first compares ordered extraction outputs after dropping timings and
-node update timestamps. All 218 files matched natively under v19. The comparison
+node update timestamps. All 218 files matched natively under v20. The comparison
 fails on any deferral. In src/db/spanner-push.ts at line 525, tree-sitter
 treats the array suffix of a TypeScript import type cast as an empty
 element access. TypeScript reports no syntax diagnostics. The kernel
@@ -283,6 +283,26 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v17 | 0 | 0 | 1401 | 0 |
 | v18 | 0 | 0 | 1400 | 0 |
 | v19 | 0 | 0 | 1397 | 0 |
+| v20 | 0 | 0 | 1394 | 0 |
+
+v20 binds a nested factory by lexical scope, name and declaration line.
+A nullable imported return such as `Promise<import('./api').Client | null>`
+now resolves relative to the factory file. This identifies the method target
+without proving a null check was performed. A test changes, removes and
+restores the provider without reparsing the caller and checks parameter
+shadowing. The three restored calls are RepoRouter.resolve, RepoRouter.open
+and RepoRouter.listRepos. The compiler confirms 413 retained instance-method
+links and supports 14 more still missing.
+
+The [exact-call audit](../../baseline/call-audit.json) checks receiver and
+target positions for calls both engines linked. Of 861 sites where the
+compiler reported another declaration, 49 point to the same function value,
+32 share the same binding and 158 point to a declared implementation.
+The remaining 622 need investigation. A separate 326 calls bind to standard
+library declarations, including 185 through fields initialized with `new`
+without an explicit type. One correctly matched call has that same receiver
+shape. Dropping every such call would lose a correct edge. Run
+`node --test baseline/call-analysis/index.test.cjs` for classifier tests.
 
 v19 recognizes an uninitialized `let` with an explicit
 `Awaited<ReturnType<typeof Owner.method>>` annotation. The resolver looks up
@@ -292,8 +312,8 @@ branches that initialize the same variable. The syntax hint assumes the
 standard utility types and does not check definite assignment or custom
 type aliases. The loader edit fixture switches from direct initialization
 to this annotation, renames the called method and then rolls back.
-All 410 retained instance-method links agree with the compiler. It also
-supports 17 links still missing from the native result.
+At v19 all 410 retained instance-method links agreed with the compiler,
+which supported 17 links missing from that revision.
 
 The import audit groups missing built-in imports by specifier and target.
 All 111 refer to Node's `fs`, while the reference targets a local constant
