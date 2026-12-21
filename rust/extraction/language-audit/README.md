@@ -1,4 +1,4 @@
-# Audit of the 2 remaining language deferrals
+# Native language coverage and fallback limits
 
 - v23 handles Delphi DFM/FMX forms.
 - v24 handles Terraform using a [regenerated ABI 14 parser](../vendor/terraform/README.md) and directory-scoped resolution.
@@ -9,7 +9,7 @@
 - v29 handles CFML tags, bare scripts, embedded queries and calls.
 - v30 handles VB.NET declarations, construction, inheritance and calls.
 - v31 handles COBOL programs, paragraphs and copybooks.
-- The 2 remaining language samples each emit symbols or references in TypeScript. Keep explicit fallback until their native parsers and graph output are verified.
+- v33 adds Objective-C and ArkTS. All 41 inventory samples now run natively. Keep fallback for unsupported syntax and parser recovery.
 - The original grammar inventory below was collected at 742a3ef.
 
 ## Evidence
@@ -25,8 +25,8 @@ Extractor paths are under `src/extraction/languages/` unless noted. "Core" is
 | nix | `nix.ts`, 332 lines, all in `visitNode` (197) | nix-community 3d0173d, regenerated with CLI 0.25.10 to ABI 15, 0.08 MB | **Implemented.** Regenerated from the pinned grammar |
 | erlang | `erlang.ts` plus a call branch (Core 3760). Merges clauses, reads exports, handles `.app` terms | WhatsApp a4edabc, ABI 14, 0.4 MB | **Implemented.** Verified grammar metadata, modules and behaviour dispatch |
 | solidity | `solidity.ts`, 290 lines, plus generic Core paths | tree-sitter-wasms 0.1.13, JoranHonig b239a95, 0.4 MB | **Implemented.** Fixture covers switching base contracts and replay |
-| arkts | `arkts.ts` spreads `typescriptExtractor`, adds structs and decorators. Core 4010 adds UI calls | tree-sitter-arkts 0.2.0, 4.4 MB | High. See below |
-| objc | `objc.ts`, 185 lines, plus generic Core paths | tree-sitter-wasms 0.1.13, `^2.1.0`, 7.7 MB | High. Exact revision unpinned. Also needs `.h` sniffing |
+| arkts | `arkts.ts` spreads `typescriptExtractor`, adds structs and decorators. Core 4010 adds UI calls | tree-sitter-arkts 0.2.0, 4.4 MB | Implemented with the [ArkTS grammar](../vendor/arkts/README.md) |
+| objc | `objc.ts`, 185 lines, plus generic Core paths | tree-sitter-wasms 0.1.13, `^2.1.0`, 7.7 MB | Implemented with [2.1.0](../vendor/objc/README.md) and header detection |
 | vbnet | `vbnet.ts` plus Core 3713, 4615, 4688 and 5566 | Upstream 538b708 plus `docs/grammars/tree-sitter-vbnet.patch`, 6.5 MB | Implemented with the [regenerated parser](../vendor/vbnet/README.md) |
 | cobol | `cobol.ts`, 535 lines, plus free-format `preParse` (459) | Upstream e99dbdc plus `docs/grammars/tree-sitter-cobol.patch`, 16.4 MB | Implemented with the [patched native scanner](../vendor/cobol/README.md) |
 | cfscript | `cfscript.ts`, reached through `CfmlExtractor` so unnamed components take the file name | Vendored, revision not recorded, 2.2 MB | Implemented for standalone scripts and embedded bodies |
@@ -51,10 +51,8 @@ Extractor paths are under `src/extraction/languages/` unless noted. "Core" is
 ## Delphi forms
 
 [The form extractor](../src/forms/mod.rs) runs for Pascal paths ending in
-.dfm or .fmx, ignoring extension case. Bare dotfiles and Pascal units
-still defer at extraction. Worktree inventory includes the forms only.
-The v23 cache scope invalidates old inventories. Keep Pascal marked as
-deferred in the general language matrix. The form tests run separately.
+.dfm or .fmx, ignoring extension case. Bare dotfiles still defer.
+The v28 inventory includes Pascal units as well as forms.
 
 ### Porting traps
 
@@ -70,7 +68,7 @@ deferred in the general language matrix. The form tests run separately.
 
 ### Regression scenarios
 
-Cases 1 to 9 were observed from the reference. Cases 10 and 11 are covered by Rust tests and the four-state form replay. Case 12 remains a gap.
+Cases 1 to 9 were observed from the reference. Cases 10 and 11 are covered by Rust tests and the four-state form replay. Case 12 is covered by the Pascal replay.
 
 | # | Input | Expected |
 |---|---|---|
@@ -90,17 +88,12 @@ Cases 1 to 9 were observed from the reference. Cases 10 and 11 are covered by Ru
 Existing reference tests worth porting start at
 `__tests__/extraction.test.ts:4982`.
 
-## Remaining order
+## Remaining coverage
 
-1. **Objective-C** including header selection and message sends.
-2. **ArkTS** including struct and UI syntax.
-
-For each, match the native node-kind table to the WASM grammar before porting,
-as `__tests__/kernel-grammar-parity.test.ts` does today.
+Exercise macro-heavy Objective-C headers, Swift bridges, ArkUI imports and
+larger projects. The [inventory](../coverage/README.md) describes the replay limits.
 
 ## Limits
 
-- Grammar sources and crates were checked locally only. Whether a compatible
-  crate is published was not checked.
-- Port cost is a judgement from reading the code, not a measurement.
+- The parser checks establish matching grammar metadata and selected outputs. Full table equivalence remains unproven.
 - The initial survey used the existing `dist`. CI rebuilds the reference for parity tests.

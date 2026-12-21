@@ -34,10 +34,10 @@
   {
     "language": "arkts",
     "extension": ".ets",
-    "native": false,
+    "native": true,
     "sample": "@Component\nstruct GreetPage {\n  build() {\n    Text('Hello')\n  }\n}",
     "symbol": "GreetPage",
-    "notes": "Fallback-only (wasm). Vendored tree-sitter-arkts.wasm 0.2.0 (harmony-contrib, MIT); not shipped by tree-sitter-wasms and NOT in the native kernel. ArkTS-specific struct_declaration/build() DSL."
+    "notes": "ArkTS package 0.2.0 includes the exact pinned WASM. Native struct and declarative UI syntax."
   },
   {
     "language": "python",
@@ -210,10 +210,10 @@
   {
     "language": "objc",
     "extension": ".m",
-    "native": false,
+    "native": true,
     "sample": "@interface Greeter : NSObject\n- (NSString *)greet:(NSString *)name;\n@end",
     "symbol": "Greeter",
-    "notes": "Fallback-only (wasm). tree-sitter-objc.wasm from tree-sitter-wasms. Also .mm; .h files content-sniff to objc via looksLikeObjc. Not in native kernel."
+    "notes": "Objective-C and Objective-C++ files use tree-sitter-objc. Headers select the language by content."
   },
   {
     "language": "r",
@@ -245,7 +245,7 @@
     "native": true,
     "sample": "title: Hello\nroutes:\n  - path: /greet\n    controller: Greeter",
     "symbol": null,
-    "notes": "File-level only (isFileLevelOnlyLanguage): no grammar, zero symbol nodes; Drupal routing extraction via framework resolver. Play conf/routes (extensionless) routes here. Symbol field holds a representative top-level key, not an extracted declaration."
+    "notes": "File-level only (isFileLevelOnlyLanguage): no grammar, zero symbol nodes; Drupal routing extraction via framework resolver. Play conf/routes (extensionless) routes here."
   },
   {
     "language": "twig",
@@ -253,7 +253,7 @@
     "native": true,
     "sample": "{% set greeting = 'Hello' %}\n{{ greeting }} {{ name }}!",
     "symbol": null,
-    "notes": "File-level only: no grammar, zero symbol nodes. Symbol field is the template variable, not an extracted declaration."
+    "notes": "File-level only: no grammar, zero symbol nodes."
   },
   {
     "language": "xml",
@@ -269,7 +269,7 @@
     "native": true,
     "sample": "greeting=Hello\ngreeting.target=world",
     "symbol": null,
-    "notes": "File-level only: no grammar. YAML/properties extractor emits one node per leaf key (Spring application.properties); symbol field is a leaf key. Not in native kernel."
+    "notes": "File tracking only. Framework-specific property extraction is separate."
   },
   {
     "language": "cfml",

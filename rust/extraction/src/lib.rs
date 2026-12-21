@@ -10,6 +10,7 @@ mod liquid;
 pub mod local;
 mod mybatis;
 mod nix;
+mod objc;
 mod pascal;
 mod razor;
 pub mod resolve;
@@ -56,6 +57,22 @@ pub fn cobol_language() -> tree_sitter::Language {
     }
     // SAFETY: build.rs links the generated static ABI 14 parser.
     unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_COBOL) }.into()
+}
+
+pub fn objc_language() -> tree_sitter::Language {
+    extern "C" {
+        fn tree_sitter_objc() -> *const ();
+    }
+    // SAFETY: build.rs links the generated static ABI 14 parser.
+    unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_objc) }.into()
+}
+
+pub fn arkts_language() -> tree_sitter::Language {
+    extern "C" {
+        fn tree_sitter_arkts() -> *const ();
+    }
+    // SAFETY: build.rs links the generated static ABI 14 parser.
+    unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_arkts) }.into()
 }
 
 pub fn pascal_language() -> tree_sitter::Language {
@@ -125,7 +142,8 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
         {
             return Err("defer: unsupported Pascal extension".into())
         }
-        "terraform" | "nix" | "solidity" | "erlang" | "pascal" | "vbnet" | "cfquery" => {
+        "terraform" | "nix" | "solidity" | "erlang" | "pascal" | "vbnet" | "objc" | "arkts"
+        | "cfquery" => {
             let prepared;
             let content = if language == "vbnet" {
                 prepared = vbnet::with_final_newline(content);
@@ -136,6 +154,8 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
             let grammar = match language {
                 "cfquery" => cfquery_language(),
                 "vbnet" => vbnet_language(),
+                "objc" => objc_language(),
+                "arkts" => arkts_language(),
                 "pascal" => pascal_language(),
                 "erlang" => erlang_language(),
                 "solidity" => solidity_language(),
@@ -160,6 +180,15 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
                     }
                     Ok(result)
                 }
+                "arkts" => {
+                    let raw = codegraph_kernel::extract_arkts(path, content, &tree)?;
+                    let mut data = decode::decode(path, language, &raw)?;
+                    if hints {
+                        resolve::annotate_arkts(&mut data, content, root);
+                    }
+                    Ok(data)
+                }
+                "objc" => objc::extract(path, content, root),
                 "pascal" => {
                     let mut result = pascal::extract(path, content, root)?;
                     if hints {

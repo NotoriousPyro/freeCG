@@ -264,6 +264,7 @@ pub struct ScriptHints {
     pub local_exports: Vec<String>,
     pub ambient: Vec<(String, u32, u32)>,
 }
+pub use tsjs::extract_arkts;
 pub use tsjs::extract_with_hints as extract_script_with_hints;
 
 /// Native entry point with the same table layout as the Node binding.

@@ -6,10 +6,10 @@ import scip
 
 parser=argparse.ArgumentParser()
 groups=parser.add_mutually_exclusive_group()
-for label in ("jrust","cfamily","eight","markup","components","loaders","forms","terraform","tf-source","nix","solidity","erlang","pascal","cfml","vbnet","cobol"):
+for label in ("jrust","cfamily","eight","markup","components","loaders","forms","terraform","tf-source","nix","solidity","erlang","pascal","cfml","vbnet","cobol","objc","arkts","ark-collision"):
     groups.add_argument("--"+label,dest="group",action="store_const",const=label)
 group=parser.parse_args().group or "polyglot"
-fixtures=r.fixtures/group
+fixtures=r.fixtures/("arkts" if group=="ark-collision" else group)
 report={}
 with tempfile.TemporaryDirectory() as tmp:
     root=Path(tmp)
@@ -28,6 +28,8 @@ with tempfile.TemporaryDirectory() as tmp:
             (repo/path).write_bytes(subprocess.check_output(["git","show",revision+":"+path]))
     else:
         shutil.copytree(fixtures/"initial",repo)
+    if group=="ark-collision":
+        shutil.copyfile(r.fixtures/"components"/"initial"/"Badge.svelte",repo/"Badge.svelte")
     if group=="erlang":
         # JS can leave an unpaired surrogate at the 200-unit signature limit.
         # Compare the actual SQLite value after UTF-8 conversion.
@@ -58,6 +60,34 @@ with tempfile.TemporaryDirectory() as tmp:
         targets=sorted([e["kind"],*names[e["source"]],*names[e["target"]],e["metadata"]] for e in oracle[1] if e["kind"] in ("calls","imports"))
         if group=="tf-source":
             assert {path for path,name in names.values()}==set(files)
+            correction=[]
+        elif group=="ark-collision":
+            assert len(oracle[0])==14 and len(oracle[1])==15
+            [state_edge]=[e for e in oracle[1] if "arkui-state" in (e["metadata"] or "")]
+            if phase!="initial":
+                assert r.rows(synced[1]+[state_edge])==r.rows(oracle[1])
+            if phase!="edits":
+                [bad]=[e for e in oracle[1] if names[e["source"]]==("Home.ets","build") and names[e["target"]]==("Badge.svelte","Badge")]
+                assert bad["kind"]=="calls" and json.loads(bad["metadata"])==dict(confidence=0.8,resolvedBy="framework",refName="Badge")
+                [struct]=[i for i,v in names.items() if v==("Badge.ets","Badge") and i.startswith("struct:")]
+                fixed=dict(bad,kind="instantiates",target=struct,metadata=json.dumps(
+                    dict(confidence=0.4,resolvedBy="exact-match",refName="Badge",refKind="calls"),separators=(",",":")))
+            correction=[]
+        elif group=="arkts":
+            component="Banner" if phase=="edits" else "Badge"
+            assert len(oracle[0])==11 and len(oracle[1])==11
+            [creation]=[e for e in oracle[1] if e["kind"]=="instantiates"]
+            assert names[creation["target"]]==(component+".ets",component)
+            assert sorted((t[2],t[4]) for t in targets)==[("build","increment"),("increment","build")]
+            [state_edge]=[e for e in oracle[1] if "arkui-state" in (e["metadata"] or "")]
+            if phase!="initial":
+                assert r.rows(synced[1]+[state_edge])==r.rows(oracle[1])
+            correction=[]
+        elif group=="objc":
+            selector="tint:amount:" if phase=="edits" else "shade:amount:"
+            assert len(oracle[0])==10 and len(oracle[1])==10
+            assert [(t[1],t[3],t[4]) for t in targets if t[0]=="calls"]==[("Studio.mm","Brush.m",selector)],targets
+            assert sorted(t[3] for t in targets if t[0]=="imports")==["Brush.h","Brush.h"]
             correction=[]
         elif group=="cobol":
             program="CREDIT" if phase=="edits" else "DEBIT"
@@ -217,6 +247,8 @@ with tempfile.TemporaryDirectory() as tmp:
         assert all(first[k]==second[k] for k in ("nodes","edges","incoming","key"))
         assert r.rows(first["edges"])==r.rows(first["incoming"])
         actual=r.normalize(first)
+        if group=="ark-collision" and phase!="edits":
+            assert r.rows(actual[1])==r.rows([fixed if e==bad else e for e in oracle[1]])
         if group=="vbnet":
             [method]=[i for i,n in names.items() if n==(expected+".vb","Shade")]
             # The reference capitalizes the variable name even after a type change.
@@ -263,10 +295,14 @@ for phase,state in report.items():
                 missing=1
             if group=="vbnet" and table=="edges" and phase=="edits" and mode=="native":
                 missing=extra=1
-            if group=="nix" and table=="edges" and mode=="sync" and phase!="initial":
+            if group=="ark-collision" and table=="edges" and phase!="edits" and mode=="native":
+                missing=extra=1
+            if group in ("nix","arkts","ark-collision") and table=="edges" and mode=="sync" and phase!="initial":
                 missing=1
             assert counts["missing"]==missing and counts["extra"]==extra,(phase,mode,table,counts)
 if group=="markup": print("Confirmed unrelated Razor/Liquid false call on fresh TS. All other rows match.")
+elif group=="ark-collision": print("Verified Badge.ets target despite the TS framework collision with Badge.svelte.")
+elif group=="arkts": print("Rust matched fresh ArkUI graphs. TS sync dropped the state callback on edit and rollback.")
 elif group=="vbnet": print("Rust followed the changed declaration. TS kept the old receiver target. All other rows matched.")
 elif group=="pascal": print("Native matched fresh Delphi graphs. TS sync dropped the restored form link.")
 elif group=="erlang": print("Confirmed TS suffix mismatch on halk:shade. All other Erlang graph rows matched.")

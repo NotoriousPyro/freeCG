@@ -61,14 +61,17 @@ module.exports = async (work,config,client) => {
             write(file,fs.readFileSync(input));
         }
     }
-    for(const group of ["jrust","cfamily","eight","markup","components","loaders","forms","solidity","erlang","pascal","cfml","vbnet","cobol"]){
+    for(const group of ["jrust","cfamily","eight","markup","components","loaders","forms","solidity","erlang","pascal","cfml","vbnet","cobol","objc","arkts"]){
         if(!process.argv.includes("--"+group))continue;
         const fixtures=path.resolve("rust/extraction/fixtures",group,"initial");
         for(const file of fs.readdirSync(fixtures)){
-            files.push(file);
+            // Keep the server replay strict. The ArkTS collision replay
+            // separately tests the false framework target in Badge.svelte.
+            const target=file==="Badge.svelte" && process.argv.includes("--arkts")?"StatusBadge.svelte":file;
+            files.push(target);
             // The separate polyglot collision probe covers the false JSX call.
             const source=fs.readFileSync(path.join(fixtures,file),"utf8");
-            write(file,file==="Card.cshtml"?source.replace("ProductTitle","ProductHeader"):source);
+            write(target,file==="Card.cshtml"?source.replace("ProductTitle","ProductHeader"):source);
         }
     }
     const scip=process.argv.includes("--scip");

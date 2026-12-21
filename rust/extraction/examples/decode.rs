@@ -9,6 +9,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some("--cfquery-grammar") => Some(freecg_extraction::cfquery_language()),
         Some("--vbnet-grammar") => Some(freecg_extraction::vbnet_language()),
         Some("--cobol-grammar") => Some(freecg_extraction::cobol_language()),
+        Some("--objc-grammar") => Some(freecg_extraction::objc_language()),
+        Some("--arkts-grammar") => Some(freecg_extraction::arkts_language()),
         Some("--pascal-grammar") => Some(freecg_extraction::pascal_language()),
         Some("--nix-grammar") => Some(freecg_extraction::nix_language()),
         _ => None,

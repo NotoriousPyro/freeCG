@@ -1044,6 +1044,9 @@ impl<'t> Walker<'t> {
         if self.stack.is_empty() {
             return;
         }
+        if self.variant == super::Variant::Arkts && self.extract_arkts_call(node) {
+            return;
+        }
         let func = node
             .child_by_field_name("function")
             .or_else(|| node.named_child(0));

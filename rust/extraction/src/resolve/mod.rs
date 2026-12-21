@@ -255,7 +255,10 @@ mod lexical;
 mod nix;
 mod vbnet;
 pub(crate) use vbnet::annotate as annotate_vbnet;
+mod arkts;
 mod cobol;
+pub(crate) use arkts::annotate as annotate_arkts;
+mod objc;
 mod pascal;
 pub(crate) use pascal::annotate as annotate_pascal;
 mod nix_options;
@@ -809,6 +812,11 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
     for (path, file) in files {
         let file_node = unique(nodes(file).filter(|n| n["kind"] == "file"));
         let language = file_node.and_then(|n| n["language"].as_str());
+        if language == Some("arkts") {
+            if let Some(edges) = file["arkStateEdges"].as_array() {
+                result.edges.extend(edges.iter().cloned());
+            }
+        }
         if language == Some("pascal") {
             result
                 .edges
@@ -845,6 +853,8 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                     site,
                 ),
                 Some("cobol") => copybooks.resolve(local, path, site),
+                Some("arkts") => arkts::resolve(local, path, file, site),
+                Some("objc") => objc::resolve(local, path, site),
                 Some("vbnet") => vbnet::resolve(files, local, path, file, site),
                 Some("pascal") => pascal::resolve(files, local, path, file, site),
                 Some("solidity") => solidity::resolve(files, local, path, file, site),

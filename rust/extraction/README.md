@@ -10,11 +10,10 @@ python -B baseline/recovery.py
 python -B baseline/recovery.py --js
 ```
 
-The first comparison covers the 41 language samples in coverage/coverage.json
-and 81 additional source samples. The native decoder matched 108. The local
-adapter passed all 14 explicit deferrals to the WASM reference, including
-the two syntax-error cases. This verifies the adapter against the same
-reference extractor, without establishing native support for those inputs.
+The first comparison matched 206 native samples, including all 41 inventory entries.
+The other 15 samples matched through the executable TypeScript fallback. These
+include malformed sources, two Pascal project constructs and an Objective-C
+header with nullability macros. The inventory measures sample coverage only.
 
 The second comparison tests real Git checkouts in separate processes against
 fresh and incremental TypeScript indexes. See baseline/recovery.json for
@@ -286,6 +285,13 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v20 | 0 | 0 | 1394 | 0 |
 | v21 | 0 | 0 | 1594 | 0 |
 | v26 | 0 | 0 | 1593 | 0 |
+
+### Objective-C and ArkTS
+
+- v33 adds [Objective-C](vendor/objc/README.md) and [ArkTS](vendor/arkts/README.md). The ArkTS walker uses the TypeScript kernel with its own grammar and ArkUI syntax. The original Node binding keeps its language list.
+- Run `python -B baseline/polyglot.py --objc` to [switch a two-label selector](../../baseline/objc.json). Both imports point to the header. All 10 nodes and 10 edges matched on index, edit and rollback. The fixture does not exercise Swift bridging.
+- Run `python -B baseline/polyglot.py --arkts` to [switch child components](../../baseline/arkts.json). All 11 nodes and 11 edges matched fresh graphs. TypeScript sync dropped the state callback on edit and rollback. Rust checks the syntax tree for writes to decorated fields.
+- Run `python -B baseline/polyglot.py --ark-collision` for the [mixed Svelte and ArkTS case](../../baseline/ark-collision.json). The TypeScript framework matcher redirected `Badge()` to Badge.svelte. Rust resolved Badge.ets. The PostgreSQL replay names the Svelte file StatusBadge.svelte to require exact comparisons across ingestion and offline sync.
 
 ### COBOL
 

@@ -15,6 +15,7 @@
 //! parity gate fails. Positions are emitted in UTF-16 code units (what
 //! web-tree-sitter reports), see util::col16.
 
+mod arkts;
 mod extractors;
 mod fnref;
 mod ambient;
@@ -35,6 +36,7 @@ use tree_sitter::{Node, Parser};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Variant {
+    Arkts,
     Typescript,
     Tsx,
     Javascript,
@@ -54,11 +56,11 @@ impl Variant {
     /// TS-family (typescript/tsx): type annotations, interfaces, enums,
     /// aliases, visibility, isStatic. The JS family lacks all of those hooks.
     fn is_ts(self) -> bool {
-        matches!(self, Variant::Typescript | Variant::Tsx)
+        matches!(self, Variant::Typescript | Variant::Tsx | Variant::Arkts)
     }
     /// VALUE_REF_LANGS includes typescript/tsx/javascript but NOT jsx.
     fn value_refs(self) -> bool {
-        !matches!(self, Variant::Jsx)
+        !matches!(self, Variant::Jsx | Variant::Arkts)
     }
 }
 
@@ -218,6 +220,22 @@ pub fn extract_with_hints(
         return Err("defer: parse tree contains errors — wasm recovery is canonical".to_string());
     }
 
+    walk_tree(file_path, source, variant, &tree, hints, t0)
+}
+
+/// ArkTS uses a caller-owned syntax tree so resolution can inspect the same tree.
+pub fn extract_arkts(file_path: &str, source: &str, tree: &tree_sitter::Tree) -> Result<EmitOut, String> {
+    walk_tree(file_path, source, Variant::Arkts, tree, None, std::time::Instant::now())
+}
+
+fn walk_tree(
+    file_path: &str,
+    source: &str,
+    variant: Variant,
+    tree: &tree_sitter::Tree,
+    hints: Option<&mut crate::ScriptHints>,
+    t0: std::time::Instant,
+) -> Result<EmitOut, String> {
     if let Some(hints) = hints {
         let root = tree.root_node();
         hints.parameter_calls.clear();
@@ -456,6 +474,11 @@ impl<'t> Walker<'t> {
         let id_ref = self.arena.put(&id);
         let doc_ref = opt_str(&mut self.arena, extra.docstring.as_deref());
         let sig_ref = opt_str(&mut self.arena, extra.signature.as_deref());
+        let decorators = if self.variant == Variant::Arkts {
+            self.arkts_decorators(node)
+        } else {
+            NONE_STR
+        };
         let row = self.tables.push_node(&NodeRow {
             kind: node_kind_index(kind).unwrap(),
             visibility: extra.visibility.unwrap_or(0),
@@ -469,7 +492,7 @@ impl<'t> Walker<'t> {
             id: id_ref,
             docstring: doc_ref,
             signature: sig_ref,
-            decorators: NONE_STR,
+            decorators,
             type_parameters: NONE_STR,
             return_type: NONE_STR,
             extra_json: NONE_STR,
@@ -643,7 +666,9 @@ impl<'t> Walker<'t> {
         {
             return;
         }
-        self.maybe_capture_fn_refs(node);
+        if self.variant != Variant::Arkts {
+            self.maybe_capture_fn_refs(node);
+        }
         for i in 0..node.named_child_count() {
             if let Some(c) = node.named_child(i) {
                 self.scan_fn_ref_subtree(c, depth + 1);
@@ -695,11 +720,16 @@ impl<'t> Walker<'t> {
         let mut skip_children = false;
 
         // Function-as-value capture — independent of the dispatch ladder.
-        self.maybe_capture_fn_refs(node);
+        if self.variant != Variant::Arkts {
+            self.maybe_capture_fn_refs(node);
+        }
 
         if is_function_type(kind) {
             // (the isInsideClassLike + methodTypes overlap is Python/Ruby-only)
             self.extract_function(node, None);
+            skip_children = true;
+        } else if self.variant == Variant::Arkts && kind == "struct_declaration" {
+            self.extract_arkts_struct(node);
             skip_children = true;
         } else if is_class_type(self.variant, kind) {
             self.extract_class(node);
@@ -742,7 +772,9 @@ impl<'t> Walker<'t> {
                     skip_children = true;
                 }
             }
-        } else if kind == "call_expression" {
+        } else if kind == "call_expression"
+            || (self.variant == Variant::Arkts && matches!(kind, "arkui_component_expression" | "leading_dot_expression"))
+        {
             self.extract_call(node);
         } else if kind == "new_expression" {
             self.extract_instantiation(node);
@@ -771,9 +803,13 @@ impl<'t> Walker<'t> {
 
     fn visit_for_calls_and_structure(&mut self, node: Node<'t>) {
         let kind = node.kind();
-        self.maybe_capture_fn_refs(node);
+        if self.variant != Variant::Arkts {
+            self.maybe_capture_fn_refs(node);
+        }
 
-        if kind == "call_expression" {
+        if kind == "call_expression"
+            || (self.variant == Variant::Arkts && matches!(kind, "arkui_component_expression" | "leading_dot_expression"))
+        {
             self.extract_call(node);
         } else if kind == "new_expression" {
             self.extract_instantiation(node);
@@ -794,6 +830,10 @@ impl<'t> Walker<'t> {
             }
         }
 
+        if self.variant == Variant::Arkts && kind == "struct_declaration" {
+            self.extract_arkts_struct(node);
+            return;
+        }
         if is_class_type(self.variant, kind) {
             self.extract_class(node);
             return;

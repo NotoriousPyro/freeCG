@@ -1,0 +1,167 @@
+{
+  "initial": {
+    "alias_edges": [],
+    "parsed": 3,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Studio.mm",
+        "preview",
+        "Brush.m",
+        "shade:amount:",
+        "{\"confidence\":0.8,\"resolvedBy\":\"instance-method\",\"refName\":\"brush.shade:amount:\"}"
+      ],
+      [
+        "imports",
+        "Brush.m",
+        "Brush.m",
+        "Brush.h",
+        "Brush.h",
+        "{\"confidence\":0.95,\"resolvedBy\":\"file-path\",\"refName\":\"Brush.h\"}"
+      ],
+      [
+        "imports",
+        "Studio.mm",
+        "Studio.mm",
+        "Brush.h",
+        "Brush.h",
+        "{\"confidence\":0.95,\"resolvedBy\":\"file-path\",\"refName\":\"Brush.h\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "edits": {
+    "alias_edges": [],
+    "parsed": 1,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Studio.mm",
+        "preview",
+        "Brush.m",
+        "tint:amount:",
+        "{\"confidence\":0.8,\"resolvedBy\":\"instance-method\",\"refName\":\"brush.tint:amount:\"}"
+      ],
+      [
+        "imports",
+        "Brush.m",
+        "Brush.m",
+        "Brush.h",
+        "Brush.h",
+        "{\"confidence\":0.95,\"resolvedBy\":\"file-path\",\"refName\":\"Brush.h\"}"
+      ],
+      [
+        "imports",
+        "Studio.mm",
+        "Studio.mm",
+        "Brush.h",
+        "Brush.h",
+        "{\"confidence\":0.95,\"resolvedBy\":\"file-path\",\"refName\":\"Brush.h\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "rollback": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Studio.mm",
+        "preview",
+        "Brush.m",
+        "shade:amount:",
+        "{\"confidence\":0.8,\"resolvedBy\":\"instance-method\",\"refName\":\"brush.shade:amount:\"}"
+      ],
+      [
+        "imports",
+        "Brush.m",
+        "Brush.m",
+        "Brush.h",
+        "Brush.h",
+        "{\"confidence\":0.95,\"resolvedBy\":\"file-path\",\"refName\":\"Brush.h\"}"
+      ],
+      [
+        "imports",
+        "Studio.mm",
+        "Studio.mm",
+        "Brush.h",
+        "Brush.h",
+        "{\"confidence\":0.95,\"resolvedBy\":\"file-path\",\"refName\":\"Brush.h\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  }
+}

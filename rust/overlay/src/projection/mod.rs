@@ -81,7 +81,7 @@ fn metadata(value: &Value) -> Option<String> {
     let keys: &[&str] = match value["synthesizedBy"].as_str() {
         Some("nix-option-path") => &["synthesizedBy", "optionPath", "registeredAt"],
         Some("pascal-form") => &["synthesizedBy", "registeredAt"],
-        Some("erlang-behaviour") => &["synthesizedBy", "via", "registeredAt"],
+        Some("erlang-behaviour" | "arkui-state") => &["synthesizedBy", "via", "registeredAt"],
         _ => &["confidence", "resolvedBy", "refName", "refKind", "fnRef"],
     };
     if let Some(map) = value.as_object() {

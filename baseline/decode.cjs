@@ -7,6 +7,7 @@ const {LANGUAGES}=require('../dist/types');
 const {initGrammars,loadGrammarsForLanguages,getParser}=require('../dist/extraction/grammars');
 const {extractFromSource}=require('../dist/extraction/tree-sitter');
 const coverage=require('../rust/extraction/coverage/coverage.json');
+assert.ok(coverage.every(c=>c.native===true),"every language inventory sample must run natively");
 const cases=coverage.map(c=>({...c,path:'sample'+(c.extension??'.cfm')}));
 assert.deepEqual(coverage.map(c=>c.language).sort(),LANGUAGES.filter(l=>l!=='unknown').sort());
 for (const folder of ['initial','edits']){
@@ -34,7 +35,7 @@ for(const [path,sample] of [
     ["events.fmx","object A: TA\nOnA = Mod.Handler\nonclick = lower\nOnB = nil\nend"],
     ["collection.dfm","object A: TA\nItems = <\nNested = <\nend>\nOnInner = Leak\nend>\nOnShow = Seen\nend"]
 ]) cases.push({path,sample,language:"pascal",native:true});
-for (const language of ["terraform","nix","erlang","pascal","cfml","vbnet","cobol"]) for (const phase of ["initial","edits"]) {
+for (const language of ["terraform","nix","erlang","pascal","cfml","vbnet","cobol","objc","arkts"]) for (const phase of ["initial","edits"]) {
     const dir="rust/extraction/fixtures/"+language+"/"+phase;
     for (const file of fs.readdirSync(dir,{recursive:true,withFileTypes:true}).filter(f=>f.isFile())) {
         const path=require("node:path").join(file.parentPath,file.name);
@@ -57,6 +58,9 @@ for (const [path,language,sample] of [
     ["Empty.cfm","cfml",""]
 ]) cases.push({path,language,sample,native:true});
 cases.push({path:"Comment.cobol",language:"cobol",native:true,sample:"       IDENTIFICATION DIVISION.\n       PROGRAM-ID. TESTCOMMENT.\n       AUTHOR. TEST.\n       PROCEDURE DIVISION.\n           STOP RUN.\n"});
+cases.push({path:"broken.ets",language:"arkts",native:false,sample:"@Component struct Broken { build("});
+cases.push({path:"Macro.h",language:"objc",native:false,sample:"NS_ASSUME_NONNULL_BEGIN\n@interface Canvas : NSObject\n@end\nNS_ASSUME_NONNULL_END\n"});
+cases.push({path:"broken.m",language:"objc",native:false,sample:"@interface Greeter : ("});
 cases.push({path:"broken.cbl",language:"cobol",native:false,sample:"       IDENTIFICATION DIVISION.\n       PROGRAM-ID. (("});
 cases.push({path:"broken.vb",language:"vbnet",native:false,sample:"Class Greeter\n Public Function Greet("});
 cases.push({path:"broken.cfc",language:"cfml",native:false,sample:"component { function ("});
@@ -82,7 +86,7 @@ async function main(){
     assert.equal(results.length,cases.length);
     await initGrammars();
     await loadGrammarsForLanguages(coverage.map(c=>c.language));
-    for(const language of ["terraform","nix","solidity","erlang","pascal","cfml","cfscript","cfquery","vbnet","cobol"]){
+    for(const language of ["terraform","nix","solidity","erlang","pascal","cfml","cfscript","cfquery","vbnet","cobol","objc","arkts"]){
         const wasm=getParser(language).language;
         const nativeGrammar=JSON.parse(execFileSync("rust/target/release/examples/decode.exe",["--"+language+"-grammar"]));
         assert.deepEqual(nativeGrammar,{

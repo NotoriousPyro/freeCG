@@ -6,6 +6,8 @@ fn main() {
         "solidity",
         "erlang",
         "pascal",
+        "arkts",
+        "objc",
         "cobol",
         "vbnet",
         "cfml",
@@ -19,7 +21,9 @@ fn main() {
         };
         println!("cargo:rerun-if-changed={}", dir.display());
         let mut build = cc::Build::new();
-        if dir.join("scanner.c").exists() {
+        if grammar == "arkts" {
+            build.file(dir.join("src/scanner.c"));
+        } else if dir.join("scanner.c").exists() {
             build.file(dir.join("scanner.c"));
         }
         build

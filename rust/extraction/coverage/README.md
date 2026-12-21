@@ -2,9 +2,9 @@
 
 `coverage.json` lists every supported upstream language (41 of the 42 `LANGUAGES`
 entries in `src/types.ts`; `unknown` is excluded because `isLanguageSupported()`
-returns false for it) with its primary extension, whether the native Rust kernel
-(`codegraph-kernel/src/langs.rs`) can extract it, a small valid sample with a named
-declaration, the declaration symbol, and mapping notes.
+returns false for it) with a primary extension where applicable, a sample and an optional expected symbol.
+The `native` flag records successful extraction of that sample by the Rust workspace.
+Use `node baseline/decode.cjs --fallback` to reproduce the comparison.
 
 Evidence sources (read-only):
 
@@ -22,12 +22,10 @@ Evidence sources (read-only):
 
 ## Mapping limitations
 
-1. **Two-tier support, not one.** Only 20 of the 41 supported languages are native
-   to the kernel (`langs.rs` `LANGUAGES`). The other 21 are fallback-only: 12 parse
-   via wasm grammars (`arkts`, `pascal`, `objc`, `solidity`, `nix`, `cfml`,
-   `cfscript`, `cfquery`, `cobol`, `vbnet`, `erlang`, `terraform`) and 9 have no
-   tree-sitter grammar at all (`svelte`, `vue`, `astro`, `liquid`, `razor`, `yaml`,
-   `twig`, `xml`, `properties` - custom extractors or file-level tracking).
+1. **The kernel and the workspace have different scopes.** The original kernel
+   lists 20 languages. The workspace links 12 more grammars and handles nine
+   languages through custom extractors or file tracking. All 41 samples run
+   natively. Individual files may still defer to the reference.
 
 2. **`unknown` is declared but unsupported.** It is in the `LANGUAGES` union (so it
    is a valid `Language` value and appears in `filesByLanguage` typing) but
@@ -41,7 +39,7 @@ Evidence sources (read-only):
 4. **`cfquery` has a grammar but no extension.** No `EXTENSION_MAP` entry routes a
    file directly to `cfquery`; it is reached only as the `<cfquery>` SQL body
    injected from `cfml` files (`expandGrammarLanguages`). Its `extension` field is
-   null and its `symbol` is a query parameter, not a declaration.
+   null. Its sample checks a script call inside a SQL expression.
 
 5. **Extension collisions resolved by content or filename, not extension.** `.h`
    defaults to C then sniffs for C++/Objective-C; `conf/routes` and `*.routes` route
@@ -59,13 +57,12 @@ Evidence sources (read-only):
 
 7. **File-level-only languages carry no symbol.** `yaml`, `twig`, and
    `properties` (`isFileLevelOnlyLanguage`) emit zero symbol nodes; their `symbol`
-   fields in `coverage.json` are representative keys, not extracted declarations.
+   fields in `coverage.json` are null.
    `xml` emits nodes only for MyBatis `<mapper namespace="...">` shapes.
 
-8. **Native/wasm grammar parity is asserted per language, not wholesale.** Vendored
-   wasm and kernel crates are sha-matched for the kernel-parity languages, but the
-   fallback-only wasm languages have no kernel counterpart, so their grammar
-   revisions can drift from anything native without any test catching it.
+8. **Grammar checks have limits.** The twelve additional grammars are checked
+   against the WASM ABI, state counts, ordered symbol names and field names.
+   Matching these tables does not prove identical parse recovery.
 
 9. **Project overrides can add mappings.** `spannercg.json` custom
    extension-to-language overrides extend `EXTENSION_MAP` at detect/index time
