@@ -1,0 +1,236 @@
+{
+  "revision": "b4f30132ff1c80596efc96154861bfd3c344b17d",
+  "files": 218,
+  "restart_parsed": 0,
+  "nodes": {
+    "expected": 5395,
+    "missing": 0,
+    "extra": 0
+  },
+  "edges": {
+    "expected": 19712,
+    "missing": 1409,
+    "extra": 0
+  },
+  "missing_by_kind": {
+    "imports": 111,
+    "calls": 1298
+  },
+  "extra_by_kind": {},
+  "missing_by_strategy": {
+    "calls/None": 6,
+    "calls/exact-match": 76,
+    "calls/fuzzy": 39,
+    "calls/import": 4,
+    "calls/instance-method": 1173,
+    "imports/exact-match": 111
+  },
+  "extra_by_strategy": {},
+  "missing_methods": {
+    "confidence": {
+      "0.65": 66,
+      "0.7": 1107
+    },
+    "frequent": [
+      [
+        "ctx.createNode",
+        42
+      ],
+      [
+        "ctx.getNodesInFile",
+        31
+      ],
+      [
+        "context.getNodesInFile",
+        30
+      ],
+      [
+        "out.set",
+        29
+      ],
+      [
+        "db.exec",
+        28
+      ],
+      [
+        "nodes.set",
+        20
+      ],
+      [
+        "db.pragma",
+        19
+      ],
+      [
+        "ctx.visitNode",
+        18
+      ],
+      [
+        "re.exec",
+        11
+      ],
+      [
+        "raw.prepare",
+        10
+      ],
+      [
+        "memo.get",
+        9
+      ],
+      [
+        "out.get",
+        9
+      ],
+      [
+        "fileTermHits.get",
+        8
+      ],
+      [
+        "map.get",
+        8
+      ],
+      [
+        "map.set",
+        8
+      ]
+    ]
+  },
+  "matched_methods": {
+    "confidence": {
+      "0.65": 12,
+      "0.7": 33,
+      "0.8": 7,
+      "0.9": 346
+    },
+    "frequent": [
+      [
+        "queries.iterateNodesByKind",
+        20
+      ],
+      [
+        "queries.getNodeById",
+        16
+      ],
+      [
+        "extractor.extract",
+        15
+      ],
+      [
+        "queries.getOutgoingEdges",
+        12
+      ],
+      [
+        "queries.insertEdges",
+        9
+      ],
+      [
+        "r.skip",
+        8
+      ],
+      [
+        "r.tag",
+        8
+      ],
+      [
+        "store.setMetadata",
+        8
+      ],
+      [
+        "queries.getIncomingEdges",
+        7
+      ],
+      [
+        "r.bytes",
+        7
+      ],
+      [
+        "store.close",
+        7
+      ],
+      [
+        "cg.getRemoteGraphOps",
+        6
+      ],
+      [
+        "cg.searchNodes",
+        6
+      ],
+      [
+        "cg.warmCallNeighborhood",
+        5
+      ],
+      [
+        "db.getDb",
+        5
+      ]
+    ]
+  },
+  "missing_examples": {
+    "imports/exact-match": {
+      "source": "src/ui/shimmer-worker.ts",
+      "target": "src/utils.ts",
+      "line": 10,
+      "column": 0,
+      "metadata": {
+        "confidence": 0.9,
+        "resolvedBy": "exact-match",
+        "refName": "fs"
+      }
+    },
+    "calls/instance-method": {
+      "source": "src/context/index.ts",
+      "target": "src/resolution/lru-cache.ts",
+      "line": 1198,
+      "column": 10,
+      "metadata": {
+        "confidence": 0.7,
+        "resolvedBy": "instance-method",
+        "refName": "nodes.set"
+      }
+    },
+    "calls/exact-match": {
+      "source": "src/ui/shimmer-progress.ts",
+      "target": "src/resolution/frameworks/astro.ts",
+      "line": 120,
+      "column": 10,
+      "metadata": {
+        "confidence": 0.4,
+        "resolvedBy": "exact-match",
+        "refName": "resolve"
+      }
+    },
+    "calls/fuzzy": {
+      "source": "src/installer/index.ts",
+      "target": "src/bin/codegraph.ts",
+      "line": 507,
+      "column": 10,
+      "metadata": {
+        "confidence": 0.5,
+        "resolvedBy": "fuzzy",
+        "refName": "success"
+      }
+    },
+    "calls/import": {
+      "source": "src/installer/index.ts",
+      "target": "src/installer/targets/registry.ts",
+      "line": 577,
+      "column": 13,
+      "metadata": {
+        "confidence": 0.9,
+        "resolvedBy": "import",
+        "refName": "ALL_TARGETS.map"
+      }
+    },
+    "calls/None": {
+      "source": "src/errors.ts",
+      "target": "src/errors.ts",
+      "line": 59,
+      "column": null,
+      "metadata": {
+        "synthesizedBy": "interface-impl",
+        "via": "constructor",
+        "registeredAt": "src/errors.ts:123"
+      }
+    }
+  },
+  "extra_examples": {}
+}

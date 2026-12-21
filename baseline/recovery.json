@@ -1,0 +1,1051 @@
+{
+  "initial": {
+    "sync": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "use.ts",
+        "lib.ts"
+      ],
+      [
+        "view.tsx",
+        "lib.tsx"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "inline_types": {
+    "sync": {
+      "nodes": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 19,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "use.ts",
+        "lib.ts"
+      ],
+      [
+        "view.tsx",
+        "lib.tsx"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 19,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "clause_types": {
+    "sync": {
+      "nodes": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 19,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "use.ts",
+        "lib.ts"
+      ],
+      [
+        "view.tsx",
+        "lib.tsx"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 19,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "links_initial": {
+    "sync": {
+      "nodes": {
+        "expected": 31,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 43,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "app.ts",
+        "app.ts"
+      ],
+      [
+        "app.ts",
+        "other.ts"
+      ],
+      [
+        "app.ts",
+        "util.ts"
+      ],
+      [
+        "app.ts",
+        "util.ts"
+      ],
+      [
+        "use.ts",
+        "lib.ts"
+      ],
+      [
+        "view.tsx",
+        "lib.tsx"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 31,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 43,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "links_edits": {
+    "sync": {
+      "nodes": {
+        "expected": 30,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 42,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "app.ts",
+        "alt.ts"
+      ],
+      [
+        "app.ts",
+        "alt.ts"
+      ],
+      [
+        "app.ts",
+        "util.ts"
+      ],
+      [
+        "app.ts",
+        "util.ts"
+      ],
+      [
+        "use.ts",
+        "lib.ts"
+      ],
+      [
+        "view.tsx",
+        "lib.tsx"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 30,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 42,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "methods_initial": {
+    "sync": {
+      "nodes": {
+        "expected": 31,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 42,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "m10mbridge.ts",
+        "m10mcore.ts"
+      ],
+      [
+        "m10mconsumer.ts",
+        "m10mcore.ts"
+      ],
+      [
+        "m10mmain.ts",
+        "m10mcore.ts"
+      ],
+      [
+        "m10mmain.ts",
+        "m10mcore.ts"
+      ],
+      [
+        "m10mmain.ts",
+        "m10mcore.ts"
+      ],
+      [
+        "m10mmain.ts",
+        "m10mmain.ts"
+      ],
+      [
+        "use.ts",
+        "lib.ts"
+      ],
+      [
+        "view.tsx",
+        "lib.tsx"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 31,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 42,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "methods_edits": {
+    "sync": {
+      "nodes": {
+        "expected": 32,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 46,
+        "missing": 2,
+        "extra": 2,
+        "verified_stale_targets": {
+          "expected": [
+            {
+              "source": "file:m10mconsumer.ts",
+              "target": "function:166eaa7591b4f815c55da65055755191",
+              "kind": "imports",
+              "line": 1,
+              "column": 24,
+              "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"throughBridge\"}",
+              "provenance": null
+            },
+            {
+              "source": "function:fdd194522b3b340b9993e8e5c1e6d7c1",
+              "target": "function:166eaa7591b4f815c55da65055755191",
+              "kind": "calls",
+              "line": 4,
+              "column": 9,
+              "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"throughBridge\"}",
+              "provenance": null
+            }
+          ],
+          "observed": [
+            {
+              "source": "file:m10mconsumer.ts",
+              "target": "function:6b6e6142265dc6df1680b57d28107efb",
+              "kind": "imports",
+              "line": 1,
+              "column": 24,
+              "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"throughBridge\"}",
+              "provenance": null
+            },
+            {
+              "source": "function:fdd194522b3b340b9993e8e5c1e6d7c1",
+              "target": "function:6b6e6142265dc6df1680b57d28107efb",
+              "kind": "calls",
+              "line": 4,
+              "column": 9,
+              "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"throughBridge\"}",
+              "provenance": null
+            }
+          ]
+        }
+      }
+    },
+    "calls": [
+      [
+        "m10mbridge.ts",
+        "m10malt.ts"
+      ],
+      [
+        "m10mconsumer.ts",
+        "m10malt.ts"
+      ],
+      [
+        "m10mmain.ts",
+        "m10malt.ts"
+      ],
+      [
+        "m10mmain.ts",
+        "m10mcore.ts"
+      ],
+      [
+        "m10mmain.ts",
+        "m10mcore.ts"
+      ],
+      [
+        "m10mmain.ts",
+        "m10mmain.ts"
+      ],
+      [
+        "use.ts",
+        "lib.ts"
+      ],
+      [
+        "view.tsx",
+        "lib.tsx"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 32,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 46,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "factories_initial": {
+    "sync": {
+      "nodes": {
+        "expected": 28,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 40,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "m10fcaller.ts",
+        "m10fcaller.ts"
+      ],
+      [
+        "m10fcaller.ts",
+        "m10fclasses.ts"
+      ],
+      [
+        "m10fcaller.ts",
+        "m10fclasses.ts"
+      ],
+      [
+        "m10fcaller.ts",
+        "m10fprovider.ts"
+      ],
+      [
+        "m10fcaller.ts",
+        "m10fprovider.ts"
+      ],
+      [
+        "use.ts",
+        "lib.ts"
+      ],
+      [
+        "view.tsx",
+        "lib.tsx"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 28,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 40,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "factories_edits": {
+    "sync": {
+      "nodes": {
+        "expected": 28,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 40,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "m10fcaller.ts",
+        "m10fcaller.ts"
+      ],
+      [
+        "m10fcaller.ts",
+        "m10fclasses.ts"
+      ],
+      [
+        "m10fcaller.ts",
+        "m10fclasses.ts"
+      ],
+      [
+        "m10fcaller.ts",
+        "m10fprovider.ts"
+      ],
+      [
+        "m10fcaller.ts",
+        "m10fprovider.ts"
+      ],
+      [
+        "use.ts",
+        "lib.ts"
+      ],
+      [
+        "view.tsx",
+        "lib.tsx"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 28,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 40,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "imports_initial": {
+    "sync": {
+      "nodes": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 31,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "consumer.ts",
+        "bar.ts"
+      ],
+      [
+        "consumer.ts",
+        "bar.ts"
+      ],
+      [
+        "use.ts",
+        "lib.ts"
+      ],
+      [
+        "view.tsx",
+        "lib.tsx"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 31,
+        "missing": 2,
+        "extra": 2,
+        "default_target": {
+          "compiler": "5.9.3",
+          "expected": "foo.ts",
+          "reference": [
+            {
+              "source": "file:consumer.ts",
+              "target": "class:5033caf7b9b039f765c8ffa5d7fe826c",
+              "kind": "imports",
+              "line": 1,
+              "column": 12,
+              "metadata": "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"Foo\"}",
+              "provenance": null
+            },
+            {
+              "source": "function:6d146cc3bcdfd8ca74abaae6d3b420d3",
+              "target": "class:5033caf7b9b039f765c8ffa5d7fe826c",
+              "kind": "references",
+              "line": 5,
+              "column": 27,
+              "metadata": "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"Foo\"}",
+              "provenance": null
+            }
+          ],
+          "native": [
+            {
+              "source": "file:consumer.ts",
+              "target": "class:d379fcf543a093017c35123808c5e3b5",
+              "kind": "imports",
+              "line": 1,
+              "column": 12,
+              "metadata": "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"Foo\"}",
+              "provenance": null
+            },
+            {
+              "source": "function:6d146cc3bcdfd8ca74abaae6d3b420d3",
+              "target": "class:d379fcf543a093017c35123808c5e3b5",
+              "kind": "references",
+              "line": 5,
+              "column": 27,
+              "metadata": "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"Foo\"}",
+              "provenance": null
+            }
+          ]
+        }
+      }
+    }
+  },
+  "imports_edits": {
+    "sync": {
+      "nodes": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 31,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "consumer.ts",
+        "bar.ts"
+      ],
+      [
+        "consumer.ts",
+        "bar.ts"
+      ],
+      [
+        "use.ts",
+        "lib.ts"
+      ],
+      [
+        "view.tsx",
+        "lib.tsx"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 31,
+        "missing": 0,
+        "extra": 0,
+        "default_target": {
+          "compiler": "5.9.3",
+          "expected": "alt.ts",
+          "reference": [
+            {
+              "source": "file:consumer.ts",
+              "target": "class:5033caf7b9b039f765c8ffa5d7fe826c",
+              "kind": "imports",
+              "line": 1,
+              "column": 12,
+              "metadata": "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"Foo\"}",
+              "provenance": null
+            },
+            {
+              "source": "function:6d146cc3bcdfd8ca74abaae6d3b420d3",
+              "target": "class:5033caf7b9b039f765c8ffa5d7fe826c",
+              "kind": "references",
+              "line": 5,
+              "column": 27,
+              "metadata": "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"Foo\"}",
+              "provenance": null
+            }
+          ],
+          "native": [
+            {
+              "source": "file:consumer.ts",
+              "target": "class:5033caf7b9b039f765c8ffa5d7fe826c",
+              "kind": "imports",
+              "line": 1,
+              "column": 12,
+              "metadata": "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"Foo\"}",
+              "provenance": null
+            },
+            {
+              "source": "function:6d146cc3bcdfd8ca74abaae6d3b420d3",
+              "target": "class:5033caf7b9b039f765c8ffa5d7fe826c",
+              "kind": "references",
+              "line": 5,
+              "column": 27,
+              "metadata": "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"Foo\"}",
+              "provenance": null
+            }
+          ]
+        }
+      }
+    }
+  },
+  "stars_initial": {
+    "sync": {
+      "nodes": {
+        "expected": 20,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 20,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "starConsumer.ts",
+        "starA.ts"
+      ],
+      [
+        "use.ts",
+        "lib.ts"
+      ],
+      [
+        "view.tsx",
+        "lib.tsx"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 20,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 20,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "stars_edits": {
+    "sync": {
+      "nodes": {
+        "expected": 20,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 20,
+        "missing": 2,
+        "extra": 2,
+        "verified_stale_targets": {
+          "expected": [
+            {
+              "source": "file:starConsumer.ts",
+              "target": "function:5397bfdae52f5335312295cabe63719c",
+              "kind": "imports",
+              "line": 1,
+              "column": 9,
+              "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"starValue\"}",
+              "provenance": null
+            },
+            {
+              "source": "function:9d53e6ff78d520f222cfaf57c934ef51",
+              "target": "function:5397bfdae52f5335312295cabe63719c",
+              "kind": "calls",
+              "line": 4,
+              "column": 9,
+              "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"starValue\"}",
+              "provenance": null
+            }
+          ],
+          "observed": [
+            {
+              "source": "file:starConsumer.ts",
+              "target": "function:37f1a5f83753fb218dc1ba77b8ebb45e",
+              "kind": "imports",
+              "line": 1,
+              "column": 9,
+              "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"starValue\"}",
+              "provenance": null
+            },
+            {
+              "source": "function:9d53e6ff78d520f222cfaf57c934ef51",
+              "target": "function:37f1a5f83753fb218dc1ba77b8ebb45e",
+              "kind": "calls",
+              "line": 4,
+              "column": 9,
+              "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"starValue\"}",
+              "provenance": null
+            }
+          ]
+        }
+      }
+    },
+    "calls": [
+      [
+        "starConsumer.ts",
+        "starB.ts"
+      ],
+      [
+        "use.ts",
+        "lib.ts"
+      ],
+      [
+        "view.tsx",
+        "lib.tsx"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 20,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 20,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "callbacks_initial": {
+    "sync": {
+      "nodes": {
+        "expected": 16,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 18,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "callbacks.ts",
+        "callbacks.ts"
+      ],
+      [
+        "callbacks.ts",
+        "callbacks.ts"
+      ],
+      [
+        "use.ts",
+        "lib.ts"
+      ],
+      [
+        "view.tsx",
+        "lib.tsx"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 16,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 18,
+        "missing": 1,
+        "extra": 0,
+        "shadowed_parameter": {
+          "source": "function:985d58510c28c88e5e4df44bbeca993b",
+          "target": "function:13e6c7d6277bbd237105d6df81747d09",
+          "kind": "calls",
+          "line": 8,
+          "column": 6,
+          "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"onReady\"}",
+          "provenance": null
+        }
+      }
+    }
+  },
+  "callbacks_edits": {
+    "sync": {
+      "nodes": {
+        "expected": 16,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 18,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "callbacks.ts",
+        "callbacks.ts"
+      ],
+      [
+        "callbacks.ts",
+        "callbacks.ts"
+      ],
+      [
+        "use.ts",
+        "lib.ts"
+      ],
+      [
+        "view.tsx",
+        "lib.tsx"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 16,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 18,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "tsx": {
+    "sync": {
+      "nodes": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "use.ts",
+        "lib.tsx"
+      ],
+      [
+        "view.tsx",
+        "lib.tsx"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 10,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "directory": {
+    "sync": {
+      "nodes": {
+        "expected": 8,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "use.ts",
+        "lib/index.ts"
+      ],
+      [
+        "view.tsx",
+        "lib/index.ts"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 8,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "malformed": {
+    "sync": {
+      "nodes": {
+        "expected": 15,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 15,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "use.ts",
+        "lib/index.ts"
+      ],
+      [
+        "view.tsx",
+        "lib/index.ts"
+      ]
+    ],
+    "fallback": {
+      "nodes": {
+        "expected": 15,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 15,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "reference": {
+      "nodes": {
+        "expected": 15,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 15,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "repaired": {
+    "sync": {
+      "nodes": {
+        "expected": 8,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "use.ts",
+        "lib/index.ts"
+      ],
+      [
+        "view.tsx",
+        "lib/index.ts"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 8,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "fallback": {
+      "nodes": {
+        "expected": 8,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  }
+}

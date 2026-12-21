@@ -34,3 +34,40 @@ jobs:
       - run: python -m pip install psutil==7.2.2
       - run: python baseline/replay.py baseline/run-ci
       - run: python baseline/verify.py baseline/run-ci baseline/evidence
+
+  rust:
+    name: Rust tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install stable --profile minimal --component clippy
+      - run: cargo +stable clippy --manifest-path rust/Cargo.toml --locked --workspace --all-features --all-targets -- -D warnings
+      - run: cargo +stable test --manifest-path rust/Cargo.toml --locked --workspace --all-features
+      - uses: actions/setup-node@v4
+        if: runner.os == 'Windows'
+        with:
+          node-version: '26'
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
+        with:
+          python-version: '3.13'
+      - name: Check extraction and resolution against TypeScript
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm ci --no-audit --no-fund
+          npm run build
+          cargo +stable build --manifest-path rust/Cargo.toml --release --locked -p freecg-extraction -p freecg-overlay --all-features --examples
+          node baseline/decode.cjs --fallback
+          python -B baseline/polyglot.py
+          foreach ($group in 'jrust','cfamily','eight','markup') {
+            python -B baseline/polyglot.py "--$group"
+          }

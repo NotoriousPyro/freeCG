@@ -1,0 +1,56 @@
+"""Windows paired extraction probe. Build syntax_cost in release mode first."""
+import argparse, hashlib, io, json, statistics, subprocess, sys, zipfile
+from pathlib import Path
+sys.path.insert(0,"node_modules/.baseline")
+import psutil
+
+revision="b4f30132ff1c80596efc96154861bfd3c344b17d"
+archive=subprocess.check_output(["git","archive","--format=zip",revision,"src"])
+with zipfile.ZipFile(io.BytesIO(archive)) as files:
+    cases=[(p,files.read(p).decode()) for p in files.namelist() if p.endswith(".ts")]
+assert len(cases)==218
+payload=json.dumps(cases).encode()+b"\n"
+parser=argparse.ArgumentParser()
+parser.add_argument("--previous",type=Path,help="Earlier syntax_cost binary with full hint digest support")
+parser.add_argument("--pairs",type=int,default=6)
+parser.add_argument("--output",type=Path,default=Path("baseline/syntax-cost.json"))
+args=parser.parse_args()
+assert args.pairs>0
+modes=["raw","hints"]
+if args.previous:
+    modes.append("previous")
+runs=[]
+full_digest={}
+digest=None
+for i in range(args.pairs):
+    # Rotate the first process, then reverse for the second block.
+    j=i%len(modes)
+    order=modes[j:]+modes[:j]
+    if (i//len(modes))%2:
+        order.reverse()
+    for mode in order:
+        exe=args.previous if mode=="previous" else "rust/target/release/examples/syntax_cost.exe"
+        with subprocess.Popen([exe,"hints" if mode=="previous" else mode],
+                              stdin=subprocess.PIPE,stdout=subprocess.PIPE) as p:
+            p.stdin.write(payload)
+            p.stdin.flush()
+            elapsed=int(p.stdout.readline())
+            mem=psutil.Process(p.pid).memory_info()
+            result,_=p.communicate(b"\n",timeout=60)
+            assert p.returncode==0
+        full, result=result.split(b"\n",1)
+        key="raw" if mode=="raw" else "hints"
+        assert full_digest.setdefault(key,full.decode())==full.decode(),(mode,i,"hint mismatch")
+        checksum=hashlib.sha256(result).hexdigest()
+        if not digest:
+            digest=checksum
+            data=json.loads(result)
+            deferred=[r["deferred"] for r in data if "deferred" in r]
+            assert len(data)==218 and len(deferred)==1
+        assert digest==checksum,(mode,i)
+        runs.append(dict(pair=i,mode=mode,ns=elapsed,private=mem.private,peak_ws=mem.peak_wset))
+summary={mode:{key:statistics.median(r[key] for r in runs if r["mode"]==mode)
+               for key in ("ns","private","peak_ws")} for mode in modes}
+report=dict(revision=revision,files=len(cases),deferred=deferred,normalized_sha256=digest,full_sha256=full_digest,medians=summary,runs=runs)
+print(summary,deferred)
+args.output.write_text(json.dumps(report,indent=2)+"\n")

@@ -1,0 +1,99 @@
+{
+  "revision": "b4f30132ff1c80596efc96154861bfd3c344b17d",
+  "compiler": "5.9.3",
+  "counts": {
+    "matched/0.7": {
+      "standard_library": 310,
+      "other_declaration": 89,
+      "same_declaration": 45,
+      "unresolved": 12
+    },
+    "matched/0.9": {
+      "same_declaration": 346
+    },
+    "matched/0.65": {
+      "other_declaration": 23,
+      "same_declaration": 19,
+      "unresolved": 5,
+      "standard_library": 9
+    },
+    "matched/0.8": {
+      "same_declaration": 7
+    },
+    "missing/0.7": {
+      "standard_library": 510,
+      "unresolved": 11,
+      "other_declaration": 155,
+      "same_declaration": 8
+    },
+    "missing/0.65": {
+      "same_declaration": 2,
+      "other_declaration": 20
+    }
+  },
+  "examples": {
+    "matched/0.7/standard_library": {
+      "file": "src/resolution/name-matcher.ts",
+      "line": 1221,
+      "column": 10,
+      "name": "INFER_SCAN_STATES.get",
+      "target": "src/resolution/lru-cache.ts",
+      "start": 37,
+      "location": "lib.es2015.collection.d.ts:71"
+    },
+    "matched/0.65/other_declaration": {
+      "file": "src/setup/engineer.ts",
+      "line": 134,
+      "column": 10,
+      "name": "store.close",
+      "target": "src/db/spanner-store.ts",
+      "start": 527,
+      "location": "src/registry/registry-store.ts:265"
+    },
+    "matched/0.7/other_declaration": {
+      "file": "src/extraction/languages/r.ts",
+      "line": 253,
+      "column": 10,
+      "name": "ctx.visitNode",
+      "target": "src/extraction/tree-sitter.ts",
+      "start": 950,
+      "location": "src/extraction/tree-sitter-types.ts:62"
+    },
+    "matched/0.65/standard_library": {
+      "file": "src/resolution/import-resolver.ts",
+      "line": 1112,
+      "column": 2,
+      "name": "importMappingCache.clear",
+      "target": "src/resolution/lru-cache.ts",
+      "start": 67,
+      "location": "lib.es2015.collection.d.ts:20"
+    },
+    "missing/0.7/standard_library": {
+      "file": "src/context/index.ts",
+      "line": 1198,
+      "column": 10,
+      "name": "nodes.set",
+      "target": "src/resolution/lru-cache.ts",
+      "start": 54,
+      "location": "lib.es2015.collection.d.ts:41"
+    },
+    "missing/0.7/other_declaration": {
+      "file": "src/extraction/store-worker.ts",
+      "line": 136,
+      "column": 10,
+      "name": "db.pragma",
+      "target": "src/db/sqlite-adapter.ts",
+      "start": 101,
+      "location": "src/db/sqlite-adapter.ts:37"
+    },
+    "missing/0.65/other_declaration": {
+      "file": "src/installer/targets/registry.ts",
+      "line": 59,
+      "column": 15,
+      "name": "target.detect",
+      "target": "src/installer/targets/antigravity.ts",
+      "start": 173,
+      "location": "src/installer/targets/types.ts:104"
+    }
+  }
+}

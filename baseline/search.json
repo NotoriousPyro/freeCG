@@ -1,0 +1,71 @@
+{
+  "target": [
+    "function:1570b2177a66bc2bcd53b6480b79dc50",
+    "file:target.ts",
+    "import:8996c5014ad13fdcc0e490cec89c6ccc"
+  ],
+  "targ": [
+    "function:1570b2177a66bc2bcd53b6480b79dc50",
+    "file:target.ts",
+    "import:8996c5014ad13fdcc0e490cec89c6ccc"
+  ],
+  "arget": [
+    "function:1570b2177a66bc2bcd53b6480b79dc50",
+    "file:target.ts",
+    "import:8996c5014ad13fdcc0e490cec89c6ccc"
+  ],
+  "target.ts": [
+    "file:target.ts"
+  ],
+  "double": [
+    "method:99841756473f1a51886976856636d6f4"
+  ],
+  "café": [
+    "function:28c76e96008ec4fc5f5ada031ed8e174",
+    "function:cafe494ae7d450f3a7f3a6a1c3a8e19c"
+  ],
+  "cafe": [
+    "function:28c76e96008ec4fc5f5ada031ed8e174",
+    "function:cafe494ae7d450f3a7f3a6a1c3a8e19c"
+  ],
+  "g0_0": [
+    "function:9d9a6400a11c81711f0cfa21a068d277"
+  ],
+  "hub": [
+    "function:0c4d8eada7587700b76217ab38239f0b",
+    "function:e46d4633a8ccbc15a59a7fbd9b74eade",
+    "function:4d7c86a0b3be9f83331055d716670fa3",
+    "function:ac4ccfd6a0b6f1e1945407e743b0775e",
+    "function:a21ae83df79a6e065ac0d2787d09289c",
+    "function:f104034d9911dcb3b444570b0bbba5f9",
+    "function:30651fd029e3fb66526846da78c46ab0",
+    "function:30afff66788e2c13a9e19c0da261b94a",
+    "function:d1fd2a23644d68e3b20aff16859a1bef",
+    "function:4876f483288de388b78de398e9e72e2c"
+  ],
+  "isolated": [
+    "function:17c58f65bcac51eb2695bd444d5216e1",
+    "function:291a131a7528bd7f0af5165097b3f78f",
+    "function:a68f0c4d381451e180dbd831928fda58",
+    "function:7b183d7890c4119e46be0ac707e0c9c4",
+    "function:7f95ec560b69f565ad11b97235746057",
+    "function:3807a8b3e4be38a4f34c99b43735f2f5",
+    "function:1d297f56b4e2c7c4ad331ef2077007f0",
+    "function:94fda9be600e6832e3d05282b23803d9",
+    "function:d678d6c5b73ab2f5aa6db23e733c0b99",
+    "function:40f623bad04c74569d0a213b739dc277"
+  ],
+  "target caller": [
+    "function:1570b2177a66bc2bcd53b6480b79dc50",
+    "file:caller.ts",
+    "import:8996c5014ad13fdcc0e490cec89c6ccc",
+    "file:target.ts"
+  ],
+  "noSuchSymbol": [],
+  "echo": [
+    "function:bdd43f29613da2b9909f6216ed1c66e5"
+  ],
+  "targte": [
+    "function:1570b2177a66bc2bcd53b6480b79dc50"
+  ]
+}

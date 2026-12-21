@@ -1,0 +1,219 @@
+{
+  "revision": "b4f30132ff1c80596efc96154861bfd3c344b17d",
+  "compiler": "5.9.3",
+  "counts": {
+    "matched/import": {
+      "same_declaration": 1641
+    },
+    "matched/exact-match": {
+      "same_declaration": 3450,
+      "other_declaration": 861,
+      "no_signature": 104,
+      "standard_library": 326,
+      "duplicate_site": 1
+    },
+    "matched/qualified-name": {
+      "same_declaration": 57
+    },
+    "missing/exact-match": {
+      "standard_library": 36,
+      "other_declaration": 40
+    },
+    "missing/fuzzy": {
+      "other_declaration": 39
+    },
+    "missing/import": {
+      "standard_library": 4
+    },
+    "missing/interface-impl": {
+      "synthetic": 6
+    }
+  },
+  "examples": {
+    "matched/exact-match/other_declaration": {
+      "file": "src/bin/codegraph.ts",
+      "line": 1214,
+      "column": 10,
+      "name": "info",
+      "target": "src/bin/codegraph.ts",
+      "start": 353,
+      "startColumn": 0,
+      "location": "src/installer/clack.d.ts:60:4"
+    },
+    "matched/exact-match/no_signature": {
+      "file": "src/bin/codegraph.ts",
+      "line": 1571,
+      "column": 10,
+      "name": "write",
+      "target": "src/mcp/transport.ts",
+      "start": 335,
+      "startColumn": 2,
+      "location": null
+    },
+    "matched/exact-match/standard_library": {
+      "file": "src/resolution/resolver-pool.ts",
+      "line": 267,
+      "column": 10,
+      "name": "set",
+      "target": "src/resolution/lru-cache.ts",
+      "start": 54,
+      "startColumn": 2,
+      "location": "lib.es2015.collection.d.ts:41"
+    },
+    "matched/exact-match/duplicate_site": {
+      "file": "src/extraction/tree-sitter.ts",
+      "line": 4571,
+      "column": 22,
+      "name": "get",
+      "target": "src/resolution/lru-cache.ts",
+      "start": 37,
+      "startColumn": 2,
+      "location": null
+    },
+    "missing/exact-match/standard_library": {
+      "file": "src/ui/shimmer-progress.ts",
+      "line": 120,
+      "column": 10,
+      "name": "resolve",
+      "target": "src/resolution/frameworks/astro.ts",
+      "start": 58,
+      "startColumn": 2,
+      "location": "lib.es2015.promise.d.ts:31"
+    },
+    "missing/fuzzy/other_declaration": {
+      "file": "src/installer/index.ts",
+      "line": 507,
+      "column": 10,
+      "name": "success",
+      "target": "src/bin/codegraph.ts",
+      "start": 339,
+      "startColumn": 0,
+      "location": "src/installer/clack.d.ts:61:4"
+    },
+    "missing/import/standard_library": {
+      "file": "src/installer/index.ts",
+      "line": 577,
+      "column": 13,
+      "name": "ALL_TARGETS.map",
+      "target": "src/installer/targets/registry.ts",
+      "start": 28,
+      "startColumn": 13,
+      "location": "lib.es5.d.ts:1275"
+    },
+    "missing/exact-match/other_declaration": {
+      "file": "src/db/batching-store.ts",
+      "line": 594,
+      "column": 14,
+      "name": "run",
+      "target": "src/db/spanner-hydrate.ts",
+      "start": 108,
+      "startColumn": 2,
+      "location": "src/db/batching-store.ts:591:40"
+    },
+    "missing/interface-impl/synthetic": {
+      "file": "src/errors.ts",
+      "line": 59,
+      "column": null,
+      "name": null,
+      "target": "src/errors.ts",
+      "start": 123,
+      "startColumn": 2,
+      "location": null
+    }
+  },
+  "supportedMisses": [],
+  "bindingCounts": {
+    "matched/import/same_declaration": {
+      "ImportSpecifier": 1620,
+      "member": 21
+    },
+    "matched/exact-match/same_declaration": {
+      "FunctionDeclaration": 2017,
+      "member": 1293,
+      "VariableDeclaration": 139,
+      "Parameter": 1
+    },
+    "matched/exact-match/other_declaration": {
+      "member": 717,
+      "VariableDeclaration": 144
+    },
+    "matched/exact-match/no_signature": {
+      "member": 101,
+      "VariableDeclaration": 3
+    },
+    "matched/exact-match/standard_library": {
+      "member": 326
+    },
+    "matched/qualified-name/same_declaration": {
+      "member": 57
+    },
+    "matched/exact-match/duplicate_site": {
+      "unknown": 1
+    },
+    "missing/exact-match/standard_library": {
+      "Parameter": 36
+    },
+    "missing/fuzzy/other_declaration": {
+      "member": 20,
+      "VariableDeclaration": 15,
+      "Parameter": 4
+    },
+    "missing/import/standard_library": {
+      "member": 4
+    },
+    "missing/exact-match/other_declaration": {
+      "Parameter": 40
+    },
+    "missing/interface-impl/synthetic": {
+      "unknown": 6
+    }
+  },
+  "parameterExamples": {
+    "matched/exact-match/same_declaration": {
+      "file": "src/bin/codegraph.ts",
+      "line": 143,
+      "column": 4,
+      "name": "runInstaller",
+      "target": "src/installer/index.ts",
+      "start": 87,
+      "location": "src/installer/index.ts:87:0"
+    },
+    "missing/exact-match/standard_library": {
+      "file": "src/ui/shimmer-progress.ts",
+      "line": 120,
+      "column": 10,
+      "name": "resolve",
+      "target": "src/resolution/frameworks/astro.ts",
+      "start": 58,
+      "location": "lib.es2015.promise.d.ts:31"
+    },
+    "missing/exact-match/other_declaration": {
+      "file": "src/db/batching-store.ts",
+      "line": 594,
+      "column": 14,
+      "name": "run",
+      "target": "src/db/spanner-hydrate.ts",
+      "start": 108,
+      "location": "src/db/batching-store.ts:591:40"
+    },
+    "missing/fuzzy/other_declaration": {
+      "file": "src/resolution/index.ts",
+      "line": 1375,
+      "column": 16,
+      "name": "maybeYield",
+      "target": "src/resolution/cooperative-yield.ts",
+      "start": 52,
+      "location": "src/resolution/cooperative-yield.ts:44:25"
+    }
+  },
+  "memberOrigins": {
+    "matched/exact-match": {
+      "property": 323,
+      "new-RegExp": 1,
+      "call-result": 2
+    },
+    "missing/import": {
+      "import": 4
+    }
+  }
+}

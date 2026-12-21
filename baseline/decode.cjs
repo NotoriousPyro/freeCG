@@ -1,0 +1,122 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const {execFileSync} = require('node:child_process');
+const {isDeepStrictEqual} = require('node:util');
+process.env.SPANNERCG_KERNEL='0';
+const {LANGUAGES}=require('../dist/types');
+const {initGrammars,loadGrammarsForLanguages}=require('../dist/extraction/grammars');
+const {extractFromSource}=require('../dist/extraction/tree-sitter');
+const coverage=require('../rust/extraction/coverage/coverage.json');
+const cases=coverage.map(c=>({...c,path:'sample'+(c.extension??'.cfm')}));
+assert.deepEqual(coverage.map(c=>c.language).sort(),LANGUAGES.filter(l=>l!=='unknown').sort());
+for (const folder of ['initial','edits']){
+    const dir='rust/extraction/fixtures/'+folder;
+    for(const file of fs.readdirSync(dir)){
+        cases.push({path:file,sample:fs.readFileSync(dir+'/'+file,'utf8'),
+            language:file.endsWith('.ts')?'typescript':'luau',native:true});
+    }
+}
+for(const phase of ['initial','edits']){
+    for(const group of ['polyglot','jrust','cfamily','eight','markup']){
+        const dir='rust/extraction/fixtures/'+group+'/'+phase;
+        for(const file of fs.readdirSync(dir)){
+            cases.push({path:file,sample:fs.readFileSync(dir+'/'+file,'utf8'),
+                language:file.endsWith(".h")?(phase==="initial"?"c":"cpp"):coverage.find(c=>file.endsWith(c.extension)).language,native:true});
+        }
+    }
+}
+function normalized(obj){
+    const data=JSON.parse(JSON.stringify(obj));
+    delete data.durationMs;
+    for(const n of data.nodes) delete n.updatedAt;
+    return data;
+}
+async function main(){
+    const results=JSON.parse(execFileSync('rust/target/release/examples/decode.exe',[],{
+        input:JSON.stringify(cases.map(c=>[c.path,c.language,c.sample]))
+    }));
+    assert.equal(results.length,cases.length);
+    await initGrammars();
+    await loadGrammarsForLanguages(coverage.map(c=>c.language));
+    let passed=0, deferred=0, failed=0;
+    for (const [i,c] of cases.entries()){
+        const actual=results[i];
+        if(!c.native || c.path.startsWith('broken.')){
+            assert.match(actual.failure,/^defer:/);
+            deferred++;
+            continue;
+        }
+        const oracle=normalized(extractFromSource(c.path,c.sample,c.language));
+        if(actual.failure){ console.error(c.language,actual.failure);failed++;continue;}
+        const native=normalized(actual);
+        if(!isDeepStrictEqual(native,oracle)){
+            failed++;
+            for(const key of Object.keys(oracle)){
+                if(!isDeepStrictEqual(native[key],oracle[key])){
+                    const idx=oracle[key].findIndex((v,j)=>!isDeepStrictEqual(native[key][j],v));
+                    console.error(c.language,c.path,key,idx,JSON.stringify([native[key][idx],oracle[key][idx]]).slice(0,700));
+                }
+            }
+        } else {
+            if(c.symbol && !native.nodes.some(n=>n.name===c.symbol)){
+                console.error(c.language,'expected declaration missing',c.symbol,native.nodes.map(n=>n.name));failed++;
+            } else passed++;
+        }
+    }
+    if(process.argv.includes("--fallback")){
+        const inputs=cases.filter((_,i)=>results[i].failure);
+        const recovered=JSON.parse(execFileSync('rust/target/release/examples/decode.exe',['--local'],{
+            windowsHide:true,timeout:90000,
+            env:{...process.env,FREECG_EXTRACTOR:"fallback",FREECG_REFERENCE_NODE:process.execPath,
+                FREECG_REFERENCE_SCRIPT:require("node:path").resolve("scripts/freecg-reference.cjs")},
+            input:JSON.stringify(inputs.map(c=>[c.path,c.language,c.sample]))
+        }));
+        assert.equal(inputs.length,deferred);
+        assert.equal(recovered.length,inputs.length);
+        for (const [i,c] of inputs.entries()){
+            const expected=normalized(extractFromSource(c.path,c.sample,c.language));
+            const actual=normalized(recovered[i]);
+            assert.deepEqual(actual,expected,c.language+" "+c.path);
+        }
+        console.log("reference fallback matches",inputs.length);
+    }
+    const root='baseline/language';
+    const states=JSON.parse(fs.readFileSync(root+'/report.json')).runs[0];
+    let files={};
+    for(const phase of ['initial','sync','fresh']){
+        const dir='rust/extraction/fixtures/'+(phase==='initial'?'initial':'edits');
+        if(phase!=='initial'){
+            delete files['old.ts'];
+            delete files['move.luau'];
+        }
+        const paths=fs.readdirSync(dir).map(path=>[path,path.endsWith('.ts')?'typescript':'luau',fs.readFileSync(dir+'/'+path,'utf8')]);
+        if(phase!=='initial') paths.push(['moved.luau','luau',fs.readFileSync('rust/extraction/fixtures/initial/move.luau','utf8')]);
+        if(phase==='fresh'){
+            files={};
+            const src='rust/extraction/fixtures/initial';
+            for(const path of fs.readdirSync(src)){
+                if(path==='move.luau'||path==='old.ts'||paths.some(row=>row[0]===path)) continue;
+                paths.push([path,path.endsWith('.ts')?'typescript':'luau',fs.readFileSync(src+'/'+path,'utf8')]);
+            }
+        }
+        const batch=JSON.parse(execFileSync('rust/target/release/examples/decode.exe',[],{input:JSON.stringify(paths)}));
+        for(const [i,[file,lang,source]] of paths.entries()){
+            if(batch[i].failure) assert.match(batch[i].failure,/^defer:/);
+            files[file]=batch[i].failure?extractFromSource(file,source,lang):batch[i];
+        }
+        const graph=JSON.parse(require('node:zlib').gunzipSync(fs.readFileSync(root+'/'+states[phase].hash+'.json.gz')));
+        const resolution=JSON.parse(execFileSync('rust/target/release/examples/resolve.exe',[],{input:JSON.stringify(files)}));
+        const nodes=Object.values(files).flatMap(file=>file.nodes);
+        assert.deepEqual(nodes.map(n=>n.id).sort(),graph.nodes.map(n=>n.id).sort());
+        const resolved=[...resolution.edges,...Object.values(files).flatMap(file=>file.edges)];
+        const edges=rows=>rows.map(e=>JSON.stringify([e.source,e.target,e.kind,e.line,e.column??e.col,e.provenance,
+            Object.entries(typeof e.metadata==='string'?JSON.parse(e.metadata):e.metadata??{}).sort()])).sort();
+        assert.deepEqual(edges(resolved),edges(graph.edges));
+        const unresolved=Object.entries(resolution.unresolved).flatMap(([file,refs])=>refs.map(r=>JSON.stringify([file,r.fromNodeId,r.referenceName,r.referenceKind,r.line,r.column])));
+        assert.deepEqual(unresolved.sort(),graph.unresolved_refs.map(r=>JSON.stringify([r.file_path,r.from_node_id,r.reference_name,r.reference_kind,r.line,r.col])).sort());
+        console.log(phase,nodes.length,resolved.length,unresolved.length);
+    }
+    console.log({passed,deferred,failed});
+    if(failed) process.exitCode=1;
+}
+main().catch(e=>{console.error(e);process.exitCode=1});

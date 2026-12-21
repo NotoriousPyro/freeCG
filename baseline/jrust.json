@@ -1,0 +1,215 @@
+{
+  "initial": {
+    "alias_edges": [],
+    "parsed": 4,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Runner.java",
+        "run",
+        "MathBox.java",
+        "twice",
+        "{\"confidence\":0.85,\"resolvedBy\":\"qualified-name\",\"refName\":\"MathBox.twice\"}"
+      ],
+      [
+        "calls",
+        "Runner.java",
+        "run",
+        "Runner.java",
+        "helper",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"helper\"}"
+      ],
+      [
+        "calls",
+        "lib.rs",
+        "run",
+        "lib.rs",
+        "helper",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"helper\"}"
+      ],
+      [
+        "calls",
+        "lib.rs",
+        "run",
+        "math.rs",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ],
+      [
+        "imports",
+        "lib.rs",
+        "lib.rs",
+        "math.rs",
+        "twice",
+        "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"crate::math::twice\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 14,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 14,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "edits": {
+    "alias_edges": [],
+    "parsed": 4,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Runner.java",
+        "run",
+        "MathBox.java",
+        "triple",
+        "{\"confidence\":0.85,\"resolvedBy\":\"qualified-name\",\"refName\":\"MathBox.triple\"}"
+      ],
+      [
+        "calls",
+        "Runner.java",
+        "run",
+        "Runner.java",
+        "helper",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"helper\"}"
+      ],
+      [
+        "calls",
+        "lib.rs",
+        "run",
+        "lib.rs",
+        "helper",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"helper\"}"
+      ],
+      [
+        "calls",
+        "lib.rs",
+        "run",
+        "math.rs",
+        "triple",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"triple\"}"
+      ],
+      [
+        "imports",
+        "lib.rs",
+        "lib.rs",
+        "math.rs",
+        "triple",
+        "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"crate::math::triple\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 14,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 14,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "rollback": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Runner.java",
+        "run",
+        "MathBox.java",
+        "twice",
+        "{\"confidence\":0.85,\"resolvedBy\":\"qualified-name\",\"refName\":\"MathBox.twice\"}"
+      ],
+      [
+        "calls",
+        "Runner.java",
+        "run",
+        "Runner.java",
+        "helper",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"helper\"}"
+      ],
+      [
+        "calls",
+        "lib.rs",
+        "run",
+        "lib.rs",
+        "helper",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"helper\"}"
+      ],
+      [
+        "calls",
+        "lib.rs",
+        "run",
+        "math.rs",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ],
+      [
+        "imports",
+        "lib.rs",
+        "lib.rs",
+        "math.rs",
+        "twice",
+        "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"crate::math::twice\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 14,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 14,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  }
+}

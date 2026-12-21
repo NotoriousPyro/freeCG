@@ -1,0 +1,26 @@
+PASS test_01_two_repository_isolation.sql
+PASS test_02_duplicates_and_immutable_generations.sql
+PASS test_03_publication_cas_and_rollback.sql
+import one 1 nodes 5167 645 ms
+import one 1 edges 15116 472 ms
+import one 1 files 57 5 ms
+compare one 1 123 ms
+import two 1 nodes 29 16 ms
+import two 1 edges 26 4 ms
+import two 1 files 11 2 ms
+import two 1 unresolved_refs 3 3 ms
+compare two 1 1 ms
+import one 2 nodes 5167 179 ms
+import one 2 edges 15116 510 ms
+import one 2 files 57 6 ms
+import one 2 nodes 5167 248 ms
+import one 2 edges 15116 409 ms
+import one 2 files 57 3 ms
+import one 3 nodes 5167 270 ms
+import one 3 edges 15116 466 ms
+import one 3 files 57 3 ms
+compare one 2 163 ms
+compare one 1 141 ms
+compare two 1 2 ms
+PASS normalized imports, rollback/retry, concurrent publishers and pinned generations
+server stopped

@@ -1,0 +1,121 @@
+"""Replay committed and dirty multilingual modules, including overlay rollback."""
+import argparse, ast, json, shutil, tempfile
+from pathlib import Path
+import recovery as r
+import scip
+
+parser=argparse.ArgumentParser()
+groups=parser.add_mutually_exclusive_group()
+for label in ("jrust","cfamily","eight","markup"):
+    groups.add_argument("--"+label,dest="group",action="store_const",const=label)
+group=parser.parse_args().group or "polyglot"
+fixtures=r.fixtures/group
+report={}
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)
+    repo=root/"main"
+    home=root/"home"
+    home.mkdir()
+    (root/"cache").mkdir()
+    shutil.copytree(fixtures/"initial",repo)
+    scip.setup(repo,home)
+    r.env=scip.env
+    r.run(repo,"git","add",".")
+    r.run(repo,"git","commit","-qm","polyglot fixture")
+    for phase in ("initial","edits","rollback"):
+        if phase!="initial":
+            for path in (fixtures/"edits").iterdir():
+                shutil.copyfile(path if phase=="edits" else fixtures/"initial"/path.name,repo/path.name)
+        fresh=root/phase
+        shutil.copytree(repo,fresh,ignore=shutil.ignore_patterns(".git",".spannercg"))
+        r.run(fresh,"git","init","-q")
+        r.run(fresh,r.node,r.cli,"index","-q")
+        r.run(repo,r.node,r.cli,"index" if phase=="initial" else "sync","-q")
+        oracle=r.graph(fresh)
+        synced=r.graph(repo)
+        names={n["id"]:(n["file_path"],n["name"]) for n in oracle[0]}
+        targets=sorted([e["kind"],*names[e["source"]],*names[e["target"]],e["metadata"]] for e in oracle[1] if e["kind"] in ("calls","imports"))
+        if group=="markup":
+            title="OrderTitle" if phase=="edits" else "ProductTitle"
+            assert [e[:5] for e in targets]==[["calls","Card.cshtml","Card","card.liquid",title]],targets
+            assert {"Card.cshtml","card.liquid"} <= {path for path,name in names.values()}
+            correction=[]
+        elif group=="eight":
+            name="triple" if phase=="edits" else "twice"
+            paths=["calc."+ext for ext in ("dart","kt","lua","php","r","rb","scala","swift")]
+            assert [e[:5] for e in targets]==[["calls",p,"run",p,name] for p in paths],targets
+            correction=[]
+        elif group=="cfamily":
+            for graph in (oracle,synced):
+                assert {n["language"] for n in graph[0] if n["file_path"]=="record.h"}=={"cpp" if phase=="edits" else "c"}
+
+            name="triple" if phase=="edits" else "twice"
+            assert [(e[0],e[1],e[3],e[4]) for e in targets]==[
+                ("calls","Runner.cs","MathBox.cs",name.title()),
+                ("calls","Runner.cs","Runner.cs","Helper"),
+                ("calls","calc.c","calc.c",name),
+                ("calls","calc.cpp","calc.cpp",name)],targets
+            correction=[]
+        elif group=="jrust":
+            name="triple" if phase=="edits" else "twice"
+            assert [(e[0],e[1],e[3],e[4]) for e in targets]==[
+                ("calls","Runner.java","MathBox.java",name),
+                ("calls","Runner.java","Runner.java","helper"),
+                ("calls","lib.rs","lib.rs","helper"),
+                ("calls","lib.rs","math.rs",name),
+                ("imports","lib.rs","math.rs",name)],targets
+            correction=[]
+        else:
+            assert sorted((e[1],e[3],e[4]) for e in targets)==[
+                ("py_use.py","py_use.py","local_helper"),
+                ("use.go","math.go","Triple" if phase=="edits" else "Twice"),
+                ("use.go","use.go","helper")]
+            module=ast.parse((repo/"py_use.py").read_text())
+            [imp]=[n for n in module.body if isinstance(n,ast.ImportFrom)]
+            [alias]=imp.names
+            assert alias.asname=="compute" and alias.name=="calculate"
+            assert imp.module==("py_b" if phase=="edits" else "py_a")
+            [call]=[n for n in ast.walk(module) if isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id==alias.asname]
+            [target]=[id for id,name in names.items() if name==(imp.module+".py",alias.name)]
+            [caller]=[id for id,name in names.items() if name==("py_use.py","run")]
+            def alias_edge(kind,source,node,column):
+                return dict(kind=kind,source=source,target=target,line=node.lineno,column=column,
+                            provenance=None,metadata=json.dumps(dict(confidence=0.9,resolvedBy="import",refName=alias.asname),separators=(",",":")))
+            correction=[alias_edge("imports","file:py_use.py",alias,alias.end_col_offset-len(alias.asname)),
+                        alias_edge("calls",caller,call,call.col_offset)]
+        first=json.loads(r.run(root,r.exe,root))
+        second=json.loads(r.run(root,r.exe,root))
+        assert second["reused"] and second["parsed"]==0
+        assert all(first[k]==second[k] for k in ("nodes","edges","incoming","key"))
+        assert r.rows(first["edges"])==r.rows(first["incoming"])
+        actual=r.normalize(first)
+        if group=="markup":
+            # The upstream JSX heuristic matches a Razor tag to an unrelated
+            # Shopify render by name. It disappears on incremental TS sync.
+            [src]=[i for i,v in names.items() if v==("Card.cshtml","Card")]
+            [dst]=[i for i,v in names.items() if v==("card.liquid",title) and i.startswith("component:")]
+            false_call=dict(kind="calls",source=src,target=dst,line=1,column=None,
+                            provenance="heuristic",metadata=json.dumps(
+                                dict(synthesizedBy="jsx-render",via=title),separators=(",",":")))
+            assert oracle[1].count(false_call)==1
+            clean=r.rows(oracle[1])-r.rows([false_call])
+            assert r.rows(actual[1])==clean
+            assert r.rows(synced[1])==(r.rows(oracle[1]) if phase=="initial" else clean)
+        if correction:
+            assert r.rows(oracle[1]+correction)==r.rows(actual[1]),(phase,r.rows(actual[1])-r.rows(oracle[1]))
+        report[phase]=dict(alias_edges=correction,parsed=first["parsed"],restart_parsed=second["parsed"],targets=targets,
+                           native=r.compare(oracle,actual),sync=r.compare(oracle,synced))
+        if phase=="initial":
+            original=actual
+        if phase=="rollback":
+            assert all(r.rows(x)==r.rows(y) for x,y in zip(original,actual,strict=True))
+Path(f"baseline/{group}.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf8")
+for phase,state in report.items():
+    for mode in ("sync","native"):
+        for table,counts in state[mode].items():
+            extra=len(state["alias_edges"]) if mode=="native" and table=="edges" else 0
+            missing=int(group=="markup" and table=="edges" and (mode=="native" or phase!="initial"))
+            assert counts["missing"]==missing and counts["extra"]==extra,(phase,mode,table,counts)
+if group=="markup": print("Confirmed unrelated Razor/Liquid false call on fresh TS. All other rows match.")
+elif group!="polyglot": print(group,"targets and all graph rows matched in all three states.")
+else: print("Python AST corroborates two alias corrections in each state. All remaining graph rows match.")

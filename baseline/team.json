@@ -1,0 +1,204 @@
+{
+  "os": "Windows-11-10.0.26300-SP0",
+  "python": "3.13.4",
+  "psutil": "7.2.2",
+  "request": {
+    "op": "search",
+    "repository": "native",
+    "generation": 2,
+    "query": "target",
+    "limit": 3
+  },
+  "warmup": {
+    "elapsed_ms": 60.195,
+    "private_bytes": 3641344
+  },
+  "samples": [
+    {
+      "elapsed_ms": 49.727,
+      "private_bytes": 3629056
+    },
+    {
+      "elapsed_ms": 52.822,
+      "private_bytes": 3887104
+    },
+    {
+      "elapsed_ms": 48.0,
+      "private_bytes": 3702784
+    },
+    {
+      "elapsed_ms": 47.585,
+      "private_bytes": 3649536
+    },
+    {
+      "elapsed_ms": 49.839,
+      "private_bytes": 4022272
+    },
+    {
+      "elapsed_ms": 149.131,
+      "private_bytes": 3620864
+    },
+    {
+      "elapsed_ms": 48.842,
+      "private_bytes": 3645440
+    },
+    {
+      "elapsed_ms": 48.746,
+      "private_bytes": 3690496
+    },
+    {
+      "elapsed_ms": 48.505,
+      "private_bytes": 3629056
+    },
+    {
+      "elapsed_ms": 48.929,
+      "private_bytes": 3649536
+    },
+    {
+      "elapsed_ms": 52.205,
+      "private_bytes": 3624960
+    },
+    {
+      "elapsed_ms": 52.96,
+      "private_bytes": 3629056
+    },
+    {
+      "elapsed_ms": 50.45,
+      "private_bytes": 3694592
+    },
+    {
+      "elapsed_ms": 47.154,
+      "private_bytes": 3624960
+    },
+    {
+      "elapsed_ms": 49.719,
+      "private_bytes": 3710976
+    },
+    {
+      "elapsed_ms": 84.045,
+      "private_bytes": 3907584
+    },
+    {
+      "elapsed_ms": 151.555,
+      "private_bytes": 3637248
+    },
+    {
+      "elapsed_ms": 52.562,
+      "private_bytes": 3895296
+    },
+    {
+      "elapsed_ms": 48.465,
+      "private_bytes": 3887104
+    },
+    {
+      "elapsed_ms": 48.632,
+      "private_bytes": 3649536
+    }
+  ],
+  "errors": 0,
+  "session": {
+    "warmup": {
+      "elapsed_ms": 41.591,
+      "private_bytes": 3682304
+    },
+    "samples": [
+      {
+        "elapsed_ms": 3.196,
+        "private_bytes": 3739648
+      },
+      {
+        "elapsed_ms": 3.357,
+        "private_bytes": 3751936
+      },
+      {
+        "elapsed_ms": 2.998,
+        "private_bytes": 3751936
+      },
+      {
+        "elapsed_ms": 2.598,
+        "private_bytes": 3776512
+      },
+      {
+        "elapsed_ms": 2.702,
+        "private_bytes": 3846144
+      },
+      {
+        "elapsed_ms": 2.553,
+        "private_bytes": 3932160
+      },
+      {
+        "elapsed_ms": 2.708,
+        "private_bytes": 3985408
+      },
+      {
+        "elapsed_ms": 2.76,
+        "private_bytes": 3985408
+      },
+      {
+        "elapsed_ms": 2.768,
+        "private_bytes": 3985408
+      },
+      {
+        "elapsed_ms": 3.041,
+        "private_bytes": 3997696
+      },
+      {
+        "elapsed_ms": 2.437,
+        "private_bytes": 3997696
+      },
+      {
+        "elapsed_ms": 2.697,
+        "private_bytes": 4055040
+      },
+      {
+        "elapsed_ms": 5.643,
+        "private_bytes": 4202496
+      },
+      {
+        "elapsed_ms": 2.701,
+        "private_bytes": 4202496
+      },
+      {
+        "elapsed_ms": 2.486,
+        "private_bytes": 4202496
+      },
+      {
+        "elapsed_ms": 2.184,
+        "private_bytes": 4202496
+      },
+      {
+        "elapsed_ms": 2.206,
+        "private_bytes": 4202496
+      },
+      {
+        "elapsed_ms": 2.588,
+        "private_bytes": 4202496
+      },
+      {
+        "elapsed_ms": 2.401,
+        "private_bytes": 4202496
+      },
+      {
+        "elapsed_ms": 2.126,
+        "private_bytes": 4202496
+      }
+    ],
+    "errors": 0,
+    "elapsed_ms": {
+      "p50": 2.697,
+      "p95": 3.357
+    },
+    "private_bytes": {
+      "p50": 3997696,
+      "p95": 4202496
+    }
+  },
+  "elapsed_ms": {
+    "p50": 49.719,
+    "p95": 149.131
+  },
+  "private_bytes": {
+    "p50": 3649536,
+    "p95": 3907584
+  }
+}

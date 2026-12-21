@@ -1,0 +1,103 @@
+{
+  "replay": {
+    "initial": {
+      "parsed": 2,
+      "external": []
+    },
+    "artifact_only": {
+      "parsed": 0,
+      "external": [
+        2
+      ]
+    },
+    "duplicate": {
+      "parsed": 0,
+      "external": [
+        2
+      ]
+    },
+    "reverse": {
+      "parsed": 0,
+      "external": []
+    },
+    "directory": {
+      "parsed": 0,
+      "external": [
+        2
+      ]
+    }
+  },
+  "scale": {
+    "pairs": 100,
+    "bytes": [
+      6300,
+      11100
+    ],
+    "tables": {
+      "nodes": 500,
+      "edges": 600,
+      "files": 200,
+      "unresolved_refs": 0,
+      "scip_defs": 200,
+      "scip_ext_refs": 0
+    },
+    "samples": [
+      {
+        "pair": 0,
+        "mode": "reference",
+        "ms": 1305.9,
+        "rss_bytes": 386936832,
+        "private_bytes": 704012288
+      },
+      {
+        "pair": 0,
+        "mode": "native",
+        "ms": 697.1,
+        "rss_bytes": 28618752,
+        "private_bytes": 43601920
+      },
+      {
+        "pair": 1,
+        "mode": "native",
+        "ms": 704.6,
+        "rss_bytes": 28360704,
+        "private_bytes": 43601920
+      },
+      {
+        "pair": 1,
+        "mode": "reference",
+        "ms": 1158.1,
+        "rss_bytes": 386162688,
+        "private_bytes": 703897600
+      },
+      {
+        "pair": 2,
+        "mode": "reference",
+        "ms": 1397.8,
+        "rss_bytes": 387448832,
+        "private_bytes": 703545344
+      },
+      {
+        "pair": 2,
+        "mode": "native",
+        "ms": 670.4,
+        "rss_bytes": 28422144,
+        "private_bytes": 43651072
+      },
+      {
+        "pair": 3,
+        "mode": "native",
+        "ms": 713.0,
+        "rss_bytes": 28360704,
+        "private_bytes": 43585536
+      },
+      {
+        "pair": 3,
+        "mode": "reference",
+        "ms": 1177.6,
+        "rss_bytes": 380682240,
+        "private_bytes": 698605568
+      }
+    ]
+  }
+}

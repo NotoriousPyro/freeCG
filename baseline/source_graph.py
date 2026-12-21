@@ -1,0 +1,128 @@
+"""Compare pinned TypeScript source graphs including local fallback and restart."""
+import json, subprocess, tempfile, io, zipfile
+from collections import Counter
+from pathlib import Path
+import recovery as r
+import scip
+
+revision="b4f30132ff1c80596efc96154861bfd3c344b17d"
+
+def types(diff):
+    return dict(Counter(json.loads(row)["kind"] for row,count in diff.items() for _ in range(count)))
+
+with tempfile.TemporaryDirectory() as tmp:
+    root=Path(tmp)
+    repo=root/"main"
+    home=root/"home"
+    for folder in [home,repo,root/"cache"]:
+        folder.mkdir()
+    scip.setup(repo,home)
+    r.env=dict(scip.env,FREECG_REFERENCE_NODE=r.node,
+               FREECG_REFERENCE_SCRIPT=str(Path("scripts/freecg-reference.cjs").resolve()))
+    archive=subprocess.check_output(["git","archive","--format=zip",revision,"src"])
+    with zipfile.ZipFile(io.BytesIO(archive)) as files:
+        paths=[p for p in files.namelist() if p.endswith(".ts")]
+        for path in paths:
+            files.extract(path,repo)
+    assert len(paths)==218
+    r.run(repo,"git","add","src")
+    r.run(repo,"git","commit","-qm","pinned TypeScript sources")
+    r.run(repo,r.node,r.cli,"index","-q")
+    oracle=r.graph(repo)
+    first=json.loads(r.run(root,r.exe,root,mode="fallback"))
+    second=json.loads(r.run(root,r.exe,root,mode="fallback"))
+    assert first["parsed"]==len(paths) and second["parsed"]==0 and second["reused"]
+    assert all(first[k]==second[k] for k in ["nodes","edges","incoming","key"])
+    assert r.rows(first["incoming"])==r.rows(first["edges"])
+    actual=r.normalize(first)
+    report=dict(revision=revision,files=len(paths),restart_parsed=second["parsed"],**r.compare(oracle,actual))
+    left,right=r.rows(oracle[1]),r.rows(actual[1])
+    report["missing_by_kind"]=types(left-right)
+    report["extra_by_kind"]=types(right-left)
+    def strategies(delta):
+        counts=Counter()
+        for row,n in delta.items():
+            e=json.loads(row)
+            m=json.loads(e["metadata"] or "{}")
+            counts[e["kind"]+"/"+str(m.get("resolvedBy"))]+=n
+        return dict(sorted(counts.items()))
+    report["missing_by_strategy"]=strategies(left-right)
+    report["extra_by_strategy"]=strategies(right-left)
+    def methods(delta):
+        counts=Counter()
+        receivers=Counter()
+        for row,n in delta.items():
+            e=json.loads(row)
+            m=json.loads(e["metadata"] or "{}")
+            if m.get("resolvedBy")=="instance-method":
+                counts[str(m["confidence"])]+=n
+                receivers[m["refName"]]+=n
+        return {"confidence":dict(sorted(counts.items())),"frequent":sorted(receivers.items(),key=lambda item:(-item[1],item[0]))[:15]}
+    report["missing_methods"]=methods(left-right)
+    report["matched_methods"]=methods(left&right)
+    nodes={node["id"]:node for node in oracle[0]}
+    calls=[]
+    sites=[]
+    imports=[]
+    for group,delta in [("matched",left&right),("missing",left-right),("extra",right-left)]:
+        for row in sorted(delta.elements()):
+            edge=json.loads(row)
+            m=json.loads(edge["metadata"] or "{}")
+            if edge["kind"]=="imports":
+                t=nodes[edge["target"]]
+                imports.append(dict(group=group,strategy=m.get("resolvedBy"),name=m["refName"],
+                    file=nodes[edge["source"]]["file_path"],line=edge["line"],column=edge["column"],
+                    target=t["file_path"],start=t["start_line"],startColumn=t["start_column"],
+                    end=t["end_line"],targetName=t["name"],kind=t["kind"]))
+            if edge["kind"]=="calls" and m.get("resolvedBy")!="instance-method":
+                t=nodes[edge["target"]]
+                calls.append(dict(group=group,strategy=m.get("resolvedBy") or m.get("synthesizedBy"),
+                    name=m.get("refName"),file=nodes[edge["source"]]["file_path"],line=edge["line"],
+                    column=edge["column"],target=t["file_path"],targetName=t["name"],
+                    start=t["start_line"],startColumn=t["start_column"],end=t["end_line"]))
+            if m.get("resolvedBy")!="instance-method":
+                continue
+            target=nodes[edge["target"]]
+            sites.append(dict(group=group,confidence=m["confidence"],name=m["refName"],
+                file=nodes[edge["source"]]["file_path"],line=edge["line"],column=edge["column"],
+                target=target["file_path"],startColumn=target["start_column"],start=target["start_line"],end=target["end_line"]))
+    audit=json.loads(subprocess.check_output([r.node,str(Path("baseline/method-audit.cjs").resolve())],
+        cwd=repo,env=r.env,timeout=90,input=json.dumps(dict(paths=paths,sites=sites,imports=imports,otherCalls=calls)).encode()))
+    other=audit.pop("otherCalls")
+    assert sum(sum(t.values()) for t in other["counts"].values())==len(calls)
+    Path("baseline/call-audit.json").write_text(json.dumps(dict(revision=revision,compiler=audit["compiler"],**other),indent=2)+"\n",encoding="utf8")
+    for key,bindings in other["bindingCounts"].items():
+        if key.endswith("/standard_library"):
+            assert sum(other["memberOrigins"].get(key.rsplit("/",1)[0],{}).values())==bindings.get("member",0)
+    links=audit.pop("imports")
+    assert sum(sum(t.values()) for t in links["counts"].values())==len(imports)
+    Path("baseline/import-audit.json").write_text(json.dumps(dict(revision=revision,compiler=audit["compiler"],**links),indent=2)+"\n",encoding="utf8")
+    assert sum(sum(t.values()) for t in audit["counts"].values())==len(sites)
+    Path("baseline/method-audit.json").write_text(json.dumps(dict(revision=revision,**audit),indent=2)+"\n",encoding="utf8")
+    print(audit["counts"])
+    names={node["id"]:node["file_path"] for node in oracle[0]}
+    for label,delta in [("missing",left-right),("extra",right-left)]:
+        examples={}
+        for row in sorted(delta):
+            e=json.loads(row)
+            m=json.loads(e["metadata"] or "{}")
+            strategy=e["kind"]+"/"+str(m.get("resolvedBy"))
+            examples.setdefault(strategy,dict(source=names[e["source"]],target=names[e["target"]],
+                line=e["line"],column=e["column"],metadata=m))
+        report[label+"_examples"]=examples
+    print({k:v for k,v in report.items() if not k.endswith("_examples")})
+    Path("baseline/source-graph.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf8")
+    for group,tally in audit["counts"].items():
+        if group.startswith(("matched/","extra/")):
+            assert set(tally)=={"same_declaration"},(group,tally)
+    for group,tally in links["counts"].items():
+        if group.startswith(("matched/","extra/")):
+            assert set(tally)==({"local_import_node"} if group.endswith("/qualified-name") else {"same_declaration"}),(group,tally)
+    # Every exact-name call declined by the parameter filter in this
+    # pinned corpus must actually bind to a parameter. No declaration
+    # confirmed by the compiler may silently disappear.
+    for key,bindings in other["bindingCounts"].items():
+        if key.startswith("missing/exact-match/"):
+            assert set(bindings)=={"Parameter"} and not key.endswith("/same_declaration"),(key,bindings)
+    if left!=right or r.rows(oracle[0])!=r.rows(actual[0]):
+        raise SystemExit(1)

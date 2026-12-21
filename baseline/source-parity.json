@@ -1,0 +1,18 @@
+{
+  "revision": "b4f30132ff1c80596efc96154861bfd3c344b17d",
+  "files": 218,
+  "matched": 217,
+  "deferred": {
+    "src/db/spanner-push.ts": {
+      "reason": "defer: parse tree contains errors — wasm recovery is canonical",
+      "recovered": true
+    }
+  },
+  "differences": {},
+  "totals": {
+    "nodes": 5395,
+    "edges": 6103,
+    "unresolvedReferences": 33324,
+    "errors": 0
+  }
+}

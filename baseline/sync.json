@@ -1,0 +1,35 @@
+{
+  "cold": {
+    "bytes": 93243,
+    "chunks": 3,
+    "delta": false,
+    "resumed": 0,
+    "wire": 126121
+  },
+  "delta": {
+    "bytes": 45907,
+    "chunks": 2,
+    "delta": true,
+    "resumed": 0,
+    "wire": 63198
+  },
+  "full": {
+    "bytes": 93243,
+    "chunks": 3,
+    "delta": false,
+    "resumed": 0,
+    "wire": 126121
+  },
+  "resumed": {
+    "bytes": 45907,
+    "chunks": 2,
+    "delta": true,
+    "resumed": 1,
+    "wire": 19083
+  },
+  "unchanged": {
+    "bytes": 0,
+    "unchanged": true,
+    "wire": 482
+  }
+}

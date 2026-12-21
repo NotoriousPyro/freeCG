@@ -1,0 +1,132 @@
+{
+  "pin": "b4f30132ff1c80596efc96154861bfd3c344b17d",
+  "os": "Windows-11-10.0.26300-SP0",
+  "cpu": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+  "logical": 24,
+  "ram": 102706532352,
+  "python": "3.13.4 (tags/v3.13.4:8a526ec, Jun  3 2025, 17:46:04) [MSC v.1943 64 bit (AMD64)]",
+  "sampler": "7.2.2",
+  "node": "v26.14.0",
+  "runs": [
+    {
+      "initial": {
+        "hash": "1d554ff708d434684273d237bcb75ef0d9936086dce8d09b1361e73888cf9ea9",
+        "counts": {
+          "nodes": 29,
+          "edges": 26,
+          "files": 11,
+          "unresolved_refs": 3
+        },
+        "db_bytes": 176128,
+        "export_mmap_limit": 0,
+        "disk_bytes": 209125
+      },
+      "sync": {
+        "hash": "eec240de5447a7c19839aae56e554b7e6ecf0e8617deb98decacb364e4675e18",
+        "counts": {
+          "nodes": 29,
+          "edges": 25,
+          "files": 11,
+          "unresolved_refs": 3
+        },
+        "db_bytes": 176128,
+        "export_mmap_limit": 0,
+        "disk_bytes": 209125
+      },
+      "fresh": {
+        "hash": "eec240de5447a7c19839aae56e554b7e6ecf0e8617deb98decacb364e4675e18",
+        "counts": {
+          "nodes": 29,
+          "edges": 25,
+          "files": 11,
+          "unresolved_refs": 3
+        },
+        "db_bytes": 176128,
+        "export_mmap_limit": 0,
+        "disk_bytes": 209125
+      }
+    },
+    {
+      "initial": {
+        "hash": "1d554ff708d434684273d237bcb75ef0d9936086dce8d09b1361e73888cf9ea9",
+        "counts": {
+          "nodes": 29,
+          "edges": 26,
+          "files": 11,
+          "unresolved_refs": 3
+        },
+        "db_bytes": 176128,
+        "export_mmap_limit": 0,
+        "disk_bytes": 209125
+      },
+      "sync": {
+        "hash": "eec240de5447a7c19839aae56e554b7e6ecf0e8617deb98decacb364e4675e18",
+        "counts": {
+          "nodes": 29,
+          "edges": 25,
+          "files": 11,
+          "unresolved_refs": 3
+        },
+        "db_bytes": 176128,
+        "export_mmap_limit": 0,
+        "disk_bytes": 209125
+      },
+      "fresh": {
+        "hash": "eec240de5447a7c19839aae56e554b7e6ecf0e8617deb98decacb364e4675e18",
+        "counts": {
+          "nodes": 29,
+          "edges": 25,
+          "files": 11,
+          "unresolved_refs": 3
+        },
+        "db_bytes": 176128,
+        "export_mmap_limit": 0,
+        "disk_bytes": 209125
+      }
+    }
+  ],
+  "fresh": {
+    "n": 2,
+    "min": 561.3599999342114,
+    "max": 570.0916999485344,
+    "p50": 565.7258499413729,
+    "p95": 570.0916999485344,
+    "ops_s": 1.7676406338929567,
+    "errors": 0,
+    "max_private": 682688512,
+    "max_rss": 370868224
+  },
+  "index": {
+    "n": 2,
+    "min": 953.4760001115501,
+    "max": 1008.9626000262797,
+    "p50": 981.2193000689149,
+    "p95": 1008.9626000262797,
+    "ops_s": 1.0191401656385743,
+    "errors": 0,
+    "max_private": 682180608,
+    "max_rss": 369680384
+  },
+  "startup": {
+    "n": 2,
+    "min": 215.08230012841523,
+    "max": 222.4864000454545,
+    "p50": 218.78435008693486,
+    "p95": 222.4864000454545,
+    "ops_s": 4.570710837418883,
+    "errors": 0,
+    "max_private": 60878848,
+    "max_rss": 94887936
+  },
+  "sync": {
+    "n": 2,
+    "min": 605.3932001814246,
+    "max": 631.7632999271154,
+    "p50": 618.57825005427,
+    "p95": 631.7632999271154,
+    "ops_s": 1.6166103478618372,
+    "errors": 0,
+    "max_private": 192622592,
+    "max_rss": 152915968
+  }
+}

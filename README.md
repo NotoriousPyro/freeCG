@@ -28,6 +28,15 @@ The CLI, MCP tool names and data directory retain the original
 
 ## Rust migration
 
+See [the progress tracker](PROGRESS.md), [measurement notes](baseline/migration.md)
+and [extraction checks](rust/extraction/README.md). To run the workspace tests
+with stable Rust, Git and a C/C++ toolchain, use the following command.
+
+```sh
+cargo test --manifest-path rust/Cargo.toml --locked --workspace --all-features
+```
+
+
 | Area | Design |
 | --- | --- |
 | Local use | Standalone SQLite with no server requirement |
