@@ -28,16 +28,16 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 ### Current results
 
 - **Extraction** matched [218/218 pinned files](baseline/source-parity.json) natively. Restart parsed zero files.
-- **Coverage** includes 41 languages in the [inventory](rust/extraction/coverage/coverage.json). 189 samples matched natively and 14 matched through fallback.
+- **Coverage** includes 41 languages in the [inventory](rust/extraction/coverage/coverage.json). 196 samples matched natively and 14 matched through fallback.
 - **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.
-- **Local verification** passed 298 workspace tests, 20 kernel tests and both SQLite fixture sets.
+- **Local verification** passed 304 workspace tests, 20 kernel tests and both SQLite fixture sets.
 - **Full graph parity still fails.** All 5,395 nodes match. Rust omits 1,593 reference edges and adds none. See the [graph comparison](baseline/source-graph.json).
 
 ### Remaining work
 
 - Resolve [13 compiler-supported method calls](baseline/method-audit.json). All 414 retained instance-method targets agree with the compiler.
 - Investigate [126 standard-library calls](baseline/call-audit.json) that both engines still link to project methods.
-- Complete the [remaining language ports](rust/extraction/language-audit/README.md), directory ordering checks and real compiler-data tests. ArkTS, Objective-C and COBOL still need fallback.
+- Complete the [remaining language ports](rust/extraction/language-audit/README.md), directory ordering checks and real compiler-data tests. ArkTS and Objective-C still need fallback.
 - Keep the TypeScript reference executable until parity is demonstrated. Goal 11 depends on this work.
 
 ### Verified differences
@@ -52,6 +52,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 ### Replay coverage
 
+- [COBOL](baseline/cobol.json) matched 12 nodes and 11 edges on a program switch and rollback, including paragraph calls and a copybook import.
 - [CFML](baseline/cfml.json) matched 12 nodes and 13 edges across script edits and rollback, including a call inside SQL.
 - [Solidity](baseline/solidity.json) matched 17 nodes and 19 edges through a base contract switch and rollback.
 - [TypeScript and Luau](baseline/recovery.json) cover edits, import precedence, malformed inputs, cache recovery and linked worktrees. Two re-export edits exposed stale targets in TypeScript sync.

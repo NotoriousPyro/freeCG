@@ -1,6 +1,7 @@
 //! Native extraction only. A deferred file must use the TypeScript oracle.
 mod cfml;
 mod cfscript;
+mod cobol;
 pub mod decode;
 mod erlang;
 mod forms;
@@ -47,6 +48,14 @@ pub fn vbnet_language() -> tree_sitter::Language {
     }
     // SAFETY: build.rs links the generated static ABI 15 parser.
     unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_vbnet) }.into()
+}
+
+pub fn cobol_language() -> tree_sitter::Language {
+    extern "C" {
+        fn tree_sitter_COBOL() -> *const ();
+    }
+    // SAFETY: build.rs links the generated static ABI 14 parser.
+    unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_COBOL) }.into()
 }
 
 pub fn pascal_language() -> tree_sitter::Language {
@@ -97,6 +106,7 @@ pub fn extract(path: &str, language: &str, content: &str) -> Result<Value, Strin
 
 fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Result<Value, String> {
     match language {
+        "cobol" => return cobol::extract(path, content),
         "cfml" | "cfscript" => return cfml::extract(path, content, language),
         "vue" | "svelte" | "astro" => return sfc::extract(path, language, content),
         "pascal"

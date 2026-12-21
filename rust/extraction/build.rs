@@ -6,6 +6,7 @@ fn main() {
         "solidity",
         "erlang",
         "pascal",
+        "cobol",
         "vbnet",
         "cfml",
         "cfscript",

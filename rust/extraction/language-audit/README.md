@@ -1,4 +1,4 @@
-# Audit of the 3 remaining language deferrals
+# Audit of the 2 remaining language deferrals
 
 - v23 handles Delphi DFM/FMX forms.
 - v24 handles Terraform using a [regenerated ABI 14 parser](../vendor/terraform/README.md) and directory-scoped resolution.
@@ -8,7 +8,8 @@
 - v28 adds Pascal units and links form events to methods.
 - v29 handles CFML tags, bare scripts, embedded queries and calls.
 - v30 handles VB.NET declarations, construction, inheritance and calls.
-- The 3 remaining language samples each emit symbols or references in TypeScript. Keep explicit fallback until their native parsers and graph output are verified.
+- v31 handles COBOL programs, paragraphs and copybooks.
+- The 2 remaining language samples each emit symbols or references in TypeScript. Keep explicit fallback until their native parsers and graph output are verified.
 - The original grammar inventory below was collected at 742a3ef.
 
 ## Evidence
@@ -27,7 +28,7 @@ Extractor paths are under `src/extraction/languages/` unless noted. "Core" is
 | arkts | `arkts.ts` spreads `typescriptExtractor`, adds structs and decorators. Core 4010 adds UI calls | tree-sitter-arkts 0.2.0, 4.4 MB | High. See below |
 | objc | `objc.ts`, 185 lines, plus generic Core paths | tree-sitter-wasms 0.1.13, `^2.1.0`, 7.7 MB | High. Exact revision unpinned. Also needs `.h` sniffing |
 | vbnet | `vbnet.ts` plus Core 3713, 4615, 4688 and 5566 | Upstream 538b708 plus `docs/grammars/tree-sitter-vbnet.patch`, 6.5 MB | Implemented with the [regenerated parser](../vendor/vbnet/README.md) |
-| cobol | `cobol.ts`, 535 lines, plus free-format `preParse` (459) | Upstream e99dbdc plus `docs/grammars/tree-sitter-cobol.patch`, 16.4 MB | Implemented with the [regenerated parser](../vendor/vbnet/README.md) |
+| cobol | `cobol.ts`, 535 lines, plus free-format `preParse` (459) | Upstream e99dbdc plus `docs/grammars/tree-sitter-cobol.patch`, 16.4 MB | Implemented with the [patched native scanner](../vendor/cobol/README.md) |
 | cfscript | `cfscript.ts`, reached through `CfmlExtractor` so unnamed components take the file name | Vendored, revision not recorded, 2.2 MB | Implemented for standalone scripts and embedded bodies |
 | cfml | `src/extraction/cfml-extractor.ts`, 502 lines. Tag walk that delegates script and query bodies | Vendored, revision not recorded, 2.7 MB | Implemented using [three matched grammar tables](../vendor/cfml/README.md) |
 | cfquery | `cfquery.ts`, call expressions only | Vendored, revision not recorded, 2.4 MB | Implemented for embedded SQL expressions |
@@ -91,8 +92,8 @@ Existing reference tests worth porting start at
 
 ## Remaining order
 
-1. **COBOL** with the repository grammar patch.
-2. **ArkTS and Objective-C** require larger grammars and core changes.
+1. **Objective-C** including header selection and message sends.
+2. **ArkTS** including struct and UI syntax.
 
 For each, match the native node-kind table to the WASM grammar before porting,
 as `__tests__/kernel-grammar-parity.test.ts` does today.

@@ -287,6 +287,12 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v21 | 0 | 0 | 1594 | 0 |
 | v26 | 0 | 0 | 1593 | 0 |
 
+### COBOL
+
+- v31 adds the [patched COBOL parser and scanner](vendor/cobol/README.md). Free-format files use the reference column shift. Copybook lookup ignores case, prefers .cpy files and then prefers the same directory.
+- Run `python -B baseline/polyglot.py --cobol` to [replay fixed and free format](../../baseline/cobol.json). The program call changed from DEBIT to CREDIT. The copybook and paragraph stayed linked. All 12 nodes and 11 edges matched through rollback and restart parsed zero files.
+- The fixtures do not establish CICS transaction resolution. Malformed sources and byte order marks defer to TypeScript.
+
 ### VB.NET
 
 - v30 adds the [patched VB.NET grammar](vendor/vbnet/README.md). The parser receives a final newline when the source lacks one, matching TypeScript preprocessing.

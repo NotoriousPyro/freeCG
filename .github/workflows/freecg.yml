@@ -74,7 +74,7 @@ jobs:
           node baseline/source-parity.cjs
           python -B baseline/source_graph.py --check-evidence
           python -B baseline/polyglot.py
-          foreach ($group in 'jrust','cfamily','eight','markup','components','loaders','forms','terraform','tf-source','nix','solidity','erlang','pascal','cfml','vbnet') {
+          foreach ($group in 'jrust','cfamily','eight','markup','components','loaders','forms','terraform','tf-source','nix','solidity','erlang','pascal','cfml','vbnet','cobol') {
             python -B baseline/polyglot.py "--$group"
           }
       - name: Verify SQLite, PostgreSQL restart, Git ingestion and offline sync
@@ -94,4 +94,4 @@ jobs:
           Copy-Item baseline/run-sqlite/0-*.db baseline/evidence/
           Copy-Item baseline/run-language/0-initial.db baseline/language/
           node baseline/search.cjs baseline/evidence/0-sync.db baseline/search.json
-          node rust/postgres/test.cjs --restart --rust --server --ingest --sync --js --scip --polyglot --jrust --cfamily --eight --markup --components --loaders --forms --terraform --nix --solidity --erlang --pascal --cfml --vbnet
+          node rust/postgres/test.cjs --restart --rust --server --ingest --sync --js --scip --polyglot --jrust --cfamily --eight --markup --components --loaders --forms --terraform --nix --solidity --erlang --pascal --cfml --vbnet --cobol

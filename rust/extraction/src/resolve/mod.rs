@@ -255,6 +255,7 @@ mod lexical;
 mod nix;
 mod vbnet;
 pub(crate) use vbnet::annotate as annotate_vbnet;
+mod cobol;
 mod pascal;
 pub(crate) use pascal::annotate as annotate_pascal;
 mod nix_options;
@@ -785,6 +786,10 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
     let go_index = go::Index::new(files);
     let terraform_index = terraform::Index::new(files);
     let indexes = language_indexes(files);
+    let copybooks = indexes
+        .get("cobol")
+        .map(cobol::Copybooks::new)
+        .unwrap_or_default();
     let nix_index = indexes.contains_key("nix").then(|| nix::Index::new(files));
     let empty = Names::new();
     let mut shared_names = std::collections::BTreeSet::new();
@@ -839,6 +844,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                     file,
                     site,
                 ),
+                Some("cobol") => copybooks.resolve(local, path, site),
                 Some("vbnet") => vbnet::resolve(files, local, path, file, site),
                 Some("pascal") => pascal::resolve(files, local, path, file, site),
                 Some("solidity") => solidity::resolve(files, local, path, file, site),

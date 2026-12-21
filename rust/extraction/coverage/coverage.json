@@ -298,10 +298,10 @@
   {
     "language": "cobol",
     "extension": ".cbl",
-    "native": false,
+    "native": true,
     "sample": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. GREETER.\n       PROCEDURE DIVISION.\n           DISPLAY \"Hello\".\n           STOP RUN.",
     "symbol": "GREETER",
-    "notes": "Fallback-only (wasm). Vendored patched yutaro-sakamoto/tree-sitter-cobol (fixed-format columns, EXEC CICS/SQL). Also .cob/.cobol/.cpy copybooks. Not in native kernel."
+    "notes": "Patched yutaro-sakamoto/tree-sitter-cobol. Fixed and free format programs and copybooks."
   },
   {
     "language": "vbnet",

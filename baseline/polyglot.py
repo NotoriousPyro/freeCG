@@ -6,7 +6,7 @@ import scip
 
 parser=argparse.ArgumentParser()
 groups=parser.add_mutually_exclusive_group()
-for label in ("jrust","cfamily","eight","markup","components","loaders","forms","terraform","tf-source","nix","solidity","erlang","pascal","cfml","vbnet"):
+for label in ("jrust","cfamily","eight","markup","components","loaders","forms","terraform","tf-source","nix","solidity","erlang","pascal","cfml","vbnet","cobol"):
     groups.add_argument("--"+label,dest="group",action="store_const",const=label)
 group=parser.parse_args().group or "polyglot"
 fixtures=r.fixtures/group
@@ -58,6 +58,15 @@ with tempfile.TemporaryDirectory() as tmp:
         targets=sorted([e["kind"],*names[e["source"]],*names[e["target"]],e["metadata"]] for e in oracle[1] if e["kind"] in ("calls","imports"))
         if group=="tf-source":
             assert {path for path,name in names.values()}==set(files)
+            correction=[]
+        elif group=="cobol":
+            program="CREDIT" if phase=="edits" else "DEBIT"
+            assert len(oracle[0])==12 and len(oracle[1])==11
+            assert sorted((t[0],t[3],t[4]) for t in targets)==sorted([
+                ("calls","Ledger.cbl","APPLY-ENTRY"),
+                ("imports","account.cpy","account.cpy"),
+                ("calls",program+".cob",program)
+            ]),targets
             correction=[]
         elif group=="vbnet":
             expected="RedBrush" if phase=="edits" else "BlueBrush"

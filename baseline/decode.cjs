@@ -34,7 +34,7 @@ for(const [path,sample] of [
     ["events.fmx","object A: TA\nOnA = Mod.Handler\nonclick = lower\nOnB = nil\nend"],
     ["collection.dfm","object A: TA\nItems = <\nNested = <\nend>\nOnInner = Leak\nend>\nOnShow = Seen\nend"]
 ]) cases.push({path,sample,language:"pascal",native:true});
-for (const language of ["terraform","nix","erlang","pascal","cfml","vbnet"]) for (const phase of ["initial","edits"]) {
+for (const language of ["terraform","nix","erlang","pascal","cfml","vbnet","cobol"]) for (const phase of ["initial","edits"]) {
     const dir="rust/extraction/fixtures/"+language+"/"+phase;
     for (const file of fs.readdirSync(dir,{recursive:true,withFileTypes:true}).filter(f=>f.isFile())) {
         const path=require("node:path").join(file.parentPath,file.name);
@@ -56,6 +56,8 @@ for (const [path,language,sample] of [
     ["Utility.cfs","cfscript",'function save() { var box = new Box(); box.open(); }'],
     ["Empty.cfm","cfml",""]
 ]) cases.push({path,language,sample,native:true});
+cases.push({path:"Comment.cobol",language:"cobol",native:true,sample:"       IDENTIFICATION DIVISION.\n       PROGRAM-ID. TESTCOMMENT.\n       AUTHOR. TEST.\n       PROCEDURE DIVISION.\n           STOP RUN.\n"});
+cases.push({path:"broken.cbl",language:"cobol",native:false,sample:"       IDENTIFICATION DIVISION.\n       PROGRAM-ID. (("});
 cases.push({path:"broken.vb",language:"vbnet",native:false,sample:"Class Greeter\n Public Function Greet("});
 cases.push({path:"broken.cfc",language:"cfml",native:false,sample:"component { function ("});
 cases.push({path:"Kit.dpk",language:"pascal",native:false,sample:"package Kit; requires rtl; contains Colors; end."});
@@ -80,7 +82,7 @@ async function main(){
     assert.equal(results.length,cases.length);
     await initGrammars();
     await loadGrammarsForLanguages(coverage.map(c=>c.language));
-    for(const language of ["terraform","nix","solidity","erlang","pascal","cfml","cfscript","cfquery","vbnet"]){
+    for(const language of ["terraform","nix","solidity","erlang","pascal","cfml","cfscript","cfquery","vbnet","cobol"]){
         const wasm=getParser(language).language;
         const nativeGrammar=JSON.parse(execFileSync("rust/target/release/examples/decode.exe",["--"+language+"-grammar"]));
         assert.deepEqual(nativeGrammar,{
