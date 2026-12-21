@@ -193,6 +193,13 @@ fn resolve_dirs(checkout_root: &Path, git_is_dir: bool) -> Result<(PathBuf, Path
     if !admin_dir.is_dir() {
         return Err(corrupt("administrative git directory missing"));
     }
+    // An absolute gitdir can use a Windows short name or a directory alias
+    // even when the checkout was discovered through its canonical path.
+    let admin_dir = strip_verbatim(
+        admin_dir
+            .canonicalize()
+            .map_err(|e| io("canonical gitdir", e))?,
+    );
     let common_dir = match fs::read_to_string(admin_dir.join("commondir")) {
         Ok(text) => {
             let p = Path::new(text.trim());
@@ -208,6 +215,15 @@ fn resolve_dirs(checkout_root: &Path, git_is_dir: bool) -> Result<(PathBuf, Path
     if !common_dir.is_dir() {
         return Err(corrupt("common directory missing"));
     }
+    let common_dir = if common_dir == admin_dir {
+        common_dir
+    } else {
+        strip_verbatim(
+            common_dir
+                .canonicalize()
+                .map_err(|e| io("canonical commondir", e))?,
+        )
+    };
     Ok((admin_dir, common_dir))
 }
 
@@ -401,7 +417,7 @@ mod tests {
                 id
             ));
             fs::create_dir(&dir).unwrap();
-            Fixture(dir)
+            Fixture(strip_verbatim(dir.canonicalize().unwrap()))
         }
 
         fn path(&self) -> &Path {
@@ -447,6 +463,21 @@ mod tests {
         assert_eq!(id.key.clone, git.to_string_lossy());
         assert_eq!(id.key.commit, SHA);
         assert_eq!(id.key.schema, VERSION);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn administrative_alias_shares_the_main_checkout_key() {
+        let f = Fixture::new("alias");
+        f.write("repo/.git/HEAD", &format!("{SHA}\n"));
+        f.write("repo/.git/worktrees/linked/HEAD", &format!("{SHA}\n"));
+        f.write("repo/.git/worktrees/linked/commondir", "../..\n");
+        std::os::unix::fs::symlink(f.path().join("repo"), f.path().join("alias")).unwrap();
+        f.write("linked/.git", "gitdir: ../alias/.git/worktrees/linked\n");
+        let main = discover(f.path().join("repo"), &config()).unwrap();
+        let linked = discover(f.path().join("linked"), &config()).unwrap();
+        assert_eq!(linked.key, main.key);
+        assert_eq!(linked.admin_dir, main.common_dir.join("worktrees/linked"));
     }
 
     /// Detached HEAD: HEAD holds the raw commit id.
