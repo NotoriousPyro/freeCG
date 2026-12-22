@@ -22,7 +22,7 @@ import argparse, bisect, collections, json, os, random, re, sqlite3, sys
 
 EXTENSIONS = {"java": ".java", "kotlin": ".kt .kts", "scala": ".scala .sc", "c": ".c .h", "cpp": ".c .h .cc .cpp .cxx .hh .hpp .hxx .inl .ipp",
               "objc": ".m .mm .h .c", "php": ".php", "ruby": ".rb", "go": ".go", "python": ".py .pyw", "csharp": ".cs", "vbnet": ".vb", "dart": ".dart",
-              "swift": ".swift", "rust": ".rs", "typescript": ".ts .tsx .js .jsx .mts .cts .mjs .cjs"}
+              "swift": ".swift", "rust": ".rs", "lean": ".lean", "typescript": ".ts .tsx .js .jsx .mts .cts .mjs .cjs"}
 TYPES = {"class", "struct", "interface", "enum", "trait", "type_alias", "protocol", "union", "component", "module"}
 CALLS = {"function", "method"}
 WHOLE = {"file", "module", "namespace"}
@@ -393,6 +393,8 @@ def main():
                 state = "unjudged_name"
             elif not here:
                 state = "unjudged_line"
+            elif any(u[5] == "silent" and u[3] == name for u in here):
+                state = "unjudged_name"  # notation of Lean that the compiler does not report
             elif silent(file, first, last, name, here):
                 state = "unjudged_name"
             elif args.language == "swift" and node[0] in TYPES and any(re.search(r"[\w)\]?!]\[", row) for row in text(file)[first - 1:last]) \

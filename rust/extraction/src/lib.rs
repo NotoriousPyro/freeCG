@@ -14,6 +14,7 @@ mod erlang;
 pub mod files;
 mod forms;
 pub mod header;
+mod lean;
 mod liquid;
 pub mod local;
 mod mybatis;
@@ -136,6 +137,7 @@ pub fn extract(path: &str, language: &str, content: &str) -> Result<Value, Strin
 fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Result<Value, String> {
     match language {
         "cobol" => return cobol::extract(path, content),
+        "lean" => return lean::extract(path, content, hints),
         "cfml" | "cfscript" => return cfml::extract(path, content, language),
         "vue" | "svelte" | "astro" => return sfc::extract(path, language, content),
         "pascal"

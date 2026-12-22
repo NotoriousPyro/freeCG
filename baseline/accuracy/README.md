@@ -140,6 +140,38 @@ Both rounds were on the build of commit 39fe8245, before freeCG recorded uses ou
 - Index times are from one run on a busy machine.
 - VB.NET was added later. Six projects were used to improve freeCG, three were not looked at before. Their first result was 100.00 / 99.8 (WinNUT-Client), 99.79 / 97.7 (Owl) and 99.91 / 99.0 (DiskImageTool), see [summary.json](../dotnet-audit/summary.json) of the .NET audit. freeCG leaves out most links to VB.NET values: with them it finds 9% to 60% per project, CodeGraph 49% to 89%. Nobody has read a sample by hand.
 
+## Lean
+
+Only freeCG indexes Lean 4. The file table of SpannerCG has no `.lean`, and CodeGraph 1.6.7 left out every Lean file of a test repository. So there is one column, and Lean is not in the tables above. [lean.json](lean.json) has the counts.
+
+The judge is the compiler: the `.ilean` file that it writes for each module names every constant that it resolved, with its place. "First result" is what a project gave before anyone had looked at it. Its mistakes were then used to improve freeCG, so "now" is not blind for these projects. Lean's own library and compiler were measured last, and one mistake was corrected after that.
+
+| Project | Role | Links judged | First result | Now |
+| --- | --- | --- | --- | --- |
+| Batteries | tuned | 7925 | - | 99.96 / 90.5 |
+| Aesop | tuned | 6128 | - | 100.00 / 87.0 |
+| importGraph | tuned | 1543 | - | 100.00 / 75.9 |
+| Plausible | tuned | 731 | - | 99.86 / 97.9 |
+| Mathlib, 1 of 14 files | tuned | 124917 | - | 99.58 / 91.5 |
+| Mathlib, 1 of 14 other files | held out | 135620 | 99.31 / 90.8 | 99.34 / 91.8 |
+| CSLib | held out | 26284 | 99.53 / 92.2 | 99.77 / 93.2 |
+| Verso | held out | 41244 | 98.87 / 79.0 | 99.37 / 86.2 |
+| lean4lean | held out | 22822 | 99.16 / 67.1 | 99.89 / 68.4 |
+| Lean 4.38.0-rc2 itself | held out, second round | 700899 | 99.24 / 88.3 | 99.24 / 88.4 |
+
+In each project less than 1% of the links are wrong now, but only some projects reach 90% found. What is missing is mostly `x.f` where no source file states the type of `x`: hypotheses that a tactic makes, arguments of `fun`, and variables that Lean binds by itself. lean4lean is full of these. Only elaboration finds them, so freeCG leaves them out.
+
+- Places without a constant in the `.ilean` file count as wrong if freeCG links them. Many are names in the syntax of a macro (`simp_to_model [contains]`), and some are right but not reported, such as a name in a quotation.
+- For the token of some notations, such as `𝓝`, the compiler reports nothing in any file. Links there are unjudged.
+- What `@[to_additive]` and similar attributes make has no declaration of its own. Its place is that of the declaration with the attribute.
+- Mathlib was read whole, and scored on two samples of 1 in 14 files (by SHA-1 of the path).
+- Nobody has read a sample by hand.
+
+```sh
+python baseline/accuracy/neutral.py lean REPO rows.jsonl REPO/.lake/build/lib/lean
+python baseline/accuracy/score.py lean REPO rows.jsonl freecg=baseline.sqlite --out lean-batteries.json
+```
+
 ## Run it
 
 ```sh

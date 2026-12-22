@@ -320,6 +320,15 @@
     "notes": "Native WhatsApp/tree-sitter-erlang a4edabc (ABI 14). Also .hrl, .escript and OTP .app/.app.src."
   },
   {
+    "language": "lean",
+    "extension": ".lean",
+    "native": true,
+    "reference": false,
+    "sample": "namespace Greeter\n\ndef greet (name : String) : String :=\n  s!\"Hello, {name}\"\n\nend Greeter",
+    "symbol": "greet",
+    "notes": "Lean 4, read by its own scanner without a grammar. The reference does not index it."
+  },
+  {
     "language": "terraform",
     "extension": ".tf",
     "native": true,

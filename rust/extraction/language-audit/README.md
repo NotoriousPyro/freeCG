@@ -10,6 +10,7 @@
 - v30 handles VB.NET declarations, construction, inheritance and calls.
 - v31 handles COBOL programs, paragraphs and copybooks.
 - v33 adds Objective-C and ArkTS. All 41 inventory samples now run natively. Keep fallback for unsupported syntax and parser recovery.
+- v54 adds Lean 4, which the reference does not have. [Why it has no grammar](../README.md#lean).
 - The original grammar inventory below was collected at 742a3ef.
 
 ## Evidence

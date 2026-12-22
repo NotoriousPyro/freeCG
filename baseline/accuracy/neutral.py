@@ -9,7 +9,8 @@
 python baseline/accuracy/neutral.py FORMAT REPO OUT.jsonl ORACLE...
 
 FORMAT names the audit whose oracle wrote ORACLE: jvm, clang, php, ruby, lsp (Go and
-Python), dotnet (C#, VB.NET, Dart and Swift) or rust (PREFIX=INDEX.scip). REPO is the checkout that
+Python), dotnet (C#, VB.NET, Dart and Swift), lean (directories with .ilean files) or rust
+(PREFIX=INDEX.scip). REPO is the checkout that
 the oracle read. TypeScript rows come from `ts-audit/audit.cjs --dump OUT.jsonl`.
 
 The first line of OUT holds the files that the compiler read. Each other line is one use:
@@ -30,7 +31,7 @@ compiler could not bind has no row. A note says more about a target:
 
 Names in comments are left out, also when a compiler reads references in them.
 """
-import bisect, collections, importlib.util, json, os, re, sys
+import bisect, collections, functools, importlib.util, json, os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HASH = (".py", ".pyw", ".rb", ".php", ".rake", ".gemspec", ".ru")
@@ -441,6 +442,161 @@ def rust(rows, oracles):
             if source.word(offset) == "Self" and not targets:
                 continue
             rows.named(path, offset, targets, "local" if local else "", name=source.word(offset).removeprefix("r#"))
+
+
+# Comments and texts of Lean, or a name.
+LEAN = re.compile(r"/-(?:[^-/]|-(?!/)|/(?!-)|/-(?:[^-]|-(?!/))*-/)*-/|--[^\n]*|r?\"(?:\\\\.|[^\"\\\\])*\"|((?:«[^»\n]*»|[^\W\d][\w'!?₀-₉]*)(?:\.(?:«[^»\n]*»|[^\W\d][\w'!?₀-₉]*))*)", re.S)
+
+
+def closing(text, at, pair="()"):
+    """Where the bracket at a place ends."""
+    depth = 0
+    for i in range(at, len(text)):
+        depth += (text[i] == pair[0]) - (text[i] == pair[1])
+        if not depth:
+            return i
+    return len(text)
+
+
+def lean(rows, oracles):
+    """References that the Lean compiler writes next to each module. A module is found by the end of its path."""
+    paths, modules = collections.defaultdict(list), {}
+    for folder, folders, names in os.walk(rows.repo):
+        folders[:] = [f for f in folders if not f.startswith(".")]
+        for name in names:
+            if name.endswith(".lean"):
+                path = os.path.relpath(os.path.join(folder, name), rows.repo).replace(os.sep, "/")
+                paths[name].append(path)
+    for oracle in oracles:
+        for folder, _, names in os.walk(oracle):
+            for name in names:
+                if not name.endswith(".ilean"):
+                    continue
+                with open(os.path.join(folder, name), encoding="utf-8") as f:
+                    data = json.load(f)
+                if data["version"] == 5:
+                    # Up to 4.36 the names are JSON, and those of locals have no `c`.
+                    named = [(json.loads(key).get("c"), use) for key, use in data["references"].items()]
+                    data["references"] = [x for key, use in named if key for x in ([0, key["m"], key["n"]], use)]
+                elif data["version"] != 6:
+                    sys.exit("unknown version of " + name)
+                end = data["module"].replace(".", "/") + ".lean"
+                found = [p for p in paths[end.split("/")[-1]] if p == end or p.endswith("/" + end)]
+                if found:
+                    modules[data["module"]] = min(found, key=len), data
+    plain = lambda name: re.sub(r"^_private\..*?\.0\.", "", name)
+    last = re.compile(r"(?:«[^»]*»|[^.«»])+$")
+
+    keyword = re.compile(r"\b(?:theorem|lemma|def|abbrev|instance|structure|class|alias|opaque|axiom|inductive)\s+([^\s:({\[]*[\w'!?»])")
+
+    @functools.cache
+    def declared(module, name, place):
+        path, _ = modules[module]
+        source = rows.source(path)
+        at, end = source.at(place[0] + 1, place[1]), source.at(place[2] + 1, place[3])
+        written = last.search(source.text[at:end])
+        own = last.search(plain(name)).group().strip("«»")
+        if written and re.match(r"[\w«]", written.group()):
+            at += written.start()
+            # The constructor of a structure stands at the name of the structure.
+            if own != written.group().strip("«»") and re.search(r"\b(structure|class|inductive)\s+(\w|[.«»])*$", source.text[max(0, at - 200):at]):
+                own = written.group().strip("«»")
+        # `@[to_additive]` makes a second declaration, which stands at the attribute of the first.
+        opens = source.text.rfind("@[", max(0, at - 3000), at)
+        if opens >= 0 and at - opens < closing(source.text[opens:at + 3000], 1, "[]"):
+            first = keyword.search(source.text, at, at + 3000)
+            if first and "\n\n" not in source.text[at:first.start()]:
+                at = first.start(1) + last.search(first[1]).start()
+                own = last.search(first[1]).group().strip("«»")
+        return path, *source.place(at), own
+
+    # For the token of some notations, such as `𝓝`, the compiler names no constant in any file. A
+    # row with the name behind the notation says that a link from there cannot be judged.
+    notations, silent, spoken = {}, [], set()
+    for path in {path for path, _ in modules.values()}:
+        for token, name in re.findall(r'\bnotation3?\s*(?::\w+\s*)?"\s*([^"\s]+)\s*"\s*=>\s*@?([\w.]+)[ \t]*(?:--.*)?$', rows.source(path).text, re.M):
+            notations[token] = name.split(".")[-1]
+    for module, (path, data) in modules.items():
+        rows.files.add(path)
+        source, references = rows.source(path), data["references"]
+        docs = [(m.start(), m.end()) for m in re.finditer(r"/--.*?-/", source.text, re.S)]
+        # The names in declarations are no uses either.
+        known = {(row + 1, column) for places in data["decls"].values() for row, column in [places[4:6]]}
+        for place in [v["definition"] for v in references[1::2] if v["definition"]] + [v[4:8] for v in data["decls"].values()]:
+            at, end = source.at(place[0] + 1, place[1]), source.at(place[2] + 1, place[3])
+            known |= {source.place(at + m.start()) for m in re.finditer(r"[^.«»]+", source.text[at:end])}
+        for key, found in zip(references[::2], references[1::2]):
+            local, home, name = key[0] == 1, key[1], str(key[2])
+            targets = []
+            if local:
+                targets = [(path, *source.place(source.at(found["definition"][0] + 1, found["definition"][1])), "")] if found["definition"] else []
+            elif home in modules:
+                other = modules[home][1]
+                if not hasattr(rows, "places"):
+                    rows.places = {}
+                if home not in rows.places:
+                    r = other["references"]
+                    rows.places[home] = {k[2]: v["definition"] for k, v in zip(r[::2], r[1::2]) if k[0] == 0 and k[1] == home and v["definition"]}
+                    for k, v in other["decls"].items():
+                        rows.places[home].setdefault(k, v[4:8])
+                place = rows.places[home].get(name)
+                if not place:
+                    # `T.mk`, `T.rec`, `f.eq_1` and such, which the compiler makes for a declaration.
+                    # `T.ext_iff` and `f_assoc` come from the theorem without the end of the name.
+                    short = re.sub(r"_(iff|assoc)$", "", name)
+                    name = short if short != name and rows.places[home].get(short) else name.rpartition(".")[0]
+                    place = rows.places[home].get(name)
+                    if not place:
+                        # `f.induct` is made by the first module that uses it.
+                        if not hasattr(rows, "everywhere"):
+                            rows.everywhere = collections.defaultdict(list)
+                            for at, (_, every) in modules.items():
+                                for k in every["decls"]:
+                                    rows.everywhere[k].append(at)
+                        if len(rows.everywhere.get(name, ())) == 1:
+                            home = rows.everywhere[name][0]
+                            place = modules[home][1]["decls"][name][4:8]
+                if place:
+                    targets = [declared(home, name, tuple(place[:4]))]
+            for use in found["usages"]:
+                at, end = source.at(use[0] + 1, use[1]), source.at(use[2] + 1, use[3])
+                if any(a <= at < b for a, b in docs[max(0, bisect.bisect(docs, (at,)) - 1):][:1]):
+                    continue  # `{cite "key"}` in a comment
+                text = source.text[at:end]
+                written = last.search(text)
+                if written:
+                    at += written.start()
+                line, column = source.place(at)
+                known.add((line, column))
+                if text in notations and targets:
+                    spoken.add(text)
+                rows.use(path, line, line, column, (written.group() if written else text).strip("«»"), targets, "local" if local else "")
+        # The compiler lists every constant that it finds in a name, but no variables. So a name without
+        # a constant is a variable, a word of a tactic or a namespace, and a link from it is wrong. In
+        # a quotation and in the few commands that only define syntax it says nothing.
+        quoted = [(m.start(), at) for m in re.finditer(r"`\(", source.text) for at in [closing(source.text, m.end() - 1)]]
+        for m in LEAN.finditer(source.text):
+            if not m[1] or any(a <= m.start() < b for a, b in quoted):
+                continue
+            line = source.line(m.start())
+            if m[1] in notations and source.place(m.start(1)) not in known:
+                silent.append((m[1], path, line, source.place(m.start(1))[1]))
+            if re.match(r"\s*(local |scoped )*(open|export|namespace|end|section|syntax|macro|macro_rules|elab|notation3?|infix[lr]?|prefix|postfix|attribute|@\[|deriving)\b", source.text[source.starts[line - 1]:m.end()] + " "):
+                continue
+            for part in re.finditer(r"«[^»]*»|[^.«»]+", m[1]):
+                place = source.place(m.start(1) + part.start())
+                if place not in known:
+                    rows.use(path, line, *place, part.group().strip("«»"), [], "local")
+        # An import is a link to a file.
+        for number, row in enumerate(source.text.split("\n"), 1):
+            if match := re.match(r"\s*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?([\w.«»]+)", row):
+                name = match[1].replace("«", "").replace("»", "")
+                if name in modules or any(p == name.replace(".", "/") + ".lean" for p in paths[name.split(".")[-1] + ".lean"]):
+                    file = modules[name][0] if name in modules else name.replace(".", "/") + ".lean"
+                    rows.use(path, number, number, match.start(1), name.split(".")[-1], [(file, 1, 0, "")], "include")
+    for token, path, line, column in silent:
+        if token not in spoken:
+            rows.use(path, line, line, column, notations[token], [], "silent")
 
 
 if __name__ == "__main__":
