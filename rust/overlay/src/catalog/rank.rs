@@ -14,11 +14,11 @@ macro_rules! regex {
     }};
 }
 
-pub(super) fn units(s: &str) -> usize {
+pub fn units(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
-fn token(raw: &str) -> String {
+pub(super) fn token(raw: &str) -> String {
     raw.to_lowercase()
         .chars()
         .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
@@ -112,40 +112,123 @@ pub fn is_test_file(path: &str) -> bool {
             .any(|d| lower.contains(&format!("/{d}/")) || lower.starts_with(&format!("{d}/")))
 }
 
-pub(super) fn path_bonus(path: &str, query: &str, projects: &HashSet<String>) -> f64 {
-    let lower = path.to_lowercase();
-    // path.dirname gives "." for a bare file name.
-    let (dir, file) = lower.rsplit_once('/').unwrap_or((".", &lower));
-    let all: Vec<&str> = query.split_whitespace().collect();
-    if all.is_empty() {
-        return 0.0;
-    }
-    let mut words: Vec<&str> = all
-        .iter()
-        .copied()
-        .filter(|w| !projects.contains(&token(w)))
-        .collect();
-    if words.is_empty() {
-        words = all;
-    }
-    let mut score = 0.0;
-    for word in words {
-        let terms = search_terms(word);
-        let within = |s: &str| terms.iter().any(|t| s.contains(t.as_str()));
-        if within(file) {
-            score += 10.0;
+/// `scorePathRelevance` for one query. Splitting the query once matters when
+/// hundreds of paths are scored against a long question.
+pub struct Paths {
+    words: Vec<Vec<String>>,
+    tests: bool,
+}
+
+impl Paths {
+    pub fn new(query: &str, projects: &HashSet<String>) -> Self {
+        let all: Vec<&str> = query.split_whitespace().collect();
+        let mut words: Vec<&str> = all
+            .iter()
+            .copied()
+            .filter(|w| !projects.contains(&token(w)))
+            .collect();
+        if words.is_empty() {
+            words = all;
         }
-        if within(dir) {
-            score += 5.0;
-        } else if within(&lower) {
-            score += 3.0;
+        Self {
+            words: words.into_iter().map(search_terms).collect(),
+            tests: words_about_tests(query) || query.trim().is_empty(),
         }
     }
+
+    pub fn score(&self, path: &str) -> f64 {
+        let lower = path.to_lowercase();
+        // path.dirname gives "." for a bare file name.
+        let (dir, file) = lower.rsplit_once('/').unwrap_or((".", &lower));
+        let mut score = 0.0;
+        for terms in &self.words {
+            let within = |s: &str| terms.iter().any(|t| s.contains(t.as_str()));
+            if within(file) {
+                score += 10.0;
+            }
+            if within(dir) {
+                score += 5.0;
+            } else if within(&lower) {
+                score += 3.0;
+            }
+        }
+        if !self.tests && is_test_file(path) {
+            score -= 15.0;
+        }
+        score
+    }
+}
+
+/// Whether test files are wanted.
+pub fn words_about_tests(query: &str) -> bool {
     let query = query.to_lowercase();
-    if !query.contains("test") && !query.contains("spec") && is_test_file(path) {
-        score -= 15.0;
+    query.contains("test") || query.contains("spec")
+}
+
+/// `getStemVariants` for a lowercase word, in the same order.
+pub fn stems(word: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut add = |s: String| {
+        if s.len() >= 3 && s != word && !out.contains(&s) {
+            out.push(s);
+        }
+    };
+    let doubled = |base: &str| {
+        let b = base.as_bytes();
+        b.len() >= 2 && b[b.len() - 1] == b[b.len() - 2]
+    };
+    let long = word.len();
+    if let Some(base) = word.strip_suffix("ing").filter(|_| long > 5) {
+        add(base.into());
+        add(format!("{base}e"));
+        if doubled(base) {
+            add(base[..base.len() - 1].into());
+        }
     }
-    score
+    if (word.ends_with("tion") || word.ends_with("sion")) && long > 5 {
+        add(word[..long - 3].into());
+    }
+    if let Some(base) = word.strip_suffix("ment").filter(|_| long > 6) {
+        add(base.into());
+    }
+    if long > 4 {
+        if let Some(base) = word.strip_suffix("ies") {
+            add(format!("{base}y"));
+        } else if let Some(base) = word.strip_suffix("es") {
+            add(base.into());
+        } else if word.ends_with('s') && !word.ends_with("ss") {
+            add(word[..long - 1].into());
+        }
+        if word.ends_with("ed") && !word.ends_with("eed") {
+            add(word[..long - 1].into());
+            add(word[..long - 2].into());
+            if word.ends_with("ied") && long > 5 {
+                add(format!("{}y", &word[..long - 3]));
+            }
+        }
+        if let Some(base) = word.strip_suffix("er") {
+            add(base.into());
+            add(format!("{base}e"));
+            if doubled(base) {
+                add(base[..base.len() - 1].into());
+            }
+        }
+    }
+    out
+}
+
+/// `extractSearchTerms` with stems after the words.
+pub fn stemmed_terms(query: &str) -> Vec<String> {
+    let mut out = search_terms(query);
+    let mut seen: HashSet<String> = out.iter().cloned().collect();
+    for i in 0..out.len() {
+        for stem in stems(&out[i]) {
+            if !stop_word(&stem) && seen.insert(stem.clone()) {
+                out.push(stem);
+            }
+        }
+    }
+    out
 }
 
 pub(super) fn name_bonus(name: &str, query: &str) -> f64 {
@@ -274,6 +357,9 @@ mod tests {
         assert_eq!(name_bonus("cache_user_get", "getUser"), 15.0);
         assert_eq!(name_bonus("forgetful", "get"), 10.0);
         let none = HashSet::new();
+        let path_bonus = |path: &str, query: &str, projects: &HashSet<String>| {
+            Paths::new(query, projects).score(path)
+        };
         assert_eq!(path_bonus("src/auth/session.ts", "session", &none), 13.0);
         assert_eq!(
             path_bonus("src/auth/session.ts", "authSession", &none),
@@ -296,6 +382,20 @@ mod tests {
             ]
         );
         assert!(is_test_file("src/FooTest.kt") && !is_test_file("src/latest.kt"));
+    }
+
+    #[test]
+    fn stems_like_the_reference() {
+        assert_eq!(stems("running"), ["runn", "runne", "run"]);
+        assert_eq!(stems("eviction"), ["evict"]);
+        assert_eq!(stems("entries"), ["entry"]);
+        assert_eq!(stems("carried"), ["carrie", "carri", "carry"]);
+        assert_eq!(stems("getter"), ["gett", "gette", "get"]);
+        assert!(stems("class").is_empty());
+        assert_eq!(
+            stemmed_terms("caching indexes"),
+            ["caching", "indexes", "cach", "cache", "index"]
+        );
     }
 
     #[test]
