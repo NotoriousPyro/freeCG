@@ -18,7 +18,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 |07 PostgreSQL|Graph gate verified|Rust bulk import, pooled reads, scoped discovery, rollback, restart and indexed lookups passed on 17.12. Ordered search differs in 5 of 14 cases. See rust/postgres/README.md|
 |08 Team API|Local fixture gate verified|Authenticated loopback queries, bounded edges, opt-in source, approved Git commits, retry, rollback, revocation and four sessions passed. See rust/server/README.md and baseline/network.json. No public deployment or sustained capacity claim|
 |09 Sync|Local fixture gate verified|Full 126,121 application bytes, one-file delta 63,198, unchanged 482. Drop, corruption, revocation, offline restart, rollback, private overlay rebase and clean TypeScript graph parity passed. See rust/sync/README.md and baseline/sync.json. Whole graph in memory, manual retention, native overlay limits|
-|10 Extraction|Active|Whole-repository comparison exposed larger gaps than the 218-file audit. [Results and next steps](#goal-10-extraction)|
+|10 Extraction|Active|TypeScript, Rust, frameworks and run-time dispatch are done. Other languages still miss links. [Results and next steps](#goal-10-extraction)|
 |11 Native CLI and MCP|Active|Native CLI, MCP server, migration and release archives work locally. The explore tool is ported. [Details](#goal-11-native-cli-and-mcp)|
 |12 Release readiness|Pending|09 through 11, then paired CSR on/off across local and server workloads (baseline/DECISIONS.md) and full release checks|
 
@@ -40,19 +40,15 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 ### Whole repository
 
-`python baseline/whole_graph.py` compares all 896 files of this repository, tests and Rust included. Counts are for one commit and change with the source.
+`python baseline/whole_graph.py` compares every indexed file of a repository with the reference. A missing edge is a difference, not a defect: compilers show that about 4 in 10 TypeScript and nearly half of the Rust edges of the reference are wrong. Parity is therefore judged against compilers, and by what only the reference gets right.
 
-| Source | Reference edges | Missing in Rust | Extra in Rust |
-|---|---|---|---|
-| TypeScript | 45,628 | 14,146 | 124 |
-| Rust | 20,558 | 13,345 | 152 |
-| Python | 1,069 | 232 | 18 |
-
-- Most missing TypeScript edges are errors in the reference. 8,322 of them link Vitest's `expect` to a Rust method of that name.
+- In TypeScript the reference gets 14 edges right that native lacks, out of about 22,000 confirmed ones. `baseline/ts-audit/audit.cjs` lists them.
+- Of the reference's 15,254 nodes, 19 are missing. 11 are routes that it reads from comments and strings. The rest are in C and C++ fixtures.
+- **Open:** type references, inheritance, constructors and typed receivers in Java, Kotlin, Scala, C#, Swift, Dart, Go, Python, C, C++, Objective-C, PHP and Ruby. Work on each family is under way with a compiler or analyser as the judge.
 - **TypeScript and JavaScript edges** follow declared types, inferred results, imports and CommonJS exports. The [compiler audit](baseline/ts-audit/summary.json) of this repository found 99.98% precision and 99.85% recall, up from 90.2% and 90.5%. The reference had 57.9% and 94.8%. On three public projects precision was at least 99.96% and recall 86% to 97%. The main gaps are callback parameters typed only by context, and overloads. Indexing may be slightly slower: 6.33 s to 6.83 s by median over 8 pairs on a busy machine.
 - **Run-time dispatch** is ported: callbacks, events, interfaces, components, stores, job queues and C function pointers. [19 fixture projects](baseline/synthesizers.json) are compared with the reference, and each remaining difference has a reason in its fixture.
 - **Rust edges** now follow imports, workspace crates, declared types, fields and generics. The [rust-analyzer audit](baseline/rust-audit/summary.json) of this repository found no wrong edge and 99.9% of the expected ones. The reference had 53.8% precision and 83.5% recall. On 28 published crates not used for tuning, the first blind runs gave 99.4% and 94.2% precision with 87% and 92% recall. After fixes, precision there was 99.8% or more, but those figures are no longer blind. Crate names are guessed from directories.
-- Framework routes are done for the JavaScript and server frameworks listed in [the extraction checks](rust/extraction/README.md#frameworks). The table above predates them.
+- Framework routes are done for the JavaScript and server frameworks listed in [the extraction checks](rust/extraction/README.md#frameworks).
 
 ### Verified differences
 
@@ -85,7 +81,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 ## Goal 11. Native CLI and MCP
 
-- **MCP server.** `freecg mcp` serves explore, search, callers, callees, impact, node, files and status. Against the reference on this repository, 34 of 50 answers were identical, including all 12 searches. The other 16 follow from the graph differences above.
+- **MCP server.** `freecg mcp` serves explore, search, callers, callees, impact, node, files and status. Against the reference on this repository, 36 of 108 answers were identical, including all 12 searches. 54 of the 72 others are explore, whose logic matches on an equal graph. The rest were not examined one by one: the two graphs differ, mostly by wrong edges of the reference.
 - **Explore.** On the reference's own graph, 241 of 241 fixed queries and 1,453 of 1,460 random ones were identical. The other 7 show one more source line, because the shorter product name leaves room under the size limit. A sentence corrected since then is also shorter, so 4 of 58 built-in queries now show one to three extra lines. Median latency there was 47 ms against 148 ms. On the native graph most answers still differ because edges are missing. After uncommitted edits, results with equal scores can come in a different order than after a commit.
 - **Latency.** Warm calls on an unchanged checkout took a median of 1.9 ms, against 2.3 ms for the reference with its file watcher off. Without the native watcher every call rescans the checkout, about 140 ms on this Windows machine. An answer after an edit took about 1.3 s with other builds running.
 - **Freshness.** 80 edits, each followed at once by a query, gave no stale answer. The integration test covers an edit, a merge conflict, a new commit and a linked worktree.
