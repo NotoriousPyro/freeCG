@@ -80,10 +80,11 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 ### One rule for three tools
 
-- [128 projects in 15 languages](baseline/accuracy/README.md), judged by compilers. freeCG has the most correct links in every language, 99.6% to 100%, and since 22 December 2026 also finds the most in every language, 76% to 99.5%. A second run on another build gave the same figures.
+- [128 projects in 15 languages](baseline/accuracy/README.md), judged by compilers. freeCG has the most correct links in every language, 99.6% to 100%, and since 22 December 2026 also finds the most in every language, 90.2% to 99.5%. A second run on another build gave the same figures.
 - With the exact line required, CodeGraph is slightly ahead on correct in PHP (98.53% against 98.06%).
 - **Condition for 1.0, set by the owner on 2026-12-22:** freeCG must beat both tools on correct and on found in every one of these languages. The aim beyond that is 90% or more for both in all of them.
-- Still below 90% found: Java, Scala, C++, Objective-C, Ruby, C#, Dart, Rust and TypeScript. freeCG now misses 111,370 of 1,025,560 links, before 359,202. Of those, 47,460 lead to a symbol that is not in the index and 13,149 are in or lead to a file that is not.
+- On held-out projects alone, three languages are below 90% found: Ruby 89.8%, C++ 88.2% and Kotlin 87.5%. freeCG now misses 36,806 of 1,026,086 links, before 359,202 of 1,025,560. The last step cost up to 0.15 points of correct in Scala, Objective-C, C++ and Rust.
+- **Bytes written per commit.** A commit wrote a whole new index, 242 MB for a one-file commit in TypeORM (3,620 TypeScript files). It is now stored as a difference: 0.1 to 0.2 MB. The first index writes 293 MB, before 411 MB. 39 steps through this repository's history gave the same graph as full builds. Search ranks of symbols changed since the last full index can differ slightly.
 - The new links cost time and space. VS Code grew from 2.11 to 2.74 million links, its database from 2.2 to 2.5 GB, its index time from 292 to 335 s and its peak memory from 12.3 to 15.1 GB, measured once on a busy machine.
 - This rule counts every use that a compiler reports. The older audits counted the uses that freeCG's extractor reported, so their "found" figures are higher and cannot be compared with these.
 

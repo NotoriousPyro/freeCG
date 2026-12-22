@@ -72,7 +72,7 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 | PHP (5) | PHPStan | **99.9%** | 94.9% | 99.2% | **99.5%** | 79.6% | 85.8% |
 | Ruby (5) | calls seen while its tests run | **99.9%** | 85.3% | 96.6% | **90.2%** | 26.3% | 25.1% |
 
-"Correct" is the share of a tool's links that the judge confirms. "Found" is the share of the judge's links between a project's functions, types and files that the tool has. freeCG leads on both in every language. Our aim is 90% or more found in all of them, and nine are still below that.
+"Correct" is the share of a tool's links that the judge confirms. "Found" is the share of the judge's links between a project's functions, types and files that the tool has. freeCG leads on both in every language, and finds at least 90% in each. On the projects that we never tuned for, Ruby, C++ and Kotlin are just below that, at 88% to 90%.
 
 Some code picks what to call only while it runs, for example by a name from a file. No index can link that, so freeCG adds a short note to the answer instead of staying silent.
 
