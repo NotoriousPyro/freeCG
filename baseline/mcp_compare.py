@@ -105,6 +105,9 @@ def ask(server, tool, params):
 
 def lines(text):
     """Numbered source stays as it is. Other lines lose the product name."""
+    # The native server never serves files that are not checked out, and says so.
+    text = text.replace(" — from your working tree where it matches the index, and from the indexed as-built copy for files not checked out here.",
+                        ", read from your working tree, uncommitted edits included.")
     return [line if re.match(r"\d+\t", line) else line.replace("spannercg_", "freecg_").replace("SpannerCG", "freeCG")
             for line in text.split("\n")]
 

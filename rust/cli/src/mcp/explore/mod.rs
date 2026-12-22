@@ -30,7 +30,7 @@ const CEILING: usize = 25_000;
 /// Stands for the summary until the last cut. It is as long as the marker of
 /// the reference, since lengths decide what fits.
 const SUMMARY: &str = "[[freecg-explore-summary---]]";
-const VERBATIM: &str = "> The code below is the **verbatim source** of these files, line-numbered and byte-for-byte identical to what the Read tool returns — from your working tree where it matches the index, and from the indexed as-built copy for files not checked out here. It is NOT a summary, outline, or stale cache. Treat each block as a Read you have already performed: do not Read a file shown here.";
+const VERBATIM: &str = "> The code below is the **verbatim source** of these files, line-numbered and byte-for-byte identical to what the Read tool returns, read from your working tree, uncommitted edits included. It is NOT a summary, outline, or stale cache. Treat each block as a Read you have already performed: do not Read a file shown here.";
 
 /// Callers and callees of the entry points, in files that are already part of
 /// the result. A method that joins two named symbols matches no search.

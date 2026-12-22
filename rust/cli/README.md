@@ -24,12 +24,13 @@ The server uses the client's workspace folder, or `--repo DIR`. Every tool also 
 
 | Tool | Answers |
 | --- | --- |
+| `freecg_explore` | A question, or symbol and file names: line-numbered source grouped by file, the call path between named symbols, dependents and the tests that reach them |
 | `freecg_search` | Symbols by name, ranked as in the reference |
 | `freecg_node` | A symbol with source, callers and callees, or a file with its dependents |
 | `freecg_callers`, `freecg_callees`, `freecg_impact` | Call relationships and what a change affects |
 | `freecg_files`, `freecg_status` | Project layout, index size, incomplete files |
 
-Names map to the reference by prefix: `spannercg_search` is `freecg_search`.
+Names map to the reference by prefix: `spannercg_search` is `freecg_search`. `freecg_explore` has no `repo` parameter, attached graphs or drift notices.
 
 ## Use it from a shell
 
