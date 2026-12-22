@@ -26,8 +26,32 @@ use std::{
     sync::atomic::{AtomicBool, AtomicU64, Ordering},
 };
 
+/// How edges of the committed baseline are read.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Traversal {
+    #[default]
+    Direct,
+    /// Experimental. Reads SQLite until the snapshot is ready.
+    Csr,
+    /// Like `Csr`, but opening a workspace waits for the snapshot.
+    CsrWait,
+}
+
+impl std::str::FromStr for Traversal {
+    type Err = ();
+    fn from_str(name: &str) -> Result<Self, ()> {
+        match name {
+            "direct" => Ok(Self::Direct),
+            "csr" => Ok(Self::Csr),
+            "csr-wait" => Ok(Self::CsrWait),
+            _ => Err(()),
+        }
+    }
+}
+
 pub struct Workspace {
     cache: PathBuf,
+    traversal: Traversal,
     checkout: Checkout,
     pub root: PathBuf,
     pub head: String,
@@ -53,7 +77,12 @@ fn explain(step: &str, e: Error) -> String {
 impl Workspace {
     /// Index the checkout containing `repo`, reusing the committed baseline of
     /// any linked worktree at the same commit.
-    pub fn open(cache: &Path, repo: &Path, cancel: &AtomicBool) -> Result<Self, String> {
+    pub fn open(
+        cache: &Path,
+        repo: &Path,
+        traversal: Traversal,
+        cancel: &AtomicBool,
+    ) -> Result<Self, String> {
         let extractor = Extractor::Recovering;
         let fail = |e| explain("Git checkout", e);
         let root = discover(repo, &Value::Null).map_err(fail)?.checkout_root;
@@ -94,9 +123,15 @@ impl Workspace {
         let checkout = Checkout::open(&root, &git.checkout_root, &git.checkout_root, &config)
             .and_then(|c| c.with_project(extractor, project.clone()))
             .map_err(|e| explain("open", e))?;
+        let checkout = match traversal {
+            Traversal::Direct => checkout,
+            Traversal::Csr => checkout.with_csr(false),
+            Traversal::CsrWait => checkout.with_csr(true),
+        };
         let catalog = current(&checkout, &git.checkout_root, cancel)?;
         Ok(Self {
             cache: cache.into(),
+            traversal,
             checkout,
             head: git.head,
             root: git.checkout_root,
@@ -112,7 +147,7 @@ impl Workspace {
     /// scans even if the file watcher saw no change.
     pub fn refresh(&mut self, force: bool, cancel: &AtomicBool) -> Result<(), String> {
         if Project::load(&self.root) != self.project {
-            *self = Self::open(&self.cache, &self.root, cancel)?;
+            *self = Self::open(&self.cache, &self.root, self.traversal, cancel)?;
             return Ok(());
         }
         #[cfg(windows)]
@@ -141,7 +176,7 @@ impl Workspace {
             }
             // HEAD moved, so a different baseline applies.
             Err(Error::WrongView) => {
-                *self = Self::open(&self.cache, &self.root, cancel)?;
+                *self = Self::open(&self.cache, &self.root, self.traversal, cancel)?;
                 Ok(())
             }
             Err(e) => Err(explain("sync", e)),

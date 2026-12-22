@@ -91,4 +91,11 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - **Packaging.** [The release workflow](.github/workflows/freecg-release.yml) builds Windows, Linux and macOS archives, installs each into a clean directory with only Git on PATH and publishes on a version tag. The inherited npm workflow does nothing in this repository.
 - **Server mode** lists, searches and reads nodes and calls over the authenticated loopback service. Results matched direct server replies. Denied grants, wrong generations and hostile replies failed without printing a token.
 - **Offline mode** fetched a full graph and a delta, then answered queries without a token after access was revoked. Private checkout edits and rollback passed. These network checks run on Windows only.
-- **Remaining** work includes replaying captured agent sessions and faster updates after an edit.
+- **Agent sessions.** Two agents answered ten questions about this code through the reference, which gave [106 recorded calls](baseline/agent-sessions). Replayed, 23 answers were identical. Most others contain different edges. Both agents had reported missing or false callers in the reference. The three cases checked were right natively: callers of `Catalog::search`, callers of `searchNodes` and the impact of `rank`. p95 was 183 and 268 ms, against 845 and 700 ms, with other builds running.
+- **Where explore spends its time.** On a busy machine, edge reads were about 10% of a call. Finding candidates took 55%, flow 24%, ranking 5% and text 6%. `baseline/explore_profile.py` repeats this.
+- **Remaining** work includes faster updates after an edit and the list of what still depends on TypeScript.
+
+## Goal 12. Benchmarks and release
+
+- **CSR** can be switched on with `freecg mcp --traversal csr`. The default stays SQLite. Trial runs gave identical answers in all modes, including a one-file edit and two dirty worktrees. `freecg_status` reports how many reads each backend served. Timings on a quiet machine are still to come from `baseline/traversal_bench.py`. PostgreSQL has no such switch yet.
+- **Large repositories are a problem.** VS Code (21,743 files, 16,868 indexed) took 7 minutes and peaked at 12 GB with other builds running. Most of that was link resolution on one thread. This must improve before 1.0.

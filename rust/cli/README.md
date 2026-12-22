@@ -30,6 +30,8 @@ The server uses the client's workspace folder, or `--repo DIR`. Every tool also 
 | `freecg_callers`, `freecg_callees`, `freecg_impact` | Call relationships and what a change affects |
 | `freecg_files`, `freecg_status` | Project layout, index size, incomplete files |
 
+`--traversal csr` is experimental. It reads the call graph of the committed baseline from a snapshot in memory, which costs memory and is not known to be faster overall. `freecg_status` shows how often it was used.
+
 Names map to the reference by prefix: `spannercg_search` is `freecg_search`. `freecg_explore` has no `repo` parameter, attached graphs or drift notices.
 
 ## Use it from a shell

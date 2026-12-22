@@ -8,6 +8,7 @@
 //! cache is shared by writers. Every checkout has its own WAL database.
 use super::{check, key, populate, projection::NativeGraph, storage, Digests, OverlayReader};
 use freecg_contracts::{Direction, Error, Id, Reader, Result, View};
+use freecg_csr::{Layer, Usage};
 pub use freecg_extraction::local::Extractor;
 use freecg_sqlite::SqliteReader;
 use freecg_worktrees::{
@@ -40,6 +41,7 @@ pub struct Checkout {
     _pin: Option<Pin>,
     inventory: Inventory,
     base: Arc<SqliteReader>,
+    csr: Option<Arc<Layer<SqliteReader>>>,
     private: PathBuf,
     seen: Mutex<inventory::Seen>,
     known: OnceLock<Digests>,
@@ -57,6 +59,7 @@ pub struct Snapshot {
     /// Content digests of every indexed file in this view.
     pub files: Inventory,
     pub(crate) base: Arc<SqliteReader>,
+    pub(crate) csr: Option<Arc<Layer<SqliteReader>>>,
     pub(crate) overlay: Option<OverlayReader<'static>>,
 }
 
@@ -64,8 +67,16 @@ impl Snapshot {
     pub fn reader(&self) -> &dyn Reader {
         match &self.overlay {
             Some(r) => r,
-            None => &*self.base,
+            None => match &self.csr {
+                Some(layer) => &**layer,
+                None => &*self.base,
+            },
         }
+    }
+
+    /// Use of the CSR snapshot, or `None` if this view always reads SQLite.
+    pub fn traversal(&self) -> Option<Usage> {
+        self.csr.as_ref().map(|layer| layer.usage())
     }
 }
 
@@ -387,6 +398,7 @@ impl Checkout {
             inventory: pin.files.clone(),
             _pin: Some(pin),
             base: Arc::new(base),
+            csr: None,
             private,
             seen: Mutex::default(),
             known: OnceLock::new(),
@@ -419,6 +431,7 @@ impl Checkout {
             _pin: None,
             inventory,
             base: Arc::new(base),
+            csr: None,
             private,
             seen: Mutex::default(),
             known: OnceLock::new(),
@@ -437,6 +450,26 @@ impl Checkout {
         self.extractor = extractor;
         self.project = project;
         Ok(self)
+    }
+
+    /// Read edges of the shared baseline from a CSR snapshot next to it. Without
+    /// `wait`, SQLite answers until the snapshot is ready.
+    pub fn with_csr(mut self, wait: bool) -> Self {
+        let name = format!("csr-{}.bin", hash(key(self.base.view())));
+        self.csr = Some(Layer::start(
+            self.base.clone(),
+            self.root.join(name),
+            |base, cancel| base.ids(cancel),
+            wait,
+        ));
+        self
+    }
+
+    fn graph(&self) -> Arc<dyn Reader> {
+        match &self.csr {
+            Some(layer) => layer.clone(),
+            None => self.base.clone(),
+        }
     }
 
     pub fn path(&self) -> &Path {
@@ -529,7 +562,7 @@ impl Checkout {
     }
 
     fn recover(&self, view: &View, cancel: &AtomicBool) -> Result<OverlayReader<'static>> {
-        let reader = OverlayReader::pin(database(&self.private)?, self.base.clone(), view)?;
+        let reader = OverlayReader::pin(database(&self.private)?, self.graph(), view)?;
         {
             let db = reader.db.lock().map_err(storage)?;
             let sum: String = db
@@ -597,6 +630,7 @@ impl Checkout {
                 degraded: self.degraded(&files)?,
                 files,
                 base: self.base.clone(),
+                csr: self.csr.clone(),
                 overlay: None,
             });
         }
@@ -650,7 +684,7 @@ impl Checkout {
                 // Freeing the parsed graph takes longer than writing the delta.
                 std::thread::spawn(move || drop((decoded, native)));
                 let reader = if volatile {
-                    OverlayReader::pin(db, self.base.clone(), &view)?
+                    OverlayReader::pin(db, self.graph(), &view)?
                 } else {
                     self.recover(&view, cancel)?
                 };
@@ -681,6 +715,7 @@ impl Checkout {
             degraded: self.degraded(&files)?,
             files,
             base: self.base.clone(),
+            csr: self.csr.clone(),
             overlay: Some(overlay),
         })
     }

@@ -7,6 +7,9 @@
 //! Experimental immutable CSR. The caller supplies the complete ID inventory,
 //! including isolated nodes. Reader cannot detect omitted disconnected components.
 use freecg_contracts::{Direction, Edge, Error, Id, Node, Reader, Result, View};
+mod layer;
+pub use layer::{Layer, Usage};
+
 use std::{
     collections::HashMap,
     fs,
@@ -327,6 +330,7 @@ impl Reader for Csr {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::sync::Arc;
     static RUN: AtomicBool = AtomicBool::new(false);
 
     struct Scan(View, Vec<Edge>);
@@ -383,6 +387,57 @@ mod tests {
             provenance: Some("local".into()),
         }
     }
+    #[test]
+    fn layer_uses_the_snapshot_and_falls_back() {
+        let dir = std::env::temp_dir().join(format!("freecg-layer-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("g.bin");
+        let ids = || vec!["a".to_string(), "b".into()];
+        let scan = Arc::new(Scan(view(), vec![edge("a", "b")]));
+        let read = |layer: &Layer<Scan>| {
+            for d in [Direction::Incoming, Direction::Outgoing] {
+                assert_eq!(
+                    layer.edges(&ids(), d, &RUN).unwrap(),
+                    scan.edges(&ids(), d, &RUN).unwrap()
+                );
+            }
+            let u = layer.usage();
+            (u.state, u.fast, u.direct)
+        };
+        let start = |ids| Layer::start(scan.clone(), path.clone(), move |_, _| ids, true);
+        assert_eq!(read(&start(Ok(ids()))), ("built", 2, 0));
+        // A saved snapshot needs no ID list.
+        assert_eq!(read(&start(Err(Error::Corrupt))), ("loaded", 2, 0));
+        fs::write(&path, b"damaged").unwrap();
+        assert_eq!(read(&start(Err(Error::Corrupt))), ("failed", 0, 2));
+        assert_eq!(read(&start(Ok(ids()))), ("built", 2, 0));
+        assert_eq!(read(&start(Err(Error::Corrupt))), ("loaded", 2, 0));
+
+        // Reads never wait for a build on another thread.
+        let (go, gate) = std::sync::mpsc::channel::<()>();
+        fs::remove_file(&path).unwrap();
+        let layer = Layer::start(
+            scan.clone(),
+            path.clone(),
+            move |_, _| {
+                gate.recv().unwrap();
+                Ok(vec!["a".into(), "b".into()])
+            },
+            false,
+        );
+        assert_eq!(read(&layer), ("building", 0, 2));
+        go.send(()).unwrap();
+        while layer.usage().state == "building" {
+            std::thread::yield_now();
+        }
+        assert_eq!(read(&layer), ("built", 2, 2));
+        while Arc::strong_count(&layer) > 1 {
+            std::thread::yield_now();
+        }
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn hub_and_parallel_sites_round_trip() {
         let mut ids: Vec<_> = (0..1200).map(|i| i.to_string()).collect();
