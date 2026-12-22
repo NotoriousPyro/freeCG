@@ -255,8 +255,12 @@ pub use langs::grammar_for;
 
 /// Line, UTF-16 column, local receiver, initializer callee, await flag, relative module and nested declaration line.
 pub type FactorySite = (u32, u32, String, String, bool, Option<String>, Option<u32>);
+/// Line, UTF-16 column, name, kind of reference and shape, see `tsjs/factory/shape.rs`.
+pub type Use = (u32, u32, String, &'static str, String);
 #[derive(Default)]
 pub struct ScriptHints {
+    /// Uses of names, also those that the extraction tables do not have.
+    pub uses: Vec<Use>,
     pub factories: Vec<FactorySite>,
     pub collection_calls: Vec<(u32, u32, String)>,
     pub parameter_calls: Vec<(u32, u32, String)>,

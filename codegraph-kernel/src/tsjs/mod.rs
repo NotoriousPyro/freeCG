@@ -242,7 +242,7 @@ fn walk_tree(
         let root = tree.root_node();
         hints.parameter_calls.clear();
         hints.factories = factory::factories(
-            root, source, &mut hints.parameter_calls, &mut hints.collection_calls,
+            root, source, &mut hints.parameter_calls, &mut hints.collection_calls, &mut hints.uses,
         );
         hints.default_export = None;
         hints.inline_default = false;

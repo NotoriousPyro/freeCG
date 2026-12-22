@@ -12,6 +12,7 @@ use tree_sitter::Node;
 
 mod evidence;
 mod shape;
+mod uses;
 
 const MAX_NODES: usize = 250_000;
 const MAX_DEPTH: usize = 256;
@@ -440,8 +441,10 @@ pub(super) fn factories<'a>(
     source: &'a str,
     parameters: &mut Vec<(u32, u32, String)>,
     collection_calls: &mut Vec<(u32, u32, String)>,
+    uses: &mut Vec<crate::Use>,
 ) -> Vec<crate::FactorySite> {
     collection_calls.clear();
+    uses.clear();
     if root.descendant_count() > MAX_NODES {
         return Vec::new();
     }
@@ -457,6 +460,7 @@ pub(super) fn factories<'a>(
     let mut spaces = Vec::new();
     let mut returns: HashMap<usize, Vec<(usize, Option<Node>)>> = HashMap::new();
     let mut fields = HashMap::new();
+    let mut opened = HashMap::new();
     // Retain only the active ancestor chain. A wide block needs no
     // pending sibling buffer, and declarators can read their parent directly.
     let mut cursor = root.walk();
@@ -545,7 +549,9 @@ pub(super) fn factories<'a>(
                 scopes[scope].var_scope
             };
             let this = match kind {
-                "method_definition" | "public_field_definition" | "field_definition" => owner(&ancestors, node),
+                "method_definition" | "public_field_definition" | "field_definition" => {
+                    owner(&ancestors, node)
+                }
                 "arrow_function" => scopes[scope].this,
                 _ if function => None,
                 "class_static_block" => None,
@@ -563,6 +569,7 @@ pub(super) fn factories<'a>(
                 ..Scope::default()
             });
             scope = index;
+            opened.insert(node.id(), index);
             if matches!(kind, "public_field_definition" | "field_definition") {
                 fields.insert(node.id(), scope);
             }
@@ -754,7 +761,9 @@ pub(super) fn factories<'a>(
                 let condition = ancestors.iter().rev();
                 if let (Some(name), Some(&(owner, _))) = (
                     node.named_child(0),
-                    condition.clone().find(|(n, _)| n.kind() == "conditional_type"),
+                    condition
+                        .clone()
+                        .find(|(n, _)| n.kind() == "conditional_type"),
                 ) {
                     nested_types.insert(&source[name.byte_range()]);
                     shape::type_uses(owner, name, None, source, &mut targets);
@@ -944,8 +953,28 @@ pub(super) fn factories<'a>(
         sites.push((0, 0, name.to_owned(), text, false, None, None));
     }
     sites.extend(spaces.into_iter().map(|(name, start, end)| {
-        (0, start, name.to_owned(), String::new(), false, None, Some(end))
+        (
+            0,
+            start,
+            name.to_owned(),
+            String::new(),
+            false,
+            None,
+            Some(end),
+        )
     }));
+    let nested = targets.iter().filter(|s| matches!(s, Site::Type(..)));
+    let nested = nested.map(|s| s.node().start_byte()).collect();
+    let found = uses::Uses::new(source, &scopes, &opened, nested).collect(root, &mut shapes);
+    let mut at = Columns::new(source);
+    for (node, kind, name, shape) in found {
+        let Some(rest) = budget.checked_sub(name.len() + shape.len()) else {
+            break;
+        };
+        budget = rest;
+        let (line, column) = at.of(node);
+        uses.push((line, column, name.to_owned(), kind, shape));
+    }
     let mut previous = (usize::MAX, 0usize, 0u32);
     targets.sort_by_key(|site| site.node().start_byte());
     for site in targets {
@@ -962,9 +991,52 @@ pub(super) fn factories<'a>(
             break;
         };
         budget = rest;
+        if shape != shape::UNKNOWN {
+            let kind = match &site {
+                Site::Call(_, node, _) if node.kind() == "call_expression" => "calls",
+                Site::Call(..) => "instantiates",
+                _ => "references",
+            };
+            uses.push((
+                pos.row as u32 + 1,
+                column,
+                name.clone(),
+                kind,
+                shape.clone(),
+            ));
+        }
         sites.push((pos.row as u32 + 1, column, name, shape, false, None, None));
     }
     sites
+}
+
+/// Lines and UTF-16 columns of nodes. Nodes in source order need one pass over a line.
+struct Columns<'a> {
+    source: &'a str,
+    row: usize,
+    byte: usize,
+    column: u32,
+}
+
+impl<'a> Columns<'a> {
+    fn new(source: &'a str) -> Self {
+        Self {
+            source,
+            row: usize::MAX,
+            byte: 0,
+            column: 0,
+        }
+    }
+
+    fn of(&mut self, node: Node<'_>) -> (u32, u32) {
+        let (pos, byte) = (node.start_position(), node.start_byte());
+        if self.row != pos.row || self.byte > byte {
+            (self.row, self.byte, self.column) = (pos.row, byte - pos.column, 0);
+        }
+        self.column += crate::textutil::utf16_len(&self.source[self.byte..byte]) as u32;
+        self.byte = byte;
+        (pos.row as u32 + 1, self.column)
+    }
 }
 
 fn row_of(row: usize, column: u32, name: &str, found: Evidence) -> crate::FactorySite {
@@ -1001,7 +1073,13 @@ mod tests {
             "{}",
             tree.root_node().to_sexp()
         );
-        let rows = factories(tree.root_node(), source, &mut Vec::new(), &mut Vec::new());
+        let rows = factories(
+            tree.root_node(),
+            source,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+        );
         receivers(rows)
             .into_iter()
             .map(|(l, c, r, f, a, _, _)| (l, c, r, f, a))
@@ -1090,6 +1168,7 @@ mod tests {
             &source,
             &mut parameters,
             &mut Vec::new(),
+            &mut Vec::new(),
         ));
         assert_eq!(parameters.len(), 1000);
         assert_eq!(hits.len(), 2000);
@@ -1105,7 +1184,14 @@ mod tests {
         assert!(!tree.root_node().has_error());
         parameters.clear();
         let mut collections = vec![(1, 0, "stale".to_owned())];
-        assert!(factories(tree.root_node(), &deep, &mut parameters, &mut collections).is_empty());
+        assert!(factories(
+            tree.root_node(),
+            &deep,
+            &mut parameters,
+            &mut collections,
+            &mut Vec::new()
+        )
+        .is_empty());
         assert!(collections.is_empty());
         assert!(parameters.is_empty());
     }
@@ -1121,7 +1207,13 @@ mod tests {
             let tree = parser.parse(source, None).unwrap();
             assert!(!tree.root_node().has_error());
             let mut parameters = Vec::new();
-            factories(tree.root_node(), source, &mut parameters, &mut Vec::new());
+            factories(
+                tree.root_node(),
+                source,
+                &mut parameters,
+                &mut Vec::new(),
+                &mut Vec::new(),
+            );
             let column = |s: &str| source[..source.find(s).unwrap()].encode_utf16().count() as u32;
             assert_eq!(
                 parameters,
@@ -1173,7 +1265,13 @@ mod tests {
             .set_language(&crate::langs::grammar_for("typescript").unwrap())
             .unwrap();
         let tree = parser.parse(source, None).unwrap();
-        let rows = factories(tree.root_node(), source, &mut Vec::new(), &mut Vec::new());
+        let rows = factories(
+            tree.root_node(),
+            source,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+        );
         let hits = receivers(rows);
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].5.as_deref(), Some("./store"));

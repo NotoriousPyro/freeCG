@@ -506,7 +506,11 @@ impl<'a> Index<'a> {
                 Some(first.to_lowercase().collect::<String>() + &s[first.len_utf8()..])
             });
         let name = setter.as_deref().unwrap_or(selector);
-        let mut next = (!single).then_some(class);
+        (!single).then(|| self.property(class, name)).flatten()
+    }
+
+    fn property(&self, class: &str, name: &str) -> Option<&'a Value> {
+        let mut next = Some(class);
         for _ in 0..MAX_DEPTH {
             let class = next?;
             let found = self
@@ -548,6 +552,10 @@ impl<'a> Index<'a> {
                 None
             }
             "D" => match self.ty((file, number(&row[1]))) {
+                // The property itself comes before a getter that was written for it.
+                Ty::Object(class, _) if self.member(class, text(&row[2]), &["p"]).is_some() => {
+                    self.property(class, text(&row[2]))
+                }
                 Ty::Object(class, _) => self.answer(class, text(&row[2]), false),
                 _ => None,
             },

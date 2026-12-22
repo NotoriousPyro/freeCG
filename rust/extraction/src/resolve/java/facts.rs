@@ -8,10 +8,12 @@
 //!
 //! The readers walk the syntax tree once and fill four tables whose entries refer
 //! to each other by index. They are stored as `file["jvm"]`, because resolution
-//! sees no source. Sites get `jvm`, the row that they name.
+//! sees no source. Sites get `jvm`, the row that they name. A place that no reference
+//! names becomes one of `file["uses"]`.
 
+use crate::resolve::uses::Uses;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 /// Line and column.
@@ -77,6 +79,8 @@ pub(crate) enum Op {
     Argument,
     /// Array passed as several arguments: value.
     Spread,
+    /// The object that a name of a type stands for in Scala, or its class: type.
+    Object,
     /// Import of `name`: one for a static import.
     Import,
     /// Value without its null type.
@@ -88,7 +92,7 @@ pub(crate) enum Op {
     Member,
 }
 
-const OPS: [(Op, &str); 30] = [
+const OPS: [(Op, &str); 31] = [
     (Op::Unknown, ""),
     (Op::Type, "T"),
     (Op::Primitive, "P"),
@@ -115,6 +119,7 @@ const OPS: [(Op, &str); 30] = [
     (Op::Class, "class"),
     (Op::Argument, "="),
     (Op::Spread, "*"),
+    (Op::Object, "$"),
     (Op::Import, "I"),
     (Op::Present, "!"),
     (Op::Narrow, "~"),
@@ -368,6 +373,8 @@ pub(crate) struct Builder<'s> {
     /// Local names with their scope and row.
     pub env: Vec<(String, usize, usize)>,
     sites: Sites,
+    /// Names of all local variables. One can be used in front of its declaration.
+    pub locals: HashSet<String>,
 }
 
 pub(crate) fn children<'t>(node: Node<'t>) -> Vec<Node<'t>> {
@@ -499,6 +506,15 @@ impl<'s> Builder<'s> {
         self.sites.entry(key).or_default().push(row);
     }
 
+    /// Give a site that is already there another meaning.
+    pub fn resite(&mut self, node: Node<'_>, kind: &'static str, name: &str, row: usize) {
+        let place = self.place(node);
+        let key = (place.0, place.1, kind, name.to_owned());
+        if let Some(last) = self.sites.get_mut(&key).and_then(|rows| rows.last_mut()) {
+            *last = row;
+        }
+    }
+
     pub fn open(&mut self) -> usize {
         self.facts.scopes.push(Scope {
             parent: self.scope,
@@ -524,6 +540,9 @@ impl<'s> Builder<'s> {
 
     pub fn local(&mut self, name: &str, row: usize) {
         self.env.push((name.to_owned(), self.scope, row));
+        if !self.locals.contains(name) {
+            self.locals.insert(name.to_owned());
+        }
     }
 
     /// Row of a name that is used as a value.
@@ -608,6 +627,7 @@ impl<'s> Builder<'s> {
         self.locate(file);
         let sites = std::mem::take(&mut self.sites);
         let mut used: HashMap<_, usize> = HashMap::new();
+        let mut taken = HashSet::new();
         let all = file["unresolvedReferences"].as_array_mut();
         for site in all.into_iter().flatten() {
             let (Some(line), Some(column), Some(name)) = (
@@ -630,14 +650,40 @@ impl<'s> Builder<'s> {
             let Some(rows) = sites.get(&key) else {
                 continue;
             };
-            let nth = used.entry(key).or_default();
+            let nth = used.entry(key.clone()).or_default();
             // Sites that the extractor repeats all mean the same.
-            let row = rows.get(*nth).or(rows.last()).copied();
+            let at = (*nth).min(rows.len() - 1);
+            let row = rows[at];
             *nth += 1;
-            if let Some(row) = row.filter(|&row| row != 0) {
+            if row != 0 {
                 site["jvm"] = row.into();
+                taken.insert((key, at));
             }
         }
+        let mut uses = Uses::new(file);
+        let mut rest: Vec<_> = sites.into_iter().collect();
+        rest.sort();
+        for (key, rows) in rest {
+            let kind = match key.2 {
+                "call" => "calls",
+                "new" => "instantiates",
+                "type" => "references",
+                "mark" => "decorates",
+                "method" => "function_ref",
+                "read" => "calls",
+                _ => continue,
+            };
+            for (at, row) in rows.into_iter().enumerate() {
+                // The row of a local variable is its type or its first value.
+                let local = matches!(key.2, "type" | "mark" | "read")
+                    && (last(&self.facts.rows[row].name) != key.3.trim_matches('`')
+                        || self.locals.contains(&key.3) && key.3.starts_with(char::is_lowercase));
+                if row != 0 && !local && !taken.contains(&(key.clone(), at)) {
+                    uses.add(kind, &key.3, &[("jvm", row.into())], (key.0, key.1));
+                }
+            }
+        }
+        uses.finish(file);
         file["jvm"] = self.facts.encode();
     }
 }

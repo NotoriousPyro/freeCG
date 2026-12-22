@@ -7,7 +7,7 @@
 
 //! Factory call sites store a callee, never the inferred target. Rebind the
 //! return declaration against the current snapshot on every resolution.
-use super::{forward, identifier, nodes, quoted, script_module, unique, Hit, Names};
+use super::{forward, identifier, nodes, quoted, unique, Hit, Names};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -96,7 +96,7 @@ pub fn annotate_factories(file: &mut Value, hints: Vec<codegraph_kernel::Factory
 // Resolve only a declaration local to the factory file or an explicit relative
 // import. A repository-wide unique name is insufficient type evidence.
 pub(super) fn class<'a>(
-    files: &'a super::Files,
+    files: &'a super::modules::Modules<'a>,
     file: &'a Value,
     name: &str,
     lang: &str,
@@ -117,7 +117,7 @@ pub(super) fn class<'a>(
                 (mode != super::Binding::Namespace).then_some((n, original, default))
             }),
     )?;
-    let module = script_module(files, path, import["name"].as_str()?, lang)?;
+    let module = files.find(path, import["name"].as_str()?, lang)?;
     let original = if default {
         module["defaultExport"].as_str()?
     } else {
@@ -127,7 +127,7 @@ pub(super) fn class<'a>(
 }
 
 fn exported_class<'a>(
-    files: &'a super::Files,
+    files: &'a super::modules::Modules<'a>,
     module: &'a Value,
     name: &'a str,
     lang: &str,
@@ -203,7 +203,7 @@ impl<'a> Parents<'a> {
     fn derives(
         &mut self,
         names: &Names<'a>,
-        files: &'a super::Files,
+        files: &'a super::modules::Modules<'a>,
         lang: &str,
         start: (&'a Value, &'a str),
         owner: (&'a Value, &str),
@@ -235,7 +235,7 @@ impl<'a> Parents<'a> {
     pub(super) fn overridden(
         &mut self,
         names: &Names<'a>,
-        files: &'a super::Files,
+        files: &'a super::modules::Modules<'a>,
         lang: &str,
         method: &Value,
     ) -> bool {
@@ -262,7 +262,7 @@ impl<'a> Parents<'a> {
 /// Class whose instances (or, for a default import, whose static side) the
 /// recorded evidence denotes.
 fn receiver_class<'a>(
-    files: &'a super::Files,
+    files: &'a super::modules::Modules<'a>,
     file: &'a Value,
     path: &str,
     lang: &str,
@@ -271,7 +271,7 @@ fn receiver_class<'a>(
 ) -> Option<(&'a Value, &'a str)> {
     let callee = evidence["callee"].as_str()?;
     let module = match evidence["module"].as_str() {
-        Some(spec) => Some(script_module(files, path, spec, lang)?),
+        Some(spec) => Some(files.find(path, spec, lang)?),
         None => None,
     };
     if let Some(name) = callee.strip_prefix("new ") {
@@ -341,7 +341,7 @@ fn receiver_class<'a>(
     };
     // The annotation is relative to the factory declaration, even when
     // the caller imports that factory through another directory.
-    let module = script_module(files, factory["filePath"].as_str()?, spec, lang)?;
+    let module = files.find(factory["filePath"].as_str()?, spec, lang)?;
     if module["inlineDefault"] == true
         && module["defaultExport"] == result
         && !module["localExports"]
@@ -355,7 +355,7 @@ fn receiver_class<'a>(
 
 pub(super) fn resolve<'a>(
     names: &Names<'a>,
-    files: &'a super::Files,
+    files: &'a super::modules::Modules<'a>,
     file: &'a Value,
     path: &str,
     lang: &str,
