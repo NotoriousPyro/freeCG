@@ -140,7 +140,7 @@ pub fn publish_sqlite(
         .query_one("SELECT max(version) FROM schema_migrations", &[])
         .map_err(storage)?
         .get(0);
-    if !matches!(schema, Some(1..=3)) {
+    if !matches!(schema, Some(1..=4)) {
         return Err(Error::Unsupported);
     }
     let repo = &view.repository;

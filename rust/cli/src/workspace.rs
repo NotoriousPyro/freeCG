@@ -20,10 +20,11 @@ use freecg_worktrees::{
 };
 use serde_json::Value;
 use std::{
-    fs,
+    fs::{self, File},
     path::{Path, PathBuf},
     process,
     sync::atomic::{AtomicBool, AtomicU64, Ordering},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 /// How edges of the committed baseline are read.
@@ -63,14 +64,94 @@ pub struct Workspace {
     watch: Option<Watch>,
 }
 
-fn explain(step: &str, e: Error) -> String {
+/// Where the indexes of local clones are kept below the cache directory.
+const LOCAL: &str = "freecg-local-v1";
+
+fn explain(cache: &Path, step: &str, e: Error) -> String {
+    let damaged = |detail: &str| {
+        let folder = cache.join(LOCAL).display().to_string();
+        format!(
+            "{step}: {detail}. The cache may be damaged. Stop every freecg process, delete {} and try again",
+            folder.trim_start_matches(r"\\?\")
+        )
+    };
     match e {
         Error::Cancelled => "cancelled".into(),
         Error::Conflict => format!("{step}: files kept changing while they were read"),
         Error::WrongView => format!("{step}: the Git checkout moved or changed"),
         Error::Unsupported => format!("{step}: nothing here can be indexed"),
-        Error::Corrupt => format!("{step}: inconsistent data"),
+        Error::Corrupt => damaged("inconsistent data"),
+        // The words of SQLite for a file that it cannot read.
+        Error::Storage(detail)
+            if detail.contains("malformed") || detail.contains("not a database") =>
+        {
+            damaged(&detail)
+        }
         Error::Storage(detail) => format!("{step}: {detail}"),
+    }
+}
+
+/// A private directory for one build. The lock beside it is held until the
+/// build ends, however it ends.
+struct Scratch {
+    dir: PathBuf,
+    lock: PathBuf,
+    _held: File,
+}
+
+const BUILD: &str = "freecg-build-";
+
+impl Scratch {
+    fn new(cache: &Path) -> std::io::Result<Self> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        // Containers that share a cache can also share process IDs.
+        let time = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let dir = cache.join(format!(
+            "{BUILD}{}-{time}-{}",
+            process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        let lock = dir.with_extension("lock");
+        let held = File::create_new(&lock)?;
+        held.lock()?;
+        fs::create_dir(&dir)?;
+        Ok(Self {
+            dir,
+            lock,
+            _held: held,
+        })
+    }
+
+    fn remove(self) -> std::io::Result<()> {
+        fs::remove_dir_all(&self.dir)?;
+        drop(self._held);
+        fs::remove_file(self.lock)
+    }
+}
+
+/// Delete what killed builds left behind. Older versions made no lock, so
+/// their directories have to be a day old. Failures can wait for another run.
+fn sweep(cache: &Path) {
+    const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+    for entry in fs::read_dir(cache).into_iter().flatten().flatten() {
+        let dir = entry.path();
+        let ours = entry.file_name().to_string_lossy().starts_with(BUILD);
+        if !ours || !entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let lock = dir.with_extension("lock");
+        let abandoned = match File::open(&lock) {
+            Ok(file) => file.try_lock().is_ok(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (entry.metadata())
+                .and_then(|m| m.modified())
+                .is_ok_and(|time| time.elapsed().is_ok_and(|age| age > DAY)),
+            Err(_) => false,
+        };
+        if abandoned && fs::remove_dir_all(&dir).is_ok() {
+            let _ = fs::remove_file(lock);
+        }
     }
 }
 
@@ -79,16 +160,11 @@ fn staged<T>(
     cache: &Path,
     build: impl FnOnce(&Path) -> freecg_contracts::Result<T>,
 ) -> Result<T, String> {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let scratch = cache.join(format!(
-        "freecg-build-{}-{}",
-        process::id(),
-        NEXT.fetch_add(1, Ordering::Relaxed)
-    ));
-    fs::create_dir(&scratch).map_err(|e| format!("scratch: {e}"))?;
-    let built = build(&scratch.join("base.db"));
-    fs::remove_dir_all(&scratch).map_err(|e| format!("scratch cleanup: {e}"))?;
-    built.map_err(|e| explain("index", e))
+    sweep(cache);
+    let scratch = Scratch::new(cache).map_err(|e| format!("scratch: {e}"))?;
+    let built = build(&scratch.dir.join("base.db"));
+    (scratch.remove()).map_err(|e| format!("scratch cleanup: {e}"))?;
+    built.map_err(|e| explain(cache, "index", e))
 }
 
 /// One commit of a clone. No checkout is read or changed.
@@ -105,18 +181,18 @@ impl Committed {
         cancel: &AtomicBool,
     ) -> Result<Self, String> {
         let extractor = Extractor::Recovering;
-        let fail = |e| explain("Git commit", e);
+        let fail = |e| explain(cache, "Git commit", e);
         let at = |config: &Value| discover(repo, config).and_then(|git| git.at(commit));
         let project = Project::committed(&at(&Value::Null).map_err(fail)?).map_err(fail)?;
         let config = config(&extractor, &project);
         let git = at(&config).map_err(fail)?;
-        let root = cache::child(cache, "freecg-local-v1", true)?;
+        let root = cache::child(cache, LOCAL, true)?;
         let snapshot = staged(cache, |backup| {
             committed(&root, &git, backup, &config, cancel, &extractor, &project)
         })?;
         // Only the project's own name is taken from disk. It adjusts ranking.
         let catalog = Catalog::new(snapshot, &git.checkout_root, cancel)
-            .map_err(|e| explain("catalog", e))?;
+            .map_err(|e| explain(cache, "catalog", e))?;
         Ok(Self { git, catalog })
     }
 
@@ -139,7 +215,7 @@ impl Workspace {
         cancel: &AtomicBool,
     ) -> Result<Self, String> {
         let extractor = Extractor::Recovering;
-        let fail = |e| explain("Git checkout", e);
+        let fail = |e| explain(cache, "Git checkout", e);
         let root = discover(repo, &Value::Null).map_err(fail)?.checkout_root;
         let project = Project::load(&root);
         let config = config(&extractor, &project);
@@ -152,7 +228,7 @@ impl Workspace {
         #[cfg(windows)]
         let watch = Watch::start(&git, &project);
         cache::remember(cache, &git);
-        let root = cache::child(cache, "freecg-local-v1", true)?;
+        let root = cache::child(cache, LOCAL, true)?;
         let (_pin, base_parsed) = staged(cache, |backup| {
             bootstrap_with(
                 &root,
@@ -166,13 +242,13 @@ impl Workspace {
         })?;
         let checkout = Checkout::open(&root, &git.checkout_root, &git.checkout_root, &config)
             .and_then(|c| c.with_project(extractor, project.clone()))
-            .map_err(|e| explain("open", e))?;
+            .map_err(|e| explain(cache, "open", e))?;
         let checkout = match traversal {
             Traversal::Direct => checkout,
             Traversal::Csr => checkout.with_csr(false),
             Traversal::CsrWait => checkout.with_csr(true),
         };
-        let catalog = current(&checkout, &git.checkout_root, cancel)?;
+        let catalog = current(cache, &checkout, &git.checkout_root, cancel)?;
         cache::summarize(cache, &git, &git.head, &catalog);
         Ok(Self {
             cache: cache.into(),
@@ -197,7 +273,8 @@ impl Workspace {
         }
         #[cfg(windows)]
         if let Some(watch) = &mut self.watch {
-            let git = discover(&self.root, &Value::Null).map_err(|e| explain("Git checkout", e))?;
+            let git = discover(&self.root, &Value::Null)
+                .map_err(|e| explain(&self.cache, "Git checkout", e))?;
             if watch.quiet(&git) && git.head == self.head && !force {
                 return Ok(());
             }
@@ -216,7 +293,7 @@ impl Workspace {
         match self.checkout.unchanged(self.catalog.snapshot(), cancel) {
             Ok(true) => Ok(()),
             Ok(false) => {
-                self.catalog = current(&self.checkout, &self.root, cancel)?;
+                self.catalog = current(&self.cache, &self.checkout, &self.root, cancel)?;
                 if let Ok(git) = discover(&self.root, &Value::Null) {
                     cache::summarize(&self.cache, &git, &self.head, &self.catalog);
                 }
@@ -227,7 +304,7 @@ impl Workspace {
                 *self = Self::open(&self.cache, &self.root, self.traversal, cancel)?;
                 Ok(())
             }
-            Err(e) => Err(explain("sync", e)),
+            Err(e) => Err(explain(&self.cache, "sync", e)),
         }
     }
 
@@ -242,16 +319,68 @@ impl Workspace {
 }
 
 /// An editor can save a file during the scan. Try again before giving up.
-fn current(checkout: &Checkout, root: &Path, cancel: &AtomicBool) -> Result<Catalog, String> {
+fn current(
+    cache: &Path,
+    checkout: &Checkout,
+    root: &Path,
+    cancel: &AtomicBool,
+) -> Result<Catalog, String> {
     let mut attempts = 0;
     loop {
         attempts += 1;
         match checkout.sync(cancel) {
             Err(Error::Conflict) if attempts < 4 => {}
-            Err(e) => return Err(explain("sync", e)),
+            Err(e) => return Err(explain(cache, "sync", e)),
             Ok(snapshot) => {
-                return Catalog::new(snapshot, root, cancel).map_err(|e| explain("catalog", e))
+                return Catalog::new(snapshot, root, cancel)
+                    .map_err(|e| explain(cache, "catalog", e))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn abandoned_builds_are_removed_and_running_ones_stay() {
+        let cache = std::env::temp_dir().join(format!("freecg-sweep-{}", process::id()));
+        fs::create_dir(&cache).unwrap();
+        let running = Scratch::new(&cache).unwrap();
+        // A killed process keeps its files but not its lock.
+        let killed = cache.join("freecg-build-1-2-3");
+        fs::create_dir(&killed).unwrap();
+        fs::write(killed.join("base.db"), "partial").unwrap();
+        fs::write(killed.with_extension("lock"), "").unwrap();
+        // This could belong to a running older version.
+        let older = cache.join("freecg-build-4-5");
+        fs::create_dir(&older).unwrap();
+        assert!(staged(&cache, |path| Ok(path.to_owned())).is_ok());
+        assert!(!killed.exists() && !killed.with_extension("lock").exists());
+        assert!(running.dir.is_dir() && older.is_dir());
+        running.remove().unwrap();
+        assert_eq!(fs::read_dir(&cache).unwrap().count(), 1);
+        fs::remove_dir_all(cache).unwrap();
+    }
+
+    #[test]
+    fn a_damaged_cache_names_the_directory_to_delete() {
+        let cache = Path::new("private");
+        for e in [
+            Error::Corrupt,
+            Error::Storage("database disk image is malformed".into()),
+            Error::Storage("file is not a database".into()),
+        ] {
+            let text = explain(cache, "index", e);
+            assert!(
+                text.contains(&cache.join(LOCAL).display().to_string()),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            explain(cache, "index", Error::Storage("disk full".into())),
+            "index: disk full"
+        );
     }
 }

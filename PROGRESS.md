@@ -122,6 +122,9 @@ Checked on 2026-12-22 with the examples in [its open issues](https://github.com/
 - **Report.** `freecg report FILE` writes one offline page about a checkout. `freecg dashboard` serves a local page with an overview of all repositories, lists of branches and tags, and search. Checked in a browser and by `rust/cli/tests/dashboard.rs`. With `--server` it also browses the repositories of a team server, checked against the real server by `rust/sync/test.cjs`.
 - **Later, optional.** A language server, so that editors such as VS Code can ask freeCG for definitions and references.
 - **Remaining** work includes faster updates after an edit.
+- **Drills.** Clean install, upgrade, rollback, backup and restore, damaged and killed indexes pass on Windows and Linux with the published beta and a newer build. On Linux the same holds for a team server, with a schema upgrade under load, dump and restore, rollback of a bad publication and token revocation. [Results](baseline/drills/README.md), [upgrade guide](docs/upgrading.md), [team server guide](docs/team-server.md).
+- **Found by the drills and fixed:** killed builds left files behind, one failed connection ended the server, errors about a damaged cache gave no remedy, old generations could not be deleted, the server logged nothing and the release archive had no SQL files.
+- **Not tested:** upgrades on macOS, Windows as a team server host, a tunnel, two servers on one database.
 
 ## Goal 12. Benchmarks and release
 

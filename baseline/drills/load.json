@@ -1,0 +1,210 @@
+{
+ "date": "2026-12-22",
+ "system": "Linux",
+ "cpus": 24,
+ "label": "trial",
+ "load_average_before": 2.2,
+ "limits": {
+  "cpus": "taskset 0,1 and CPUQuota=200%",
+  "memory": "MemoryMax=4G, MemorySwapMax=0"
+ },
+ "drills": {
+  "10 constrained server": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "limits read back from the kernel",
+     "cpus": "0,1",
+     "memory.max": "4294967296",
+     "memory.swap.max": "0",
+     "cpu.max": "200000 100000"
+    },
+    {
+     "step": "first publication",
+     "files": 1256,
+     "nodes": 22825,
+     "edges": 79315,
+     "ms": 11782,
+     "peak_group_megabytes": 1397,
+     "database_megabytes": 107
+    },
+    {
+     "step": "queries",
+     "clients": 1,
+     "seconds": 8.0,
+     "answers": 2285,
+     "per_second": 286,
+     "errors": {},
+     "p50_ms": 2.04,
+     "p95_ms": 12.19,
+     "p99_ms": 21.77,
+     "by_operation": {
+      "edges": {
+       "p50_ms": 1.69,
+       "p95_ms": 3.15
+      },
+      "list": {
+       "p50_ms": 0.76,
+       "p95_ms": 1.27
+      },
+      "nodes": {
+       "p50_ms": 1.91,
+       "p95_ms": 3.65
+      },
+      "search": {
+       "p50_ms": 2.66,
+       "p95_ms": 16.71
+      }
+     },
+     "cpus_used": 0.92,
+     "group_memory_megabytes": 648
+    },
+    {
+     "step": "queries",
+     "clients": 4,
+     "seconds": 8.0,
+     "answers": 8849,
+     "per_second": 1105,
+     "errors": {},
+     "p50_ms": 1.45,
+     "p95_ms": 17.06,
+     "p99_ms": 24.27,
+     "by_operation": {
+      "edges": {
+       "p50_ms": 0.94,
+       "p95_ms": 6.06
+      },
+      "list": {
+       "p50_ms": 0.48,
+       "p95_ms": 3.65
+      },
+      "nodes": {
+       "p50_ms": 1.19,
+       "p95_ms": 6.5
+      },
+      "search": {
+       "p50_ms": 2.22,
+       "p95_ms": 20.61
+      }
+     },
+     "cpus_used": 1.94,
+     "group_memory_megabytes": 648
+    },
+    {
+     "step": "queries",
+     "clients": 8,
+     "seconds": 8.0,
+     "answers": 8594,
+     "per_second": 1074,
+     "errors": {},
+     "p50_ms": 3.22,
+     "p95_ms": 33.6,
+     "p99_ms": 50.06,
+     "by_operation": {
+      "edges": {
+       "p50_ms": 2.3,
+       "p95_ms": 10.97
+      },
+      "list": {
+       "p50_ms": 1.19,
+       "p95_ms": 8.58
+      },
+      "nodes": {
+       "p50_ms": 2.83,
+       "p95_ms": 11.67
+      },
+      "search": {
+       "p50_ms": 4.94,
+       "p95_ms": 40.07
+      }
+     },
+     "cpus_used": 1.95,
+     "group_memory_megabytes": 654
+    },
+    {
+     "step": "more clients than the 8 connections of the server",
+     "clients": 12,
+     "seconds": 3.0,
+     "answers": 3548,
+     "per_second": 1164,
+     "errors": {
+      "closed": 179,
+      "[Errno 104] Connection reset by peer": 56
+     },
+     "p50_ms": 3.32,
+     "p95_ms": 32.75,
+     "p99_ms": 41.85,
+     "by_operation": {
+      "edges": {
+       "p50_ms": 2.43,
+       "p95_ms": 10.81
+      },
+      "list": {
+       "p50_ms": 1.12,
+       "p95_ms": 8.37
+      },
+      "nodes": {
+       "p50_ms": 2.98,
+       "p95_ms": 9.82
+      },
+      "search": {
+       "p50_ms": 4.68,
+       "p95_ms": 38.03
+      }
+     },
+     "cpus_used": 1.92,
+     "group_memory_megabytes": 653
+    },
+    {
+     "step": "queries during a publication",
+     "clients": 4,
+     "seconds": 20.6,
+     "answers": 13326,
+     "per_second": 648,
+     "errors": {},
+     "p50_ms": 1.77,
+     "p95_ms": 23.23,
+     "p99_ms": 34.96,
+     "by_operation": {
+      "edges": {
+       "p50_ms": 1.01,
+       "p95_ms": 8.16
+      },
+      "list": {
+       "p50_ms": 0.49,
+       "p95_ms": 6.63
+      },
+      "nodes": {
+       "p50_ms": 1.32,
+       "p95_ms": 8.76
+      },
+      "search": {
+       "p50_ms": 2.93,
+       "p95_ms": 28.5
+      }
+     },
+     "cpus_used": 1.76,
+     "group_memory_megabytes": 1179,
+     "publish_ms": 20546,
+     "reused_nodes": 22825
+    },
+    {
+     "step": "first export of the graph for fetch",
+     "ms": 1685,
+     "attempts": 1,
+     "bytes": 30973878
+    },
+    {
+     "step": "peak memory",
+     "group_megabytes": 1743,
+     "killed_for_memory": 0,
+     "server_process_megabytes": 152,
+     "limit_reached": 0,
+     "throttled_periods": 9
+    }
+   ],
+   "seconds": 65.7
+  }
+ },
+ "load_average_after": 3.5
+}

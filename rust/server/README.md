@@ -1,45 +1,15 @@
-# Local team deployment
+# Team server reference
 
-Build the reference and prepare the disposable Windows PostgreSQL dependencies
-in ../postgres/README.md first. Run from the repository root.
-
-```powershell
-cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-server --features ingest --bins
-cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-postgres --example check
-node rust/postgres/test.cjs --restart --rust --server --ingest --network-report
-```
-
-This example creates an isolated cluster, logins, fresh test credentials,
-Git fixture and loopback listener. It shuts them down after the test.
---network-report writes baseline/network.json. Add --measure to rerun the
-separate one-request and stdio session benchmark.
+To run a server, follow the [team server guide](../../docs/team-server.md). It covers deployment, tokens and grants, publishing, sizing, monitoring, upgrades, backup and rollback. This page has the protocol, the settings and the tests.
 
 ## Query service
 
-Apply PostgreSQL migrations 001, 002 and 003 in order in a dedicated database.
-Create a freecg_reader login with a connection limit of eight and apply
-reader.sql as the database owner. Create the separate freecg_writer login
-and apply writer.sql only for the trusted publisher. The database roles
-have cross-repository scope. Keep both credentials on the server and give
-the query process only FREECG_DATABASE, the reader connection string.
+The database roles have cross-repository scope, so the server enforces the
+grants. Keep both database credentials on the host and give the query process
+only FREECG_DATABASE. Apply writer.sql only for the trusted publisher.
 Database connections use NoTls and assume a local PostgreSQL endpoint.
-
-For TCP, configure two private JSON files. FREECG_TOKENS points to a map
-from the lowercase SHA-256 digest of each token's ASCII text to its principal
-name. Use independent random 32-byte values encoded as 64 lowercase hex
-characters. FREECG_GRANTS points to a map of principal names to repository
-permissions. For example, a graph-only reader and an explicit source reader
-can be configured together.
-
-```json
-{"reader":["project"],"author":[{"repository":"project","source":true}]}
-```
-
-Launch rust/target/release/freecg-server.exe --listen 0. The first stdout
-line contains the chosen port. A fixed local port is also accepted. The
-listener binds only 127.0.0.1. It has no TLS. Keep tokens out of logs and
-use an authenticated encrypted tunnel for remote access. The loopback
-test does not verify a tunnel or a public deployment.
+The listener binds only 127.0.0.1 and has no TLS. Keep tokens out of logs.
+The loopback tests do not verify a tunnel or a public deployment.
 
 Send one JSON object per line over the connection. Replace the example
 token with the assigned bearer credential. Clients need no checkout.
@@ -58,9 +28,8 @@ Queries accept up to 50 search hits or 64 node IDs. Edge batches above
 256 rows fail rather than silently truncating. The response check is
 256 KiB after serialization. The five-second application deadline is
 cooperative. PostgreSQL statement timeout is two seconds. A rejected
-frame ends the connection. Replace the token or grant file atomically
-to revoke future access. The service rechecks both before returning data.
-No guarantee of interrupting a statement already running is made.
+frame ends the connection. The service rechecks tokens and grants before
+returning data. A statement that already runs may not be interrupted.
 
 FREECG_TRAVERSAL chooses how edges are read: `direct` from PostgreSQL, which
 is the default, `csr` from a snapshot in memory once it is built, or
@@ -77,32 +46,18 @@ environment. The TCP transport ignores FREECG_PRINCIPAL.
 
 ## Git publisher
 
-Run freecg-ingest separately on the host. Set FREECG_WRITER_DATABASE to
-the publisher connection string and FREECG_SOURCES to a private authorization
-file. Each repository entry fixes the canonical absolute checkout (expand Windows short names first), private cache,
+Run freecg-ingest separately on the host, as the [guide](../../docs/team-server.md#publish) shows. FREECG_SOURCES
+points to a private authorization file. Each repository entry fixes the
+canonical absolute checkout (expand Windows short names first), private cache,
 separate scratch directory, job token digest, exact approved HEAD commit and
-expected and next revisions. Provision all directories beforehand. Use a
-separate publisher token. The following values are illustrative.
+expected and next revisions. Pass the job on stdin through a trusted launcher.
+The publisher reads Git objects and accepts no job-supplied paths, URLs or
+database settings.
 
-```json
-{"project":{"checkout":"F:/Team/repo","cache":"F:/Team/cache","scratch":"F:/Team/scratch","publisher_sha256":"<digest>","commit":"<full-commit>","expected":0,"generation":1}}
-```
-
-Pass the job on stdin through a trusted launcher.
-
-```json
-{"token":"<publisher-token>","repository":"project","commit":"<full-commit>","expected":0,"generation":1}
-```
-
-The checkout must already contain the approved commit. The publisher reads
-Git objects and accepts no job-supplied paths, URLs or database settings.
 It indexes the languages that the freecg command indexes and applies the
 freecg.json of the commit. A file with syntax errors keeps what could be
 recovered, unless the job has a SCIP artifact, which needs every file intact.
-Keep its repository namespace separate from completed v10 imports. The
-server-side approval file must be updated for each new commit and revision.
-There is no automatic fetch or CI hook. A rejected job exits with an error
-and writes its reason to standard error.
+Keep its repository namespace separate from completed v10 imports.
 
 The version of the extractor is part of cache keys and publication
 fingerprints. The first generation after an upgrade therefore sends every
@@ -119,11 +74,24 @@ Bodies and scratch backups can outlive publication failure or rollback.
 Operators must manage retention independently.
 
 If a job loses its acknowledgement, retry the identical authorized job.
-Inspect freecg_visible and restore the previous published generation using
-the procedure in ../postgres/README.md if needed. Keep the prior content
-directory and backups until rollback testing is complete. A damaged body
-is rejected. Restore it from the trusted backup before retrying. Never
-reuse an abandoned generation number.
+A damaged body is rejected. Restore it from the trusted backup before
+retrying. Keep the prior content directory until rollback testing is complete.
+
+## Integration test
+
+Build the reference and prepare the disposable Windows PostgreSQL dependencies
+in ../postgres/README.md first. Run from the repository root.
+
+```powershell
+cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-server --features ingest --bins
+cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-postgres --example check
+node rust/postgres/test.cjs --restart --rust --server --ingest --network-report
+```
+
+This creates an isolated cluster, logins, fresh test credentials, Git fixture
+and loopback listener, and shuts them down after the test. --network-report
+writes baseline/network.json. Add --measure to rerun the separate one-request
+and stdio session benchmark.
 
 ## Concurrent loopback test
 

@@ -228,6 +228,38 @@ fn main() {
     ));
     compare(&current, "baseline/evidence/0-sync.db");
     println!("PASS durable CI replay, conflict, clean graph and rollback");
+    let rows = |client: &mut postgres::Client, generation: i64| -> i64 {
+        let sql = "SELECT (SELECT count(*) FROM nodes WHERE repository='ci' AND generation=$1)
+            + (SELECT count(*) FROM publication_receipts WHERE repository='ci' AND generation=$1)";
+        client.query_one(sql, &[&generation]).unwrap().get(0)
+    };
+    assert!(client
+        .execute("SELECT freecg_delete_generation('ci',1)", &[])
+        .is_err());
+    assert!(rows(&mut client, 1) > 0 && rows(&mut client, 2) > 0);
+    let pruned: Vec<i64> = client
+        .query("SELECT freecg_prune('ci',1)", &[])
+        .unwrap()
+        .iter()
+        .map(|r| r.get(0))
+        .collect();
+    assert_eq!(pruned, [2, 3]);
+    assert_eq!((rows(&mut client, 2), rows(&mut client, 3)), (0, 0));
+    assert!(client
+        .query("SELECT freecg_prune('ci',1)", &[])
+        .unwrap()
+        .is_empty());
+    // The visible generation is intact and the spent numbers stay spent.
+    compare(
+        &PgReader::open(config.clone(), view("ci", 1)).unwrap(),
+        "baseline/evidence/0-initial.db",
+    );
+    assert!(ci(&mut client, "initial", 1, 0).unwrap().replay);
+    assert!(matches!(
+        ci(&mut client, "sync", 2, 1),
+        Err(Error::Conflict)
+    ));
+    println!("PASS deletion of old generations");
     let active: i64 = client
         .query_one("SELECT freecg_visible('one')", &[])
         .unwrap()

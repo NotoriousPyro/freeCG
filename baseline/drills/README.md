@@ -1,0 +1,16 @@
+# Operator drills
+
+Scripts that install, upgrade, damage, back up, restore and roll back freeCG, and check the outcome of each step. The guides for [local use](../../docs/upgrading.md) and the [team server](../../docs/team-server.md) state what they showed.
+
+| Script | Drills | Results |
+| --- | --- | --- |
+| `local.py` | 1 clean install, 2 upgrade, 3 rollback, 4 backup, damage and kill, 5 migration | `local-windows.json`, `local-linux.json` |
+| `team.py` | 6 deployment, 7 schema upgrade, 8 backup and restore, 9 bad publication and revocation | `team.json` |
+| `load.py` | 10 load on 2 CPUs and 4 GB, Linux only | `load.json` |
+| `plugin.py` | Marketplace and plugin in private homes | `plugin.json` |
+
+- Each needs Python 3.11 or later and about one to two minutes. The top of each script explains its arguments.
+- Each empties its `--work` directory, uses private home directories and stops what it started.
+- The team drills need the programs of PostgreSQL 17 with `pg_dump` and `psql`. They were unpacked from the Debian packages of postgresql.org with `dpkg -x`, without an installation.
+- The times come from a busy machine and are trial numbers. For a quiet run, repeat `load.py` with `--label quiet --seconds 60`.
+- `load.py` holds PostgreSQL, server and publisher in one systemd slice with `MemoryMax=4G`, no swap and `CPUQuota=200%`, and pins them to two CPUs. It reads the limits back from the kernel. The CPUs are not reserved, so other work can still slow them. The clients run outside.
