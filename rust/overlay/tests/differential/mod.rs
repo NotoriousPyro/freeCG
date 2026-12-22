@@ -8,7 +8,7 @@
 //! the graph of the running process must equal a fresh index of a commit with
 //! the same content: nodes, edges, metadata, order, files and warnings.
 use freecg_contracts::{Direction, Error};
-use freecg_overlay::checkout::{bootstrap_with, committed, config, Checkout, Extractor, Snapshot};
+use freecg_overlay::checkout::{committed, config, Checkout, Extractor, Snapshot};
 use freecg_worktrees::{discover, inventory::Project};
 use regex::Regex;
 use std::{
@@ -79,6 +79,8 @@ struct Side {
     snapshot: Snapshot,
     /// Files with broken syntax, and what they were.
     broken: Vec<(String, Vec<u8>)>,
+    /// How often HEAD moved and the open baseline still served.
+    followed: usize,
 }
 
 fn backup(staging: &Path) -> PathBuf {
@@ -90,12 +92,10 @@ fn backup(staging: &Path) -> PathBuf {
 fn open(cache: &Path, staging: &Path, root: &Path) -> (Project, Checkout, Snapshot) {
     let project = Project::load(root);
     let config = config(&EXTRACTOR, &project);
+    let (own, extractor) = (project.clone(), EXTRACTOR);
     let backup = backup(staging);
-    let pin = bootstrap_with(cache, root, &backup, &config, &LIVE, &EXTRACTOR, &project);
-    pin.expect("bootstrap");
-    let checkout = Checkout::open(cache, root, root, &config)
-        .and_then(|c| c.with_project(EXTRACTOR, project.clone()))
-        .expect("open");
+    let found = Checkout::attach(cache, root, &backup, &config, &LIVE, extractor, own);
+    let (checkout, _) = found.expect("attach");
     let snapshot = checkout.sync(&LIVE).expect("sync");
     (project, checkout, snapshot)
 }
@@ -112,6 +112,7 @@ impl Side {
             checkout,
             snapshot,
             broken: Vec::new(),
+            followed: 0,
         }
     }
 
@@ -128,6 +129,10 @@ impl Side {
         match self.checkout.refresh(&self.snapshot, &LIVE) {
             Ok(None) => {}
             Ok(Some(snapshot)) => self.snapshot = snapshot,
+            Err(Error::WrongView) if self.checkout.follow(&LIVE).expect("follow") => {
+                self.snapshot = self.checkout.sync(&LIVE).expect("sync");
+                self.followed += 1;
+            }
             Err(Error::WrongView) => self.restart(),
             Err(e) => panic!("refresh: {e:?}"),
         }
@@ -161,10 +166,14 @@ impl Side {
             &backup,
             &config,
             &LIVE,
-            &EXTRACTOR,
-            &self.project,
+            EXTRACTOR,
+            self.project.clone(),
         );
         let fresh = fresh.expect("fresh index");
+        let entries = fs::read_dir(fresh_cache).unwrap().flatten();
+        for name in entries.map(|e| e.file_name().to_string_lossy().into_owned()) {
+            assert!(!name.starts_with("commit-"), "{name} is not a full build");
+        }
         let result = compare(snapshot, &fresh);
         drop(fresh);
         // Keep the decoded files. The graph itself must be new every time.
@@ -546,6 +555,9 @@ pub fn run(repo: &Path, scratch: &Path, seed: u64, steps: usize) -> Result<Strin
                 .map_err(|e| format!("{} seed {seed} step {step} {done:?}: {e}", repo.display()))?;
         }
     }
+    let followed: usize = sides.iter().map(|side| side.followed).sum();
     drop(sides);
-    Ok(format!("{steps} steps, seed {seed}, {counts:?}"))
+    Ok(format!(
+        "{steps} steps, seed {seed}, followed {followed}, {counts:?}"
+    ))
 }

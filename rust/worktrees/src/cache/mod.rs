@@ -7,7 +7,8 @@
 //! Immutable, first-writer-wins baselines. The host supplies an existing private
 //! local directory outside all repositories, with no untrusted concurrent changes.
 //! Only cooperating writers may manage this namespace. Published directories
-//! are never replaced or garbage-collected here. Open SQLite read-only/immutable.
+//! are never replaced. `prune` removes those that no worktree uses and no process
+//! has pinned. Open SQLite read-only/immutable.
 //!
 //! The input is a closed rollback-journal SQLite backup, never a live database. The
 //! producer must check SQLite integrity, schema and committed inventory before
@@ -33,6 +34,8 @@ pub type Inventory = BTreeMap<String, String>;
 pub struct Pin {
     path: PathBuf,
     _file: File,
+    /// Shared lock, so that nobody removes the baseline.
+    _use: File,
     pub key: IdentityKey,
     pub files: Inventory,
     pub sha256: String,
@@ -170,7 +173,7 @@ fn entries(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-fn verify(dir: &Path, key: &IdentityKey) -> Result<Pin> {
+fn verify(dir: &Path, key: &IdentityKey, used: File) -> Result<Pin> {
     if !present(dir, true)?
         || entries(dir)?.len() != 3
         || check(fs::read(dir.join(OWNER)))? != key.fingerprint().as_bytes()
@@ -191,6 +194,7 @@ fn verify(dir: &Path, key: &IdentityKey) -> Result<Pin> {
     Ok(Pin {
         path,
         _file: file,
+        _use: used,
         key: key.clone(),
         files,
         sha256,
@@ -203,22 +207,181 @@ pub fn pin(root: &Path, git: &GitIdentity) -> Result<Option<Pin>> {
     if !present(&dir, true)? {
         return Ok(None);
     }
-    verify(&dir, &git.key).map(Some)
+    let used = lock_file(&dir, "use")?;
+    check(used.lock_shared())?;
+    // It could have been removed before the lock.
+    if !present(&dir, true)? {
+        return Ok(None);
+    }
+    let pin = verify(&dir, &git.key, used)?;
+    note(&dir, &git.key)?;
+    Ok(Some(pin))
 }
 
-fn writer(dir: &Path) -> Result<File> {
-    let path = dir.with_extension("lock");
+fn lock_file(dir: &Path, extension: &str) -> Result<File> {
+    let path = dir.with_extension(extension);
     present(&path, false)?;
-    let lock = check(
+    check(
         OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
             .open(path),
-    )?;
+    )
+}
+
+fn writer(dir: &Path) -> Result<File> {
+    let lock = lock_file(dir, "lock")?;
     check(lock.lock())?;
     Ok(lock)
+}
+
+/// Replace a small JSON file as a whole.
+fn save(path: &Path, data: &serde_json::Value) -> Result<()> {
+    let part = path.with_extension(format!("{}.part", std::process::id()));
+    check(fs::write(&part, data.to_string()))?;
+    let saved = fs::rename(&part, path);
+    if saved.is_err() {
+        let _ = fs::remove_file(part);
+        // Windows refuses while another process reads or replaces the file.
+        if path.is_file() {
+            return Ok(());
+        }
+    }
+    check(saved)
+}
+
+fn load(path: &Path) -> Option<serde_json::Value> {
+    serde_json::from_slice(&fs::read(path).ok()?).ok()
+}
+
+/// Say next to a baseline what it holds. Its name alone does not tell.
+fn note(dir: &Path, key: &IdentityKey) -> Result<()> {
+    let path = dir.with_extension("note");
+    if present(&path, false)? {
+        return Ok(());
+    }
+    save(
+        &path,
+        &json!({"clone": key.clone, "commit": key.commit, "schema": key.schema, "extraction": key.extraction}),
+    )
+}
+
+/// Files in the cache root with an extension, with their content.
+fn listed(root: &Path, extension: &str) -> Result<Vec<(PathBuf, serde_json::Value)>> {
+    let mut found = Vec::new();
+    for entry in check(fs::read_dir(root))? {
+        let path = check(entry)?.path();
+        if path.extension().is_some_and(|e| e == extension) {
+            found.extend(load(&path).map(|data| (path, data)));
+        }
+    }
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(found)
+}
+
+/// Identities of all baselines of a clone.
+fn baselines(root: &Path, git: &GitIdentity) -> Result<Vec<GitIdentity>> {
+    let known = |(path, data): (PathBuf, serde_json::Value)| {
+        let text = |key: &str| data[key].as_str();
+        let mut own = git.at(text("commit")?).ok()?;
+        own.key.extraction = text("extraction")?.into();
+        let same = text("clone")? == own.key.clone && data["schema"] == own.key.schema;
+        let dir = location(root, &own).ok()?;
+        (same && dir.is_dir() && dir.with_extension("note") == strip_verbatim(path)).then_some(own)
+    };
+    Ok(listed(root, "note")?
+        .into_iter()
+        .filter_map(known)
+        .collect())
+}
+
+/// Commits of this clone that have a baseline with the same extraction.
+pub fn candidates(root: &Path, git: &GitIdentity) -> Result<Vec<GitIdentity>> {
+    let mut found = baselines(root, git)?;
+    found.retain(|other| other.key.extraction == git.key.extraction);
+    Ok(found)
+}
+
+/// Record which baseline a worktree reads.
+pub fn record(root: &Path, git: &GitIdentity, used: &IdentityKey) -> Result<()> {
+    let name = super::sha256_hex(
+        json!([git.admin_dir, git.checkout_root])
+            .to_string()
+            .as_bytes(),
+    );
+    let path = root.join(format!("worktree-{name}.uses"));
+    present(&path, false)?;
+    let data = json!({"clone": git.key.clone, "admin": git.admin_dir,
+        "checkout": git.checkout_root, "baseline": used.fingerprint()});
+    if load(&path).as_ref() == Some(&data) {
+        return Ok(());
+    }
+    save(&path, &data)
+}
+
+/// Remove the baselines of this clone that no worktree uses. One that a process
+/// has pinned stays until another call. Returns the fingerprint and database
+/// digest of each removed baseline.
+pub fn prune(root: &Path, git: &GitIdentity) -> Result<Vec<(String, String)>> {
+    let known = baselines(root, git)?;
+    if known.len() < 2 {
+        return Ok(Vec::new());
+    }
+    let mut used = std::collections::BTreeSet::new();
+    for (path, data) in listed(root, "uses")? {
+        if data["clone"] != git.key.clone {
+            continue;
+        }
+        let checkout = data["checkout"].as_str().map(Path::new);
+        let alive = checkout
+            .and_then(|c| super::discover(c, &serde_json::Value::Null).ok())
+            .is_some_and(|now| {
+                json!(now.admin_dir) == data["admin"]
+                    && json!(now.checkout_root) == data["checkout"]
+            });
+        if alive {
+            used.extend(data["baseline"].as_str().map(str::to_owned));
+        } else {
+            let _ = fs::remove_file(path);
+        }
+    }
+    // Older versions recorded nothing. They read the baseline of HEAD.
+    let heads: Vec<_> = super::refs::worktrees(git)?
+        .iter()
+        .filter_map(|w| {
+            Some(
+                super::discover(&w.path, &serde_json::Value::Null)
+                    .ok()?
+                    .head,
+            )
+        })
+        .collect();
+    let mut removed = Vec::new();
+    for own in known {
+        let name = own.key.fingerprint();
+        if used.contains(&name) || heads.contains(&own.head) {
+            continue;
+        }
+        let dir = location(root, &own)?;
+        let (publisher, reader) = (lock_file(&dir, "lock")?, lock_file(&dir, "use")?);
+        if publisher.try_lock().is_err() || reader.try_lock().is_err() {
+            continue;
+        }
+        let manifest = load(&dir.join(MANIFEST));
+        let stage = dir.with_extension("stage");
+        // Never leave half a baseline at its place. An open file stops the move
+        // on Windows, also for an older version that takes no lock.
+        if discard(&stage, &own.key).is_err() || fs::rename(&dir, &stage).is_err() {
+            continue;
+        }
+        let _ = fs::remove_file(dir.with_extension("note"));
+        let _ = discard(&stage, &own.key);
+        let digest = manifest.and_then(|m| Some(m["body"]["sqlite_sha256"].as_str()?.to_owned()));
+        removed.push((name, digest.unwrap_or_default()));
+    }
+    Ok(removed)
 }
 
 // Caller holds the persistent per-key OS lock. A crash releases the lock.
@@ -269,6 +432,22 @@ fn write_new(path: &Path, data: &[u8]) -> Result<()> {
 /// keep the input stable and outside this cache. Concurrent publishers with
 /// matching inventories reuse the first verified generation.
 pub fn publish(root: &Path, git: &GitIdentity, files: &Inventory, backup: &Path) -> Result<Pin> {
+    store(root, git, files, backup, false)
+}
+
+/// As `publish`, but take the backup itself. This writes the database once. It is
+/// only copied if it is on another file system.
+pub fn adopt(root: &Path, git: &GitIdentity, files: &Inventory, backup: &Path) -> Result<Pin> {
+    store(root, git, files, backup, true)
+}
+
+fn store(
+    root: &Path,
+    git: &GitIdentity,
+    files: &Inventory,
+    backup: &Path,
+    take: bool,
+) -> Result<Pin> {
     let dir = location(root, git)?;
     validate_files(files)?;
     let source = strip_verbatim(check(backup.canonicalize())?);
@@ -305,17 +484,34 @@ pub fn publish(root: &Path, git: &GitIdentity, files: &Inventory, backup: &Path)
     check(fs::create_dir(&stage))?;
     let result = (|| {
         write_new(&stage.join(OWNER), git.key.fingerprint().as_bytes())?;
-        let mut output = check(File::create_new(stage.join(DB)))?;
-        check(std::io::copy(&mut input, &mut output))?;
-        check(output.sync_all())?;
-        drop(output);
+        let database = stage.join(DB);
+        let moved = take && {
+            let file = check(OpenOptions::new().write(true).open(backup))?;
+            check(file.sync_all())?;
+            drop((
+                file,
+                std::mem::replace(&mut input, check(File::open(backup))?),
+            ));
+            fs::rename(backup, &database).is_ok()
+        };
+        if !moved {
+            let mut output = check(File::create_new(&database))?;
+            check(std::io::copy(&mut input, &mut output))?;
+            check(output.sync_all())?;
+        }
+        drop(input);
         write_new(
             &stage.join(MANIFEST),
             &manifest(&git.key, files, &expected)?,
         )?;
-        drop(verify(&stage, &git.key)?);
+        let used = lock_file(&dir, "use")?;
+        check(used.lock_shared())?;
+        // This closes the database, which has to move.
+        let Pin { _use: used, .. } = verify(&stage, &git.key, used)?;
         check(fs::rename(&stage, &dir))?;
-        verify(&dir, &git.key)
+        let pin = verify(&dir, &git.key, used)?;
+        note(&dir, &git.key)?;
+        Ok(pin)
     })();
     if result.is_err() {
         let _ = discard(&stage, &git.key);

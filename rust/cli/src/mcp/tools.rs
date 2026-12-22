@@ -49,7 +49,7 @@ Call `freecg_explore` before you read or search files, for questions and before 
 - A question, a bug or an unfamiliar area: pass the question itself, or the symbol and file names that matter.
 - How X reaches Y: name both ends in one query, for example `loginUser createSession`. Do not piece the path together by hand.
 - Before editing a file or symbol: include its name. An overloaded name returns every matching body.
-- More detail: call it again with narrower names. Source it returned counts as read, so do not open or search it again.
+- More detail: a gap lists what it leaves out as `name:line`. Call it again with those names, all at once, instead of Read. Source it returned counts as read, so do not open or search it again.
 
 ## Other tools
 
@@ -89,10 +89,10 @@ pub fn list() -> Vec<Value> {
     let mut tools = vec![
         tool(
             "explore",
-            "PRIMARY TOOL: call it FIRST for almost any question and before an edit. How does X work, where or what is X, a bug, an unfamiliar area, or the symbols you are about to change. One call returns the current source of the relevant symbols grouped by file, with line numbers, the call path among them and what depends on them. Treat that source as already read. Usually no other call is needed.",
+            "PRIMARY TOOL: call it FIRST for almost any question and before an edit. How does X work, where or what is X, a bug, an unfamiliar area, or the symbols you are about to change. One call returns the current source of the relevant symbols grouped by file, with line numbers, the call path among them and what uses them. Name everything you want to see in one call. Treat the source as already read. A gap in a file lists what it leaves out as `name:line`: call this again with those names instead of Read.",
             json!({
-                "query": text("A question in plain words, or symbol and file names (e.g. \"AuthService loginUser session.ts\"). For a flow, name the symbols at both ends (e.g. \"loginUser createSession\")."),
-                "maxFiles": number("Maximum number of files to show source from (default: 4 to 8 by project size, at most 20)"),
+                "query": text("A question in plain words, or up to 24 symbol and file names (e.g. \"AuthService loginUser session.ts\"). `Type.method` tells namesakes apart. For a flow, name the symbols at both ends (e.g. \"loginUser createSession\")."),
+                "maxFiles": number("Leave this out, so that no named symbol is dropped. Maximum number of files to show source from, at most 20."),
             }),
             &["query"],
         ),

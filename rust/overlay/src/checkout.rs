@@ -7,12 +7,12 @@
 //! Experimental local native source slice. Only the extraction
 //! cache is shared by writers. Every checkout has its own WAL database.
 use super::{
-    check, create_delta, key,
+    bind, check, digest, key,
     projection::{
         delta::{changes, Baseline, Change},
         NativeGraph,
     },
-    storage, OverlayReader,
+    remove, storage, OverlayReader,
 };
 use freecg_contracts::{Direction, Error, Id, Reader, Result, View};
 use freecg_csr::{Layer, Usage};
@@ -25,7 +25,7 @@ use freecg_sqlite::SqliteReader;
 use freecg_worktrees::{
     cache::{self, Inventory, Pin},
     discover, inventory,
-    inventory::Project,
+    inventory::{Project, Tree},
     GitIdentity, Status,
 };
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
@@ -49,8 +49,13 @@ pub struct Checkout {
     extractor: Extractor,
     project: Project,
     git: GitIdentity,
-    _pin: Option<Pin>,
+    pin: Option<Pin>,
+    /// Content of the baseline.
     inventory: Inventory,
+    /// Content of HEAD, which can be another commit than that of the baseline.
+    head: Inventory,
+    /// Committed content for a view of a commit instead of the files on disk.
+    blobs: Option<BTreeMap<String, Vec<u8>>>,
     base: Arc<SqliteReader>,
     csr: Option<Arc<Layer<SqliteReader>>>,
     private: PathBuf,
@@ -69,7 +74,12 @@ struct Warm {
 
 pub struct Snapshot {
     pub parsed: usize,
+    /// Paths that differ from the commit.
     pub changed: Vec<String>,
+    /// Paths that differ from the baseline, which can be an older commit.
+    pub(crate) replaced: Vec<String>,
+    /// Unresolved references of the view, unless it is the baseline.
+    pub(crate) unlinked: Option<usize>,
     pub reused: bool,
     /// A damaged private database forced an in-memory rebuild.
     pub volatile: bool,
@@ -103,6 +113,8 @@ impl Snapshot {
         Self {
             parsed: 0,
             changed: Vec::new(),
+            replaced: Vec::new(),
+            unlinked: None,
             reused: true,
             volatile: false,
             degraded: BTreeMap::new(),
@@ -193,9 +205,10 @@ fn database(path: &Path) -> Result<Connection> {
 
 // Cover data as well as the two view keys. A valid SQLite page can still
 // contain a stale or truncated logical record.
-fn seal(db: &Connection, view: &View, cancel: &AtomicBool) -> Result<String> {
+fn seal(db: &Connection, view: &View, unlinked: usize, cancel: &AtomicBool) -> Result<String> {
     let mut digest = Sha256::new();
     digest.update(key(view));
+    digest.update(unlinked.to_string());
     let mut stmt = db
         .prepare("SELECT id,slot,value FROM delta ORDER BY id,slot")
         .map_err(storage)?;
@@ -212,23 +225,43 @@ fn seal(db: &Connection, view: &View, cancel: &AtomicBool) -> Result<String> {
     Ok(format!("{:x}", digest.finalize()))
 }
 
-fn insert(db: &Connection, rows: &[Change], cancel: &AtomicBool) -> Result<()> {
-    let mut insert = db
-        .prepare("INSERT INTO delta VALUES(?,?,?)")
+/// Make these the rows of a private database.
+fn write(
+    tx: &rusqlite::Transaction<'_>,
+    (base, view): (&View, &View),
+    rows: &[Change],
+    cancel: &AtomicBool,
+) -> Result<()> {
+    let mut old = bind(tx, base, view)?;
+    let mut insert = tx
+        .prepare("INSERT OR REPLACE INTO delta VALUES(?,?,?)")
         .map_err(storage)?;
     for (id, slot, text) in rows {
         check(cancel)?;
-        insert.execute(params![id, slot, text]).map_err(storage)?;
+        if old.remove(&(id.clone(), *slot)) != Some(digest(text)) {
+            insert.execute(params![id, slot, text]).map_err(storage)?;
+        }
     }
-    Ok(())
+    drop(insert);
+    remove(tx, old)
 }
 
 mod bootstrap;
+mod commits;
 mod compiler;
 mod places;
-pub use bootstrap::{bootstrap, bootstrap_scip, bootstrap_with, committed};
+pub use bootstrap::{bootstrap, bootstrap_scip, bootstrap_with};
+pub use commits::committed;
 pub use compiler::ScipIndex;
 pub use places::RunTimeName;
+
+/// Paths that only one side has or whose content differs.
+fn differing(a: &Inventory, b: &Inventory) -> BTreeSet<String> {
+    (a.keys().chain(b.keys()))
+        .filter(|path| a.get(*path) != b.get(*path))
+        .cloned()
+        .collect()
+}
 
 fn writable(path: &Path) -> Result<(Connection, bool)> {
     match database(path) {
@@ -536,6 +569,17 @@ impl Checkout {
                 cache::pin(root, &candidate)?.ok_or(Error::WrongView)?
             }
         };
+        let head = pin.files.clone();
+        Self::over(root, git, pin, head, config)
+    }
+
+    fn over(
+        root: &Path,
+        git: GitIdentity,
+        pin: Pin,
+        head: Inventory,
+        config: &Value,
+    ) -> Result<Self> {
         let base = open_base(&pin)?;
         let private = root.join(format!(
             "overlay-{}.sqlite",
@@ -548,7 +592,9 @@ impl Checkout {
             project: Project::default(),
             git,
             inventory: pin.files.clone(),
-            _pin: Some(pin),
+            head,
+            blobs: None,
+            pin: Some(pin),
             base: Arc::new(base),
             csr: None,
             private,
@@ -581,8 +627,10 @@ impl Checkout {
             extractor: Extractor::Native,
             project: Project::default(),
             git,
-            _pin: None,
+            pin: None,
+            head: inventory.clone(),
             inventory,
+            blobs: None,
             base: Arc::new(base),
             csr: None,
             private,
@@ -630,8 +678,16 @@ impl Checkout {
         &self.private
     }
 
+    /// The commit that `Snapshot::changed` refers to.
+    pub fn head(&self) -> &str {
+        &self.git.head
+    }
+
     fn scan(&self, cancel: &AtomicBool) -> Result<Inventory> {
         check(cancel)?;
+        if self.blobs.is_some() {
+            return Ok(self.head.clone());
+        }
         let now = discover(&self.git.checkout_root, &self.config)?;
         if now.status == Status::Ambiguous
             || now.key != self.git.key
@@ -641,7 +697,7 @@ impl Checkout {
             return Err(Error::WrongView);
         }
         let mut seen = self.seen.lock().map_err(storage)?;
-        inventory::scan_against(&now, &self.project, &self.inventory, &mut seen, cancel)
+        inventory::scan_against(&now, &self.project, &self.head, &mut seen, cancel)
     }
 
     /// The current view, or `None` if the checkout still matches `snapshot`. After
@@ -661,6 +717,39 @@ impl Checkout {
         Ok(())
     }
 
+    fn content(&self, path: &str) -> Result<Vec<u8>> {
+        match &self.blobs {
+            None => fs::read(self.git.checkout_root.join(path)).map_err(storage),
+            Some(blobs) => match blobs.get(path) {
+                Some(bytes) => Ok(bytes.clone()),
+                None => freecg_worktrees::refs::blob(&self.git, path)?.ok_or(Error::Corrupt),
+            },
+        }
+    }
+
+    /// Decode files with these digests. Also returns the number of files parsed.
+    fn decoded(&self, files: &[(String, String)], cancel: &AtomicBool) -> Result<(Batch, usize)> {
+        let mut out = Batch::new();
+        let mut parsed = 0;
+        if !files.is_empty() {
+            let mut db = cache_db(&self.root, &self.git)?;
+            for batch in files.chunks(512) {
+                let (data, count) = decode_batch(
+                    &self.extractor,
+                    &self.project,
+                    &mut db,
+                    &self.git.key.extraction,
+                    batch.to_vec(),
+                    &|_, path| self.content(path),
+                    cancel,
+                )?;
+                parsed += count;
+                out.extend(data);
+            }
+        }
+        Ok((out, parsed))
+    }
+
     /// The decoded files of a view and the number of files parsed for it.
     fn extract(&self, files: &Inventory, cancel: &AtomicBool) -> Result<(Files, usize)> {
         let mut warm = self.warm.lock().map_err(storage)?;
@@ -671,23 +760,8 @@ impl Checkout {
         }
         let gone = warm.files.keys().filter(|path| !files.contains_key(*path));
         let mut changed: Vec<_> = gone.map(|path| (path.clone(), None)).collect();
-        let mut parsed = 0;
-        if !fresh.is_empty() {
-            let mut db = cache_db(&self.root, &self.git)?;
-            for batch in fresh.chunks(512) {
-                let (data, count) = decode_batch(
-                    &self.extractor,
-                    &self.project,
-                    &mut db,
-                    &self.git.key.extraction,
-                    batch.to_vec(),
-                    &|_, path| fs::read(self.git.checkout_root.join(path)).map_err(storage),
-                    cancel,
-                )?;
-                parsed += count;
-                changed.extend(data.into_iter().map(|(path, doc)| (path, Some(doc))));
-            }
-        }
+        let (data, parsed) = self.decoded(&fresh, cancel)?;
+        changed.extend(data.into_iter().map(|(path, doc)| (path, Some(doc))));
         warm.decoded.change(changed);
         warm.files.clone_from(files);
         Ok((warm.decoded.clone(), parsed))
@@ -726,20 +800,23 @@ impl Checkout {
         Ok(parsed)
     }
 
-    fn recover(&self, view: &View, cancel: &AtomicBool) -> Result<OverlayReader<'static>> {
+    fn recover(&self, view: &View, cancel: &AtomicBool) -> Result<(OverlayReader<'static>, usize)> {
         let reader = OverlayReader::pin(database(&self.private)?, self.graph(), view)?;
-        {
+        let unlinked = {
             let db = reader.db.lock().map_err(storage)?;
-            let sum: String = db
-                .query_row("SELECT checksum FROM integrity WHERE id=1", [], |r| {
-                    r.get(0)
-                })
+            let (sum, unlinked): (String, usize) = db
+                .query_row(
+                    "SELECT checksum,unlinked FROM integrity WHERE id=1",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
                 .map_err(storage)?;
-            if seal(&db, view, cancel)? != sum {
+            if seal(&db, view, unlinked, cancel)? != sum {
                 return Err(Error::Corrupt);
             }
-        }
-        Ok(reader)
+            unlinked
+        };
+        Ok((reader, unlinked))
     }
 
     fn degraded(&self, files: &Inventory) -> Result<BTreeMap<String, String>> {
@@ -770,19 +847,17 @@ impl Checkout {
         verified: impl FnOnce() -> Result<()>,
         cancel: &AtomicBool,
     ) -> Result<Snapshot> {
-        let mut changed: BTreeSet<_> = BTreeSet::new();
-        for path in files.keys().chain(self.inventory.keys()) {
-            if files.get(path) != self.inventory.get(path) {
-                changed.insert(path.clone());
-            }
-        }
-        if changed.is_empty() {
+        let changed = differing(files, &self.head).into_iter().collect();
+        let replaced = differing(files, &self.inventory);
+        if replaced.is_empty() {
             verified()?;
             return Ok(Snapshot {
                 parsed: 0,
                 reused: true,
                 volatile: false,
-                changed: vec![],
+                changed,
+                replaced: vec![],
+                unlinked: None,
                 degraded: self.degraded(files)?,
                 files: files.clone(),
                 base: self.base.clone(),
@@ -795,9 +870,11 @@ impl Checkout {
         let view = View {
             repository: hash(
                 json!([
-                    "overlay-v2",
+                    // The commit is left out. Its content alone decides, so a
+                    // commit of the edits in view writes nothing.
+                    "overlay-v3",
                     key(self.base.view()),
-                    self.git.key.fingerprint(),
+                    [&self.git.key.clone, &self.git.key.extraction],
                     self.git.checkout_root,
                     self.git.admin_dir,
                     files
@@ -806,41 +883,44 @@ impl Checkout {
             ),
             generation: 2,
         };
-        let (overlay, parsed, reused, volatile) = match self.recover(&view, cancel) {
-            Ok(reader) => {
+        let (overlay, unlinked, parsed, reused, volatile) = match self.recover(&view, cancel) {
+            Ok((reader, unlinked)) => {
                 verified()?;
-                (reader, 0, true, false)
+                (reader, unlinked, 0, true, false)
             }
             Err(Error::Cancelled) => return Err(Error::Cancelled),
             Err(_) => {
-                let (rows, parsed) = self.changes(&view, files, &changed, cancel)?;
+                let (rows, unlinked, parsed) = self.changes(&view, files, &replaced, cancel)?;
                 let (mut db, volatile) = writable(&self.private)?;
                 let tx = db
                     .transaction_with_behavior(TransactionBehavior::Immediate)
                     .map_err(storage)?;
-                tx.execute_batch("DROP TABLE IF EXISTS manifest; DROP TABLE IF EXISTS delta; DROP TABLE IF EXISTS integrity;
-                CREATE TABLE integrity(id INTEGER PRIMARY KEY,checksum TEXT NOT NULL)").map_err(storage)?;
-                create_delta(&tx, self.base.view(), &view)?;
-                insert(&tx, &rows, cancel)?;
-                let sum = seal(&tx, &view, cancel)?;
-                tx.execute("INSERT INTO integrity VALUES(1,?)", [sum])
-                    .map_err(storage)?;
+                tx.execute_batch("DROP TABLE IF EXISTS integrity;
+                CREATE TABLE integrity(id INTEGER PRIMARY KEY,checksum TEXT NOT NULL,unlinked INTEGER NOT NULL)").map_err(storage)?;
+                write(&tx, (self.base.view(), &view), &rows, cancel)?;
+                let sum = seal(&tx, &view, unlinked, cancel)?;
+                tx.execute(
+                    "INSERT INTO integrity VALUES(1,?,?)",
+                    params![sum, unlinked],
+                )
+                .map_err(storage)?;
                 verified()?;
                 tx.commit().map_err(storage)?;
                 let reader = if volatile {
                     OverlayReader::pin(db, self.graph(), &view)?
                 } else {
-                    self.recover(&view, cancel)?
+                    self.recover(&view, cancel)?.0
                 };
-                (reader, parsed, false, volatile)
+                (reader, unlinked, parsed, false, volatile)
             }
         };
-
         Ok(Snapshot {
             parsed,
             reused,
             volatile,
-            changed: changed.into_iter().collect(),
+            changed,
+            replaced: replaced.into_iter().collect(),
+            unlinked: Some(unlinked),
             degraded: self.degraded(files)?,
             files: files.clone(),
             base: self.base.clone(),
@@ -851,14 +931,15 @@ impl Checkout {
         })
     }
 
-    /// What the private database of a view holds, and the number of files parsed.
+    /// What the private database of a view holds, with the number of unresolved
+    /// references and of files parsed.
     fn changes(
         &self,
         view: &View,
         files: &Inventory,
         changed: &BTreeSet<String>,
         cancel: &AtomicBool,
-    ) -> Result<(Vec<Change>, usize)> {
+    ) -> Result<(Vec<Change>, usize, usize)> {
         let (covered, links) = self.base.compiler_partition(changed, cancel)?;
         std::thread::scope(|scope| {
             // Only the first edit has to read the baseline. The rest can go on.
@@ -874,8 +955,9 @@ impl Checkout {
                 self.known.get_or_init(|| known);
             }
             let rows = changes(self.known.get().ok_or(Error::Corrupt)?, &native, cancel)?;
+            let unlinked = native.unresolved.values().map(Vec::len).sum();
             native.discard();
-            Ok((rows, parsed))
+            Ok((rows, unlinked, parsed))
         })
     }
 }

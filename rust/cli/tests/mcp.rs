@@ -233,3 +233,100 @@ fn changing_checkout(traversal: &str) {
     assert!(mcp.child.wait().unwrap().success());
     fs::remove_dir_all(root).unwrap();
 }
+
+/// The lines of each file in an `explore` answer, which must be those of the
+/// file, and the rest of its blocks, which must be gap markers.
+fn check_lines(repo: &Path, answer: &str) -> usize {
+    let (mut file, mut fenced, mut count) = (Vec::new(), false, 0);
+    for line in answer.split('\n') {
+        if let Some(rest) = line.strip_prefix("**`").filter(|_| !fenced) {
+            let path = rest.split_once("`**").unwrap().0;
+            let text = fs::read_to_string(repo.join(path)).unwrap();
+            file = text.split('\n').map(str::to_owned).collect();
+        } else if line.starts_with("```") {
+            fenced = !fenced;
+        } else if fenced && !line.starts_with("... (gap") {
+            let (number, text) = line.split_once('\t').expect(line);
+            assert_eq!(text, file[number.parse::<usize>().unwrap() - 1], "{line}");
+            count += 1;
+        }
+    }
+    count
+}
+
+#[test]
+fn explore_shows_exact_lines_and_names_the_gaps() {
+    let root = std::env::temp_dir().join(format!("freecg-explore-{}", std::process::id()));
+    let (repo, cache) = (root.join("main"), root.join("cache"));
+    fs::create_dir_all(&repo).unwrap();
+    fs::create_dir(&cache).unwrap();
+    let run = |args: &[&str]| assert!(git(&repo, &cache, args), "{args:?}");
+    run(&["init", "-q", "-b", "main"]);
+    // Tabs, trailing spaces and methods that are far apart.
+    let mut store = String::from("export class ParcelStore {\n\tlimit = 3;  \n\n");
+    for name in [
+        "openStore",
+        "packParcel",
+        "weighParcel",
+        "sendParcel",
+        "closeStore",
+    ] {
+        store += &format!("\t{name}(x: number) {{\n");
+        for i in 0..60 {
+            store += &format!("\t\tx += {i} * this.limit;   // {name} step\n");
+        }
+        store += "\t\treturn x;\n\t}\n\n";
+    }
+    store += "}\n";
+    fs::write(repo.join("store.ts"), &store).unwrap();
+    fs::write(
+        repo.join("main.ts"),
+        "import { ParcelStore } from './store';\n\nexport function shipOrder(s: ParcelStore) {\n    const packLater = () => {\n        return s.packParcel(1);\n    };\n    return s.sendParcel(packLater());\n}\n",
+    )
+    .unwrap();
+    run(&["add", "."]);
+    run(&[
+        "-c",
+        "user.name=T",
+        "-c",
+        "user.email=t@example.com",
+        "commit",
+        "-qm",
+        "one",
+    ]);
+    let mut mcp = Client::start(&repo, &cache, "direct");
+    mcp.request("initialize", json!({"capabilities": {}}));
+
+    // Symbols that are named, then a question.
+    let named = mcp.ok(
+        "explore",
+        json!({"query": "shipOrder ParcelStore.packParcel sendParcel packLater nowhereAtAll"}),
+    );
+    assert!(check_lines(&repo, &named) > 120, "{named}");
+    for part in [
+        "\tpackParcel(x: number) {",
+        "\tsendParcel(x: number) {",
+        "weighParcel:",
+        "- `sendParcel` (store.ts:",
+        "shipOrder (main.ts:7)",
+        "No definition in the index: nowhereAtAll.",
+    ] {
+        assert!(named.contains(part), "{part}: {named}");
+    }
+    assert!(!named.contains("weighParcel step"), "{named}");
+    let asked = mcp.ok(
+        "explore",
+        json!({"query": "how is a parcel weighed before it is sent"}),
+    );
+    assert!(check_lines(&repo, &asked) > 20, "{asked}");
+
+    // Uncommitted edits move the lines.
+    fs::write(repo.join("store.ts"), format!("// new\n\n{store}")).unwrap();
+    let named = mcp.ok(
+        "explore",
+        json!({"query": "shipOrder packParcel sendParcel"}),
+    );
+    assert!(check_lines(&repo, &named) > 120, "{named}");
+    drop(mcp);
+    let _ = fs::remove_dir_all(root);
+}

@@ -116,7 +116,7 @@ impl PgStore {
         let version = db
             .query_one("SELECT max(version) FROM schema_migrations", &[])
             .map_err(storage)?;
-        if !matches!(field::<Option<i32>>(&version, 0)?, Some(1..=3)) {
+        if !matches!(field::<Option<i32>>(&version, 0)?, Some(1..=4)) {
             return Err(Error::Unsupported);
         }
         let visible = db

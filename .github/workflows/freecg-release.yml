@@ -60,6 +60,9 @@ jobs:
           for program in freecg freecg-server freecg-ingest; do
             cp "rust/target/release/$program$suffix" "dist-native/$NAME/"
           done
+          mkdir -p "dist-native/$NAME/sql"
+          cp rust/postgres/schema/0*.sql rust/server/reader.sql rust/server/writer.sql "dist-native/$NAME/sql/"
+          cp docs/team-server.md docs/upgrading.md "dist-native/$NAME/"
           cp LICENSE "dist-native/$NAME/"
           cp rust/cli/README.md "dist-native/$NAME/README.md"
           python rust/notices.py "dist-native/$NAME/THIRD-PARTY.txt"

@@ -33,6 +33,8 @@ freecg dashboard             # the page shown above
 ```
 
 The [command line guide](rust/cli/README.md) lists every command, tool and setting.
+[Install, upgrade and roll back](docs/upgrading.md) also explains the cache.
+[Run a team server](docs/team-server.md) covers deployment, backup and rollback.
 
 ## See it in a browser
 
@@ -70,7 +72,7 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 | PHP (5) | PHPStan | **100%** | 94.9% | 99.2% | **94.8%** | 79.6% | 85.8% |
 | Ruby (5) | calls seen while its tests run | **99.9%** | 85.3% | 96.6% | **35.1%** | 26.7% | 25.6% |
 
-"Correct" is the share of a tool's links that the judge confirms. "Found" is the share of the judge's links between a project's functions, types and files that the tool has. When freeCG cannot tell which of several targets is meant, it leaves the link out. That keeps wrong links rare, and it is one reason why CodeGraph 1.6.7 finds more in TypeScript, Rust, Go, Java, C# and Dart.
+"Correct" is the share of a tool's links that the judge confirms. "Found" is the share of the judge's links between a project's functions, types and files that the tool has. CodeGraph 1.6.7 finds more in TypeScript, Rust, Go, Java, C# and Dart, and SpannerCG slightly more in TypeScript. Most links that freeCG misses are uses that it does not record yet, above all of types. We are working on that, and version 1.0 waits for it.
 
 We fixed mistakes in freeCG on many of these projects, so other code can score lower. In TypeScript and C++ about 40% of freeCG's links are in code that the compiler did not build, and they are not scored. [Rule, limits and every project](baseline/accuracy/README.md).
 

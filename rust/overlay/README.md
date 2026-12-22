@@ -36,7 +36,37 @@ restart. A mismatched checksum rebuilds the delta. A private database
 that cannot be opened for writing can fall back to memory. Check the
 volatile flag. Unsafe paths and unverifiable baselines fail closed.
 The system assumes a trusted cache directory and cooperating writers.
-There is no automatic eviction of old baseline or extraction records.
+There is no automatic eviction of old extraction records.
+
+## Commits and branches
+
+A baseline is a whole database, so `Checkout::attach` writes one only if it has to.
+It takes the baseline of HEAD, else the nearest one of the same clone and extraction
+settings, compared by Git blob IDs. The files that differ become part of the private
+delta, as uncommitted edits do. `Checkout::follow` does the same in a running process
+and keeps the open baseline. A new baseline is built if there is none, if the settings
+or the extractor changed, or if more than 5% of the files (and more than 20) differ.
+A new database is moved into the cache, not copied.
+
+The delta is keyed by content, not by commit: a commit of the edits in view writes
+nothing. Another view rewrites only the rows that differ.
+
+Each worktree notes its baseline (`worktree-*.uses`). Opening a checkout removes the
+baselines of the clone that no existing worktree uses. Every reader holds a shared lock
+(`.use`), and a locked baseline stays. A baseline of a live worktree's HEAD also stays,
+because older versions leave no note.
+
+Nodes, links, file lists, counts and run-time names equal those of a full build, see
+`tests/commits.rs`. Full-text scores of replaced symbols use the word statistics of the
+baseline, so the order of nearly equal search results can differ, as after an edit.
+
+| TypeORM, 3,660 files | Before | After |
+|---|---:|---:|
+| First index | 392 MB written | 277 MB |
+| Commit of one file | 231 MB | 0.1 MB |
+| Commit of ten files | 231 MB | 0.6 MB |
+| Commit of the edits in view | 231 MB | 0 MB |
+| 14 real commits in a row, average | 231 MB | 2.4 MB |
 
 The extraction cache is keyed by clone, configuration, path and bytes.
 A rename may require fresh extraction because paths enter symbol IDs.

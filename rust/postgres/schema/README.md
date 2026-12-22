@@ -66,7 +66,8 @@ executed locally in this worktree (no database connection was made).
   CAS-swaps the pointer back to an earlier published generation and
   tombstones the abandoned one; `freecg_discard_staged(repo, gen)` deletes the
   content of a never-published staged generation. Content is never edited
-  in place - rollback only moves visibility.
+  in place - rollback only moves visibility. `freecg_prune(repo, keep)` deletes
+  the rows of old generations and never those of the visible one.
 - Dialect mapping: FTS5 + triggers become a stored generated `tsvector`
   column plus a GIN index; `lower(name)` stays an expression index;
   `WITHOUT ROWID` is dropped; `INTEGER` flags become `BOOLEAN`; timestamps

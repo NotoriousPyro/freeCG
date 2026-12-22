@@ -74,7 +74,7 @@ An optional `freecg.json` in the checkout root adjusts what is indexed:
 
 ## Server and offline use
 
-Start the loopback service from the [server guide](../server/README.md), through a protected tunnel if it is remote. Put the token in `FREECG_TOKEN`. The CLI never takes it as an argument.
+Start the loopback service from the [team server guide](../../docs/team-server.md), through a protected tunnel if it is remote. Put the token in `FREECG_TOKEN`. The CLI never takes it as an argument.
 
 ```sh
 freecg list --port 7000
@@ -97,15 +97,15 @@ Server results omit node `attributes` and edge `metadata`. Server searches accep
 
 `freecg dashboard` prints its address and runs until you press Ctrl+C. `--port` fixes the port. Otherwise the system picks a free one.
 
-The first page is an overview of every clone that freeCG has opened with the same cache: when its index last changed, at which branch and commit, how large it is, its main languages, and whether commits have been made since. To add a clone, run `freecg index` in it. A click opens a repository, and the logo leads back.
+The first page is an overview of every clone that freeCG has opened with the same cache: when its index last changed, at which branch and commit, how large it is, its main languages, how many files have errors and may miss links, and whether commits have been made since. To add a clone, run `freecg index` in it. A click opens a repository, and the logo leads back.
 
 The branch list starts with the checkouts on disk, which include uncommitted changes. Branches and tags show committed files only. They use the `freecg.json` of that commit.
 
-`--server PORT` also lists the repositories of a running [team server](../server/README.md), with the token from `FREECG_TOKEN`. The page stays on your machine and never sees that token. The dashboard asks the server and never contacts PostgreSQL. It downloads a graph once per generation, then only the changed files if the server still holds the previous one, and searches its own copy. It requests source file by file, and only if your token may read source and the file is at most 128 KB. A graph over 64 MB cannot be downloaded.
+`--server PORT` also lists the repositories of a running [team server](../../docs/team-server.md), with the token from `FREECG_TOKEN`. The page stays on your machine and never sees that token. The dashboard asks the server and never contacts PostgreSQL. It downloads a graph once per generation, then only the changed files if the server still holds the previous one, and searches its own copy. It requests source file by file, and only if your token may read source and the file is at most 128 KB. A graph over 64 MB cannot be downloaded.
 
 The server shows one published generation per repository name. To offer several branches or tags, publish each one under its own name with `@`, such as `shop@main` and `shop@v1.2`. The dashboard lists them as versions of `shop`. Each name needs its own grant.
 
-Each version gets its own index in the cache, about as large as the one for a checkout. freeCG does not delete old ones. You can delete the cache directory while no freecg process runs, and freeCG builds what it needs again.
+Each version gets its own index in the cache, about as large as the one for a checkout. freeCG does not delete old ones. You can delete the cache directory while no freecg process runs, and freeCG builds what it needs again. See [upgrades and the cache](../../docs/upgrading.md).
 
 The server listens on 127.0.0.1 and only reads. Each start creates a random token, which is the part of the address after `#`. Requests for data fail without it.
 
@@ -135,4 +135,4 @@ In this repository TypeScript also serves as the reference for the comparisons u
 
 ## Tests
 
-`cargo test --manifest-path rust/Cargo.toml --locked -p freecg-cli` drives the commands and the MCP server through edits, a merge conflict, linked worktrees and migration. `python baseline/mcp_compare.py` compares MCP output with the reference. `python rust/smoke.py ARCHIVE REPOSITORY` installs a release archive into a clean directory with only Git on PATH.
+`cargo test --manifest-path rust/Cargo.toml --locked -p freecg-cli` drives the commands and the MCP server through edits, a merge conflict, linked worktrees and migration. `python baseline/mcp_compare.py` compares MCP output with the reference, from which `freecg_explore` differs on purpose. `python rust/smoke.py ARCHIVE REPOSITORY` installs a release archive into a clean directory with only Git on PATH.

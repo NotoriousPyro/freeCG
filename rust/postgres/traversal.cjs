@@ -123,6 +123,7 @@ async function main() {
         await sql("schema/001_initial_schema.sql");
         await sql("schema/002_publication_receipts.sql");
         await sql("schema/003_generation_indexes.sql");
+        await sql("schema/004_delete_generations.sql");
         await db.query(`CREATE ROLE freecg_writer LOGIN PASSWORD '${writer}'`);
         await db.query(`CREATE ROLE freecg_reader LOGIN CONNECTION LIMIT 8 PASSWORD '${reader}'`);
         await sql("../server/writer.sql");

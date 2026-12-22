@@ -82,7 +82,19 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 - [128 projects in 15 languages](baseline/accuracy/README.md), judged by compilers. freeCG has the most correct links in every language, 99.6% to 100%.
 - CodeGraph finds more links in TypeScript, Rust, Go, Dart, Java and C#. SpannerCG finds slightly more in TypeScript. The missing links are mostly uses of types, and in Rust also calls.
+- **Condition for 1.0, set by the owner on 2026-12-22:** freeCG must beat both tools on correct and on found in every one of these languages.
+- Why freeCG missed 359,202 of 1,025,560 links: 76% were never recorded as a use, mostly of a type. 13% lead to a symbol that is not in the index. Only 11% were seen and left open for lack of certainty. 47% repeat a connection that freeCG already has from the same file to the same target.
 - This rule counts every use that a compiler reports. The older audits counted the uses that freeCG's extractor reported, so their "found" figures are higher and cannot be compared with these.
+
+### Bugs reported against SpannerCG
+
+Checked on 2026-12-22 with the examples in [its open issues](https://github.com/cloudspannerecosystem/spannercg/issues):
+
+- Not present here, with [tests](rust/cli/tests/upstream.rs): a same-named function replacing an explicit Python import (36), tests in a root `tests/` folder being skipped (35) and Rust `impl` methods without callers (28).
+- Slow explore on a large repository (25) concerns Spanner. Here, five explore questions on VS Code, with 2.1 million links in local SQLite, took 0.5 to 4.2 s on a busy machine.
+- **Present here too:** calls written inside a Rust macro such as `format!` have no link (29). Being fixed.
+- **Present here too:** functions loaded by name at run time are not linked (37). A name that comes from outside the code cannot be known from the source. A name written in the code, as in `import_module("calc")` or `getattr(calc, "double")`, can, and is planned. So is a note in the answer when code loads something by a name that freeCG cannot know.
+- 31 and 32 ask for new languages.
 
 ### Performance
 
@@ -103,12 +115,16 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - **Offline mode** fetched a full graph and a delta, then answered queries without a token after access was revoked. Private checkout edits and rollback passed. These network checks run on Windows only.
 - **Agent sessions.** Two agents answered ten questions about this code through the reference, which gave [106 recorded calls](baseline/agent-sessions). Replayed, 23 answers were identical. Most others contain different edges. Both agents had reported missing or false callers in the reference. The three cases checked were right natively: callers of `Catalog::search`, callers of `searchNodes` and the impact of `rank`. p95 was 183 and 268 ms, against 845 and 700 ms, with other builds running.
 - **Explore ranking** now follows the subject of a plain question, so its answers differ from the reference on purpose. A query with three or more symbol names keeps the ported ranking. On 51 held-out questions, recall rose from 0.61 to 0.86, against 0.60 for the reference. Six of all 98 questions got worse. [Evaluation](baseline/explore-eval/README.md). Words that appear in no name, path or comment still find nothing.
+- **Follow-up reads.** Agents mostly send explore a list of names, not a question. It now answers such a list with the source of those symbols and says what each gap leaves out. On 12 tuning questions, two rounds each, tool calls fell from 7.4 to 5.5 and cost from $0.32 to $0.22. On five unseen repositories, one run each against an earlier run, file reads fell from 6.0 to 1.2. These samples are small. The answers named slightly fewer of the expected symbols on the tuning questions, 0.78 against 0.82.
 - **First question on VS Code** took 11 to 12 s in a new process and now takes 3.1 s. Later ones take 0.5 to 0.9 s.
 - **Where explore spends its time.** On a busy machine, edge reads were about 10% of a call. Finding candidates took 55%, flow 24%, ranking 5% and text 6%. `baseline/explore_profile.py` repeats this.
 - **What still depends on TypeScript** is listed in the [command line guide](rust/cli/README.md#compared-with-the-typescript-program).
 - **Report.** `freecg report FILE` writes one offline page about a checkout. `freecg dashboard` serves a local page with an overview of all repositories, lists of branches and tags, and search. Checked in a browser and by `rust/cli/tests/dashboard.rs`. With `--server` it also browses the repositories of a team server, checked against the real server by `rust/sync/test.cjs`.
 - **Later, optional.** A language server, so that editors such as VS Code can ask freeCG for definitions and references.
 - **Remaining** work includes faster updates after an edit.
+- **Drills.** Clean install, upgrade, rollback, backup and restore, damaged and killed indexes pass on Windows and Linux with the published beta and a newer build. On Linux the same holds for a team server, with a schema upgrade under load, dump and restore, rollback of a bad publication and token revocation. [Results](baseline/drills/README.md), [upgrade guide](docs/upgrading.md), [team server guide](docs/team-server.md).
+- **Found by the drills and fixed:** killed builds left files behind, one failed connection ended the server, errors about a damaged cache gave no remedy, old generations could not be deleted, the server logged nothing and the release archive had no SQL files.
+- **Not tested:** upgrades on macOS, Windows as a team server host, a tunnel, two servers on one database.
 
 ## Goal 12. Benchmarks and release
 

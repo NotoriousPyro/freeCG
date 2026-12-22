@@ -1,0 +1,183 @@
+{
+ "date": "2026-12-22",
+ "system": "Linux",
+ "cpus": 24,
+ "postgres": "psql (PostgreSQL) 17.12 (Ubuntu 17.12-1.pgdg24.04+1)",
+ "drills": {
+  "6 fresh deployment": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "roles, database, migrations and grants",
+     "migrations": "3"
+    },
+    {
+     "step": "first publication",
+     "files": 1256,
+     "ms": 13507,
+     "repeated_job_is_a_replay": true
+    },
+    {
+     "step": "tokens and grants",
+     "reader": "graph only",
+     "author": "graph and source",
+     "no_grant": "empty list",
+     "wrong_token": "rejected"
+    },
+    {
+     "step": "monitoring queries",
+     "database": "102 MB",
+     "reader_connections": 3
+    },
+    {
+     "step": "command line client",
+     "list": [
+      {
+       "generation": 1,
+       "repository": "project"
+      }
+     ],
+     "fetch": {
+      "bytes": 30972689,
+      "chunks": 946,
+      "delta": false,
+      "resumed": 0,
+      "wire": 41619448
+     },
+     "fetch_ms": 10977,
+     "refresh_ms": 15505,
+     "offline_search": "found"
+    },
+    {
+     "step": "freecg dashboard --server",
+     "repository": "project (team server)",
+     "search": "found"
+    }
+   ],
+   "seconds": 55.4
+  },
+  "7 schema upgrade": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "release with migrations 1 and 2",
+     "published_whole_repository": false,
+     "nodes": 5395
+    },
+    {
+     "step": "new client, old server",
+     "list": "ok",
+     "fetch": "ok",
+     "offline_search": "ok, with either program"
+    },
+    {
+     "step": "new server on the old schema",
+     "answers": "equal"
+    },
+    {
+     "step": "old client, new server",
+     "list": "ok",
+     "fetch": "ok",
+     "offline_search": "ok, with either program"
+    },
+    {
+     "step": "migration 3 with readers connected",
+     "ms": 94,
+     "answers_equal": true,
+     "answers": 148,
+     "rejected_and_asked_again": 0,
+     "longest_gap_ms": 46,
+     "generations_seen": [
+      1
+     ]
+    },
+    {
+     "step": "apply again",
+     "reader_and_writer_sql": "no change",
+     "migration_3": "refused, nothing changed: function \"freecg_analyze\" already exists with same argument types"
+    },
+    {
+     "step": "publish after the upgrade",
+     "first_reused_nodes": 0,
+     "second_reused_nodes": 5397
+    },
+    {
+     "step": "old programs on schema 3",
+     "list": "answers",
+     "search": "rejected",
+     "publisher": "rejected: publication rejected"
+    }
+   ],
+   "seconds": 41.3
+  },
+  "8 backup and restore": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "restore without the reader and writer roles",
+     "outcome": "refused",
+     "message": "pg_restore: error: could not execute query: ERROR:  role \"freecg_reader\" does not exist"
+    },
+    {
+     "step": "pg_dump and pg_restore",
+     "method": "pg_dump --format=custom of the same version",
+     "dump_ms": 459,
+     "restore_ms": 1459,
+     "dump_megabytes": 5.1,
+     "answers_compared": 89,
+     "identical": true
+    },
+    {
+     "step": "publish the same job to the restored server",
+     "replay": true
+    }
+   ],
+   "seconds": 8.5
+  },
+  "9 bad publication and revocation": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "publish and roll back under load",
+     "clients": 4,
+     "reused_nodes": 22825,
+     "publish_ms": 15815,
+     "answers": 4657,
+     "rejected_and_asked_again": 36,
+     "longest_gap_ms": 26,
+     "generations_seen": [
+      1,
+      2
+     ]
+    },
+    {
+     "step": "publish the next generation",
+     "expected": 1,
+     "generation": 3,
+     "reused_nodes": 22825,
+     "refused": {
+      "expected 1, generation 2": "publication rejected: publish: Conflict",
+      "expected 2, generation 3": "publication rejected: publish: Conflict"
+     }
+    },
+    {
+     "step": "old generations",
+     "megabytes_with_one": 107.3,
+     "megabytes_with_two": 198.0,
+     "deleting_rows": "refused by the schema, also for the owner"
+    },
+    {
+     "step": "revocation",
+     "token": "next request on an open connection rejected",
+     "grant": "repository gone from the list",
+     "others": "unaffected"
+    },
+    {
+     "step": "PostgreSQL crash and restart",
+     "server": "answers again without a restart"
+    }
+   ],
+   "seconds": 39.7
+  }
+ }
+}

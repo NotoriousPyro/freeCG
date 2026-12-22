@@ -6,17 +6,20 @@
 // https://opensource.org/licenses/MIT.
 
 //! `explore`: the source that answers a question, in one call. Ported from
-//! handleExplore of src/mcp/tools.ts. A query that lists symbols follows the
-//! reference, so that an equal graph gives equal text. For any other query the
-//! words that a file shares with it lead, see `Catalog::topic`. The questions
-//! of baseline/explore-eval measure that.
+//! handleExplore of src/mcp/tools.ts, but no longer equal to it. A query that
+//! lists symbols gets the bodies of those symbols first, see `named`. For any
+//! other query the words that a file shares with it lead, see
+//! `Catalog::topic`. baseline/explore-eval measures the files that questions
+//! find, baseline/agent-bench what an agent still opens afterwards.
 mod blast;
 mod boundaries;
 mod budget;
 mod context;
 mod dispatch;
+mod excerpt;
 mod flow;
 mod graph;
+mod named;
 mod rank;
 mod sections;
 mod seeds;
@@ -63,35 +66,6 @@ fn glue(g: &Graph, graph: &mut Subgraph) -> Outcome<HashSet<String>> {
         }
     }
     Ok(added)
-}
-
-fn relationships(graph: &Subgraph, most: usize) -> Vec<String> {
-    let mut kinds: Vec<(&str, Vec<String>)> = Vec::new();
-    let mut any = false;
-    for e in graph.edges.iter().filter(|e| e.kind != "contains") {
-        any = true;
-        let (Some(a), Some(b)) = (graph.nodes.get(&e.source), graph.nodes.get(&e.target)) else {
-            continue;
-        };
-        let line = format!("- {} → {}", a.name, b.name);
-        match kinds.iter_mut().find(|(kind, _)| *kind == e.kind) {
-            Some((_, lines)) => lines.push(line),
-            None => kinds.push((&e.kind, vec![line])),
-        }
-    }
-    let mut out = Vec::new();
-    if any {
-        out.extend(["**Relationships**".into(), String::new()]);
-    }
-    for (kind, lines) in kinds {
-        out.push(format!("**{kind}:**"));
-        out.extend(lines.iter().take(most).cloned());
-        if lines.len() > most {
-            out.push(format!("- ... and {} more", lines.len() - most));
-        }
-        out.push(String::new());
-    }
-    out
 }
 
 fn others(ranked: &Ranked, shown: usize) -> Vec<String> {
@@ -144,6 +118,21 @@ fn cut(text: String, most: usize) -> String {
 pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
     let query = text::normalize(string(args, "query")?);
     let g = &Graph::new(catalog, read, cancel);
+    let indexed = catalog.files().len();
+    let budget = &Budget::new(indexed);
+    let asked = args["maxFiles"].as_f64().filter(|n| *n != 0.0);
+    let asked = asked.map(|n| n.clamp(1.0, 20.0).ceil() as usize);
+    if text::lists_symbols(&query) {
+        let flow = flow::build(g, &query, None)?;
+        g.phase("flow");
+        if let Some(text) = named::answer(g, &query, &flow, budget, asked)? {
+            g.phase("text");
+            if std::env::var_os("FREECG_PROFILE").is_some() {
+                eprintln!("{}", g.profile());
+            }
+            return Ok(text);
+        }
+    }
     let topic = match text::lists_symbols(&query) {
         true => None,
         false => Some(g.catalog.topic(&query, cancel)?),
@@ -154,10 +143,7 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
     if graph.nodes.len() == 0 {
         return Ok(format!("No relevant code found for \"{query}\""));
     }
-    let indexed = catalog.files().len();
-    let budget = &Budget::new(indexed);
-    let most = args["maxFiles"].as_f64().filter(|n| *n != 0.0);
-    let most = most.map_or(budget.files, |n| n.clamp(1.0, 20.0).ceil() as usize);
+    let most = asked.unwrap_or(budget.files);
 
     let glue = &glue(g, &mut graph)?;
     let seeds = seeds::seed(g, &query, topic, &mut graph)?;
@@ -168,7 +154,6 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
     g.phase("flow");
     let files = Files {
         g,
-        graph,
         ranked,
         flow,
         glue,
@@ -182,9 +167,6 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
         String::new(),
     ];
     lines.extend(blast::section(g, graph)?);
-    if budget.extras {
-        lines.extend(relationships(graph, budget.relations));
-    }
     lines.extend([
         "**Source Code**".into(),
         String::new(),
@@ -195,6 +177,7 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
     let mut size = units(&lines.join("\n"));
     let mut shown: Vec<usize> = Vec::new();
     let (mut partial, mut trimmed) = (0, false);
+    let mut missed: Vec<String> = Vec::new();
     for i in &ranked.order {
         if shown.len() >= most {
             break;
@@ -211,7 +194,7 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
         if !needed && size * 10 > budget.total * 9 {
             continue;
         }
-        let source = &*g.source(&group.file)?;
+        let source = &g.source(&group.file)?;
         let left = budget.total.saturating_sub(size + 200);
         // The best file may take more, since the answer is most likely there.
         let (whole_most, limit) = match topic {
@@ -247,6 +230,7 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
             (section, 200)
         };
         size += units(&section.body) + cost;
+        missed.extend(section.missed);
         shown.push(*i);
         let suffix = match section.heading.as_str() {
             "" => String::new(),
@@ -266,24 +250,15 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
     if budget.extras {
         lines.extend(others(ranked, shown.len()));
     }
-    if budget.extras && partial > 0 {
+    if !missed.is_empty() {
+        missed.truncate(8);
         lines.extend([
             String::new(),
-            "---".into(),
-            format!("> **Complete source for {partial} files is included above — do NOT re-read them.** If your question also needs files/symbols listed under \"Not shown above\" (or any area this call didn't cover), make ANOTHER freecg_explore targeting those names — it returns the same source with line numbers and is cheaper and more complete than reading. Reserve Read for a single specific line range explore can't surface."),
-        ]);
-    } else if trimmed {
-        lines.extend([
-            String::new(),
-            "> Some file sections were trimmed for size. For a specific symbol you still need, run another `freecg_explore` (or `freecg_node`) with its exact name — line-numbered source, cheaper and more complete than Read.".into(),
+            format!("Relevant but trimmed for size: {}.", missed.join(", ")),
         ]);
     }
-    if budget.extras {
-        let calls = budget::calls(indexed);
-        lines.extend([
-            String::new(),
-            format!("> **Explore budget: {calls} calls for this project ({} files indexed).** Each call covers ~6 files; if your question spans more, spend your remaining calls on the uncovered area BEFORE falling back to Read — another explore is cheaper and more complete than reading those files. Synthesize once you've used {calls}.", text::grouped(indexed)),
-        ]);
+    if trimmed || partial > 0 {
+        lines.extend([String::new(), named::MORE.into()]);
     }
 
     let output = cut(

@@ -58,7 +58,10 @@ fn run_time_names_follow_a_view() {
         let view = checkout.sync(&cancel).unwrap();
         let places = checkout.run_time_names(&view, &cancel).unwrap();
         for place in &places {
-            assert!(view.ids.contains(&place.symbol), "{place:?}");
+            assert!(
+                view.ids(&cancel).unwrap().contains(&place.symbol),
+                "{place:?}"
+            );
         }
         let line = |p: &freecg_overlay::checkout::RunTimeName| {
             format!("{}:{} {} {}", p.path, p.line, p.language, p.call)

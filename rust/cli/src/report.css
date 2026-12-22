@@ -32,6 +32,7 @@ small{color:var(--soft);font-size:12px}
 .label{min-width:0}
 .label small{display:block;overflow-wrap:anywhere}
 .none{margin:0}
+.unlinked{margin:0 0 16px;font-size:13px}
 details{margin-bottom:16px}
 summary{cursor:pointer}
 footer{color:var(--soft);font-size:13px;padding-top:8px}

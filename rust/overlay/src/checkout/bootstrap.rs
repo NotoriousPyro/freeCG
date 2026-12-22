@@ -52,59 +52,18 @@ pub fn bootstrap_with(
         cancel,
         (extractor, project),
         None,
+        cache::publish,
     )?;
     unmoved(checkout, config, &git)?;
     Ok(built)
 }
 
 /// HEAD must not move while a checkout is indexed.
-fn unmoved(checkout: &Path, config: &Value, git: &GitIdentity) -> Result<()> {
+pub(super) fn unmoved(checkout: &Path, config: &Value, git: &GitIdentity) -> Result<()> {
     if discover(checkout, config)?.key != git.key {
         return Err(Error::WrongView);
     }
     Ok(())
-}
-
-/// The view of one commit without any checkout's edits. `git` comes from
-/// [`GitIdentity::at`]. The baseline is shared with checkouts of that commit.
-pub fn committed(
-    root: &Path,
-    git: &GitIdentity,
-    backup: &Path,
-    config: &Value,
-    cancel: &AtomicBool,
-    extractor: &Extractor,
-    project: &Project,
-) -> Result<Snapshot> {
-    if config.get("scip_v1").is_some()
-        || git.key.extraction != freecg_worktrees::extraction_key(config)
-    {
-        return Err(Error::WrongView);
-    }
-    let (pin, parsed) = build(
-        root,
-        git,
-        backup,
-        config,
-        cancel,
-        (extractor, project),
-        None,
-    )?;
-    let files = pin.files.clone();
-    let base = open_base(&pin)?;
-    Ok(Snapshot {
-        parsed,
-        reused: parsed == 0,
-        volatile: false,
-        changed: vec![],
-        degraded: degraded(root, git, extractor, &files)?,
-        files,
-        base: Arc::new(base),
-        csr: None,
-        overlay: None,
-        _pin: Some(pin),
-        ids: OnceLock::new(),
-    })
 }
 
 pub fn bootstrap_scip(
@@ -124,6 +83,7 @@ pub fn bootstrap_scip(
         cancel,
         (&Extractor::Native, &Project::default()),
         Some(index),
+        cache::publish,
     )?;
     unmoved(checkout, &config, &git)?;
     Ok(built)
@@ -211,7 +171,10 @@ fn write_edges(db: &Connection, graph: &NativeGraph<'_>, cancel: &AtomicBool) ->
     Ok(())
 }
 
-fn build(
+type Publish = fn(&Path, &GitIdentity, &Inventory, &Path) -> Result<Pin>;
+
+#[allow(clippy::too_many_arguments)]
+pub(super) fn build(
     root: &Path,
     git: &GitIdentity,
     backup: &Path,
@@ -219,6 +182,7 @@ fn build(
     cancel: &AtomicBool,
     (extractor, project): (&Extractor, &Project),
     scip: Option<&ScipIndex>,
+    publish: Publish,
 ) -> Result<(Pin, usize)> {
     if !config_matches(config, extractor) {
         return Err(Error::WrongView);
@@ -307,7 +271,7 @@ fn build(
     let mut dest =
         Connection::open_with_flags(backup, OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(storage)?;
     // This file is a staging copy. After any failure it is thrown away, and
-    // publication copies, syncs and verifies it. So it needs no journal.
+    // publication syncs and verifies it. So it needs no journal.
     dest.execute_batch(
         "PRAGMA foreign_keys=ON; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA cache_size=-262144",
     )
@@ -400,5 +364,5 @@ fn build(
         return Err(Error::WrongView);
     }
     check(cancel)?;
-    Ok((cache::publish(root, git, &inventory, backup)?, parsed))
+    Ok((publish(root, git, &inventory, backup)?, parsed))
 }

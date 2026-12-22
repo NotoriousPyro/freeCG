@@ -330,7 +330,7 @@ impl Catalog {
             Some(own) => own,
             None => {
                 let mut builder = Builder::default();
-                for path in &self.snapshot.changed {
+                for path in &self.snapshot.replaced {
                     check(cancel)?;
                     if self.snapshot.files.contains_key(path) {
                         builder.file(path);
@@ -343,7 +343,7 @@ impl Catalog {
                 self.own_words.get_or_init(|| builder.finish())
             }
         };
-        let changed: HashSet<&str> = self.snapshot.changed.iter().map(String::as_str).collect();
+        let changed: HashSet<&str> = self.snapshot.replaced.iter().map(String::as_str).collect();
         let total = self.files.len().max(1) as f64;
         let average = ((base.length + own.length) / total).max(1.0);
         let mut sums: HashMap<&str, (f64, usize)> = HashMap::new();

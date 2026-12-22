@@ -1,0 +1,155 @@
+{
+ "raft-how": {
+  "source": "hashicorp/raft",
+  "commit": "dd4346dbb127604c840301273c1441db09728bad",
+  "question": "How does a raft leader replicate a log entry to its followers and decide that it is committed?",
+  "parts": [
+   "dispatchLogs",
+   "replicateTo",
+   "pipelineReplicate",
+   "commitment",
+   "recalculate",
+   "processLogs"
+  ]
+ },
+ "raft-change": {
+  "source": "hashicorp/raft",
+  "commit": "dd4346dbb127604c840301273c1441db09728bad",
+  "question": "I want to limit one AppendEntries request by its total bytes as well as by the number of entries. What must I change?",
+  "parts": [
+   "setNewLogs",
+   "MaxAppendEntries",
+   "ValidateConfig",
+   "DefaultConfig",
+   "setupAppendEntries"
+  ]
+ },
+ "scrapy-how": {
+  "source": "scrapy/scrapy",
+  "commit": "585bfeca02fe6a089d431439958ff8b7c7ac610c",
+  "question": "How does a request that a spider yields get scheduled, downloaded and passed back to its callback?",
+  "parts": [
+   "ExecutionEngine",
+   "Scheduler",
+   "Downloader",
+   "DownloaderMiddlewareManager",
+   "Scraper",
+   "call_spider"
+  ]
+ },
+ "scrapy-bug": {
+  "source": "scrapy/scrapy",
+  "commit": "585bfeca02fe6a089d431439958ff8b7c7ac610c",
+  "question": "Some failed requests are retried fewer times than RETRY_TIMES says, and some never come back at all. Where would I look for the bug?",
+  "parts": [
+   "RetryMiddleware",
+   "get_retry_request",
+   "max_retry_times",
+   "retry_times",
+   "dont_filter",
+   "request_seen"
+  ]
+ },
+ "vue-how": {
+  "source": "vuejs/core",
+  "commit": "132459294e814399d3e9e9f8f0fb8cc5bd30a4e2",
+  "question": "What happens between a change of a ref and the update of the DOM?",
+  "parts": [
+   "trigger",
+   "notify",
+   "queueJob",
+   "flushJobs",
+   "setupRenderEffect",
+   "patch"
+  ]
+ },
+ "vue-bug": {
+  "source": "vuejs/core",
+  "commit": "132459294e814399d3e9e9f8f0fb8cc5bd30a4e2",
+  "question": "A watch callback sometimes sees the DOM from before the state change. Which code decides when it runs, and where would I look?",
+  "parts": [
+   "doWatch",
+   "queuePostRenderEffect",
+   "flushPreFlushCbs",
+   "flushPostFlushCbs",
+   "queueJob",
+   "SchedulerJobFlags"
+  ]
+ },
+ "axum-how": {
+  "source": "tokio-rs/axum",
+  "commit": "b04b2988591c79793d964ebdac2b50e88eccc648",
+  "question": "How does axum match a request to a handler and run the handler's extractors?",
+  "parts": [
+   "PathRouter",
+   "call_with_state",
+   "MethodRouter",
+   "HandlerService",
+   "FromRequestParts",
+   "matchit"
+  ]
+ },
+ "axum-change": {
+  "source": "tokio-rs/axum",
+  "commit": "b04b2988591c79793d964ebdac2b50e88eccc648",
+  "question": "I want the method routers to support the HTTP method QUERY. What must I change?",
+  "parts": [
+   "MethodFilter",
+   "MethodRouter",
+   "top_level_handler_fn",
+   "chained_handler_fn",
+   "append_allow_header",
+   "merge"
+  ]
+ },
+ "mockito-how": {
+  "source": "mockito/mockito",
+  "commit": "9549ac3d532af6a6f4d577887a4e976783ccb209",
+  "question": "How does Mockito record a call on a mock and find the stubbed answer for it?",
+  "parts": [
+   "MockHandlerImpl",
+   "InvocationContainerImpl",
+   "findAnswerFor",
+   "StubbedInvocationMatcher",
+   "RegisteredInvocations",
+   "InvocationMatcher"
+  ]
+ },
+ "mockito-bug": {
+  "source": "mockito/mockito",
+  "commit": "9549ac3d532af6a6f4d577887a4e976783ccb209",
+  "question": "verify(mock, times(1)) counts the call that was made inside when(...). Which code should have removed that call, and where would I look?",
+  "parts": [
+   "removeLast",
+   "addAnswer",
+   "setInvocationForPotentialStubbing",
+   "RegisteredInvocations",
+   "OngoingStubbingImpl"
+  ]
+ },
+ "kingfisher-how": {
+  "source": "onevcat/Kingfisher",
+  "commit": "b94cd76d4a77a5b062660c96515fde0b984f274d",
+  "question": "How does Kingfisher load an image for an image view, from the cache lookup to the download and the store?",
+  "parts": [
+   "KingfisherManager",
+   "retrieveImage",
+   "ImageDownloader",
+   "ImageCache",
+   "MemoryStorage",
+   "DiskStorage"
+  ]
+ },
+ "kingfisher-bug": {
+  "source": "onevcat/Kingfisher",
+  "commit": "b94cd76d4a77a5b062660c96515fde0b984f274d",
+  "question": "A reused cell sometimes shows the image of the cell before it. Which code guards against that, and where would I look for the bug?",
+  "parts": [
+   "taskIdentifier",
+   "setImage",
+   "notCurrentSourceTask",
+   "cancelDownloadTask",
+   "KingfisherManager"
+  ]
+ }
+}

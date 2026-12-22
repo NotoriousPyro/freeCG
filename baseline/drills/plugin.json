@@ -1,0 +1,59 @@
+{
+ "date": "2026-12-22",
+ "system": "Windows",
+ "cpus": 24,
+ "drills": {
+  "plugin for Claude Code": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "claude --version",
+     "freecg_listed": false
+    },
+    {
+     "step": "claude plugin marketplace add NotoriousPyro/freeCG",
+     "freecg_listed": true
+    },
+    {
+     "step": "claude plugin install freecg@freecg",
+     "freecg_listed": true
+    },
+    {
+     "step": "claude plugin marketplace list",
+     "freecg_listed": true
+    },
+    {
+     "step": "claude plugin list",
+     "freecg_listed": true
+    }
+   ],
+   "seconds": 20.1
+  },
+  "plugin for Codex": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "codex --version",
+     "freecg_listed": false
+    },
+    {
+     "step": "codex plugin marketplace add NotoriousPyro/freeCG",
+     "freecg_listed": true
+    },
+    {
+     "step": "codex plugin add freecg@freecg",
+     "freecg_listed": true
+    },
+    {
+     "step": "codex plugin marketplace list",
+     "freecg_listed": true
+    },
+    {
+     "step": "codex plugin list",
+     "freecg_listed": true
+    }
+   ],
+   "seconds": 18.9
+  }
+ }
+}

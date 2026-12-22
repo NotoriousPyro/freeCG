@@ -14,7 +14,9 @@ renaming the tool prefix. Every call is checked against the same files.
 
 --shared runs the native `explore` on the reference's graph instead, through a
 hidden test of this checkout. A difference then comes from the logic and not
-from missing edges. FREECG_EXE is not used in that case. --calls names a JSON
+from missing edges. `explore` is not meant to be equal any more: it answers a
+list of symbols with their bodies, where the reference lists relationships.
+FREECG_EXE is not used in that case. --calls names a JSON
 list of [tool, arguments] to use in place of the built-in calls.
 """
 import argparse, contextlib, difflib, json, os, re, sqlite3, statistics, subprocess, sys, time

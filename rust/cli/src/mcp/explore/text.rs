@@ -114,19 +114,6 @@ pub fn sort<T>(items: &mut [T], mut compare: impl FnMut(&T, &T) -> Ordering) {
     }
 }
 
-/// `1234567` as `1,234,567`.
-pub fn grouped(n: usize) -> String {
-    let digits = n.to_string();
-    let mut out = String::new();
-    for (i, c) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(c);
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -186,11 +173,5 @@ mod tests {
         ] {
             assert!(!lists_symbols(query), "{query}");
         }
-    }
-
-    #[test]
-    fn groups_digits() {
-        assert_eq!(grouped(1234567), "1,234,567");
-        assert_eq!(grouped(999), "999");
     }
 }

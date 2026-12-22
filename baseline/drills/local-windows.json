@@ -1,0 +1,418 @@
+{
+ "date": "2026-12-22",
+ "system": "Windows",
+ "cpus": 24,
+ "old": "freecg-0.2.0-beta.1-x86_64-pc-windows-msvc.zip",
+ "new_sha256": "f0dcb6e38bb8043e0bffdbf4f1a0320db743c78bf57ebd283590e56608530b0a",
+ "drills": {
+  "1 clean install": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "checksum",
+     "archive": "freecg-0.2.0-beta.1-x86_64-pc-windows-msvc.zip",
+     "sha256": "58c61c6099f7f3d7873c23485ffaaab7f4ef63e721dd45ffd3b39bc29b1a0c7d",
+     "matches": true
+    },
+    {
+     "step": "index",
+     "command": "freecg index",
+     "version": "freecg 0.2.0-beta.1",
+     "nodes": 22823,
+     "ms": 10073,
+     "incomplete": 25
+    },
+    {
+     "step": "index again",
+     "ms": 518
+    },
+    {
+     "step": "search and callers",
+     "questions": 25
+    },
+    {
+     "step": "mcp session",
+     "command": "freecg mcp",
+     "tools": 8,
+     "initialize_ms": 98,
+     "edit_seen": true,
+     "removal_seen": true
+    },
+    {
+     "step": "report and dashboard",
+     "report": "not in this release",
+     "dashboard": "not in this release"
+    },
+    {
+     "step": "cache",
+     "megabytes": {
+      "baseline.sqlite": 92.6,
+      "extract-v1": 44.2,
+      "manifest.json": 0.1,
+      "other": 0.0,
+      "overlay-": 0.0
+     }
+    }
+   ],
+   "seconds": 32.9
+  },
+  "2 upgrade and 3 rollback": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "first index",
+     "version": "freecg 0.2.0-beta.1",
+     "nodes": 22825,
+     "ms": 12081,
+     "files_parsed_again": 1256,
+     "megabytes_before": 136.9,
+     "megabytes_after": 272.1,
+     "kinds": {
+      "baseline.sqlite": 178.6,
+      "extract-v1": 93.1,
+      "manifest.json": 0.3,
+      "other": 0.0,
+      "overlay-": 0.0
+     }
+    },
+    {
+     "step": "answers equal those of an empty cache",
+     "questions": 25
+    },
+    {
+     "step": "mcp session",
+     "tools": 8,
+     "initialize_ms": 16,
+     "edit_seen": true,
+     "removal_seen": true
+    },
+    {
+     "step": "report and dashboard",
+     "report_bytes": 14957,
+     "dashboard": "listed the repository, refused a request without token"
+    },
+    {
+     "step": "uncommitted edit",
+     "seen": true,
+     "gone_after_undo": true
+    },
+    {
+     "step": "index with the old program",
+     "files_parsed_again": 0,
+     "ms": 859
+    },
+    {
+     "step": "answers equal those before the upgrade",
+     "both_programs_share_the_cache": true
+    },
+    {
+     "step": "mcp session",
+     "tools": 8,
+     "initialize_ms": 13,
+     "edit_seen": true,
+     "removal_seen": true
+    }
+   ],
+   "seconds": 70.8
+  },
+  "4 backup and damage": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "copy, delete and restore the cache",
+     "files_parsed_again": 0,
+     "answers": "equal"
+    },
+    {
+     "step": "restore in another place",
+     "files_parsed_again": 0,
+     "answers": "equal"
+    },
+    {
+     "step": "deleted cache",
+     "outcome": "rebuilt",
+     "answers": "equal"
+    },
+    {
+     "step": "damaged files",
+     "cases": [
+      {
+       "file": "baseline.sqlite",
+       "damage": "truncated",
+       "outcome": "error",
+       "message": "freecg: index: inconsistent data. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "baseline.sqlite",
+       "damage": "emptied",
+       "outcome": "error",
+       "message": "freecg: index: inconsistent data. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "baseline.sqlite",
+       "damage": "one bit flipped at 0",
+       "outcome": "error",
+       "message": "freecg: index: inconsistent data. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "baseline.sqlite",
+       "damage": "one bit flipped at 0.0001",
+       "outcome": "error",
+       "message": "freecg: index: inconsistent data. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "baseline.sqlite",
+       "damage": "one bit flipped at 0.25",
+       "outcome": "error",
+       "message": "freecg: index: inconsistent data. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "baseline.sqlite",
+       "damage": "one bit flipped at 0.5",
+       "outcome": "error",
+       "message": "freecg: index: inconsistent data. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "baseline.sqlite",
+       "damage": "one bit flipped at 0.75",
+       "outcome": "error",
+       "message": "freecg: index: inconsistent data. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "baseline.sqlite",
+       "damage": "one bit flipped at 0.999",
+       "outcome": "error",
+       "message": "freecg: index: inconsistent data. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "manifest.json",
+       "damage": "truncated",
+       "outcome": "error",
+       "message": "freecg: index: inconsistent data. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "manifest.json",
+       "damage": "emptied",
+       "outcome": "error",
+       "message": "freecg: index: inconsistent data. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "manifest.json",
+       "damage": "one bit flipped at 0",
+       "outcome": "error",
+       "message": "freecg: index: inconsistent data. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "manifest.json",
+       "damage": "one bit flipped at 0.0001",
+       "outcome": "error",
+       "message": "freecg: index: inconsistent data. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "manifest.json",
+       "damage": "one bit flipped at 0.25",
+       "outcome": "error",
+       "message": "freecg: index: inconsistent data. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "manifest.json",
+       "damage": "one bit flipped at 0.5",
+       "outcome": "error",
+       "message": "freecg: index: inconsistent data. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "manifest.json",
+       "damage": "one bit flipped at 0.75",
+       "outcome": "error",
+       "message": "freecg: index: inconsistent data. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "manifest.json",
+       "damage": "one bit flipped at 0.999",
+       "outcome": "error",
+       "message": "freecg: index: inconsistent data. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "overlay-*.sqlite",
+       "damage": "truncated",
+       "outcome": "recovered"
+      },
+      {
+       "file": "overlay-*.sqlite",
+       "damage": "emptied",
+       "outcome": "recovered"
+      },
+      {
+       "file": "overlay-*.sqlite",
+       "damage": "one bit flipped at 0",
+       "outcome": "recovered"
+      },
+      {
+       "file": "overlay-*.sqlite",
+       "damage": "one bit flipped at 0.0001",
+       "outcome": "recovered"
+      },
+      {
+       "file": "overlay-*.sqlite",
+       "damage": "one bit flipped at 0.25",
+       "outcome": "error",
+       "message": "freecg: sync: database disk image is malformed. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "overlay-*.sqlite",
+       "damage": "one bit flipped at 0.5",
+       "outcome": "error",
+       "message": "freecg: sync: database disk image is malformed. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "overlay-*.sqlite",
+       "damage": "one bit flipped at 0.75",
+       "outcome": "error",
+       "message": "freecg: sync: database disk image is malformed. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
+      },
+      {
+       "file": "overlay-*.sqlite",
+       "damage": "one bit flipped at 0.999",
+       "outcome": "recovered"
+      },
+      {
+       "file": "extract-v1-*.sqlite",
+       "damage": "truncated",
+       "outcome": "recovered"
+      },
+      {
+       "file": "extract-v1-*.sqlite",
+       "damage": "emptied",
+       "outcome": "recovered"
+      },
+      {
+       "file": "extract-v1-*.sqlite",
+       "damage": "one bit flipped at 0",
+       "outcome": "recovered"
+      },
+      {
+       "file": "extract-v1-*.sqlite",
+       "damage": "one bit flipped at 0.0001",
+       "outcome": "recovered"
+      },
+      {
+       "file": "extract-v1-*.sqlite",
+       "damage": "one bit flipped at 0.25",
+       "outcome": "recovered"
+      },
+      {
+       "file": "extract-v1-*.sqlite",
+       "damage": "one bit flipped at 0.5",
+       "outcome": "recovered"
+      },
+      {
+       "file": "extract-v1-*.sqlite",
+       "damage": "one bit flipped at 0.75",
+       "outcome": "recovered"
+      },
+      {
+       "file": "extract-v1-*.sqlite",
+       "damage": "one bit flipped at 0.999",
+       "outcome": "recovered"
+      }
+     ]
+    }
+   ],
+   "seconds": 74.0
+  },
+  "4 kill while indexing": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "killed while indexing",
+     "outcome": "the next command finished the work, answers equal",
+     "runs": [
+      {
+       "at_ms": 674,
+       "killed": true,
+       "left_megabytes": 0.0,
+       "left_after_next_command": 0
+      },
+      {
+       "at_ms": 2697,
+       "killed": true,
+       "left_megabytes": 0.0,
+       "left_after_next_command": 0
+      },
+      {
+       "at_ms": 4719,
+       "killed": true,
+       "left_megabytes": 0.0,
+       "left_after_next_command": 0
+      },
+      {
+       "at_ms": 6068,
+       "killed": true,
+       "left_megabytes": 0.0,
+       "left_after_next_command": 0
+      },
+      {
+       "at_ms": 7416,
+       "killed": true,
+       "left_megabytes": 0.0,
+       "left_after_next_command": 0
+      },
+      {
+       "at_ms": 8765,
+       "killed": true,
+       "left_megabytes": 0.0,
+       "left_after_next_command": 0
+      },
+      {
+       "at_ms": 10113,
+       "killed": true,
+       "left_megabytes": 86.1,
+       "left_after_next_command": 0
+      },
+      {
+       "at_ms": 11461,
+       "killed": true,
+       "left_megabytes": 0.0,
+       "left_after_next_command": 0
+      }
+     ]
+    }
+   ],
+   "seconds": 66.4
+  },
+  "5 migrate": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "migrate, migrate --write, index, search and mcp",
+     "files_compared": 5,
+     "byte_identical": true,
+     "old_database_nodes": 89,
+     "unused_settings": [
+      "spanner"
+     ]
+    }
+   ],
+   "seconds": 21.4
+  }
+ }
+}
