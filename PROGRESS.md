@@ -18,7 +18,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 |07 PostgreSQL|Graph gate verified|Rust bulk import, pooled reads, scoped discovery, rollback, restart and indexed lookups passed on 17.12. Ordered search differs in 5 of 14 cases. See rust/postgres/README.md|
 |08 Team API|Local fixture gate verified|Authenticated loopback queries, bounded edges, opt-in source, approved Git commits, retry, rollback, revocation and four sessions passed. See rust/server/README.md and baseline/network.json. No public deployment or sustained capacity claim|
 |09 Sync|Local fixture gate verified|Full 126,121 application bytes, one-file delta 63,198, unchanged 482. Drop, corruption, revocation, offline restart, rollback, private overlay rebase and clean TypeScript graph parity passed. See rust/sync/README.md and baseline/sync.json. Whole graph in memory, manual retention, native overlay limits|
-|10 Extraction|Gate met except VB.NET|All 25 comparisons with the reference pass, and each accepted difference has a reason. In 128 projects and 15 languages at least 99.5% of links are correct and over 90% are found, more than in SpannerCG and CodeGraph ([accuracy](baseline/accuracy/README.md)). VB.NET links have not been compared with a compiler. [Details](#goal-10-extraction)|
+|10 Extraction|Gate met|All 25 comparisons with the reference pass, and each accepted difference has a reason. In 137 projects and 16 languages at least 99.5% of links are correct and over 90% are found, more than in SpannerCG and CodeGraph ([accuracy](baseline/accuracy/README.md)). [Details](#goal-10-extraction)|
 |11 Native CLI and MCP|Verified on Windows and Linux|Indexing and queries need no Node, SDK or database server. Clean install, upgrade, rollback, backup and restore pass in the [drills](baseline/drills/README.md). macOS is tested in CI only. The [command line guide](rust/cli/README.md) lists what only the TypeScript program does. [Details](#goal-11-native-cli-and-mcp)|
 |12 Release readiness|Waiting for a quiet machine|Trials of CSR on and off, speed, the agent benchmark and the server on 2 CPUs and 4 GB ran through. The [draft report](docs/release-candidate.md) marks what is pending: those figures, the CSR default and the decision on 1.0|
 
@@ -36,7 +36,6 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 ### Remaining work
 
 - Expand [language coverage](rust/extraction/language-audit/README.md) beyond samples, verify directory ordering and test real compiler data.
-- Compare VB.NET links with a compiler.
 - Keep the TypeScript reference executable.
 
 ### Whole repository
@@ -45,7 +44,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 - In TypeScript the reference gets 14 edges right that native lacks, out of about 22,000 confirmed ones. `baseline/ts-audit/audit.cjs` lists them.
 - Of the reference's 15,254 nodes, 19 are missing. 11 are routes that it reads from comments and strings. The rest are in C and C++ fixtures.
-- **Open:** type references, inheritance, constructors and typed receivers in VB.NET, which has not been measured.
+- **VB.NET** resolves by scopes and types. Against Roslyn on 9 projects 99.98% of its links are correct and 99.0% are found. Most links to values are left out, and larger projects take up to twice as long to index as before.
 - **TypeScript and JavaScript edges** follow declared types, inferred results, imports and CommonJS exports. The [compiler audit](baseline/ts-audit/summary.json) of this repository found 99.98% precision and 99.85% recall, up from 90.2% and 90.5%. The reference had 57.9% and 94.8%. On three public projects precision was at least 99.96% and recall 86% to 97%. The main gaps are callback parameters typed only by context, and overloads. Indexing may be slightly slower: 6.33 s to 6.83 s by median over 8 pairs on a busy machine.
 - **Run-time dispatch** is ported: callbacks, events, interfaces, components, stores, job queues and C function pointers. [19 fixture projects](baseline/synthesizers.json) are compared with the reference, and each remaining difference has a reason in its fixture.
 - **Rust edges** now follow imports, workspace crates, declared types, fields and generics. The [rust-analyzer audit](baseline/rust-audit/summary.json) of this repository found no wrong edge and 99.9% of the expected ones. The reference had 53.8% precision and 83.5% recall. On 28 published crates not used for tuning, the first blind runs gave 99.4% and 94.2% precision with 87% and 92% recall. After fixes, precision there was 99.8% or more, but those figures are no longer blind. Crate names are guessed from directories.
