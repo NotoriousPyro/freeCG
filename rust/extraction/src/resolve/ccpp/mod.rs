@@ -23,6 +23,7 @@ use std::rc::Rc;
 mod facts;
 mod known;
 mod prepare;
+pub(super) mod tokens;
 #[cfg(test)]
 mod tests;
 pub(crate) use facts::annotate;

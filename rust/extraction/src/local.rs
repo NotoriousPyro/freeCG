@@ -166,17 +166,25 @@ impl Extractor {
                     crate::resolve::annotate_ccpp(&mut result, &source, language);
                     // A header that the language detection takes for C.
                     if source.contains("@interface") {
+                        let source = crate::resolve::prepare_objc(&source);
                         crate::resolve::annotate_objc(&mut result, &source, language);
                     }
                 }
                 return Ok(result);
             }
-            if hints && matches!(language, "php" | "ruby" | "objc") {
+            if language == "objc" {
+                let source = crate::resolve::prepare_objc(source);
+                let mut result = crate::extract_native(path, language, &source, hints)?;
+                if hints {
+                    crate::resolve::annotate_objc(&mut result, &source, language);
+                }
+                return Ok(result);
+            }
+            if hints && matches!(language, "php" | "ruby") {
                 let mut result = crate::extract_native(path, language, source, hints)?;
                 match language {
                     "php" => crate::resolve::annotate_php(&mut result, source),
-                    "ruby" => crate::resolve::annotate_ruby(&mut result, source),
-                    _ => crate::resolve::annotate_objc(&mut result, source, language),
+                    _ => crate::resolve::annotate_ruby(&mut result, source),
                 }
                 return Ok(result);
             }

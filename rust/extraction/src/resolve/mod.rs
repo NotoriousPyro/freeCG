@@ -369,7 +369,7 @@ mod arkts;
 mod cobol;
 pub(crate) use arkts::annotate as annotate_arkts;
 mod objc;
-pub(crate) use objc::annotate as annotate_objc;
+pub(crate) use objc::{annotate as annotate_objc, prepare as prepare_objc};
 mod pascal;
 mod php;
 pub(crate) use php::annotate as annotate_php;

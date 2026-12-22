@@ -19,6 +19,7 @@
 
 use super::super::dynamic::table::{child, children, Table};
 use super::super::nodes;
+use super::number;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
@@ -155,6 +156,7 @@ impl<'s> Facts<'s> {
             | "method_type"
             | "struct_declaration"
             | "type_descriptor" => {
+                self.inside(node);
                 let rows: Vec<_> = children(node)
                     .into_iter()
                     .filter(|n| {
@@ -165,6 +167,24 @@ impl<'s> Facts<'s> {
                 rows.into_iter().find(|row| *row != 0).unwrap_or(0)
             }
             _ => 0,
+        }
+    }
+
+    /// Enter the types in the parameters of a block or function type.
+    fn inside(&mut self, node: Node<'_>) {
+        for part in children(node) {
+            match part.kind() {
+                "parameter_declaration" | "type_descriptor" | "type_name" => {
+                    self.declared(part);
+                }
+                "protocol_reference_list" => {
+                    self.ty(part);
+                }
+                kind if kind.ends_with("declarator") || kind == "parameter_list" => {
+                    self.inside(part);
+                }
+                _ => {}
+            }
         }
     }
 
@@ -179,6 +199,7 @@ impl<'s> Facts<'s> {
                 {
                     self.ty(list);
                 }
+                self.inside(node);
                 row
             }
             None => 0,
@@ -290,6 +311,10 @@ impl<'s> Facts<'s> {
                 }
                 "method_declaration" | "method_definition" => self.method(member, class),
                 "implementation_definition" | "qualified_protocol_interface_declaration" => {
+                    self.members(member, class)
+                }
+                // Members of all branches of `#if`.
+                kind if kind.starts_with("preproc_if") || kind.starts_with("preproc_el") => {
                     self.members(member, class)
                 }
                 "identifier" | "protocol_reference_list" | "parameterized_arguments" => {}
@@ -434,6 +459,17 @@ impl<'s> Facts<'s> {
             "class_interface" | "class_implementation" | "protocol_declaration" => self.body(node),
             "function_definition" => self.function(node),
             "declaration" => self.declaration(node),
+            // A macro that only exists on request.
+            "preproc_function_def"
+                if node
+                    .parent()
+                    .is_some_and(|n| n.kind() == "preproc_ifdef" && self.text(n).starts_with("#ifdef")) => {}
+            "enum_specifier" => {
+                if let Some(name) = node.child_by_field_name("name") {
+                    self.typedefs[self.t.text(name)] = 0.into();
+                }
+                children(node).into_iter().for_each(|n| self.visit(n));
+            }
             "preproc_function_def" => {
                 self.macros.extend(
                     node.child_by_field_name("name")
@@ -565,8 +601,12 @@ impl<'s> Facts<'s> {
                 };
                 let row = self.t.add(json!([kind, row, field]));
                 if let Some(name) = node.child_by_field_name("field").filter(|_| kind == "D") {
-                    // `object.name = value` sends `setName:`, which is not written here.
-                    if !self.setters.contains(&node.id()) {
+                    // `object.name = value` sends `setName:`.
+                    if self.setters.contains(&node.id()) {
+                        let object = number(&self.t.rows[row][1]);
+                        let sent = self.t.add(json!(["W", object, field]));
+                        self.t.mark(name, "calls", field, sent);
+                    } else {
                         self.t.mark(name, "calls", field, row);
                     }
                 }

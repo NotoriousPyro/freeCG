@@ -148,7 +148,8 @@ pub(super) fn edges(
         "class" | "struct" | "interface" | "enum" | "trait" | "protocol" | "type_alias" | "union"
     ) || kind == "module" && hit.node["language"] == "ruby";
     let kind = match site["referenceKind"].as_str() {
-        Some("calls") if called => "calls",
+        // A property of Objective-C with a written accessor.
+        Some("calls") if called || kind == "property" && hit.node["language"] == "objc" => "calls",
         Some("calls" | "instantiates") if matches!(kind, "class" | "struct") => "instantiates",
         Some("decorates") if is_type => "decorates",
         Some("imports") if called || is_type || kind == "file" => "imports",
