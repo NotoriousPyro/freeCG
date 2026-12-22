@@ -18,7 +18,11 @@ Set up freeCG, a local code graph that you use through MCP.
    argument `mcp`, transport stdio. The format for each agent is in
    https://github.com/NotoriousPyro/freeCG/blob/main/docs/agents.md
    Show me the change before you save it and keep my other servers.
-4. Tell me to restart you if you need it. Afterwards call `freecg_status`
+4. Ask me how you should use it: "freeCG first", "as needed" or "no rule",
+   and whether that is for all my projects or only this one. Add the matching
+   line from "How the agent should use it" on that page to the instructions
+   file you read, such as AGENTS.md or CLAUDE.md. Show me the change first.
+5. Tell me to restart you if you need it. Afterwards call `freecg_status`
    and tell me how many files it indexed.
 ```
 
@@ -91,12 +95,24 @@ tool_timeout_sec = 300
 
 An agent inside WSL needs the Linux program, and an agent on Windows the Windows one. The Windows program cannot read repositories in the Linux file system.
 
-## Does it need a skill or a rule?
+## How the agent should use it
 
-Usually not. The server tells the agent when and how to use its tools, and so does each tool. If your agent still reaches for grep first, add one line to its `AGENTS.md`, `CLAUDE.md` or rules:
+The server already tells the agent to ask freeCG before it searches or reads files. Some agents follow that less than others, and you may want something else. One line in the agent's instructions file, such as `AGENTS.md` or `CLAUDE.md`, decides it. Put it in your user-wide file for all projects, or in a repository for everyone who works there.
+
+**freeCG first.** For large or unfamiliar code:
 
 ```text
-To find or read code, call freecg_explore before grep or opening files.
+To find or read code, call freecg_explore before grep or opening files. Use text search for logs, data and anything that is not code.
 ```
 
-The [freecg skill](../plugin/skills/freecg/SKILL.md) says the same in more words. Codex, Cursor, Gemini CLI, Mistral Vibe, OpenCode and Zed document `~/.agents/skills/` as a folder for skills, so one copy in `~/.agents/skills/freecg/` is meant to serve them all. The plugin already contains it.
+**As needed.** For small projects, or if you prefer the agent's own search:
+
+```text
+Use freeCG for questions that span several files: how something works, who calls a symbol, what a change affects. If you know the file or the text to look for, read or grep directly. This replaces the freeCG server's advice to call it first.
+```
+
+**No rule.** The agent follows the server's advice as it sees fit.
+
+### Skills
+
+You do not need one. The [freecg skill](../plugin/skills/freecg/SKILL.md) says the same as the first rule in more words. Codex, Cursor, Gemini CLI, Mistral Vibe, OpenCode and Zed document `~/.agents/skills/` as a folder for skills, so one copy in `~/.agents/skills/freecg/` is meant to serve them all. The plugin already contains it.

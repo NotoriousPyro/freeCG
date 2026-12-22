@@ -18,7 +18,7 @@ git --version
 freecg status
 ```
 
-Run `freecg status` inside a Git repository. If it prints JSON, freeCG works: go to step 3.
+Run `freecg status` inside a Git repository. If it prints JSON, freeCG works: go to step 3, or to step 4 if the user only wants a check.
 
 ## Step 2: Install
 
@@ -34,7 +34,17 @@ If there is no archive for this system, build it from a clone with stable Rust a
 cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-cli
 ```
 
-## Step 3: Restart and verify
+## Step 3: Ask how to use it
+
+Ask the user which they want, and whether it is for all projects or only this one:
+
+- **freeCG first**: "To find or read code, call freecg_explore before grep or opening files. Use text search for logs, data and anything that is not code."
+- **As needed**: "Use freeCG for questions that span several files: how something works, who calls a symbol, what a change affects. If you know the file or the text to look for, read or grep directly. This replaces the freeCG server's advice to call it first."
+- **No rule**: add nothing.
+
+Add the chosen line to the instructions file that this agent reads, such as `AGENTS.md` or `CLAUDE.md`. Show the change before you save it. If a line about freeCG is already there, replace it instead of adding another.
+
+## Step 4: Restart and verify
 
 An agent that started before `freecg` was on PATH must be restarted. Then call `freecg_status`, which reports the index size and any files that could not be fully parsed.
 
