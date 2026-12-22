@@ -50,6 +50,7 @@ Commands print JSON. Errors go to stderr with a nonzero exit status. Each comman
 | `search TERM` | Ranked `nodes`. Use a returned ID verbatim in the other commands |
 | `node ID` | One `node` or null |
 | `callers ID` or `callees ID` | Call `edges` and their `nodes`. Repeated calls stay separate |
+| `report FILE` | One HTML page about the checkout. It runs no script and loads nothing from the network |
 | `migrate` | How to move a checkout from spannercg |
 
 `--limit` takes 1 to 1000, default 20. `--repo DIR` selects a checkout. `--cache DIR` replaces the per-user cache directory with another private directory outside the checkout. The cache holds names, signatures and comments from your source.
@@ -90,6 +91,24 @@ freecg rollback --cache ../freecg-cache --repository NAME
 - Fetched data lives in `freecg-sync-v1` inside the cache directory, which must be outside any Git checkout. Dedicate a cache to one server and principal. See the [sync notes](../sync/README.md) for retention and revocation.
 
 Server results omit node `attributes` and edge `metadata`. Server searches accept at most 256 bytes and a limit of 50. The server refuses a call query when the node has more than 256 edges of any kind in that direction, whatever the limit.
+
+## Compared with the TypeScript program
+
+No native command starts Node. These parts of the original remain TypeScript only:
+
+| Original | Native |
+| --- | --- |
+| `index`, `sync`, `status`, `query`, `callers`, `callees` | `index` and `status` also pick up edits. `search` replaces `query` |
+| `explore`, `impact`, `files` | MCP tools only |
+| `node NAME` | `node ID` in the shell. The MCP tool takes names |
+| `status --html` | `report` for one checkout |
+| `status --dashboard`, with code search | None yet |
+| `install`, `uninstall`, `upgrade` | The [plugin](../../plugin/README.md) or a release archive |
+| `affected`, `census`, `prompt-hook` | None |
+| `daemon`, `unlock` | Not needed |
+| `connect`, `setup`, `repos`, `drop-repo` and everything else for Spanner | None. The [team server](../server/README.md) uses PostgreSQL |
+
+In this repository TypeScript also serves as the reference for the comparisons under `baseline/`, and Node drives the PostgreSQL and sync tests.
 
 ## Limits
 

@@ -1,5 +1,15 @@
 > **Historical reference** | This guide describes upstream SpannerCG deployment. For local freeCG development see the [project README](README.md).
 
+> This is the original SpannerCG guide. freeCG keeps the program as a reference. To run it from a checkout with Node.js 26 and npm, without any cloud account:
+>
+> ```sh
+> npm ci && npm run build
+> node dist/bin/codegraph.js index -q
+> node dist/bin/codegraph.js query extractFromSource -j
+> ```
+>
+> Run `sync` after edits. The index is written to `.spannercg` in the target checkout.
+
 # SpannerCG
 
 **One shared code graph for your whole team, served from Google Cloud Spanner.** The platform team indexes each repo once and publishes its graph to a shared Spanner instance. Every engineer's AI agent then reads that same graph: no local indexing, no per-repo setup. Ask how something works and get the exact source, the call paths, and the blast radius in one call, for repos you cloned and repos you never did. Local deployment on a single machine is also supported via [Spanner Omni](#run-locally-with-spanner-omni-instead-of-cloud-spanner).

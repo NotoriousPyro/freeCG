@@ -1,67 +1,118 @@
-# freeCG
+<p align="center"><img src="plugin/assets/logo.svg" width="112" alt=""></p>
+<h1 align="center">freeCG</h1>
+<p align="center"><b>A map of your code for coding agents. Local, fast and checked against real compilers.</b></p>
+<p align="center">
+<a href="https://github.com/NotoriousPyro/freeCG/actions/workflows/freecg.yml"><img src="https://github.com/NotoriousPyro/freeCG/actions/workflows/freecg.yml/badge.svg" alt="Build status"></a>
+<a href="https://github.com/NotoriousPyro/freeCG/releases"><img src="https://img.shields.io/github/v/release/NotoriousPyro/freeCG?include_prereleases" alt="Latest release"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue" alt="MIT licence"></a>
+</p>
 
-[![Reference checks](https://github.com/NotoriousPyro/freeCG/actions/workflows/freecg.yml/badge.svg)](https://github.com/NotoriousPyro/freeCG/actions/workflows/freecg.yml)
+freeCG indexes a Git checkout into a graph of functions, types, files and the links between them. Your agent then asks who calls a function, what a change affects or how a feature works, and gets the source back in one answer.
 
-freeCG is a local-first code intelligence engine for exploring definitions,
-callers and dependencies across a codebase. The project is migrating to
-Rust in stages. The executable TypeScript reference is available today.
+It is one native program. It needs Git, and nothing else: no Node, no database server, no cloud account. Your code stays on your machine.
 
-The native Rust [command line and MCP server](rust/cli/README.md) is in beta. It indexes and answers queries without Node. The [agent plugin](plugin/README.md) connects it to Claude Code, Codex, Gemini CLI and Antigravity. The TypeScript CLI below remains available as the reference.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/report-dark.png">
+  <img src="assets/report-light.png" alt="A freeCG report about its own repository: 1,181 files in 40 languages, how each link was found, the most called functions and the languages">
+</picture>
 
-## Try it locally
+<p align="center"><sub><code>freecg report report.html</code>, run on this repository</sub></p>
 
-Use Git, Node.js 26 and npm. Build from the freeCG checkout, then point
-the CLI at a local repository. The index is written under `.spannercg` in
-the target checkout. A new local setup needs no cloud credentials.
+## Get started
 
-```powershell
-npm ci
-npm run build
-$cli = (Resolve-Path ./dist/bin/codegraph.js).Path
-node $cli index -q
-node $cli query "extractFromSource" -j
-node $cli callers "extractFromSource" -j
+freeCG is in beta. Download [a release](https://github.com/NotoriousPyro/freeCG/releases) for Windows, Linux or macOS, put `freecg` on your PATH, and add it to your agent's MCP settings:
+
+```json
+{"mcpServers": {"freecg": {"command": "freecg", "args": ["mcp"]}}}
 ```
 
-This example indexes freeCG itself. To explore a different checkout,
-change to its directory after setting `$cli`. Run `node $cli sync` after edits.
-This TypeScript reference keeps its original `spannercg` identifiers, so results
-can be compared and old checkouts migrated. The native programs use `freecg`.
+Or install the [plugin](plugin/README.md) for Claude Code, Codex, Gemini CLI or Antigravity. It also works from a shell:
 
-## Rust migration
+```sh
+freecg index                 # build or update the index
+freecg search parseConfig    # find a symbol
+freecg report report.html    # the page shown above
+```
 
-See [the progress tracker](PROGRESS.md), [measurement notes](baseline/migration.md)
-and [extraction checks](rust/extraction/README.md). To run the workspace tests
-with stable Rust, Git and a C/C++ toolchain, use the following command.
+The [command line guide](rust/cli/README.md) lists every command, tool and setting.
+
+## Why freeCG
+
+**The links are right.** freeCG follows imports, scopes and types. We check its links against the compiler or type checker of each language. A tool that matches by name finds many links too, but a large share of them point at the wrong code.
+
+| Language | Judge | freeCG correct | freeCG found | Original correct | Original found |
+| --- | --- | ---: | ---: | ---: | ---: |
+| TypeScript, JavaScript | TypeScript compiler | **99.98%** | **99.9%** | 57.9% | 94.8% |
+| Rust | rust-analyzer | **100%** | **99.9%** | 53.8% | 83.5% |
+| Go | go/types | **100%** | **99.7%** | 87.5% | 82.3% |
+| Python | pyright | **99.99%** | **99.5%** | 77.2% | 71.4% |
+
+"Correct" is the share of links that the judge confirms. "Found" is the share of the judge's links that are present. TypeScript and Rust were measured on this repository, Go and Python on 12 projects each. Results on other code vary: on public TypeScript projects freeCG found 86% to 97%, and on unseen Rust crates its first runs were 94% to 99% correct. [Raw results](baseline) and [method](rust/extraction/README.md).
+
+**Answers are quick.** The same 108 questions about this repository, on one Windows machine:
+
+| | freeCG | Original |
+| --- | ---: | ---: |
+| Median answer | **13.5 ms** | 61.9 ms |
+| 95th percentile | **46 ms** | 155 ms |
+
+**Edits show up at once.** Answers include uncommitted changes. You never run a sync command.
+
+**Worktrees share the work.** Ten agents in ten worktrees use one index of the common commit. Each adds only its own edits, which the others never see.
+
+**It sees run-time links.** Events, callbacks, JSX, stores, job queues and web routes have no direct call in the source. freeCG links them for the frameworks it knows and marks them as such.
+
+## How it works
+
+```mermaid
+flowchart LR
+  subgraph machine[Your machine]
+    direction LR
+    A[Coding agent] -->|MCP| F[freecg]
+    S[Shell] --> F
+    F --> Q{{Query and ranking}}
+    Q --> O1[Private edits<br/>worktree 1]
+    Q --> O2[Private edits<br/>worktree 2]
+    O1 --> B[(Shared index<br/>of the commit<br/>SQLite)]
+    O2 --> B
+  end
+  B -.->|optional| P[(Team server<br/>PostgreSQL)]
+```
+
+1. **Parse.** Tree-sitter grammars turn each file into symbols and references. Results are cached by content, so an unchanged file is parsed once.
+2. **Link.** A resolver for each language decides what every reference means. If several targets remain possible, freeCG leaves the reference open instead of guessing.
+3. **Store.** The graph of a commit is written once, checked and never changed. Edits go into a small private layer on top.
+4. **Answer.** A query reads both layers as one graph. Ranking picks the code that matters and fits it into the agent's context.
+
+| Part | Job |
+| --- | --- |
+| [`cli`](rust/cli) | Commands, MCP server, ranking, reports |
+| [`extraction`](rust/extraction) | Parsing and linking for each language |
+| [`worktrees`](rust/worktrees), [`overlay`](rust/overlay) | Shared commits and private edits |
+| [`sqlite`](rust/sqlite), [`postgres`](rust/postgres) | Storage |
+| [`csr`](rust/csr) | Optional in-memory call graph, still an experiment |
+| [`server`](rust/server), [`sync`](rust/sync) | Optional team server and offline copies |
+
+Storage and graph traversal sit behind [one interface](rust/contracts), so a new idea can be swapped in and measured against plain SQLite.
+
+## What it does not do yet
+
+- **Other languages.** 41 languages are indexed. Java, Kotlin, Scala, C#, VB.NET, Swift, Dart, C, C++, Objective-C, PHP and Ruby still link mostly by name and miss many calls through objects. Work on them is under way.
+- **Very large repositories.** Indexing VS Code (21,743 files) takes about four minutes and 12 GB of memory. That is too much.
+- **A live dashboard.** The original has one with code search, for indexes in Google Spanner. freeCG writes a static report.
+
+[The progress tracker](PROGRESS.md) has the current state, including results that went against us.
+
+## Contributing
+
+Found a wrong or missing link? [Open an issue](https://github.com/NotoriousPyro/freeCG/issues) with a small example. That is the most useful report you can make. See [the contribution guide](CONTRIBUTING.md), and run the tests with:
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml --locked --workspace --all-features
 ```
 
-
-| Area | Design |
-| --- | --- |
-| Local use | Standalone SQLite with no server requirement |
-| Team use | Optional self-hosted PostgreSQL service |
-| Git worktrees | Share unchanged indexing work and isolate uncommitted edits |
-| Graph and cache | Interchangeable implementations measured against direct SQLite |
-
-The [behavioural baseline](baseline/README.md) records graph contents, CLI
-and MCP results, memory use and timings. GitHub Actions replays the same
-edits from clean repositories and checks the normalized graph hashes.
-A faster traversal alone cannot establish a faster indexing or query workflow.
-
-## Contributing
-
-Open a [freeCG issue](https://github.com/NotoriousPyro/freeCG/issues) or
-see [the contribution guide](CONTRIBUTING.md). Include a minimal repository
-or fixture when reporting an incorrect caller or missing definition.
+The original TypeScript program stays in this repository as the reference to compare with. [REFERENCE.md](REFERENCE.md) explains how to run it.
 
 ## Origins and licence
 
-freeCG is independently maintained. It derives from Google's
-[SpannerCG](https://github.com/cloudspannerecosystem/spannercg) and
-[CodeGraph](https://github.com/colbymchenry/codegraph) by Colby Mchenry.
-The [MIT licence](LICENSE) retains both copyright notices.
-The [upstream deployment guide](REFERENCE.md) documents the original
-Cloud Spanner and Omni workflows.
+freeCG is independently maintained. It derives from Google's [SpannerCG](https://github.com/cloudspannerecosystem/spannercg) and [CodeGraph](https://github.com/colbymchenry/codegraph) by Colby Mchenry. The [MIT licence](LICENSE) keeps their copyright notices.

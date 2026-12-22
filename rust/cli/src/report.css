@@ -1,0 +1,38 @@
+:root{color-scheme:light dark;--bg:#f4f6f9;--card:#fff;--ink:#16202e;--soft:#5b6878;--line:#dfe5ec;--fill:#e3ecfa}
+@media(prefers-color-scheme:dark){:root{--bg:#0e131a;--card:#171e28;--ink:#e8edf4;--soft:#9aa7b7;--line:#28323f;--fill:#22344f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1120px;margin:auto;padding:32px 20px}
+header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
+header>div{flex:1;min-width:0}
+header svg{width:60px;height:60px;flex:none}
+header strong{font-size:20px}
+em{font-style:normal;color:#2f7de1}
+h1{font-size:28px;line-height:1.2;margin:0;overflow-wrap:anywhere}
+p{margin:4px 0 0;color:var(--soft)}
+code{font:13px/1.5 ui-monospace,Consolas,Menlo,monospace;overflow-wrap:anywhere}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.cards div,section,details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+.cards div{color:var(--soft)}
+.cards b{display:block;color:var(--ink);font-size:30px;line-height:1.2;font-variant-numeric:tabular-nums}
+.wide{margin:16px 0}
+.grid{columns:2;column-gap:16px}
+.grid section{break-inside:avoid;margin-bottom:16px}
+h2{display:flex;justify-content:space-between;align-items:baseline;font-size:16px;margin:0 0 12px}
+h2 span{font-size:13px;font-weight:400;color:var(--soft)}
+.bar{display:flex;gap:2px;height:16px;border-radius:8px;overflow:hidden}
+.bar i{min-width:3px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 22px;list-style:none;margin:12px 0 0;padding:0}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:7px}
+small{color:var(--soft);font-size:12px}
+.row{position:relative;display:flex;justify-content:space-between;gap:16px;padding:5px 9px;margin-bottom:3px}
+.row i{position:absolute;left:0;top:0;bottom:0;background:var(--fill);border-radius:5px}
+.row .label,.row b{position:relative;z-index:1}
+.row b{font-variant-numeric:tabular-nums}
+.label{min-width:0}
+.label small{display:block;overflow-wrap:anywhere}
+.none{margin:0}
+details{margin-bottom:16px}
+summary{cursor:pointer}
+footer{color:var(--soft);font-size:13px;padding-top:8px}
+@media(max-width:720px){.cards{grid-template-columns:1fr 1fr}.grid{columns:1}header strong{display:none}}

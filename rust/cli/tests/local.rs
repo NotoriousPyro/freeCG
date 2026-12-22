@@ -104,6 +104,22 @@ fn local_restart_and_linked_checkout() {
         *sum
     );
     fs::write(linked.join("a.ts"), original.replace("sum(1)+sum(2)", "42")).unwrap();
+    let page = cache.join("report.html");
+    let page_arg = page.to_str().unwrap();
+    run(&linked, &cache, &["report", page_arg]);
+    let html = fs::read_to_string(&page).unwrap();
+    assert!(html.contains("1 changed file included") && html.contains("typescript"));
+    assert!(
+        !html.contains("<script") && !html.contains("src="),
+        "{html}"
+    );
+    // A report can be replaced. Any other file is kept.
+    run(&linked, &cache, &["report", page_arg]);
+    fs::write(&page, "mine").unwrap();
+    assert!(!invoke(&linked, &cache, &["report", page_arg])
+        .status
+        .success());
+    assert_eq!(fs::read_to_string(&page).unwrap(), "mine");
     assert_eq!(
         run(&linked, &cache, &["callers", id])["edges"],
         serde_json::json!([])

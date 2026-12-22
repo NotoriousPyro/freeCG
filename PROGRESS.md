@@ -94,7 +94,9 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - **Offline mode** fetched a full graph and a delta, then answered queries without a token after access was revoked. Private checkout edits and rollback passed. These network checks run on Windows only.
 - **Agent sessions.** Two agents answered ten questions about this code through the reference, which gave [106 recorded calls](baseline/agent-sessions). Replayed, 23 answers were identical. Most others contain different edges. Both agents had reported missing or false callers in the reference. The three cases checked were right natively: callers of `Catalog::search`, callers of `searchNodes` and the impact of `rank`. p95 was 183 and 268 ms, against 845 and 700 ms, with other builds running.
 - **Where explore spends its time.** On a busy machine, edge reads were about 10% of a call. Finding candidates took 55%, flow 24%, ranking 5% and text 6%. `baseline/explore_profile.py` repeats this.
-- **Remaining** work includes faster updates after an edit and the list of what still depends on TypeScript.
+- **What still depends on TypeScript** is listed in the [command line guide](rust/cli/README.md#compared-with-the-typescript-program).
+- **Report.** `freecg report FILE` writes one offline page about a checkout. A live dashboard with search across repositories, branches and tags is under way.
+- **Remaining** work includes faster updates after an edit.
 
 ## Goal 12. Benchmarks and release
 

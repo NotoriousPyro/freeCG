@@ -9,6 +9,7 @@ mod mcp;
 mod migrate;
 mod query;
 mod remote;
+mod report;
 #[cfg(windows)]
 mod watch;
 mod workspace;
@@ -33,6 +34,7 @@ use workspace::{Traversal, Workspace};
 const USAGE: &str = "Experimental native CLI
 freecg mcp [--cache DIR] [--repo DIR] [--traversal direct|csr|csr-wait]
 freecg index|status [--cache DIR] [--repo DIR]
+freecg report FILE [--cache DIR] [--repo DIR]
 freecg migrate [--write] [--repo DIR]
 freecg list --port PORT
 freecg fetch|refresh --cache DIR --repository NAME --port PORT --generation N
@@ -44,6 +46,7 @@ SOURCE is one of
   --cache DIR --repository NAME [--repo DIR]    fetched graph, offline
 mcp serves an agent over standard input and output. Its --traversal option is
 experimental: csr reads edges from a snapshot in memory, csr-wait builds it first.
+report writes one HTML page about a checkout. It works offline.
 migrate shows how to move a checkout from spannercg. --write creates freecg.json.
 Local commands index current changes. Without --cache they use the per-user cache directory.
 A cache directory must be private, exist already and lie outside the checkout.
@@ -209,7 +212,7 @@ fn run() -> Result<Value, String> {
         };
     }
     let argument = match command {
-        "search" | "node" | "callers" | "callees" => Some(
+        "search" | "node" | "callers" | "callees" | "report" => Some(
             args.next()
                 .and_then(|v| v.into_string().ok())
                 .filter(|v| !v.trim().is_empty())
@@ -230,7 +233,7 @@ fn run() -> Result<Value, String> {
     if traversal.is_some() && command != "mcp" {
         return Err(USAGE.into());
     }
-    if limit.is_some() && (argument.is_none() || command == "node") {
+    if limit.is_some() && (argument.is_none() || matches!(command, "node" | "report")) {
         return Err(USAGE.into());
     }
     let limit = limit.unwrap_or(20);
@@ -242,6 +245,14 @@ fn run() -> Result<Value, String> {
         ("index" | "status", None, cache, repo, None, None, None) => {
             local(command, "", own(cache)?, repo, limit)
         }
+        ("report", Some(file), cache, repo, None, None, None) => {
+            let cancel = AtomicBool::new(false);
+            let repo = repo.unwrap_or_else(|| ".".into());
+            let work = Workspace::open(&own(cache)?, &repo, Traversal::Direct, &cancel)?;
+            report::write(&work, Path::new(&file), &cancel)?;
+            Ok(json!({ "report": file }))
+        }
+        ("report", ..) => Err(USAGE.into()),
         ("list", None, None, None, None, Some(port), None) => remote::list(send(port)),
         (
             "fetch" | "refresh",
