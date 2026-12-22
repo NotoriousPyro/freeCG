@@ -9,12 +9,12 @@
    "steps": [
     {
      "step": "roles, database, migrations and grants",
-     "migrations": "3"
+     "migrations": "4"
     },
     {
      "step": "first publication",
-     "files": 1256,
-     "ms": 13507,
+     "files": 1282,
+     "ms": 11612,
      "repeated_job_is_a_replay": true
     },
     {
@@ -26,7 +26,7 @@
     },
     {
      "step": "monitoring queries",
-     "database": "102 MB",
+     "database": "107 MB",
      "reader_connections": 3
     },
     {
@@ -38,14 +38,14 @@
       }
      ],
      "fetch": {
-      "bytes": 30972689,
-      "chunks": 946,
+      "bytes": 34838257,
+      "chunks": 1064,
       "delta": false,
       "resumed": 0,
-      "wire": 41619448
+      "wire": 46813826
      },
-     "fetch_ms": 10977,
-     "refresh_ms": 15505,
+     "fetch_ms": 13518,
+     "refresh_ms": 13917,
      "offline_search": "found"
     },
     {
@@ -54,7 +54,7 @@
      "search": "found"
     }
    ],
-   "seconds": 55.4
+   "seconds": 53.5
   },
   "7 schema upgrade": {
    "result": "pass",
@@ -68,7 +68,7 @@
      "step": "new client, old server",
      "list": "ok",
      "fetch": "ok",
-     "offline_search": "ok, with either program"
+     "offline_search": "ok, the old program first needs `freecg refresh`"
     },
     {
      "step": "new server on the old schema",
@@ -82,11 +82,11 @@
     },
     {
      "step": "migration 3 with readers connected",
-     "ms": 94,
+     "ms": 93,
      "answers_equal": true,
      "answers": 148,
      "rejected_and_asked_again": 0,
-     "longest_gap_ms": 46,
+     "longest_gap_ms": 43,
      "generations_seen": [
       1
      ]
@@ -99,7 +99,7 @@
     {
      "step": "publish after the upgrade",
      "first_reused_nodes": 0,
-     "second_reused_nodes": 5397
+     "second_reused_nodes": 5777
     },
     {
      "step": "old programs on schema 3",
@@ -108,7 +108,7 @@
      "publisher": "rejected: publication rejected"
     }
    ],
-   "seconds": 41.3
+   "seconds": 41.8
   },
   "8 backup and restore": {
    "result": "pass",
@@ -121,9 +121,9 @@
     {
      "step": "pg_dump and pg_restore",
      "method": "pg_dump --format=custom of the same version",
-     "dump_ms": 459,
-     "restore_ms": 1459,
-     "dump_megabytes": 5.1,
+     "dump_ms": 381,
+     "restore_ms": 1691,
+     "dump_megabytes": 5.3,
      "answers_compared": 89,
      "identical": true
     },
@@ -132,7 +132,7 @@
      "replay": true
     }
    ],
-   "seconds": 8.5
+   "seconds": 7.8
   },
   "9 bad publication and revocation": {
    "result": "pass",
@@ -140,11 +140,11 @@
     {
      "step": "publish and roll back under load",
      "clients": 4,
-     "reused_nodes": 22825,
-     "publish_ms": 15815,
-     "answers": 4657,
-     "rejected_and_asked_again": 36,
-     "longest_gap_ms": 26,
+     "reused_nodes": 23226,
+     "publish_ms": 12164,
+     "answers": 3670,
+     "rejected_and_asked_again": 28,
+     "longest_gap_ms": 30,
      "generations_seen": [
       1,
       2
@@ -154,7 +154,7 @@
      "step": "publish the next generation",
      "expected": 1,
      "generation": 3,
-     "reused_nodes": 22825,
+     "reused_nodes": 23226,
      "refused": {
       "expected 1, generation 2": "publication rejected: publish: Conflict",
       "expected 2, generation 3": "publication rejected: publish: Conflict"
@@ -162,8 +162,8 @@
     },
     {
      "step": "old generations",
-     "megabytes_with_one": 107.3,
-     "megabytes_with_two": 198.0,
+     "megabytes_with_one": 111.9,
+     "megabytes_with_two": 207.5,
      "deleting_rows": "refused by the schema, also for the owner"
     },
     {
@@ -177,7 +177,7 @@
      "server": "answers again without a restart"
     }
    ],
-   "seconds": 39.7
+   "seconds": 32.8
   }
  }
 }

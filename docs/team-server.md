@@ -205,6 +205,8 @@ Back up first. There is no way back from a migration except the backup.
 | Client 0.2.0-beta.1 | works | works |
 | Newer client | works | works |
 
+Fetched graphs have a smaller layout since 0.3.0-beta.1. Newer programs read those of 0.2.0-beta.1. After a return to 0.2.0-beta.1, run `freecg refresh` once while the server is reachable. Until then offline use says `offline: reader`.
+
 0.2.0-beta.1 refuses to publish a repository with a file that it cannot parse. Newer versions publish what they can recover.
 
 ## Limits
