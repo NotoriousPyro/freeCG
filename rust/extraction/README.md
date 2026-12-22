@@ -111,9 +111,15 @@ Java methods and static calls. Each language has its own candidate index.
 Cross-language name collisions affect exact-match confidence. The fixture
 intentionally reuses helper and twice in both languages and renames twice
 to triple before reverting. The test checks target paths, metadata and
-both edge directions after process restart. Trait dispatch, module layout
-outside the supported crate paths, Java inheritance and overload selection
-remain incomplete.
+both edge directions after process restart. Java inheritance and overload
+selection remain incomplete.
+
+Rust edges follow imports, workspace crates, declared types, fields and
+generics. Standard library names and ambiguous matches stay unresolved, as do
+generic trait calls and macro-generated items. Crate names are derived from
+directories, not from Cargo.toml. `baseline/rust-audit/audit.py` checks the
+edges against rust-analyzer. See its docstring and
+[the results](../../baseline/rust-audit/summary.json).
 
 ## Python and Go
 
