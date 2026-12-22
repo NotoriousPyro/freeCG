@@ -91,7 +91,7 @@ Checked on 2026-12-22 with the examples in [its open issues](https://github.com/
 - Not present here, with [tests](rust/cli/tests/upstream.rs): a same-named function replacing an explicit Python import (36), tests in a root `tests/` folder being skipped (35) and Rust `impl` methods without callers (28).
 - Slow explore on a large repository (25) concerns Spanner. Here, five explore questions on VS Code, with 2.1 million links in local SQLite, took 0.5 to 4.2 s on a busy machine.
 - **Present here too:** calls written inside a Rust macro such as `format!` have no link (29). Being fixed.
-- **Present here too:** functions loaded by a name that exists only at run time are not linked (37). No static graph can know them.
+- **Present here too:** functions loaded by name at run time are not linked (37). A name that comes from outside the code cannot be known from the source. A name written in the code, as in `import_module("calc")` or `getattr(calc, "double")`, can, and is planned. So is a note in the answer when code loads something by a name that freeCG cannot know.
 - 31 and 32 ask for new languages.
 
 ### Performance
