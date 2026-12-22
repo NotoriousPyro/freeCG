@@ -5,665 +5,1811 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Python calls to same-file declarations and explicit `from` imports.
+//! Python names, attributes and calls, followed through scopes and types.
 //!
-//! The reference resolver never marks Python nodes as exported, so its import
-//! strategy cannot reach an imported symbol. Unaliased names are linked by
-//! exact-name ranking and aliases stay unresolved. Here the import statement
-//! selects the target. Ranking only supplies metadata when it agrees.
+//! `facts` reads each file once and stores what reaches every use of a name.
+//! `Index` finds modules, evaluates those rows and answers what a site names.
+//! The declared or inferred type of a receiver selects the class, and the class
+//! order selects the member. Whatever stays open is unresolved: several possible
+//! declarations, values of unknown type and names from outside the snapshot.
+//!
+//! The reference resolver ranks nodes of the same name. Ranking only supplies
+//! metadata here, when it agrees.
 
-use super::{identifier, nodes, ranking, reachable, unique, Files, Hit};
+use super::{identifier, nodes, ranking, reachable, unique, Files, Hit, Names};
 use serde_json::Value;
-use std::cmp::Reverse;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::rc::Rc;
 
-const MAX_REEXPORTS: usize = 8;
+mod external;
+mod facts;
+pub(crate) use facts::annotate;
 
-// PYTHON_BUILT_INS in src/resolution/index.ts.
-fn builtin(name: &str) -> bool {
-    matches!(
-        name,
-        "print"
-            | "len"
-            | "range"
-            | "str"
-            | "int"
-            | "float"
-            | "list"
-            | "dict"
-            | "set"
-            | "tuple"
-            | "open"
-            | "input"
-            | "type"
-            | "isinstance"
-            | "hasattr"
-            | "getattr"
-            | "setattr"
-            | "super"
-            | "self"
-            | "cls"
-            | "None"
-            | "True"
-            | "False"
-    )
+/// Limits nested evaluation, which uses the stack.
+const MAX_NESTING: usize = 96;
+/// Limits chains of star imports.
+const MAX_STARS: usize = 8;
+const MAX_UNION: usize = 12;
+
+/// (file, row) or (file, definition) in the tables of `file["python"]`.
+type Id = (usize, usize);
+
+/// Values of type variables.
+type Binding = Vec<(Id, Ty)>;
+
+#[derive(Clone, Debug, PartialEq)]
+enum Place {
+    File(usize),
+    /// A directory without `__init__.py`.
+    Space(String),
 }
 
-// isExternalImport in src/resolution/import-resolver.ts.
-fn external(module: &str) -> bool {
-    matches!(
-        module.split('.').next(),
-        Some(
-            "os" | "sys"
-                | "json"
-                | "re"
-                | "math"
-                | "datetime"
-                | "collections"
-                | "typing"
-                | "pathlib"
-                | "logging"
-        )
-    )
+#[derive(Clone, Debug, PartialEq)]
+enum Ty {
+    Unknown,
+    None,
+    Module(Place),
+    /// A module or name from outside, with its dotted name.
+    Ext(String),
+    /// The class itself, and an instance of it.
+    Class(Id, Vec<Ty>),
+    Inst(Id, Vec<Ty>),
+    /// `self` and `cls`: the class or one derived from it.
+    Me(Id),
+    MeClass(Id),
+    /// A function with the receiver that it is bound to.
+    Func(Id, Option<Box<Ty>>),
+    /// Instance of a builtin or typing class, see `external`.
+    Of(&'static str, Vec<Ty>),
+    /// Method of such an instance.
+    Bound(Box<Ty>, String),
+    Tuple(Vec<Ty>),
+    Callable(Box<Ty>),
+    /// A class given by the type of its instances.
+    ClassOf(Box<Ty>),
+    /// Function under `contextmanager`.
+    Context(Box<Ty>),
+    /// Type variable and its bound.
+    Var(Id, Box<Ty>),
+    Union(Vec<Ty>),
 }
 
-fn covers(node: &Value, line: u64) -> bool {
-    node["startLine"].as_u64().is_some_and(|l| l <= line)
-        && node["endLine"].as_u64().is_some_and(|l| l >= line)
+/// What a name declares.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Target {
+    Def(Id),
+    File(usize),
 }
 
-fn callable(node: &Value) -> bool {
-    matches!(node["kind"].as_str(), Some("function" | "class"))
+#[derive(Clone, Debug)]
+enum Base {
+    Own(Id, Vec<Ty>),
+    Other(Ty),
 }
 
-fn declarations<'a>(file: &'a Value, name: &str) -> Vec<&'a Value> {
-    nodes(file)
-        .filter(|n| n["kind"] != "import" && n["name"] == name && n["qualifiedName"] == name)
-        .collect()
+#[derive(Default)]
+struct Arguments {
+    positional: Vec<Ty>,
+    keywords: Vec<(String, Ty)>,
+    /// Has `*args` or `**kwargs`.
+    open: bool,
 }
 
-// Imports in a class body do not bind names for the module or its methods.
-fn imports(file: &Value) -> impl Iterator<Item = &Value> {
-    nodes(file).filter(|n| n["kind"] == "import" && n["qualifiedName"] == n["name"])
+struct File<'a> {
+    path: &'a str,
+    facts: &'a Value,
+    node: Option<&'a Value>,
+    nodes: HashMap<(u64, &'a str), Vec<&'a Value>>,
 }
 
-/// Pairs of original and local names. A star is `*`, and a plain module
-/// import has an empty original because it does not bind a symbol.
-fn clause(import: &Value) -> Option<Vec<(String, String)>> {
-    let text = import["signature"]
-        .as_str()?
-        .lines()
-        .map(|line| {
-            let code = line.split('#').next().unwrap_or_default();
-            code.trim_end().trim_end_matches('\\')
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
-    let (plain, list) = match text.strip_prefix("from") {
-        Some(rest) => {
-            let tail = rest.trim_start().strip_prefix(import["name"].as_str()?)?;
-            (false, tail.trim_start().strip_prefix("import")?.trim())
+pub(super) struct Index<'a> {
+    files: Vec<File<'a>>,
+    paths: HashMap<&'a str, usize>,
+    directories: BTreeSet<&'a str>,
+    modules: RefCell<HashMap<(String, String), Option<Place>>>,
+    orders: RefCell<HashMap<Id, Rc<Vec<Base>>>>,
+    /// Values, and types where the last part is set.
+    known: RefCell<HashMap<(Id, bool), Ty>>,
+    /// Answers that hold only for the evaluation in progress.
+    draft: RefCell<HashMap<(Id, bool), Ty>>,
+    active: RefCell<HashSet<(Id, bool)>>,
+    nesting: Cell<usize>,
+    /// Set when a limit or cycle cut an evaluation short.
+    cut: Cell<bool>,
+}
+
+fn rows(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten()
+}
+
+fn number(value: &Value) -> usize {
+    value.as_u64().unwrap_or_default() as usize
+}
+
+fn text(value: &Value) -> &str {
+    value.as_str().unwrap_or_default()
+}
+
+fn directory(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(directory, _)| directory)
+}
+
+fn join(directory: &str, name: &str) -> String {
+    if directory.is_empty() {
+        name.to_owned()
+    } else if name.is_empty() {
+        directory.to_owned()
+    } else {
+        format!("{directory}/{name}")
+    }
+}
+
+/// The possible types without the unknown ones. `None` only stands alone.
+fn union(types: impl IntoIterator<Item = Ty>) -> Ty {
+    let mut list: Vec<Ty> = Vec::new();
+    let mut none = false;
+    let mut push = |ty: Ty| match ty {
+        Ty::Unknown => {}
+        Ty::None => none = true,
+        ty if list.contains(&ty) || list.len() >= MAX_UNION => {}
+        ty => list.push(ty),
+    };
+    for ty in types {
+        match ty {
+            Ty::Union(inner) => inner.into_iter().for_each(&mut push),
+            ty => push(ty),
         }
-        None => (true, text.strip_prefix("import")?.trim()),
-    };
-    let list = match list.strip_prefix('(') {
-        Some(inner) => inner.strip_suffix(')')?.trim(),
-        None => list,
-    };
-    if !plain && list == "*" {
-        return Some(vec![("*".into(), "*".into())]);
     }
-    list.split(',')
-        .map(str::trim)
-        .filter(|item| !item.is_empty())
-        .map(|item| {
-            let words: Vec<_> = item.split_whitespace().collect();
-            let (original, local) = match words.as_slice() {
-                [name] if plain => ("", name.split('.').next()?),
-                [name] => (*name, *name),
-                [_, "as", alias] if plain => ("", *alias),
-                [name, "as", alias] => (*name, *alias),
-                _ => return None,
-            };
-            Some((original.to_owned(), local.to_owned()))
-        })
-        .collect()
+    match (list.len(), none) {
+        (0, true) => Ty::None,
+        (0, false) => Ty::Unknown,
+        (1, _) => list.remove(0),
+        _ => Ty::Union(list),
+    }
 }
 
-/// Absolute imports search the repository root and the importing script's
-/// directory. More than one matching file is ambiguous.
-fn module_file<'a>(files: &'a Files, path: &str, module: &str) -> Option<(&'a str, &'a Value)> {
-    let rest = module.trim_start_matches('.');
-    let dots = module.len() - rest.len();
-    if !(rest.split('.').all(identifier) || rest.is_empty() && dots > 0) {
-        return None;
+fn each(ty: &Ty) -> &[Ty] {
+    match ty {
+        Ty::Union(list) => list,
+        ty => std::slice::from_ref(ty),
     }
-    let mut directory: Vec<_> = path.split('/').collect();
-    directory.pop();
-    for _ in 1..dots {
-        directory.pop()?;
+}
+
+/// Rebuild a type with some parts replaced.
+fn map(ty: &Ty, change: &dyn Fn(&Ty) -> Option<Ty>) -> Ty {
+    if let Some(new) = change(ty) {
+        return new;
     }
-    let mut bases = vec![directory];
-    if dots == 0 {
-        if external(module) {
+    let list = |items: &[Ty]| items.iter().map(|t| map(t, change)).collect::<Vec<_>>();
+    match ty {
+        Ty::Class(id, items) => Ty::Class(*id, list(items)),
+        Ty::Inst(id, items) => Ty::Inst(*id, list(items)),
+        Ty::Of(name, items) => Ty::Of(name, list(items)),
+        Ty::Tuple(items) => Ty::Tuple(list(items)),
+        Ty::Callable(ty) => Ty::Callable(Box::new(map(ty, change))),
+        Ty::ClassOf(ty) => class_of(&map(ty, change)),
+        Ty::Union(items) => union(list(items)),
+        ty => ty.clone(),
+    }
+}
+
+fn apply(binding: &Binding, ty: &Ty) -> Ty {
+    if binding.is_empty() {
+        return ty.clone();
+    }
+    map(ty, &|ty| match ty {
+        Ty::Var(id, _) => binding.iter().find(|b| b.0 == *id).map(|b| b.1.clone()),
+        _ => None,
+    })
+}
+
+/// Replace `Self` by the receiver.
+fn adopt(ty: &Ty, receiver: &Ty) -> Ty {
+    map(ty, &|ty| match ty {
+        Ty::Me(_) | Ty::Of("Self", _) => Some(instance(receiver)),
+        Ty::MeClass(_) => Some(class_of(&instance(receiver))),
+        _ => None,
+    })
+}
+
+fn has_variable(ty: &Ty) -> bool {
+    let found = Cell::new(false);
+    map(ty, &|ty| {
+        found.set(found.get() || matches!(ty, Ty::Var(..)));
+        None
+    });
+    found.get()
+}
+
+/// The type of what a class makes.
+fn instance(class: &Ty) -> Ty {
+    match class {
+        Ty::Class(id, items) => Ty::Inst(*id, items.clone()),
+        Ty::MeClass(id) => Ty::Me(*id),
+        Ty::ClassOf(ty) => (**ty).clone(),
+        Ty::Union(list) => union(list.iter().map(instance)),
+        ty => ty.clone(),
+    }
+}
+
+fn class_of(ty: &Ty) -> Ty {
+    match ty {
+        Ty::Inst(id, items) => Ty::Class(*id, items.clone()),
+        Ty::Me(id) => Ty::MeClass(*id),
+        Ty::Union(list) => union(list.iter().map(class_of)),
+        Ty::Unknown | Ty::None => Ty::Unknown,
+        ty => Ty::ClassOf(Box::new(ty.clone())),
+    }
+}
+
+impl<'a> Index<'a> {
+    pub(super) fn new(files: &'a Files) -> Self {
+        let mut index = Self {
+            files: Vec::new(),
+            paths: HashMap::new(),
+            directories: BTreeSet::new(),
+            modules: RefCell::default(),
+            orders: RefCell::default(),
+            known: RefCell::default(),
+            draft: RefCell::default(),
+            active: RefCell::default(),
+            nesting: Cell::new(0),
+            cut: Cell::new(false),
+        };
+        for (path, file) in files {
+            if !file["python"].is_object() {
+                continue;
+            }
+            index.paths.insert(path, index.files.len());
+            let mut parent = directory(path);
+            while index.directories.insert(parent) {
+                parent = directory(parent);
+            }
+            let mut places: HashMap<_, Vec<_>> = HashMap::new();
+            for node in nodes(file) {
+                if let (Some(line), Some(name)) =
+                    (node["startLine"].as_u64(), node["name"].as_str())
+                {
+                    if !matches!(node["kind"].as_str(), Some("import" | "file")) {
+                        places.entry((line, name)).or_default().push(node);
+                    }
+                }
+            }
+            index.files.push(File {
+                path,
+                facts: &file["python"],
+                node: unique(nodes(file).filter(|n| n["kind"] == "file")),
+                nodes: places,
+            });
+        }
+        index
+    }
+
+    fn row(&self, (file, row): Id) -> &'a Value {
+        &self.files[file].facts["rows"][row]
+    }
+
+    fn def(&self, (file, def): Id) -> &'a Value {
+        &self.files[file].facts["defs"][def]
+    }
+
+    // Modules
+
+    fn at(&self, path: &str) -> Option<Place> {
+        let package = join(path, "__init__.py");
+        for candidate in [package, format!("{path}.py"), format!("{path}.pyw")] {
+            if let Some(file) = self.paths.get(candidate.as_str()) {
+                return Some(Place::File(*file));
+            }
+        }
+        let space = !path.is_empty() && self.directories.contains(path);
+        space.then(|| Place::Space(path.to_owned()))
+    }
+
+    fn package(&self, directory: &str) -> bool {
+        self.paths
+            .contains_key(join(directory, "__init__.py").as_str())
+    }
+
+    /// Absolute imports start where the importing file's outermost package
+    /// lies, in a directory above it, or in `src` of one of these.
+    fn module(&self, file: usize, name: &str) -> Option<Place> {
+        let name: String = name.chars().filter(|c| !c.is_whitespace()).collect();
+        let here = directory(self.files[file].path);
+        let key = (here.to_owned(), name);
+        if let Some(found) = self.modules.borrow().get(&key) {
+            return found.clone();
+        }
+        let found = self.find_module(file, here, &key.1);
+        self.modules.borrow_mut().insert(key, found.clone());
+        found
+    }
+
+    fn find_module(&self, file: usize, here: &str, name: &str) -> Option<Place> {
+        let rest = name.trim_start_matches('.');
+        let dots = name.len() - rest.len();
+        if !rest.is_empty() && !rest.split('.').all(identifier) {
             return None;
         }
-        bases.push(Vec::new());
-    }
-    let mut found: Option<(&str, &Value)> = None;
-    for mut base in bases {
-        base.extend(rest.split('.').filter(|part| !part.is_empty()));
-        let package = base.iter().copied().chain(["__init__.py"]);
-        let mut candidates = vec![package.collect::<Vec<_>>().join("/")];
-        if !rest.is_empty() {
-            candidates.push(format!("{}.py", base.join("/")));
+        let relative = rest.replace('.', "/");
+        if dots > 0 {
+            let mut base = here;
+            for _ in 1..dots {
+                if base.is_empty() {
+                    return None;
+                }
+                base = directory(base);
+            }
+            let path = join(base, &relative);
+            return self
+                .at(&path)
+                .or_else(|| rest.is_empty().then_some(Place::Space(path)));
         }
-        for candidate in candidates {
-            let Some((key, file)) = files.get_key_value(&candidate) else {
-                continue;
+        let first = rest.split('.').next().unwrap_or_default();
+        if rest.is_empty() || external::standard(first) {
+            return None;
+        }
+        let mut found: Option<(Place, Place)> = None;
+        let mut base = here;
+        loop {
+            // A module of a package is not importable by its bare name.
+            let roots = [base.to_owned(), join(base, "src")];
+            for root in roots.iter().filter(|r| !self.package(r)) {
+                let Some(top) = self.at(&join(root, first)) else {
+                    continue;
+                };
+                if top == Place::File(file) && rest == first {
+                    continue;
+                }
+                let Some(place) = self.at(&join(root, &relative)) else {
+                    // The first real package of that name hides the others.
+                    if matches!(top, Place::File(_)) && found.is_none() {
+                        return None;
+                    }
+                    continue;
+                };
+                match &found {
+                    None => found = Some((top, place)),
+                    // Real modules win over directories.
+                    Some((Place::Space(_), _)) if matches!(top, Place::File(_)) => {
+                        found = Some((top, place));
+                    }
+                    Some((Place::File(_), _)) if matches!(top, Place::Space(_)) => {}
+                    Some((other, _)) if *other != top => return None,
+                    Some(_) => {}
+                }
+            }
+            if base.is_empty() {
+                break;
+            }
+            base = directory(base);
+        }
+        found.map(|(_, place)| place)
+    }
+
+    fn submodule(&self, place: &Place, name: &str) -> Option<Place> {
+        let base = match place {
+            Place::Space(path) => path,
+            Place::File(file) => self.files[*file].path.strip_suffix("__init__.py")?,
+        };
+        self.at(&join(base.trim_end_matches('/'), name))
+    }
+
+    /// Whether a star import takes the name.
+    fn exports(&self, file: usize, name: &str) -> bool {
+        match self.files[file].facts["all"].as_array() {
+            Some(all) => all.iter().any(|n| n == name),
+            None => !name.starts_with('_'),
+        }
+    }
+
+    /// The row that a module name holds and the row of its annotation. The flag
+    /// is set when an unknown star import can bind the name.
+    fn global(
+        &self,
+        file: usize,
+        name: &str,
+        depth: usize,
+    ) -> (Option<(usize, usize, usize)>, bool) {
+        let facts = self.files[file].facts;
+        let own = facts["names"]
+            .get(name)
+            .map(|n| (file, number(&n[0]), number(&n[1])));
+        let mut open = false;
+        let mut starred: Option<(usize, usize, usize)> = None;
+        if depth < MAX_STARS {
+            for star in rows(&facts["stars"]) {
+                match self.module(file, text(&star[0])) {
+                    Some(Place::File(from)) if from != file && self.exports(from, name) => {
+                        let (found, unsure) = self.global(from, name, depth + 1);
+                        open |= unsure;
+                        if found.is_some() && own.is_some() {
+                            return (None, true);
+                        }
+                        if starred.is_some() && found.is_some() && starred != found {
+                            return (None, true);
+                        }
+                        starred = starred.or(found);
+                    }
+                    Some(_) => {}
+                    None => open = true,
+                }
+            }
+        }
+        (own.or(starred), open)
+    }
+
+    /// What `module.name` is: a row, or a module below it.
+    fn exported(&self, place: &Place, name: &str) -> Option<Result<(usize, usize, usize), Place>> {
+        if let Place::File(file) = place {
+            let (found, _) = self.global(*file, name, 0);
+            if let Some((from, row, annotation)) = found {
+                let import = self.row((from, row));
+                // `from . import name` in the package itself names the module.
+                let itself = import[0] == "M"
+                    && import[2] == name
+                    && self.module(from, text(&import[1])) == Some(Place::File(from));
+                if !itself {
+                    return Some(Ok((from, row, annotation)));
+                }
+            }
+        }
+        self.submodule(place, name).map(Err)
+    }
+
+    // Evaluation
+
+    fn guarded(&self, id: Id, types: bool, run: impl FnOnce() -> Ty) -> Ty {
+        if id.1 == 0 {
+            return Ty::Unknown;
+        }
+        let key = (id, types);
+        let depth = self.nesting.get();
+        if depth == 0 {
+            self.cut.set(false);
+            self.draft.borrow_mut().clear();
+        }
+        for known in [&self.known, &self.draft] {
+            if let Some(found) = known.borrow().get(&key) {
+                return found.clone();
+            }
+        }
+        if depth >= MAX_NESTING || !self.active.borrow_mut().insert(key) {
+            self.cut.set(true);
+            return Ty::Unknown;
+        }
+        self.nesting.set(depth + 1);
+        let found = run();
+        self.nesting.set(depth);
+        self.active.borrow_mut().remove(&key);
+        // A shortened answer depends on where evaluation began.
+        let known = if self.cut.get() {
+            &self.draft
+        } else {
+            &self.known
+        };
+        known.borrow_mut().insert(key, found.clone());
+        found
+    }
+
+    fn eval(&self, id: Id) -> Ty {
+        self.guarded(id, false, || self.compute(id))
+    }
+
+    /// Read a row as a type and return what its instances are.
+    fn typed(&self, id: Id) -> Ty {
+        self.guarded(id, true, || self.annotation(id))
+    }
+
+    /// A value, or the declared type where the value is not known.
+    fn assigned(&self, value: Id, annotation: Id) -> Ty {
+        let found = self.eval(value);
+        if annotation.1 == 0 {
+            return found;
+        }
+        let declared = self.typed(annotation);
+        let alias = matches!(&declared, Ty::Of("TypeAlias", _));
+        match (&found, &declared) {
+            _ if alias => found,
+            (Ty::Unknown | Ty::None, _) => declared,
+            // Assignment narrows a declared class to the assigned one.
+            (Ty::Inst(own, _), Ty::Inst(base, _)) if own == base => declared,
+            (Ty::Inst(own, _), Ty::Union(list)) => {
+                let same = |t: &&Ty| matches!(t, Ty::Inst(id, _) if id == own);
+                list.iter().find(same).cloned().unwrap_or(found)
+            }
+            (Ty::Inst(..), _) => found,
+            _ => declared,
+        }
+    }
+
+    fn compute(&self, id: Id) -> Ty {
+        let row = self.row(id);
+        let at = |value: &Value| (id.0, number(value));
+        let value = |value: &Value| self.eval(at(value));
+        match text(&row[0]) {
+            "0" => Ty::None,
+            "U" => union(rows(row).skip(1).map(value)),
+            "D" => self.definition((id.0, number(&row[1]))),
+            "=" => self.assigned(at(&row[1]), at(&row[2])),
+            "G" => match self.global(id.0, text(&row[1]), 0) {
+                (Some(found), _) => self.held(found),
+                (None, false) if external::builtin(text(&row[1])) => {
+                    Ty::Ext(format!("builtins.{}", text(&row[1])))
+                }
+                _ => Ty::Unknown,
+            },
+            "M" => {
+                let module = text(&row[1]);
+                let Some(place) = self.module(id.0, module) else {
+                    let name = text(&row[2]);
+                    let dot = if name.is_empty() { "" } else { "." };
+                    return Ty::Ext(format!("{module}{dot}{name}"));
+                };
+                match row[2].as_str() {
+                    Some(name) => self.of_module(&place, name),
+                    None => Ty::Module(place),
+                }
+            }
+            "A" => self.attribute(&value(&row[1]), text(&row[2])),
+            "C" => self.call(id.0, row),
+            "S" => self.subscript(id, row),
+            // A slice of a list is a list.
+            "/" => match value(&row[1]) {
+                Ty::Tuple(items) => Ty::Of("list", vec![union(items)]),
+                ty @ Ty::Of(..) => ty,
+                _ => Ty::Unknown,
+            },
+            "I" => self.element(&value(&row[1])),
+            "E" => {
+                let base = value(&row[1]);
+                let nth = number(&row[2]);
+                union(each(&base).iter().map(|ty| match ty {
+                    Ty::Tuple(items) => items.get(nth).cloned().unwrap_or(Ty::Unknown),
+                    ty => self.element(ty),
+                }))
+            }
+            "W" => self.entered(&value(&row[1]), "__enter__"),
+            "aw" => self.entered(&value(&row[1]), "__aenter__"),
+            "a" => self.awaited(&value(&row[1])),
+            // An exception that a handler caught.
+            "X" => match value(&row[1]) {
+                Ty::Tuple(items) => union(items.iter().map(instance)),
+                ty @ (Ty::Class(..) | Ty::ClassOf(_)) => instance(&ty),
+                _ => Ty::Unknown,
+            },
+            "O" => {
+                let (left, right) = (value(&row[1]), value(&row[3]));
+                match &left {
+                    Ty::Inst(..) | Ty::Me(_) => {
+                        self.result(&self.attribute(&left, text(&row[2])), &Arguments::default())
+                    }
+                    Ty::Of("list", _) if left == right => left,
+                    _ => Ty::Unknown,
+                }
+            }
+            "|" => union([value(&row[1]), value(&row[2])]),
+            "L" => {
+                let items = || rows(&row[2]).map(value).collect::<Vec<_>>();
+                match text(&row[1]) {
+                    "tuple" => Ty::Tuple(items()),
+                    name => Ty::Of(external::canonical(name), items()),
+                }
+            }
+            "constant" => Ty::Of("constant", vec![Ty::Ext(text(&row[1]).to_owned())]),
+            // `yield` evaluates to what the caller sends.
+            "Y" => match self.typed(at(&row[1])) {
+                Ty::Of("list", items) => items.get(1).cloned().unwrap_or(Ty::Unknown),
+                _ => Ty::Unknown,
+            },
+            "P" => self.parameter((id.0, number(&row[1])), number(&row[2])),
+            "V" => Ty::ClassOf(Box::new(Ty::Var(id, Box::new(self.typed(at(&row[2])))))),
+            "K" => {
+                let found = value(&row[2]);
+                match (found, self.annotated(at(&row[1]))) {
+                    (Ty::Unknown | Ty::None, Some(declared)) => declared,
+                    (found, _) => found,
+                }
+            }
+            "is" => self.narrowed(&value(&row[1]), &value(&row[2]), true, row[3] == true),
+            "not" => self.narrowed(&value(&row[1]), &value(&row[2]), false, row[3] == true),
+            // Only as a receiver, see `attribute_of`.
+            "super" => self.parent(id.0, row),
+            _ => Ty::Unknown,
+        }
+    }
+
+    /// The value of a module name for other scopes.
+    fn held(&self, (file, row, annotation): (usize, usize, usize)) -> Ty {
+        if annotation != 0 {
+            let declared = self.typed((file, annotation));
+            if !matches!(declared, Ty::Of("TypeAlias", _)) {
+                return declared;
+            }
+        }
+        self.eval((file, row))
+    }
+
+    fn of_module(&self, place: &Place, name: &str) -> Ty {
+        match self.exported(place, name) {
+            Some(Ok(found)) => self.held(found),
+            Some(Err(module)) => Ty::Module(module),
+            None => Ty::Unknown,
+        }
+    }
+
+    fn definition(&self, id: Id) -> Ty {
+        let def = self.def(id);
+        match text(&def["k"]) {
+            "c" => Ty::Class(id, Vec::new()),
+            "v" => self.assigned((id.0, number(&def["v"][0])), (id.0, number(&def["v"][1]))),
+            _ => {
+                let mut ty = Ty::Func(id, None);
+                for row in rows(&def["d"]).collect::<Vec<_>>().into_iter().rev() {
+                    let decorator = self.eval((id.0, number(row)));
+                    ty = self.decorated(&decorator, ty);
+                }
+                ty
+            }
+        }
+    }
+
+    fn decorated(&self, decorator: &Ty, ty: Ty) -> Ty {
+        match decorator {
+            Ty::Ext(name) if name.ends_with("contextmanager") => Ty::Context(Box::new(ty)),
+            Ty::Func(..) | Ty::Class(..) | Ty::Callable(_) => {
+                let arguments = Arguments {
+                    positional: vec![ty.clone()],
+                    ..Arguments::default()
+                };
+                // Wrappers without a declared type keep the one they wrap.
+                match self.result(decorator, &arguments) {
+                    Ty::Unknown | Ty::None | Ty::Func(..) | Ty::Union(_) | Ty::Var(..) => ty,
+                    Ty::Callable(result) if *result == Ty::Unknown => ty,
+                    found => found,
+                }
+            }
+            _ => ty,
+        }
+    }
+
+    // Types
+
+    fn annotation(&self, id: Id) -> Ty {
+        let row = self.row(id);
+        let at = |value: &Value| (id.0, number(value));
+        let held = |(file, row, _): (usize, usize, usize)| self.typed((file, row));
+        match text(&row[0]) {
+            "|" => union([self.typed(at(&row[1])), self.typed(at(&row[2]))]),
+            "0" => Ty::None,
+            "=" => self.typed(at(&row[1])),
+            "D" => {
+                let def = self.def(at(&row[1]));
+                match text(&def["k"]) {
+                    "v" => self.typed(at(&def["v"][0])),
+                    "c" => Ty::Inst(at(&row[1]), Vec::new()),
+                    _ => Ty::Unknown,
+                }
+            }
+            "U" => {
+                let mut types = rows(row).skip(1).map(|r| self.typed(at(r)));
+                let first = types.next().unwrap_or(Ty::Unknown);
+                if types.all(|ty| ty == first) {
+                    first
+                } else {
+                    Ty::Unknown
+                }
+            }
+            "G" => match self.global(id.0, text(&row[1]), 0).0 {
+                Some(found) => held(found),
+                None => external::instance(&self.eval(id), Vec::new()),
+            },
+            "M" => match self.module(id.0, text(&row[1])) {
+                Some(place) => match self.exported(&place, text(&row[2])) {
+                    Some(Ok(found)) => held(found),
+                    _ => Ty::Unknown,
+                },
+                None => external::instance(&self.eval(id), Vec::new()),
+            },
+            "A" => match self.eval(at(&row[1])) {
+                Ty::Module(place) => match self.exported(&place, text(&row[2])) {
+                    Some(Ok(found)) => held(found),
+                    _ => Ty::Unknown,
+                },
+                _ => external::instance(&self.eval(id), Vec::new()),
+            },
+            "S" => {
+                let items = || -> Vec<Ty> { rows(&row[2]).map(|r| self.typed(at(r))).collect() };
+                match self.eval(at(&row[1])) {
+                    Ty::Class(class, _) => Ty::Inst(class, items()),
+                    Ty::Ext(name) => external::instance(&Ty::Ext(name), items()),
+                    // An alias with parameters.
+                    _ => match self.typed(at(&row[1])) {
+                        ty if has_variable(&ty) => {
+                            let mut variables = Vec::new();
+                            self.variables(&ty, &mut variables);
+                            apply(&variables.into_iter().zip(items()).collect(), &ty)
+                        }
+                        ty => ty,
+                    },
+                }
+            }
+            "C" => match self.eval(id) {
+                // `NewType` and type variables.
+                Ty::ClassOf(ty) => *ty,
+                _ => Ty::Unknown,
+            },
+            "L" if row[1] == "literal" => self.eval(id),
+            "L" => Ty::Unknown,
+            _ => external::instance(&self.eval(id), Vec::new()),
+        }
+    }
+
+    fn variables(&self, ty: &Ty, out: &mut Vec<Id>) {
+        let found = RefCell::new(Vec::new());
+        map(ty, &|ty| {
+            if let Ty::Var(id, _) = ty {
+                found.borrow_mut().push(*id);
+            }
+            None
+        });
+        for id in found.into_inner() {
+            if !out.contains(&id) {
+                out.push(id);
+            }
+        }
+    }
+
+    /// Type variables of a class in the order of its arguments.
+    fn generics(&self, class: Id) -> Vec<Id> {
+        let def = self.def(class);
+        let own: Vec<_> = rows(&def["g"]).map(|r| (class.0, number(r))).collect();
+        if !own.is_empty() {
+            return own;
+        }
+        let bases: Vec<_> = rows(&def["b"])
+            .map(|r| self.typed((class.0, number(r))))
+            .collect();
+        let generic = bases
+            .iter()
+            .find(|t| matches!(t, Ty::Of("Generic", items) if !items.is_empty()));
+        let mut result = Vec::new();
+        match generic {
+            Some(ty) => self.variables(ty, &mut result),
+            None => bases.iter().for_each(|ty| self.variables(ty, &mut result)),
+        }
+        result
+    }
+
+    /// The class and its bases in the order that members are searched.
+    fn order(&self, class: Id) -> Rc<Vec<Base>> {
+        if let Some(found) = self.orders.borrow().get(&class) {
+            return found.clone();
+        }
+        // A class that inherits from itself has no further bases.
+        let own: Vec<_> = self
+            .generics(class)
+            .into_iter()
+            .map(|id| Ty::Var(id, Box::new(Ty::Unknown)))
+            .collect();
+        let start = Rc::new(vec![Base::Own(class, own.clone())]);
+        self.orders.borrow_mut().insert(class, start);
+        let mut lists: Vec<Vec<Base>> = Vec::new();
+        let mut direct = Vec::new();
+        for row in rows(&self.def(class)["b"]) {
+            let base = match self.typed((class.0, number(row))) {
+                Ty::Inst(id, items) => {
+                    let binding: Binding = self.generics(id).into_iter().zip(items).collect();
+                    let order = self.order(id);
+                    let inherited = order.iter().map(|base| match base {
+                        Base::Own(id, items) => {
+                            Base::Own(*id, items.iter().map(|t| apply(&binding, t)).collect())
+                        }
+                        Base::Other(ty) => Base::Other(apply(&binding, ty)),
+                    });
+                    let inherited: Vec<_> = inherited.collect();
+                    let first = inherited[0].clone();
+                    lists.push(inherited);
+                    first
+                }
+                ty => {
+                    lists.push(vec![Base::Other(ty.clone())]);
+                    Base::Other(ty)
+                }
             };
-            if found.is_some_and(|(previous, _)| previous != key.as_str()) {
-                return None;
-            }
-            found = Some((key.as_str(), file));
+            direct.push(base);
         }
+        lists.push(direct);
+        let same = |a: &Base, b: &Base| match (a, b) {
+            (Base::Own(a, _), Base::Own(b, _)) => a == b,
+            (Base::Other(a), Base::Other(b)) => a == b && *a != Ty::Unknown,
+            _ => false,
+        };
+        let mut result = vec![Base::Own(class, own)];
+        loop {
+            lists.retain(|l| !l.is_empty());
+            let head = lists.iter().map(|l| &l[0]).find(|head| {
+                !lists
+                    .iter()
+                    .any(|l| l[1..].iter().any(|other| same(head, other)))
+            });
+            // Without a consistent order Python refuses the class.
+            let Some(head) = head.or(lists.first().map(|l| &l[0])).cloned() else {
+                break;
+            };
+            for list in &mut lists {
+                let unknown = |b: &Base| matches!(b, Base::Other(Ty::Unknown));
+                if same(&list[0], &head) || unknown(&list[0]) && unknown(&head) {
+                    list.remove(0);
+                }
+            }
+            result.push(head);
+        }
+        let result = Rc::new(result);
+        if self.cut.get() {
+            self.orders.borrow_mut().remove(&class);
+        } else {
+            self.orders.borrow_mut().insert(class, result.clone());
+        }
+        result
     }
-    found.filter(|(target, _)| *target != path)
-}
 
-// Unreadable import clauses might bind the name, so count them as bindings.
-fn binds(file: &Value, name: &str) -> bool {
-    !declarations(file, name).is_empty()
-        || imports(file).any(|import| {
-            clause(import).is_none_or(|names| names.iter().any(|(_, local)| local == name))
+    fn derives(&self, class: Id, base: Id) -> bool {
+        let order = self.order(class);
+        let found = order
+            .iter()
+            .any(|b| matches!(b, Base::Own(id, _) if *id == base));
+        found
+    }
+
+    /// Whether the class has a base outside, with a name if one is asked for.
+    fn foreign(&self, class: Id, name: Option<&str>) -> bool {
+        self.order(class).iter().any(|base| match base {
+            Base::Other(ty) => match name {
+                Some(name) => matches!(ty, Ty::Of("other", _)) && external::same(ty, name),
+                None => !external::plain(ty),
+            },
+            Base::Own(..) => false,
         })
-}
-
-/// Find the only possible module-level binding, following explicit re-exports.
-fn lookup<'a>(
-    files: &'a Files,
-    path: &str,
-    file: &'a Value,
-    name: &str,
-    depth: usize,
-) -> Option<&'a Value> {
-    if depth > MAX_REEXPORTS {
-        return None;
     }
-    let mut bound: Option<(&str, String)> = None;
-    for import in imports(file) {
-        let module = import["name"].as_str()?;
-        for (original, local) in clause(import)? {
-            if original == "*" {
-                if module_file(files, path, module).is_some_and(|(_, target)| binds(target, name)) {
-                    return None;
+
+    fn is_enum(&self, class: Id) -> bool {
+        self.order(class)
+            .iter()
+            .any(|base| matches!(base, Base::Other(Ty::Of("Enum", _))))
+    }
+
+    /// The first class that has the member. An unknown base before it hides it.
+    fn holder(&self, class: Id, name: &str, after: Option<Id>) -> Option<(Id, Vec<Ty>)> {
+        let order = self.order(class);
+        let skip = match after {
+            Some(after) => {
+                let own = |b: &Base| matches!(b, Base::Own(id, _) if *id == after);
+                order.iter().position(own)? + 1
+            }
+            None => 0,
+        };
+        for base in &order[skip..] {
+            match base {
+                Base::Own(id, items) => {
+                    let def = self.def(*id);
+                    if ["m", "a", "i"]
+                        .iter()
+                        .any(|part| def[*part].get(name).is_some())
+                    {
+                        return Some((*id, items.clone()));
+                    }
                 }
-            } else if local == name {
-                let next = (module, original);
-                if next.1.is_empty() || bound.as_ref().is_some_and(|b| *b != next) {
-                    return None;
+                Base::Other(ty) if external::plain(ty) => {}
+                Base::Other(_) => return None,
+            }
+        }
+        None
+    }
+
+    /// The declared type of `self.name`, from the class or a base.
+    fn annotated(&self, attribute: Id) -> Option<Ty> {
+        let row = self.row(attribute);
+        let name = text(&row[2]);
+        match self.eval((attribute.0, number(&row[1]))) {
+            Ty::Inst(id, _) | Ty::Me(id) => self.declared(id, name),
+            _ => None,
+        }
+    }
+
+    fn declared(&self, class: Id, name: &str) -> Option<Ty> {
+        self.order(class).iter().find_map(|base| match base {
+            Base::Own(id, items) => {
+                let row = self.def(*id)["a"].get(name)?;
+                let binding = self.generics(*id).into_iter().zip(items.clone()).collect();
+                Some(apply(&binding, &self.typed((id.0, number(row)))))
+            }
+            Base::Other(_) => None,
+        })
+    }
+
+    /// Class and type arguments of what has members.
+    fn receiver(ty: &Ty) -> Option<(Id, &[Ty], bool)> {
+        match ty {
+            Ty::Class(id, items) => Some((*id, items, true)),
+            Ty::Inst(id, items) => Some((*id, items, false)),
+            Ty::Me(id) => Some((*id, &[], false)),
+            Ty::MeClass(id) => Some((*id, &[], true)),
+            _ => None,
+        }
+    }
+
+    /// Reduce type variables to their bounds.
+    fn bounded(ty: &Ty) -> Ty {
+        match ty {
+            Ty::Var(_, bound) => (**bound).clone(),
+            Ty::ClassOf(inner) => match &**inner {
+                Ty::Var(_, bound) => class_of(bound),
+                _ => ty.clone(),
+            },
+            ty => ty.clone(),
+        }
+    }
+
+    fn attribute(&self, ty: &Ty, name: &str) -> Ty {
+        match ty {
+            Ty::Union(list) => union(list.iter().map(|ty| self.attribute(ty, name))),
+            Ty::Module(place) => self.of_module(place, name),
+            Ty::Ext(base) => Ty::Ext(format!("{base}.{name}")),
+            Ty::Var(..) | Ty::ClassOf(_) => match Self::bounded(ty) {
+                Ty::Var(..) | Ty::ClassOf(_) => Ty::Unknown,
+                ty => self.attribute(&ty, name),
+            },
+            Ty::Of("super", items) => {
+                let [Ty::Class(after, _), receiver] = &items[..] else {
+                    return Ty::Unknown;
+                };
+                self.member(receiver, name, Some(*after))
+            }
+            Ty::Of(..) => Ty::Bound(Box::new(ty.clone()), name.to_owned()),
+            _ if name == "__class__" => class_of(ty),
+            _ => self.member(ty, name, None),
+        }
+    }
+
+    fn member(&self, ty: &Ty, name: &str, after: Option<Id>) -> Ty {
+        let Some((class, arguments, itself)) = Self::receiver(ty) else {
+            return Ty::Unknown;
+        };
+        let Some((owner, items)) = self.holder(class, name, after) else {
+            let meta = number(&self.def(class)["meta"]);
+            return match self.eval((class.0, meta)) {
+                Ty::Class(meta, _) if itself => {
+                    self.member(&Ty::Inst(meta, Vec::new()), name, None)
                 }
-                bound = Some(next);
+                _ if itself || name.starts_with("__") => Ty::Unknown,
+                _ => self.invoke(ty, "__getattr__"),
+            };
+        };
+        let mut binding: Binding = self
+            .generics(class)
+            .into_iter()
+            .zip(arguments.to_vec())
+            .collect();
+        let items: Vec<_> = items.iter().map(|t| apply(&binding, t)).collect();
+        binding = self.generics(owner).into_iter().zip(items).collect();
+        let def = self.def(owner);
+        let own = |row: &Value| self.eval((owner.0, number(row)));
+        let row = def["m"].get(name);
+        let found = match self.declared(owner, name) {
+            Some(ty) => ty,
+            None => union(row.into_iter().chain(rows(&def["i"][name])).map(own)),
+        };
+        let found = apply(&binding, &found);
+        let found = union(each(&found).iter().map(|found| match found {
+            Ty::Func(id, None) => {
+                let def = self.def(*id);
+                if def["prop"] == true && !itself {
+                    return apply(
+                        &binding,
+                        &self.returned(*id, Some(ty), &Arguments::default()),
+                    );
+                }
+                match text(&def["m"]) {
+                    "s" => found.clone(),
+                    "c" => Ty::Func(*id, Some(Box::new(class_of(&instance(ty))))),
+                    // Functions that instances hold are not methods.
+                    _ if itself || def["c"].is_null() => found.clone(),
+                    _ => Ty::Func(*id, Some(Box::new(ty.clone()))),
+                }
+            }
+            // A descriptor returns what it is made for.
+            Ty::Inst(id, _) if self.holder(*id, "__get__", None).is_some() => {
+                self.result(&self.attribute(found, "__get__"), &Arguments::default())
+            }
+            Ty::Context(inner) => match &**inner {
+                Ty::Func(id, None) if !itself => {
+                    Ty::Context(Box::new(Ty::Func(*id, Some(Box::new(ty.clone())))))
+                }
+                _ => found.clone(),
+            },
+            found => adopt(found, ty),
+        }));
+        let constant = row.is_some_and(|r| self.row((owner.0, number(r)))[0] == "=");
+        if itself && constant && self.is_enum(class) {
+            return Ty::Inst(class, Vec::new());
+        }
+        found
+    }
+
+    fn parent(&self, file: usize, row: &Value) -> Ty {
+        let given: Vec<_> = rows(&row[3])
+            .map(|r| self.eval((file, number(r))))
+            .collect();
+        let (class, receiver) = match (&given[..], row[1].as_u64()) {
+            ([Ty::Class(class, _), receiver, ..], _) => (*class, receiver.clone()),
+            ([], Some(class)) => {
+                let class = (file, class as usize);
+                let receiver = match self.eval((file, number(&row[2]))) {
+                    // `__new__` gets the class without being a class method.
+                    Ty::Unknown => Ty::MeClass(class),
+                    ty => ty,
+                };
+                (class, receiver)
+            }
+            _ => return Ty::Unknown,
+        };
+        Ty::Of("super", vec![Ty::Class(class, Vec::new()), receiver])
+    }
+
+    fn parameter(&self, id: Id, index: usize) -> Ty {
+        let def = self.def(id);
+        let own = &def["p"][index];
+        let declared = |file: usize, own: &Value| {
+            let ty = self.typed((file, number(&own[1])));
+            match number(&own[3]) {
+                1 => Ty::Of("list", vec![ty]),
+                2 => Ty::Of("dict", vec![Ty::Unknown, ty]),
+                _ => ty,
+            }
+        };
+        if number(&own[1]) != 0 {
+            return declared(id.0, own);
+        }
+        if let Some(class) = def["c"].as_u64() {
+            let class = (id.0, class as usize);
+            if index == 0 {
+                match text(&def["m"]) {
+                    "" => return Ty::Me(class),
+                    "c" => return Ty::MeClass(class),
+                    _ if def["n"] == "__new__" => return Ty::MeClass(class),
+                    _ => {}
+                }
+            }
+            // An override without annotations keeps those of the base.
+            if let Some((base, _)) = self.holder(class, text(&def["n"]), Some(class)) {
+                let row = self.def(base)["m"].get(text(&def["n"])).map_or(0, number);
+                if let Ty::Func(method, _) = self.eval((base.0, row)) {
+                    let theirs = &self.def(method)["p"];
+                    if theirs[index][0] == own[0] && number(&theirs[index][1]) != 0 {
+                        return declared(method.0, &theirs[index]);
+                    }
+                }
+            }
+        }
+        match (own[2].as_u64(), number(&own[3])) {
+            (Some(default), 0) => match self.eval((id.0, default as usize)) {
+                Ty::None => Ty::Unknown,
+                ty => ty,
+            },
+            _ => Ty::Unknown,
+        }
+    }
+
+    // Calls
+
+    fn arguments(&self, file: usize, row: &Value) -> Arguments {
+        let value = |row: &Value| self.eval((file, number(row)));
+        Arguments {
+            positional: rows(&row[2]).map(value).collect(),
+            keywords: row[3]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(name, row)| (name.clone(), value(row)))
+                .collect(),
+            open: row[4] == true,
+        }
+    }
+
+    fn call(&self, file: usize, row: &Value) -> Ty {
+        let callee = self.eval((file, number(&row[1])));
+        let first = || (file, number(&row[2][0]));
+        if let Ty::Ext(name) = &callee {
+            match name.rsplit('.').next().unwrap_or_default() {
+                "cast" => return self.typed(first()),
+                "TypeVar" => {
+                    let bound = match row[3].get("bound") {
+                        Some(bound) => self.typed((file, number(bound))),
+                        None => Ty::Unknown,
+                    };
+                    // The row of the call identifies the variable.
+                    let id = (file, number(&row[1]) << 32 | number(&row[2][0]));
+                    let id = self.variable(file, row).map_or(id, |r| (file, r));
+                    return Ty::ClassOf(Box::new(Ty::Var(id, Box::new(bound))));
+                }
+                "NewType" => {
+                    return Ty::ClassOf(Box::new(self.typed((file, number(&row[2][1])))));
+                }
+                _ => {}
+            }
+        }
+        if callee == Ty::Unknown {
+            return Ty::Unknown;
+        }
+        self.result(&callee, &self.arguments(file, row))
+    }
+
+    /// The module variable that holds a type variable.
+    fn variable(&self, file: usize, row: &Value) -> Option<usize> {
+        let defs = rows(&self.files[file].facts["defs"]);
+        let rows = &self.files[file].facts["rows"];
+        defs.filter(|d| d["k"] == "v").find_map(|def| {
+            let value = number(&def["v"][0]);
+            std::ptr::eq(&rows[value], row).then_some(value)
+        })
+    }
+
+    fn result(&self, callee: &Ty, arguments: &Arguments) -> Ty {
+        match callee {
+            Ty::Union(list) => union(list.iter().map(|ty| self.result(ty, arguments))),
+            Ty::Class(class, items) => {
+                let variables = self.generics(*class);
+                if !items.is_empty() || variables.is_empty() {
+                    return Ty::Inst(*class, items.clone());
+                }
+                let mut binding = Binding::new();
+                if let Some((owner, _)) = self.holder(*class, "__init__", None) {
+                    let row = self.def(owner)["m"].get("__init__").map_or(0, number);
+                    if let Ty::Func(id, _) = self.eval((owner.0, row)) {
+                        binding = self.solve(id, true, arguments);
+                    }
+                }
+                let items = variables.into_iter().map(|id| {
+                    let found = binding.iter().find(|b| b.0 == id);
+                    found.map_or(Ty::Unknown, |b| b.1.clone())
+                });
+                Ty::Inst(*class, items.collect())
+            }
+            Ty::MeClass(_) | Ty::ClassOf(_) => instance(callee),
+            Ty::Inst(..) | Ty::Me(_) => match self.member(callee, "__call__", None) {
+                method @ Ty::Func(..) => self.result(&method, arguments),
+                _ => Ty::Unknown,
+            },
+            Ty::Callable(result) => (**result).clone(),
+            Ty::Func(id, receiver) => self.returned(*id, receiver.as_deref(), arguments),
+            Ty::Context(inner) => {
+                let made = self.result(inner, arguments);
+                Ty::Of("ctx", vec![self.element(&made)])
+            }
+            Ty::Ext(name) => self.external_call(name, arguments),
+            Ty::Bound(base, name) => external::method(base, name),
+            _ => Ty::Unknown,
+        }
+    }
+
+    fn external_call(&self, name: &str, arguments: &Arguments) -> Ty {
+        let first = arguments.positional.first().unwrap_or(&Ty::Unknown);
+        let list = |ty| Ty::Of("list", vec![ty]);
+        match name.rsplit('.').next().unwrap_or_default() {
+            "list" | "set" | "frozenset" | "tuple" | "sorted" | "iter" | "reversed" | "deque"
+            | "aiter" | "chain" => {
+                list(union(arguments.positional.iter().map(|t| self.element(t))))
+            }
+            "next" | "anext" => {
+                let next = self.result(&self.attribute(first, "__next__"), &Arguments::default());
+                union([self.element(first), next])
+            }
+            "enumerate" => list(Ty::Tuple(vec![
+                Ty::Of("other", vec![]),
+                self.element(first),
+            ])),
+            "zip" => list(Ty::Tuple(
+                arguments
+                    .positional
+                    .iter()
+                    .map(|t| self.element(t))
+                    .collect(),
+            )),
+            "map" => list(self.result(first, &Arguments::default())),
+            "filter" => list(
+                arguments
+                    .positional
+                    .get(1)
+                    .map_or(Ty::Unknown, |t| self.element(t)),
+            ),
+            "min" | "max" if arguments.positional.len() == 1 => self.element(first),
+            "min" | "max" => union(arguments.positional.iter().cloned()),
+            "type" if arguments.positional.len() == 1 => class_of(first),
+            "copy" | "deepcopy" | "replace" | "proxy" => first.clone(),
+            "dict" => match first {
+                Ty::Of("dict", _) => first.clone(),
+                _ => Ty::Of("dict", Vec::new()),
+            },
+            "defaultdict" => Ty::Of(
+                "dict",
+                vec![Ty::Unknown, self.result(first, &Arguments::default())],
+            ),
+            "partial" => Ty::Callable(Box::new(self.result(first, arguments))),
+            "ref" => Ty::Callable(Box::new(first.clone())),
+            "__new__" => instance(first),
+            "nullcontext" | "closing" | "aclosing" => Ty::Of("ctx", vec![first.clone()]),
+            "run" | "run_until_complete" => self.awaited(first),
+            "create_task" | "ensure_future" | "wait_for" | "shield" => {
+                Ty::Of("await", vec![self.awaited(first)])
+            }
+            _ => Ty::Unknown,
+        }
+    }
+
+    /// What a function returns for a receiver and arguments.
+    fn returned(&self, id: Id, receiver: Option<&Ty>, arguments: &Arguments) -> Ty {
+        let def = self.def(id);
+        let overloads: Vec<_> = rows(&def["ov"]).map(|d| (id.0, number(d))).collect();
+        let id = if overloads.is_empty() {
+            id
+        } else {
+            let fits = |o: &Id| self.fits(*o, receiver.is_some(), arguments);
+            match overloads.into_iter().find(fits) {
+                Some(id) => id,
+                None => return Ty::Unknown,
+            }
+        };
+        let def = self.def(id);
+        let row = |value: &Value| self.eval((id.0, number(value)));
+        let generator = rows(&def["y"]).next().is_some();
+        let mut found = if number(&def["r"]) != 0 {
+            self.typed((id.0, number(&def["r"])))
+        } else if generator {
+            Ty::Of("list", vec![union(rows(&def["y"]).map(row))])
+        } else {
+            union(rows(&def["o"]).map(row))
+        };
+        if has_variable(&found) {
+            let mut binding = self.solve(id, receiver.is_some(), arguments);
+            if let (Some(own), Some(first)) = (receiver, def["p"][0][1].as_u64()) {
+                self.unify(&self.typed((id.0, first as usize)), own, &mut binding);
+            }
+            found = apply(&binding, &found);
+        }
+        if let Some((receiver, class)) = receiver.zip(def["c"].as_u64()) {
+            if let Some((own, items, _)) = Self::receiver(receiver) {
+                let binding: Binding = self.generics(own).into_iter().zip(items.to_vec()).collect();
+                let order = self.order(own);
+                let theirs = order.iter().find_map(|base| match base {
+                    Base::Own(id, items) if id.1 == class as usize => Some(items),
+                    _ => None,
+                });
+                let items = theirs.into_iter().flatten().map(|t| apply(&binding, t));
+                let class = (id.0, class as usize);
+                found = apply(
+                    &self.generics(class).into_iter().zip(items).collect(),
+                    &found,
+                );
+            }
+            found = adopt(&found, receiver);
+        }
+        if def["async"] == true && !generator {
+            return Ty::Of("await", vec![found]);
+        }
+        found
+    }
+
+    /// Whether a call can mean this overload.
+    fn fits(&self, id: Id, bound: bool, arguments: &Arguments) -> bool {
+        let parameters: Vec<_> = rows(&self.def(id)["p"]).skip(usize::from(bound)).collect();
+        let variadic = |star| parameters.iter().any(|p| number(&p[3]) == star);
+        let accepts = |parameter: &Value, ty: &Ty| {
+            let wanted = self.typed((id.0, number(&parameter[1])));
+            each(&wanted).iter().any(|w| self.accepts(w, ty))
+        };
+        let mut given = arguments.positional.iter();
+        for parameter in &parameters {
+            let name = text(&parameter[0]);
+            let keyword = arguments.keywords.iter().find(|(key, _)| key == name);
+            let positional = (parameter[4] != true && number(&parameter[3]) == 0)
+                .then(|| given.next())
+                .flatten();
+            match keyword.map(|(_, ty)| ty).or(positional) {
+                Some(ty) if number(&parameter[3]) == 0 => {
+                    if !accepts(parameter, ty) {
+                        return false;
+                    }
+                }
+                Some(_) => {}
+                None => {
+                    let required = parameter[2].is_null() && number(&parameter[3]) == 0;
+                    if required && !arguments.open {
+                        return false;
+                    }
+                }
+            }
+        }
+        let named = |name: &str| {
+            parameters
+                .iter()
+                .any(|p| p[0] == name && number(&p[3]) == 0)
+        };
+        (variadic(1) || given.next().is_none())
+            && (variadic(2) || arguments.keywords.iter().all(|(name, _)| named(name)))
+    }
+
+    /// Whether an argument can have a declared type, when both are known.
+    fn accepts(&self, wanted: &Ty, given: &Ty) -> bool {
+        let callable = |ty: &Ty| {
+            matches!(
+                ty,
+                Ty::Func(..) | Ty::Callable(_) | Ty::Class(..) | Ty::MeClass(_)
+            )
+        };
+        let data = |ty: &Ty| matches!(ty, Ty::Of(..) | Ty::Tuple(_));
+        match (wanted, given) {
+            (Ty::Of("literal", values), given) => {
+                matches!(given, Ty::Of("constant", own) if values.iter().any(|v| match v {
+                    Ty::Of(_, v) => v == own,
+                    _ => false,
+                }))
+            }
+            (Ty::Unknown, _) | (_, Ty::Unknown) => true,
+            (Ty::Var(_, bound), given) => **bound == Ty::Unknown || self.accepts(bound, given),
+            (Ty::None, given) => *given == Ty::None,
+            (_, Ty::None) => false,
+            (wanted, Ty::Union(list)) => list.iter().any(|t| self.accepts(wanted, t)),
+            (Ty::Inst(a, _), Ty::Inst(b, _) | Ty::Me(b)) => self.derives(*b, *a),
+            (Ty::Inst(..), given) => !data(given) && !callable(given),
+            (Ty::Callable(_), given) => !data(given),
+            (Ty::ClassOf(_) | Ty::Class(..), given) => {
+                !data(given) && !matches!(given, Ty::Func(..) | Ty::Inst(..))
+            }
+            (Ty::Of(a, _), Ty::Of("constant", _)) => *a == "other",
+            (Ty::Of(a, _), Ty::Of(b, _)) => a == b || [a, b].iter().any(|n| **n == "other"),
+            (wanted, given) => {
+                !(data(wanted) && (callable(given) || matches!(given, Ty::Inst(..))))
             }
         }
     }
-    let declared = declarations(file, name);
-    let Some((module, original)) = bound else {
-        return unique(declared.into_iter()).filter(|n| callable(n));
-    };
-    if !declared.is_empty() {
-        return None;
-    }
-    let (target_path, target) = module_file(files, path, module)?;
-    lookup(files, target_path, target, &original, depth + 1)
-}
 
-fn has_parameter(signature: &str, name: &str) -> bool {
-    let mut chars = signature.chars();
-    let mut quote = None;
-    let mut depth = 0;
-    let mut token = String::new();
-    let mut in_name = false;
-    while let Some(c) = chars.next() {
-        if let Some(end) = quote {
-            if c == '\\' {
-                chars.next();
-            } else if c == end {
-                quote = None;
+    fn solve(&self, id: Id, bound: bool, arguments: &Arguments) -> Binding {
+        let mut binding = Binding::new();
+        let mut given = arguments.positional.iter();
+        for parameter in rows(&self.def(id)["p"]).skip(usize::from(bound)) {
+            let keyword = arguments
+                .keywords
+                .iter()
+                .find(|(key, _)| parameter[0] == key.as_str());
+            let positional = || {
+                let plain = number(&parameter[3]) == 0 && parameter[4] != true;
+                plain.then(|| given.next()).flatten()
+            };
+            if let Some(ty) = keyword.map(|(_, ty)| ty).or_else(positional) {
+                let wanted = self.typed((id.0, number(&parameter[1])));
+                self.unify(&wanted, ty, &mut binding);
             }
-            continue;
         }
-        match c {
-            '#' => while chars.next().is_some_and(|c| c != '\n') {},
-            '\'' | '"' => quote = Some(c),
-            '(' | '[' | '{' => {
-                depth += 1;
-                in_name = depth == 1;
-            }
-            ')' | ']' | '}' => {
-                depth -= 1;
-                if depth == 0 {
-                    return in_name && token == name;
+        binding
+    }
+
+    fn unify(&self, wanted: &Ty, given: &Ty, binding: &mut Binding) {
+        match (wanted, given) {
+            (_, Ty::Unknown) => {}
+            (Ty::Var(id, _), given) => {
+                if !binding.iter().any(|b| b.0 == *id) {
+                    binding.push((*id, given.clone()));
                 }
             }
-            ',' | ':' | '=' if depth == 1 => {
-                if in_name && token == name {
-                    return true;
+            (Ty::Union(list), given) => {
+                for wanted in list {
+                    self.unify(wanted, given, binding);
                 }
-                token.clear();
-                in_name = c == ',';
             }
-            _ if in_name && c != '*' && !c.is_whitespace() => token.push(c),
+            (Ty::ClassOf(inner), Ty::Class(..) | Ty::MeClass(_) | Ty::ClassOf(_)) => {
+                self.unify(inner, &instance(given), binding);
+            }
+            (Ty::Callable(result), Ty::Func(..) | Ty::Callable(_) | Ty::Class(..)) => {
+                self.unify(result, &self.result(given, &Arguments::default()), binding);
+            }
+            (Ty::Inst(a, theirs), Ty::Inst(b, ours)) => {
+                let own: Binding = self.generics(*b).into_iter().zip(ours.clone()).collect();
+                for base in self.order(*b).iter() {
+                    if let Base::Own(id, items) = base {
+                        if id == a {
+                            for (wanted, given) in theirs.iter().zip(items) {
+                                self.unify(wanted, &apply(&own, given), binding);
+                            }
+                        }
+                    }
+                }
+            }
+            (Ty::Of(a, theirs), Ty::Of(b, ours)) if a == b => {
+                for (wanted, given) in theirs.iter().zip(ours) {
+                    self.unify(wanted, given, binding);
+                }
+            }
+            (Ty::Of("list", theirs), given) if theirs.len() == 1 => {
+                self.unify(&theirs[0], &self.element(given), binding);
+            }
+            (Ty::Tuple(theirs), Ty::Tuple(ours)) => {
+                for (wanted, given) in theirs.iter().zip(ours) {
+                    self.unify(wanted, given, binding);
+                }
+            }
             _ => {}
         }
     }
-    false
-}
 
-fn called<'a>(
-    files: &'a Files,
-    path: &str,
-    file: &'a Value,
-    name: &str,
-    line: u64,
-) -> Option<&'a Value> {
-    // The kernel reduces self.name() and factory().name() to a bare name.
-    // A method here means the site does not prove a module-level callee.
-    if nodes(file).any(|n| n["kind"] == "method" && n["name"] == name) {
-        return None;
+    // Protocols of the language
+
+    /// Call a method without arguments, as syntax does.
+    fn invoke(&self, ty: &Ty, name: &str) -> Ty {
+        match self.member(ty, name, None) {
+            method @ Ty::Func(..) => self.result(&method, &Arguments::default()),
+            _ => Ty::Unknown,
+        }
     }
-    let mut scopes: Vec<_> = nodes(file)
-        .filter(|n| matches!(n["kind"].as_str(), Some("function" | "method")) && covers(n, line))
-        .collect();
-    scopes.sort_by_key(|n| Reverse(n["qualifiedName"].as_str().map_or(0, str::len)));
-    for scope in scopes {
-        if scope["signature"]
-            .as_str()
-            .is_some_and(|s| has_parameter(s, name))
-        {
+
+    /// Base from typing or the builtins, as in `class Names(List[str])`.
+    fn builtin_base(&self, ty: &Ty) -> Option<Ty> {
+        let (class, arguments, _) = Self::receiver(ty)?;
+        let binding: Binding = self
+            .generics(class)
+            .into_iter()
+            .zip(arguments.to_vec())
+            .collect();
+        self.order(class).iter().find_map(|base| match base {
+            Base::Other(ty @ Ty::Of("list" | "dict" | "ctx" | "await", _)) => {
+                Some(apply(&binding, ty))
+            }
+            _ => None,
+        })
+    }
+
+    fn element(&self, ty: &Ty) -> Ty {
+        match ty {
+            Ty::Union(list) => union(list.iter().map(|ty| self.element(ty))),
+            Ty::Tuple(items) => union(items.iter().cloned()),
+            Ty::Of("list" | "dict", items) => items.first().cloned().unwrap_or(Ty::Unknown),
+            Ty::Class(id, _) if self.is_enum(*id) => instance(ty),
+            Ty::Var(..) => self.element(&Self::bounded(ty)),
+            Ty::Inst(..) | Ty::Me(_) => {
+                for (start, next) in [("__iter__", "__next__"), ("__aiter__", "__anext__")] {
+                    let found = match self.invoke(ty, start) {
+                        same if same == *ty => self.invoke(ty, next),
+                        made @ (Ty::Inst(..) | Ty::Me(_)) => self.invoke(&made, next),
+                        Ty::Unknown => continue,
+                        other => return self.element(&other),
+                    };
+                    return self.awaited(&found);
+                }
+                match self.builtin_base(ty) {
+                    Some(base) => self.element(&base),
+                    None => Ty::Unknown,
+                }
+            }
+            _ => Ty::Unknown,
+        }
+    }
+
+    fn entered(&self, ty: &Ty, name: &str) -> Ty {
+        match ty {
+            Ty::Union(list) => union(list.iter().map(|ty| self.entered(ty, name))),
+            Ty::Of("ctx", items) => items.first().cloned().unwrap_or(Ty::Unknown),
+            Ty::Var(..) => self.entered(&Self::bounded(ty), name),
+            Ty::Inst(..) | Ty::Me(_) => match self.builtin_base(ty) {
+                Some(base @ Ty::Of("ctx", _)) if self.invoke(ty, name) == Ty::Unknown => {
+                    self.entered(&base, name)
+                }
+                _ => match self.invoke(ty, name) {
+                    Ty::Of("await", items) => items.first().cloned().unwrap_or(Ty::Unknown),
+                    found => found,
+                },
+            },
+            _ => Ty::Unknown,
+        }
+    }
+
+    fn awaited(&self, ty: &Ty) -> Ty {
+        match ty {
+            Ty::Union(list) => union(list.iter().map(|ty| self.awaited(ty))),
+            Ty::Of("await", items) => items.last().cloned().unwrap_or(Ty::Unknown),
+            ty => ty.clone(),
+        }
+    }
+
+    fn subscript(&self, id: Id, row: &Value) -> Ty {
+        let base = self.eval((id.0, number(&row[1])));
+        union(each(&base).iter().map(|ty| match ty {
+            Ty::Tuple(items) => match row[3].as_u64() {
+                Some(nth) => items.get(nth as usize).cloned().unwrap_or(Ty::Unknown),
+                None => union(items.iter().cloned()),
+            },
+            Ty::Of("list", items) => items.first().cloned().unwrap_or(Ty::Unknown),
+            Ty::Of("dict", items) => items.get(1).cloned().unwrap_or(Ty::Unknown),
+            Ty::Class(class, _) if self.is_enum(*class) => instance(ty),
+            // `Generic[T]` as a value.
+            Ty::Class(..) => class_of(&self.typed(id)),
+            Ty::Ext(_) => ty.clone(),
+            Ty::Inst(..) | Ty::Me(_) => match self.invoke(ty, "__getitem__") {
+                Ty::Unknown => match self.builtin_base(ty) {
+                    Some(Ty::Of("list", items)) => items.first().cloned().unwrap_or(Ty::Unknown),
+                    Some(Ty::Of("dict", items)) => items.get(1).cloned().unwrap_or(Ty::Unknown),
+                    _ => Ty::Unknown,
+                },
+                found => found,
+            },
+            _ => Ty::Unknown,
+        }))
+    }
+
+    /// Apply `isinstance` or, for classes, `issubclass`.
+    fn narrowed(&self, ty: &Ty, class: &Ty, truth: bool, itself: bool) -> Ty {
+        let classes: Vec<Ty> = match class {
+            Ty::Tuple(items) | Ty::Union(items) => items.iter().flat_map(each).cloned().collect(),
+            ty => vec![ty.clone()],
+        };
+        let open = classes
+            .iter()
+            .any(|c| !matches!(c, Ty::Class(..) | Ty::Ext(_) | Ty::MeClass(_) | Ty::None));
+        let ty = Self::bounded(ty);
+        let plain = |ty: &Ty| if itself { instance(ty) } else { ty.clone() };
+        let under = |ty: &Ty, class: &Ty| match (Self::receiver(ty), class) {
+            (Some((own, ..)), Ty::Class(base, _) | Ty::MeClass(base)) => self.derives(own, *base),
+            (Some((own, ..)), Ty::Ext(name)) => self.foreign(own, Some(name)),
+            (None, Ty::Ext(name)) => external::same(ty, name),
+            _ => false,
+        };
+        let mut kept = Vec::new();
+        for ty in each(&ty) {
+            let own = plain(ty);
+            if !truth {
+                if open || !classes.iter().any(|c| under(&own, c)) {
+                    kept.push(ty.clone());
+                }
+                continue;
+            }
+            if classes.iter().any(|c| under(&own, c)) {
+                kept.push(ty.clone());
+                continue;
+            }
+            for class in &classes {
+                let Some((id, ..)) = Self::receiver(class) else {
+                    continue;
+                };
+                let narrower = match Self::receiver(&own) {
+                    Some((base, ..)) => self.derives(id, base) || self.foreign(id, None),
+                    None => true,
+                };
+                if narrower {
+                    kept.push(if itself {
+                        class.clone()
+                    } else {
+                        instance(class)
+                    });
+                }
+            }
+        }
+        match union(kept) {
+            // Nothing that was known fits, so the value is a new mix of classes.
+            Ty::Unknown | Ty::None if truth && !open => {
+                let own = classes.iter().filter(|c| Self::receiver(c).is_some());
+                union(own.map(|c| if itself { c.clone() } else { instance(c) }))
+            }
+            found => found,
+        }
+    }
+
+    // Targets
+
+    /// What the names of several rows have in common.
+    fn common(&self, found: Vec<(Option<Target>, bool)>) -> Option<Target> {
+        let some = found.iter().any(|(_, none)| !none);
+        let mut result = None;
+        for (target, none) in found {
+            // `name = None` stands in for something that is missing.
+            if none && some {
+                continue;
+            }
+            let target = target?;
+            if result.is_some_and(|other| other != target) {
+                return None;
+            }
+            result = Some(target);
+        }
+        result
+    }
+
+    /// The rows that a join leads to. Joins share parts and can be circular.
+    fn leaves(&self, id: Id) -> Vec<Id> {
+        let (mut stack, mut seen, mut result) = (vec![id], HashSet::new(), Vec::new());
+        while let Some(id) = stack.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            let row = self.row(id);
+            match text(&row[0]) {
+                "U" => stack.extend(rows(row).skip(1).map(|r| (id.0, number(r)))),
+                "is" | "not" => stack.push((id.0, number(&row[1]))),
+                _ => result.push(id),
+            }
+        }
+        // A module run as a script can import its own names.
+        let own = |id: &Id| {
+            let row = self.row(*id);
+            row[0] == "M"
+                && row[2].is_string()
+                && self.module(id.0, text(&row[1])) == Some(Place::File(id.0))
+        };
+        if !result.iter().all(own) {
+            result.retain(|id| !own(id));
+        }
+        result
+    }
+
+    fn target(&self, id: Id, depth: usize) -> Option<Target> {
+        if depth > MAX_NESTING {
             return None;
         }
-        let nested = format!("{}::{name}", scope["qualifiedName"].as_str()?);
-        let mut inner = nodes(file)
-            .filter(|n| {
-                n["kind"] != "import"
-                    && n["qualifiedName"] == nested
-                    && n["startLine"].as_u64().is_some_and(|l| covers(scope, l))
-            })
-            .peekable();
-        if inner.peek().is_some() {
-            return unique(inner).filter(|n| callable(n));
+        let row = self.row(id);
+        let at = |value: &Value| (id.0, number(value));
+        let held = |(file, row, _): (usize, usize, usize)| self.target((file, row), depth + 1);
+        match text(&row[0]) {
+            "D" => {
+                let own = at(&row[1]);
+                let def = self.def(own);
+                if def["k"] != "v" {
+                    return Some(Target::Def(own));
+                }
+                // The first assignment declares a module variable.
+                let defs = rows(&self.files[id.0].facts["defs"]);
+                let first = defs
+                    .enumerate()
+                    .find(|(_, d)| d["k"] == "v" && d["n"] == def["n"])?;
+                Some(Target::Def((id.0, first.0)))
+            }
+            "U" => {
+                let leaves = self.leaves(id);
+                let parts = leaves.into_iter().map(|id| {
+                    let part = self.row(id);
+                    let none = part[0] == "D" && {
+                        let def = self.def(at(&part[1]));
+                        def["k"] == "v" && self.row(at(&def["v"][0]))[0] == "0"
+                    };
+                    (self.target(id, depth + 1), none)
+                });
+                self.common(parts.collect())
+            }
+            "is" | "not" | "K" => self.target(at(&row[1]), depth + 1),
+            "G" => held(self.global(id.0, text(&row[1]), 0).0?),
+            "M" => {
+                let place = self.module(id.0, text(&row[1]))?;
+                match row[2].as_str() {
+                    Some(name) => self.named(&place, name, depth),
+                    None => match place {
+                        Place::File(file) => Some(Target::File(file)),
+                        Place::Space(_) => None,
+                    },
+                }
+            }
+            "A" => {
+                let name = text(&row[2]);
+                let base = self.eval(at(&row[1]));
+                let mut result = None;
+                for ty in each(&base) {
+                    let found = match ty {
+                        Ty::Module(place) => self.named(place, name, depth),
+                        Ty::Of("super", items) => match &items[..] {
+                            [Ty::Class(after, _), receiver] => {
+                                self.method(receiver, name, Some(*after), depth)
+                            }
+                            _ => None,
+                        },
+                        ty => match Self::bounded(ty) {
+                            Ty::Union(_) => return None,
+                            ty if Self::receiver(&ty).is_some() => {
+                                self.method(&ty, name, None, depth)
+                            }
+                            _ => continue,
+                        },
+                    };
+                    let found = found?;
+                    if result.is_some_and(|other| other != found) {
+                        return None;
+                    }
+                    result = Some(found);
+                }
+                result
+            }
+            _ => None,
         }
     }
-    lookup(files, path, file, name, 0)
-}
 
-fn imported<'a>(
-    files: &'a Files,
-    path: &str,
-    file: &'a Value,
-    name: &str,
-    site: &Value,
-) -> Option<&'a Value> {
-    let line = site["line"].as_u64()?;
-    let (import, original) = unique(imports(file).filter(|n| covers(n, line)).filter_map(|n| {
-        let (original, _) = clause(n)?.into_iter().find(|(_, local)| local == name)?;
-        Some((n, original))
-    }))?;
-    // `from tool import tool` also emits a module reference at the statement.
-    if import["startLine"] == site["line"] && import["startColumn"] == site["column"] {
-        return None;
+    fn named(&self, place: &Place, name: &str, depth: usize) -> Option<Target> {
+        match self.exported(place, name)? {
+            Ok((file, row, _)) => self.target((file, row), depth + 1),
+            Err(Place::File(file)) => Some(Target::File(file)),
+            Err(Place::Space(_)) => None,
+        }
     }
-    let module = import["name"].as_str()?;
-    let dot = if module.ends_with('.') { "" } else { "." };
-    // The reference resolver links a submodule file before any symbol.
-    if module_file(files, path, &format!("{module}{dot}{original}")).is_some() {
-        return None;
-    }
-    lookup(files, path, file, name, 0)
-}
 
-pub(super) fn resolve<'a>(
-    files: &'a Files,
-    names: &super::Names<'a>,
-    path: &str,
-    file: &'a Value,
-    site: &Value,
-) -> Option<Hit<'a>> {
-    let name = site["referenceName"]
-        .as_str()
-        .filter(|n| identifier(n) && !builtin(n))?;
-    let node = match site["referenceKind"].as_str()? {
-        "calls" => called(files, path, file, name, site["line"].as_u64()?)?,
-        "imports" => imported(files, path, file, name, site)?,
-        _ => return None,
-    };
-    let candidates: Vec<_> = names
-        .get(name)
-        .into_iter()
-        .flatten()
-        .copied()
-        .filter(|n| reachable(files, path, site, n))
-        .collect();
-    match ranking::choose(path, "python", site, &candidates) {
-        Some((best, confidence)) if best["id"] == node["id"] => Some(Hit {
-            node,
-            strategy: "exact-match",
-            confidence,
-        }),
-        _ if node["filePath"] != path => Some(Hit::imported(node)),
-        _ => None,
+    fn method(&self, ty: &Ty, name: &str, after: Option<Id>, depth: usize) -> Option<Target> {
+        let (class, _, itself) = Self::receiver(ty)?;
+        let Some((owner, _)) = self.holder(class, name, after) else {
+            let meta = number(&self.def(class)["meta"]);
+            return match self.eval((class.0, meta)) {
+                Ty::Class(meta, _) if itself && !self.foreign(class, None) => {
+                    self.method(&Ty::Inst(meta, Vec::new()), name, None, depth + 1)
+                }
+                _ => None,
+            };
+        };
+        let row = self.def(owner)["m"].get(name)?;
+        self.target((owner.0, number(row)), depth + 1)
+    }
+
+    fn node(&self, target: Target) -> Option<&'a Value> {
+        match target {
+            Target::File(file) => self.files[file].node,
+            Target::Def(id) => {
+                let def = self.def(id);
+                let here = self.files[id.0]
+                    .nodes
+                    .get(&(def["l"].as_u64()?, text(&def["n"])))?;
+                unique(here.iter().copied())
+            }
+        }
+    }
+
+    pub(super) fn resolve(
+        &self,
+        files: &'a Files,
+        names: &Names<'a>,
+        path: &str,
+        site: &Value,
+    ) -> Option<Hit<'a>> {
+        let file = *self.paths.get(path)?;
+        let node = self.node(self.target((file, number(&site["py"])), 0)?)?;
+        let name = site["referenceName"].as_str()?;
+        let kind = node["kind"].as_str()?;
+        let hit = |strategy, confidence| {
+            Some(Hit {
+                node,
+                strategy,
+                confidence,
+            })
+        };
+        match site["referenceKind"].as_str()? {
+            "function_ref" => {
+                return matches!(kind, "function" | "method" | "class")
+                    .then(|| hit("function-ref", 0.95))
+                    .flatten()
+            }
+            "extends" if kind != "class" => return None,
+            "calls" if kind == "file" => return None,
+            _ => {}
+        }
+        if kind == "file" || name.contains('.') && kind != "method" {
+            return Some(Hit::imported(node));
+        }
+        let candidates: Vec<_> = names
+            .get(name)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|n| reachable(files, path, site, n))
+            .collect();
+        match ranking::choose(path, "python", site, &candidates) {
+            Some((best, confidence)) if best["id"] == node["id"] => hit("exact-match", confidence),
+            _ if kind == "method" => hit("instance-method", 0.9),
+            _ if node["filePath"] != path => Some(Hit::imported(node)),
+            _ => hit("exact-match", 0.9),
+        }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn node(path: &str, kind: &str, qualified: &str, start: u64, end: u64) -> Value {
-        json!({"id":format!("{path}:{qualified}:{start}"), "kind":kind, "language":"python",
-               "name":qualified.rsplit("::").next(), "qualifiedName":qualified,
-               "filePath":path, "startLine":start, "endLine":end, "startColumn":0})
-    }
-
-    fn import(path: &str, module: &str, line: u64, signature: &str) -> Value {
-        let end = line + signature.matches('\n').count() as u64;
-        let mut result = node(path, "import", module, line, end);
-        result["signature"] = signature.into();
-        result
-    }
-
-    fn files(list: Vec<(&str, Vec<Value>)>) -> Files {
-        list.into_iter()
-            .map(|(path, nodes)| (path.to_owned(), json!({"nodes":nodes})))
-            .collect()
-    }
-
-    fn at(files: &Files, path: &str, kind: &str, name: &str, line: u64) -> Option<Value> {
-        let site = json!({"fromNodeId":"caller", "referenceKind":kind,
-                          "referenceName":name, "line":line, "column":4});
-        resolve(
-            files,
-            &super::super::language_indexes(files)
-                .remove("python")
-                .unwrap_or_default(),
-            path,
-            &files[path],
-            &site,
-        )
-        .map(|hit| json!([hit.node["id"], hit.strategy, hit.confidence]))
-    }
-
-    fn call(files: &Files, name: &str) -> Option<Value> {
-        at(files, "main.py", "calls", name, 20)
-    }
-
-    #[test]
-    fn same_file_calls_require_one_callable_declaration() {
-        let run = node("main.py", "function", "run", 1, 2);
-        let class = node("main.py", "class", "Thing", 4, 5);
-        let mut all = files(vec![("main.py", vec![run, class])]);
-        assert_eq!(
-            call(&all, "run"),
-            Some(json!(["main.py:run:1", "exact-match", 0.9]))
-        );
-        assert_eq!(
-            call(&all, "Thing"),
-            Some(json!(["main.py:Thing:4", "exact-match", 0.9]))
-        );
-        for name in ["missing", "main.run", "print"] {
-            assert_eq!(call(&all, name), None);
-        }
-        assert_eq!(at(&all, "main.py", "function_ref", "run", 20), None);
-        for (kind, qualified) in [
-            ("function", "run"),
-            ("variable", "run"),
-            ("method", "Thing::run"),
-        ] {
-            let mut changed = all.clone();
-            changed.get_mut("main.py").unwrap()["nodes"]
-                .as_array_mut()
-                .unwrap()
-                .push(node("main.py", kind, qualified, 8, 9));
-            assert_eq!(call(&changed, "run"), None, "{kind}");
-        }
-        // Another file does not make the lexical binding ambiguous.
-        all.extend(files(vec![(
-            "other.py",
-            vec![node("other.py", "function", "run", 1, 2)],
-        )]));
-        assert_eq!(
-            call(&all, "run"),
-            Some(json!(["main.py:run:1", "exact-match", 0.4]))
-        );
-    }
-
-    #[test]
-    fn nested_functions_and_parameters_shadow_the_module() {
-        let mut outer = node("main.py", "function", "outer", 5, 12);
-        outer["signature"] = "(value, *, other: int = f(1, run)) -> run".into();
-        let nested = node("main.py", "function", "outer::inner", 6, 7);
-        let run = node("main.py", "function", "run", 1, 2);
-        let mut all = files(vec![("main.py", vec![run, outer, nested])]);
-        assert_eq!(
-            at(&all, "main.py", "calls", "inner", 10).unwrap()[0],
-            "main.py:outer::inner:6"
-        );
-        assert_eq!(call(&all, "inner"), None);
-        assert_eq!(
-            at(&all, "main.py", "calls", "run", 10).unwrap()[0],
-            "main.py:run:1"
-        );
-        all.get_mut("main.py").unwrap()["nodes"][1]["signature"] = "(value, run=None)".into();
-        assert_eq!(at(&all, "main.py", "calls", "run", 10), None);
-        assert!(call(&all, "run").is_some());
-    }
-
-    #[test]
-    fn parameter_names_exclude_defaults_annotations_and_returns() {
-        let signature = "(a, *args, b: T[x, y] = \"q, r\", # c, d\n **options) -> z";
-        for name in ["a", "args", "b", "options"] {
-            assert!(has_parameter(signature, name), "{name}");
-        }
-        for name in ["T", "x", "y", "q", "r", "c", "d", "z"] {
-            assert!(!has_parameter(signature, name), "{name}");
-        }
-        assert!(!has_parameter("()", "a"));
-    }
-
-    #[test]
-    fn explicit_module_wins_over_name_ranking() {
-        let source = |module: &str| {
-            let signature = format!("from {module} import run");
-            import("main.py", module, 1, &signature)
-        };
-        let target = |path: &str| node(path, "function", "run", 1, 2);
-        let mut all = files(vec![
-            ("main.py", vec![source("beta")]),
-            ("alpha.py", vec![target("alpha.py")]),
-            ("beta.py", vec![target("beta.py")]),
-        ]);
-        // The oracle's first equal score is alpha, which was not imported.
-        for kind in ["calls", "imports"] {
-            assert_eq!(
-                at(&all, "main.py", kind, "run", 1),
-                Some(json!(["beta.py:run:1", "import", 0.9]))
-            );
-        }
-        all.insert("main.py".into(), json!({"nodes":[source("alpha")]}));
-        assert_eq!(
-            call(&all, "run"),
-            Some(json!(["alpha.py:run:1", "exact-match", 0.4]))
-        );
-        all.remove("beta.py");
-        assert_eq!(
-            call(&all, "run"),
-            Some(json!(["alpha.py:run:1", "exact-match", 0.9]))
-        );
-        // Never fall back to an unrelated declaration when the module is gone.
-        all.insert("main.py".into(), json!({"nodes":[source("beta")]}));
-        assert_eq!(call(&all, "run"), None);
-        all.insert("main.py".into(), json!({"nodes":[]}));
-        assert_eq!(call(&all, "run"), None);
-    }
-
-    #[test]
-    fn aliases_bind_only_the_local_spelling() {
-        for signature in [
-            "from lib import run as start",
-            "from lib import (\n    other,  # first, second\n    run as start,\n)",
-            "from lib import other, \\\n    run as start",
-        ] {
-            let all = files(vec![
-                ("main.py", vec![import("main.py", "lib", 1, signature)]),
-                ("lib.py", vec![node("lib.py", "function", "run", 3, 4)]),
-                (
-                    "noise.py",
-                    vec![node("noise.py", "function", "start", 1, 2)],
-                ),
-            ]);
-            let expected = Some(json!(["lib.py:run:3", "import", 0.9]));
-            assert_eq!(call(&all, "start"), expected);
-            assert_eq!(at(&all, "main.py", "imports", "start", 1), expected);
-            assert_eq!(call(&all, "run"), None);
-            assert_eq!(call(&all, "other"), None);
-        }
-    }
-
-    #[test]
-    fn competing_bindings_are_ambiguous() {
-        let first = import("main.py", "lib", 1, "from lib import run");
-        let target = |path: &str| node(path, "function", "run", 1, 2);
-        for (second, resolves) in [
-            (import("main.py", "lib", 3, "from lib import run"), true),
-            (import("main.py", "alt", 3, "from alt import run"), false),
-            (import("main.py", "alt", 3, "from alt import *"), false),
-            (import("main.py", "gone", 3, "from gone import *"), true),
-            (import("main.py", "run", 3, "import run"), false),
-            (import("main.py", "alt", 3, "import alt as run"), false),
-            (node("main.py", "function", "run", 3, 4), false),
-            (node("main.py", "variable", "run", 3, 3), false),
-        ] {
-            let all = files(vec![
-                ("main.py", vec![first.clone(), second.clone()]),
-                ("lib.py", vec![target("lib.py")]),
-                ("alt.py", vec![target("alt.py")]),
-            ]);
-            assert_eq!(call(&all, "run").is_some(), resolves, "{second}");
-        }
-    }
-
-    #[test]
-    fn module_paths_decline_collisions_external_and_escaping_names() {
-        let paths = |list: &[&str]| -> Files {
-            list.iter()
-                .map(|p| ((*p).to_owned(), Value::Null))
-                .collect()
-        };
-        let find = |files: &Files, path: &str, module: &str| {
-            module_file(files, path, module).map(|(target, _)| target.to_owned())
-        };
-        let all = paths(&[
-            "lib.py",
-            "json.py",
-            "both.py",
-            "both/__init__.py",
-            "app/lib.py",
-            "app/local.py",
-            "app/__init__.py",
-            "app/sub/tool.py",
-        ]);
-        for (path, module, expected) in [
-            ("main.py", "lib", Some("lib.py")),
-            ("main.py", "app.local", Some("app/local.py")),
-            ("main.py", "app", Some("app/__init__.py")),
-            ("app/main.py", "local", Some("app/local.py")),
-            ("app/main.py", ".lib", Some("app/lib.py")),
-            ("app/main.py", "..lib", Some("lib.py")),
-            ("app/main.py", ".", Some("app/__init__.py")),
-            ("app/sub/x.py", "..local", Some("app/local.py")),
-            ("app/main.py", "lib", None),
-            ("main.py", "both", None),
-            ("main.py", "json", None),
-            ("main.py", "tool", None),
-            ("main.py", "..lib", None),
-            ("main.py", "", None),
-            ("lib.py", "lib", None),
-        ] {
-            assert_eq!(
-                find(&all, path, module).as_deref(),
-                expected,
-                "{path} {module}"
-            );
-        }
-    }
-
-    #[test]
-    fn explicit_reexports_are_followed_and_cycles_stop() {
-        let mut all = files(vec![
-            (
-                "main.py",
-                vec![import("main.py", "pkg", 1, "from pkg import run")],
-            ),
-            (
-                "pkg/__init__.py",
-                vec![import(
-                    "pkg/__init__.py",
-                    ".impl",
-                    1,
-                    "from .impl import start as run",
-                )],
-            ),
-            (
-                "pkg/impl.py",
-                vec![node("pkg/impl.py", "function", "start", 1, 2)],
-            ),
-        ]);
-        assert_eq!(
-            call(&all, "run"),
-            Some(json!(["pkg/impl.py:start:1", "import", 0.9]))
-        );
-        all.insert(
-            "pkg/impl.py".into(),
-            json!({"nodes":[import("pkg/impl.py", ".", 1, "from . import run as start")]}),
-        );
-        assert_eq!(call(&all, "run"), None);
-    }
-
-    #[test]
-    fn import_sites_leave_modules_to_the_module_resolver() {
-        let mut all = files(vec![
-            (
-                "main.py",
-                vec![import("main.py", "run", 1, "from run import run")],
-            ),
-            ("run.py", vec![node("run.py", "function", "run", 1, 2)]),
-        ]);
-        assert!(at(&all, "main.py", "imports", "run", 1).is_some());
-        let module = json!({"referenceKind":"imports", "referenceName":"run",
-                            "line":1, "column":0});
-        assert!(resolve(
-            &all,
-            &super::super::language_indexes(&all)
-                .remove("python")
-                .unwrap_or_default(),
-            "main.py",
-            &all["main.py"],
-            &module
-        )
-        .is_none());
-        all = files(vec![
-            (
-                "main.py",
-                vec![import("main.py", "pkg", 1, "from pkg import run")],
-            ),
-            (
-                "pkg/__init__.py",
-                vec![node("pkg/__init__.py", "function", "run", 1, 2)],
-            ),
-            ("pkg/run.py", vec![]),
-        ]);
-        assert_eq!(at(&all, "main.py", "imports", "run", 1), None);
-        assert!(call(&all, "run").is_some());
-    }
-}
+mod tests;

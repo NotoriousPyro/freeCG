@@ -161,8 +161,8 @@
     },
     "edges": {
      "reference": 38,
-     "native": 28,
-     "equal": 27
+     "native": 36,
+     "equal": 30
     }
    },
    "differences": {
@@ -172,8 +172,6 @@
    },
    "changed": [],
    "ordinaryDifferences": [
-    "-calls method get (blog/views.py:5) -> method save (blog/models.py:2) [6:15 exact-match 0.9]",
-    "-imports file urls.py (blog/urls.py:1) -> file views.py (blog/views.py:1) [4:14 import 0.9]",
     "-imports file urls.py (blog/urls.py:1) -> import . (blog/urls.py:4) [4:0 qualified-name 0.95]",
     "-imports file urls.py (blog/urls.py:1) -> import .views (blog/urls.py:5) [5:0 qualified-name 0.95]",
     "-imports file urls.py (blog/urls.py:1) -> import django.urls (blog/urls.py:2) [2:0 qualified-name 0.95]",
@@ -181,9 +179,13 @@
     "-imports file urls.py (shop/urls.py:1) -> import django.urls (shop/urls.py:1) [1:0 qualified-name 0.95]",
     "-imports file urls.py (site/urls.py:1) -> import django.contrib (site/urls.py:1) [1:0 qualified-name 0.95]",
     "-imports file urls.py (site/urls.py:1) -> import django.urls (site/urls.py:2) [2:0 qualified-name 0.95]",
-    "-imports file views.py (blog/views.py:1) -> file models.py (blog/models.py:1) [1:0 import 0.9]",
     "-references file urls.py (blog/urls.py:1) -> class PostViewSet (blog/views.py:9) [8:26 function-ref 0.8]",
-    "+imports file urls.py (blog/urls.py:1) -> function archive (blog/views.py:13) [5:40 import 0.9]"
+    "+imports file urls.py (blog/urls.py:1) -> file __init__.py (blog/__init__.py:1) [4:0 import 0.9]",
+    "+imports file urls.py (blog/urls.py:1) -> file views.py (blog/views.py:1) [5:0 import 0.9]",
+    "+imports file urls.py (blog/urls.py:1) -> function archive (blog/views.py:13) [5:40 import 0.9]",
+    "+imports file urls.py (shop/urls.py:1) -> file views.py (shop/views.py:1) [2:26 import 0.9]",
+    "+references file urls.py (blog/urls.py:1) -> class PostViewSet (blog/views.py:9) [8:26 function-ref 0.95]",
+    "+references file urls.py (blog/urls.py:1) -> function archive (blog/views.py:13) [14:17 function-ref 0.95]"
    ]
   },
   "edits": {
@@ -207,8 +209,8 @@
     },
     "edges": {
      "reference": 31,
-     "native": 24,
-     "equal": 22
+     "native": 29,
+     "equal": 25
     }
    },
    "differences": {
@@ -219,17 +221,16 @@
    },
    "changed": [],
    "ordinaryDifferences": [
-    "-calls method get (blog/views.py:5) -> method save (blog/models.py:2) [6:15 exact-match 0.9]",
     "-imports file urls.py (blog/urls.py:1) -> class PostList (blog/views.py:4) [2:23 exact-match 0.4]",
-    "-imports file urls.py (blog/urls.py:1) -> file views.py (shop/views.py:1) [2:0 import 0.9]",
     "-imports file urls.py (blog/urls.py:1) -> function archive (blog/views.py:13) [2:33 exact-match 0.4]",
     "-imports file urls.py (blog/urls.py:1) -> import django.urls (blog/urls.py:1) [1:0 qualified-name 0.95]",
     "-imports file urls.py (shop/urls.py:1) -> import django.urls (shop/urls.py:1) [1:0 qualified-name 0.95]",
     "-imports file urls.py (site/urls.py:1) -> import django.contrib (site/urls.py:1) [1:0 qualified-name 0.95]",
     "-imports file urls.py (site/urls.py:1) -> import django.urls (site/urls.py:2) [2:0 qualified-name 0.95]",
-    "-imports file views.py (blog/views.py:1) -> file models.py (blog/models.py:1) [1:0 import 0.9]",
     "+imports file urls.py (blog/urls.py:1) -> class PostList (shop/views.py:5) [2:23 import 0.9]",
-    "+imports file urls.py (blog/urls.py:1) -> function archive (shop/views.py:1) [2:33 import 0.9]"
+    "+imports file urls.py (blog/urls.py:1) -> function archive (shop/views.py:1) [2:33 import 0.9]",
+    "+imports file urls.py (shop/urls.py:1) -> file views.py (shop/views.py:1) [2:26 import 0.9]",
+    "+references file urls.py (blog/urls.py:1) -> function archive (shop/views.py:1) [6:21 function-ref 0.95]"
    ]
   },
   "rollback": {
@@ -329,14 +330,17 @@
     },
     "edges": {
      "reference": 14,
-     "native": 13,
+     "native": 16,
      "equal": 13
     }
    },
    "differences": {},
    "changed": [],
    "ordinaryDifferences": [
-    "-decorates function root (routers/items.py:15) -> function audit (deps.py:5) [14:0 exact-match 0.9]"
+    "-decorates function root (routers/items.py:15) -> function audit (deps.py:5) [14:0 exact-match 0.9]",
+    "+imports file items.py (routers/items.py:1) -> file deps.py (deps.py:1) [3:0 import 0.9]",
+    "+imports file main.py (main.py:1) -> file __init__.py (routers/__init__.py:1) [2:0 import 0.9]",
+    "+imports file main.py (main.py:1) -> file items.py (routers/items.py:1) [2:20 import 0.9]"
    ]
   },
   "edits": {
@@ -360,14 +364,15 @@
     },
     "edges": {
      "reference": 12,
-     "native": 11,
+     "native": 12,
      "equal": 11
     }
    },
    "differences": {},
    "changed": [],
    "ordinaryDifferences": [
-    "-decorates function root (routers/items.py:15) -> function audit (deps.py:5) [14:0 exact-match 0.9]"
+    "-decorates function root (routers/items.py:15) -> function audit (deps.py:5) [14:0 exact-match 0.9]",
+    "+imports file items.py (routers/items.py:1) -> file deps.py (deps.py:1) [3:0 import 0.9]"
    ]
   },
   "rollback": {
@@ -396,17 +401,13 @@
     },
     "edges": {
      "reference": 18,
-     "native": 15,
-     "equal": 15
+     "native": 18,
+     "equal": 18
     }
    },
    "differences": {},
    "changed": [],
-   "ordinaryDifferences": [
-    "-imports file admin.py (app/admin.py:1) -> file routes.py (app/routes.py:1) [1:0 import 0.9]",
-    "-imports file admin.py (app/admin.py:1) -> variable bp (app/routes.py:4) [1:23 exact-match 0.9]",
-    "-references file api.py (app/api.py:1) -> class Users (app/api.py:6) [11:17 function-ref 0.95]"
-   ]
+   "ordinaryDifferences": []
   },
   "edits": {
    "framework": {
@@ -429,17 +430,13 @@
     },
     "edges": {
      "reference": 18,
-     "native": 15,
-     "equal": 15
+     "native": 18,
+     "equal": 18
     }
    },
    "differences": {},
    "changed": [],
-   "ordinaryDifferences": [
-    "-imports file admin.py (app/admin.py:1) -> file routes.py (app/routes.py:1) [1:0 import 0.9]",
-    "-imports file admin.py (app/admin.py:1) -> variable bp (app/routes.py:4) [1:23 exact-match 0.9]",
-    "-references file api.py (app/api.py:1) -> class Users (app/api.py:6) [11:17 function-ref 0.95]"
-   ]
+   "ordinaryDifferences": []
   },
   "rollback": {
    "equalsInitial": true
@@ -467,8 +464,8 @@
     },
     "edges": {
      "reference": 44,
-     "native": 30,
-     "equal": 30
+     "native": 41,
+     "equal": 39
     }
    },
    "differences": {
@@ -479,20 +476,13 @@
    },
    "changed": [],
    "ordinaryDifferences": [
-    "-calls function main (main.go:24) -> function New (store/store.go:5) [33:10 import 0.9]",
-    "-calls function main (main.go:24) -> function NewUserHandler (handlers/users.go:5) [26:10 import 0.9]",
     "-calls function main (main.go:24) -> method Get (store/store.go:9) [35:1 instance-method 0.7]",
     "-calls function main (main.go:24) -> method Put (store/store.go:7) [34:1 instance-method 0.7]",
     "-imports file main.go (main.go:1) -> import example.com/app/handlers (main.go:6) [6:1 qualified-name 0.95]",
     "-imports file main.go (main.go:1) -> import example.com/app/store (main.go:7) [7:1 qualified-name 0.95]",
     "-imports file main.go (main.go:1) -> import github.com/gin-gonic/gin (main.go:8) [8:1 qualified-name 0.95]",
-    "-instantiates function New (store/store.go:5) -> struct Store (store/store.go:3) [5:28 exact-match 0.9]",
-    "-instantiates function NewUserHandler (handlers/users.go:5) -> struct UserHandler (handlers/users.go:3) [5:45 exact-match 0.9]",
-    "-references function New (store/store.go:5) -> struct Store (store/store.go:3) [5:12 exact-match 0.9]",
-    "-references function NewUserHandler (handlers/users.go:5) -> struct UserHandler (handlers/users.go:3) [5:23 exact-match 0.9]",
-    "-references function main (main.go:24) -> function auth (main.go:38) [29:19 function-ref 0.95]",
-    "-references function main (main.go:24) -> function plain (main.go:22) [34:18 function-ref 0.95]",
-    "-references method routes (main.go:13) -> function plain (main.go:22) [15:28 function-ref 0.95]"
+    "+calls function main (main.go:24) -> method Get (store/store.go:9) [35:1 instance-method 0.9]",
+    "+calls function main (main.go:24) -> method Put (store/store.go:7) [34:1 instance-method 0.9]"
    ]
   },
   "edits": {
@@ -516,20 +506,15 @@
     },
     "edges": {
      "reference": 28,
-     "native": 21,
-     "equal": 21
+     "native": 26,
+     "equal": 26
     }
    },
    "differences": {},
    "changed": [],
    "ordinaryDifferences": [
     "-imports file main.go (main.go:1) -> import example.com/app/handlers (main.go:4) [4:1 qualified-name 0.95]",
-    "-imports file main.go (main.go:1) -> import github.com/gin-gonic/gin (main.go:5) [5:1 qualified-name 0.95]",
-    "-instantiates function New (store/store.go:5) -> struct Store (store/store.go:3) [5:28 exact-match 0.9]",
-    "-instantiates function NewUserHandler (handlers/users.go:5) -> struct UserHandler (handlers/users.go:3) [5:45 exact-match 0.9]",
-    "-instantiates function main (main.go:8) -> struct ItemHandler (handlers/items.go:3) [9:11 import 0.9]",
-    "-references function New (store/store.go:5) -> struct Store (store/store.go:3) [5:12 exact-match 0.9]",
-    "-references function NewUserHandler (handlers/users.go:5) -> struct UserHandler (handlers/users.go:3) [5:23 exact-match 0.9]"
+    "-imports file main.go (main.go:1) -> import github.com/gin-gonic/gin (main.go:5) [5:1 qualified-name 0.95]"
    ]
   },
   "rollback": {
@@ -558,7 +543,7 @@
     },
     "edges": {
      "reference": 26,
-     "native": 20,
+     "native": 24,
      "equal": 20
     }
    },
@@ -573,7 +558,11 @@
     "-imports file dept.go (internal/controller/dept.go:1) -> import example.com/app/api/system (internal/controller/dept.go:6) [6:1 qualified-name 0.95]",
     "-references function helper (internal/controller/dept.go:19) -> struct DeptSearchRes (api/system/dept.go:9) [19:46 exact-match 0.9]",
     "-references method List (internal/controller/dept.go:11) -> struct DeptSearchReq (api/system/dept.go:5) [11:66 exact-match 0.9]",
-    "-references method List (internal/controller/dept.go:11) -> struct DeptSearchRes (api/system/dept.go:9) [11:94 exact-match 0.9]"
+    "-references method List (internal/controller/dept.go:11) -> struct DeptSearchRes (api/system/dept.go:9) [11:94 exact-match 0.9]",
+    "+references function helper (internal/controller/dept.go:19) -> struct DeptSearchRes (api/system/dept.go:9) [19:46 import 0.9]",
+    "+references method Add (internal/controller/dept.go:15) -> struct DeptAddReq (api/system/dept.go:14) [15:65 import 0.9]",
+    "+references method List (internal/controller/dept.go:11) -> struct DeptSearchReq (api/system/dept.go:5) [11:66 import 0.9]",
+    "+references method List (internal/controller/dept.go:11) -> struct DeptSearchRes (api/system/dept.go:9) [11:94 import 0.9]"
    ]
   },
   "edits": {
@@ -597,7 +586,7 @@
     },
     "edges": {
      "reference": 20,
-     "native": 16,
+     "native": 17,
      "equal": 16
     }
    },
@@ -609,7 +598,8 @@
     "-imports file dept.go (addons/demo/api/system/dept.go:1) -> import github.com/gogf/gf/v2/frame/g (addons/demo/api/system/dept.go:3) [3:7 qualified-name 0.95]",
     "-imports file dept.go (api/system/dept.go:1) -> import github.com/gogf/gf/v2/frame/g (api/system/dept.go:3) [3:7 qualified-name 0.95]",
     "-imports file dept.go (internal/controller/dept.go:1) -> import example.com/app/api/system (internal/controller/dept.go:6) [6:1 qualified-name 0.95]",
-    "-references method Orphan (internal/controller/dept.go:11) -> struct OrphanReq (api/system/dept.go:18) [11:68 exact-match 0.9]"
+    "-references method Orphan (internal/controller/dept.go:11) -> struct OrphanReq (api/system/dept.go:18) [11:68 exact-match 0.9]",
+    "+references method Orphan (internal/controller/dept.go:11) -> struct OrphanReq (api/system/dept.go:18) [11:68 import 0.9]"
    ]
   },
   "rollback": {

@@ -120,6 +120,9 @@ impl Extractor {
         if language == "go" {
             crate::resolve::annotate_go(&mut data, source);
         }
+        if language == "python" {
+            crate::resolve::annotate_python(&mut data, source);
+        }
         if language == "rust" {
             crate::resolve::annotate_rust(&mut data, source);
         }
