@@ -9,7 +9,7 @@
 python baseline/accuracy/neutral.py FORMAT REPO OUT.jsonl ORACLE...
 
 FORMAT names the audit whose oracle wrote ORACLE: jvm, clang, php, ruby, lsp (Go and
-Python), dotnet (also Dart and Swift) or rust (PREFIX=INDEX.scip). REPO is the checkout that
+Python), dotnet (C#, VB.NET, Dart and Swift) or rust (PREFIX=INDEX.scip). REPO is the checkout that
 the oracle read. TypeScript rows come from `ts-audit/audit.cjs --dump OUT.jsonl`.
 
 The first line of OUT holds the files that the compiler read. Each other line is one use:
@@ -40,7 +40,13 @@ OPEN, CLOSE = {"(": ")", "[": "]", "{": "}"}, {")", "]", "}"}
 LINKS = {".", "?.", "->", "?->", "::", "&.", "!!.", "!."}
 
 
+# A line of VB.NET goes on after ` _`. Names in brackets are plain names.
+BASIC = re.compile(r"""\s+|(?<=\s)_[ \t]*(?=\r?\n)|'[^\n]*|\brem\b[^\n]*|"(?:""|[^"\n])*"|\[\w+\]|[^\W\d]\w*|\d\w*|\?\.|.""", re.S | re.I)
+
+
 def lexer(path):
+    if path.endswith(".vb"):
+        return BASIC
     hashes = path.endswith(HASH)
     single = QUOTED if hashes or path.endswith((".dart", ".js", ".ts")) else CHARACTER
     comments = r"\#[^\n]*|" if hashes and not path.endswith(".php") else r"//[^\n]*|/\*.*?\*/|" + (r"\#(?!\[)[^\n]*|" if hashes else "")
@@ -88,8 +94,9 @@ class Source:
             found, partner, stack, self.comments, self.around = [], {}, [], [], []
             for m in lexer(self.path).finditer(self.text):
                 text = m.group()
-                if text[0].isspace() or text.startswith(("//", "/*")) or text[0] == "#" and len(text) > 1:
-                    if not text[0].isspace():
+                basic = self.path.endswith(".vb") and (text == "_" and "\n" in self.text[m.end():m.end() + 200].split("_")[0][:80].lstrip(" \t\r")[:1] or re.match(r"'|rem\b", text, re.I))
+                if text[0].isspace() or basic or text.startswith(("//", "/*")) or text[0] == "#" and len(text) > 1:
+                    if not text[0].isspace() and text != "_":
                         self.comments.append((m.start(), m.end()))
                     continue
                 if text in OPEN:
@@ -126,12 +133,14 @@ class Source:
             opened = self.around[opened]
         while i > 0:
             before = tokens[i - 1][1]
-            if before in ("new", "@", "\\"):
+            if before in ("new", "@", "\\") or before == "New" and self.path.endswith(".vb"):
                 i -= 1
                 continue
             if before not in LINKS:
                 break
             i -= 1
+            if self.path.endswith(".vb") and i and "\n" in (gap := self.text[tokens[i - 1][0]:tokens[i][0]]) and "_" not in gap[len(tokens[i - 1][1]):]:
+                break  # `.name` of a With block
             j = i  # the operand in front of the dot
             while j > 0:
                 text = tokens[j - 1][1]
@@ -390,7 +399,7 @@ def dotnet(rows, oracles):
                 there = rows.source(p)
                 at = there.at(l, c)
                 at += there.text.startswith("\ufeff") and l == 1
-                own = re.compile(r"[`@~]?([\w$]+(?:\.[\w$]+)*)").match(there.text, at)
+                own = re.compile(r"[`@~\[]?([\w$]+(?:\.[\w$]+)*)").match(there.text, at)
                 own = own.group(1) if own else there.text[at:at + 2].strip()
                 targets.append((p, l, at - there.starts[l - 1], own if symbol.startswith("Namespace") else own.split(".")[0]))
             source = rows.source(path)

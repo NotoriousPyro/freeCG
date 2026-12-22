@@ -20,6 +20,7 @@ Each cell is correct / found in percent. "Pooled" adds up all links of all proje
 | Kotlin | 5 | 99.95 / 93.4 | 99.95 / 95.4 | 62.98 / 51.2 | 66.26 / 55.5 | 88.90 / 64.8 | 93.08 / 73.1 |
 | Scala | 5 | 99.65 / 92.1 | 99.56 / 94.7 | 62.04 / 34.0 | 61.86 / 34.7 | 83.40 / 41.3 | 85.48 / 43.2 |
 | C# | 9 | 99.76 / 97.8 | 99.99 / 98.1 | 72.00 / 40.3 | 72.81 / 50.8 | 92.86 / 63.4 | 90.07 / 62.4 |
+| VB.NET | 9 | 99.98 / 99.0 | 100.00 / 99.3 | 53.74 / 39.2 | 77.63 / 41.0 | 98.75 / 61.4 | 99.05 / 60.8 |
 | Dart | 6 | 99.88 / 98.3 | 99.95 / 98.0 | 73.73 / 56.9 | 71.48 / 67.5 | 94.69 / 80.7 | 96.44 / 81.5 |
 | Swift | 6 | 99.70 / 95.0 | 99.80 / 97.8 | 74.18 / 53.9 | 81.77 / 55.7 | 90.52 / 61.7 | 89.83 / 60.2 |
 | Objective-C | 2 | 99.68 / 96.3 | 99.70 / 96.1 | 86.50 / 61.6 | 85.78 / 57.8 | 94.62 / 63.2 | 93.57 / 59.5 |
@@ -38,7 +39,7 @@ Which node is the declaration:
 
 - The innermost node of that name around the compiler's line, or one that starts up to 3 lines below it. Tools start a node at its annotations, its keyword or its value.
 - A type and its constructors stand for each other. So do a C struct and its typedef, the parts of an Objective-C class, and a Swift type and its extensions in the project.
-- PHP names match in any letter case.
+- Names of PHP and VB.NET match in any letter case.
 
 Which line is the use:
 
@@ -70,6 +71,7 @@ A pytest fixture linked from a parameter of its name is unjudged, because the ty
 | Kotlin | 83.00 / 79.7 | 58.20 / 48.9 | 80.04 / 60.5 | 99.97 | 69.56 | 93.90 |
 | Scala | 98.09 / 90.4 | 61.98 / 33.9 | 82.26 / 40.6 | 99.68 | 78.23 | 87.67 |
 | C# | 96.50 / 94.4 | 71.97 / 40.3 | 92.81 / 63.4 | 99.78 | 81.05 | 97.93 |
+| VB.NET | 99.97 / 99.0 | 53.73 / 39.2 | 98.75 / 61.4 | 99.99 | 58.68 | 99.71 |
 | Dart | 99.88 / 98.3 | 73.73 / 56.9 | 94.69 / 80.7 | 99.88 | 75.43 | 95.01 |
 | Swift | 98.37 / 94.1 | 73.07 / 53.0 | 89.33 / 60.8 | 99.75 | 79.85 | 95.15 |
 | Objective-C | 99.42 / 96.3 | 86.13 / 61.3 | 94.24 / 63.0 | 99.68 | 89.05 | 94.84 |
@@ -90,6 +92,7 @@ Unjudged links, and their share of the graph's links:
 | Kotlin | 17434 (19%) | 10825 (14%) | 8715 (13%) |
 | Scala | 3762 (27%) | 960 (13%) | 1859 (24%) |
 | C# | 7933 (6%) | 4609 (5%) | 5875 (5%) |
+| VB.NET | 617 (1%) | 562 (1%) | 650 (1%) |
 | Dart | 3827 (8%) | 3439 (8%) | 10309 (18%) |
 | Swift | 4038 (14%) | 4362 (19%) | 2850 (14%) |
 | Objective-C | 590 (22%) | 633 (25%) | 553 (23%) |
@@ -135,6 +138,7 @@ Both rounds were on the build of commit 39fe8245, before freeCG recorded uses ou
 - The Rust crates are the newest versions on crates.io, because the ones of the earlier audit were not recorded.
 - Files above 1 MB are not indexed by SpannerCG, above 2 MB not by freeCG: one in picocli and one in http (Dart) are between. They count as missed for SpannerCG.
 - Index times are from one run on a busy machine.
+- VB.NET was added later. Six projects were used to improve freeCG, three were not looked at before. Their first result was 100.00 / 99.8 (WinNUT-Client), 99.79 / 97.7 (Owl) and 99.91 / 99.0 (DiskImageTool), see [summary.json](../dotnet-audit/summary.json) of the .NET audit. freeCG leaves out most links to VB.NET values: with them it finds 9% to 60% per project, CodeGraph 49% to 89%. Nobody has read a sample by hand.
 
 ## Run it
 
@@ -145,4 +149,4 @@ python baseline/accuracy/sample.py REPO=judged.jsonl --tool freecg --state wrong
 python baseline/accuracy/summarize.py PROJECTS.tsv RESULTS REPOS TIMES summary.json
 ```
 
-`neutral.py` turns the output of the oracles in `baseline/*-audit` into one format. For TypeScript, `ts-audit/audit.cjs --dump rows.jsonl` writes it directly.
+`neutral.py` turns the output of the oracles in `baseline/*-audit` into one format. For TypeScript, `ts-audit/audit.cjs --dump rows.jsonl` writes it directly. For VB.NET, `oracle --plain CACHE ROOT OUT.json PROJECT...` of `dotnet-audit` binds the source without MSBuild, and `neutral.py dotnet` reads its output.

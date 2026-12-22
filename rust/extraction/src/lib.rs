@@ -176,8 +176,9 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
             };
             let mut parser = tree_sitter::Parser::new();
             parser.set_language(&grammar).map_err(|e| e.to_string())?;
+            let mended = (language == "vbnet").then(|| vbnet::mend(content));
             let tree = parser
-                .parse(content, None)
+                .parse(mended.as_deref().unwrap_or(content), None)
                 .ok_or("defer: parser cancelled")?;
             let root = tree.root_node();
             if codegraph_kernel::rejects(root) {

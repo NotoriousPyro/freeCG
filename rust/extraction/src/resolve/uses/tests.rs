@@ -8,7 +8,7 @@ use super::super::{resolve, Files};
 use super::nodes;
 use crate::local::Extractor;
 
-pub(super) fn index(sources: &[(&str, &str)]) -> Files {
+pub(in crate::resolve) fn index(sources: &[(&str, &str)]) -> Files {
     let language = |path: &str| match path.rsplit('.').next().unwrap() {
         "ts" => "typescript",
         "tsx" => "tsx",
@@ -22,7 +22,8 @@ pub(super) fn index(sources: &[(&str, &str)]) -> Files {
         "h" => "c",
         "hpp" => "cpp",
         "json" => "json",
-        "csproj" | "props" => "xml",
+        "vb" => "vbnet",
+        "csproj" | "vbproj" | "props" => "xml",
         "toml" => "properties",
         other => Box::leak(other.to_owned().into_boxed_str()),
     };
@@ -43,7 +44,7 @@ pub(super) fn index(sources: &[(&str, &str)]) -> Files {
 }
 
 /// Links as `line source > target`, with those of the kernel's own sites.
-pub(super) fn all(sources: &[(&str, &str)], from: &str) -> Vec<String> {
+pub(in crate::resolve) fn all(sources: &[(&str, &str)], from: &str) -> Vec<String> {
     let files = index(sources);
     let node = |id: &crate::value::Value| files.values().flat_map(nodes).find(|n| n["id"] == *id);
     let mut found: Vec<_> = resolve(&files)

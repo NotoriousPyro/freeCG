@@ -389,6 +389,7 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 
 - v30 adds the [patched VB.NET grammar](vendor/vbnet/README.md). The parser receives a final newline when the source lacks one, matching TypeScript preprocessing.
 - Run `python -B baseline/polyglot.py --vbnet` to [replay the receiver change](../../baseline/vbnet.json). Initial index and rollback matched 16 nodes and 17 edges. On edit both TypeScript paths kept the method from the variable name. Rust used the method declared on the new type. Every other row matched.
+- v53 resolves VB.NET by scopes and types, with names in any letter case, root namespaces and imports of the `.vbproj`, modules, extension methods and overloads. All members of a structure are declared, where the reference has only the first. The [comparison with the compiler](../../baseline/accuracy/README.md) has the results.
 - The correction covers simple method-local `As New` declarations with a unique class and method. This is a syntax-based check. Full VB.NET compiler binding and overload resolution remain unverified.
 
 ### CFML, CFScript and CFQuery

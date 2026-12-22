@@ -13,6 +13,7 @@
 mod facts;
 mod msbuild;
 pub(crate) use msbuild::annotate as annotate_msbuild;
+pub(super) use msbuild::{basics, Basic};
 pub(in crate::resolve) mod nominal;
 
 use super::Files;
@@ -22,9 +23,12 @@ use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::LazyLock;
 
+/// Types of the framework.
+pub(super) const STUBS: &str = include_str!("stubs.cs");
+
 static STUB: LazyLock<Value> = LazyLock::new(|| {
     let mut file = json!({"unresolvedReferences":[]});
-    facts::annotate(&mut file, include_str!("stubs.cs"));
+    facts::annotate(&mut file, STUBS);
     file
 });
 
