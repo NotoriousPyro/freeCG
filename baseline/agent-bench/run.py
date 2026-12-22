@@ -174,7 +174,7 @@ def ask(tools, work, arm, name, number):
     own = [usage for usage, parent in used.values() if not parent]
     answer = result["result"]
     return dict(repo=name, arm=arm, round=number, seconds=round(seconds, 1), cost=result["total_cost_usd"], tokens=sum(total(u) for u, _ in used.values()),
-                context=total(own[-1]), calls=sum(calls.values()), reads=calls["Read"], tools=dict(calls), outside=outside, trail=trail, connected=connected,
+                context=total(own[-1]), calls=sum(calls.values()), reads=calls["Read"], tools=dict(calls), outside=outside, trail=trail, connected=connected, usage=result.get("usage"),
                 named=round(sum(p.lower() in answer.lower() for p in parts) / len(parts), 3), answer=answer)
 
 

@@ -6,12 +6,9 @@
 
 name: Nightly Omni Soak & SDK Canary
 
+# Tests only the TypeScript reference, which no longer changes, so it runs by hand.
+# The schedule was removed. Every pull request runs the main Spanner tests in ci.yml.
 on:
-  schedule:
-    # Daily chaos soak at 06:00 UTC
-    - cron: '0 6 * * *'
-    # Weekly Monday 08:00 UTC @google-cloud/spanner@latest canary
-    - cron: '0 8 * * 1'
   workflow_dispatch:
 
 permissions:

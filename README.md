@@ -79,6 +79,32 @@ Some code picks what to call only while it runs, for example by a name from a fi
 
 We fixed mistakes in freeCG on many of these projects, so other code can score lower. In TypeScript and C++ about 40% of freeCG's links are in code that the compiler did not build, and they are not scored. [Rule, limits and every project](baseline/accuracy/README.md).
 
+**Agents spend less for the same answer.** Claude answered seven "how does this work" questions about seven open-source projects, four times with each tool. The average question:
+
+| | Search and read only | With freeCG | Change |
+| --- | ---: | ---: | ---: |
+| Cost | $0.40 | **$0.24** | **-40%** |
+| Time | 27 s | **19 s** | **-28%** |
+| Tokens | 150,000 | **117,000** | **-21%** |
+| Tool calls | 11.9 | **4.1** | **-68%** |
+| Expected parts named in the answer | 87.5% | 87.5% | same |
+
+- **Why it is cheaper:** one call to freeCG returns the code that matters, where the agent would otherwise search and open file after file.
+- **Tokens** are all text that the model reads and writes over the whole question, including text it reads again from its cache. Cost falls more than tokens because the kinds have different prices: output is the most expensive and cached text the cheapest.
+- **Expected parts** are six names per question that a good answer should mention. This shows whether an answer is complete, not whether every statement in it is right.
+- Changes are averaged per project, so they can differ slightly from the amounts. Your numbers will vary with the model, the code and the question.
+
+The same test with each tool. Tectum knows the language of two of the projects:
+
+| Against no tool | freeCG | SpannerCG | CodeGraph | Tectum (2 projects) |
+| --- | ---: | ---: | ---: | ---: |
+| Time | **-28%** | +6% | -8% | -2% |
+| Cost | **-40%** | -14% | -12% | -6% |
+| Tokens | **-21%** | +27% | +3% | -8% |
+| Tool calls | **-68%** | -21% | -34% | -10% |
+
+Over all seven projects the answers named 86% to 89% of the expected parts, with and without a tool. [Every project and the limits](docs/release-candidate.md#agent-benchmark).
+
 **It is fast, also on large code.** Medians of five rounds on an idle Windows PC:
 
 | | freeCG | SpannerCG | CodeGraph |

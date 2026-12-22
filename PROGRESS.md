@@ -20,7 +20,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 |09 Sync|Local fixture gate verified|Full 126,121 application bytes, one-file delta 63,198, unchanged 482. Drop, corruption, revocation, offline restart, rollback, private overlay rebase and clean TypeScript graph parity passed. See rust/sync/README.md and baseline/sync.json. Whole graph in memory, manual retention, native overlay limits|
 |10 Extraction|Gate met|All 25 comparisons with the reference pass, and each accepted difference has a reason. In 137 projects and 16 languages at least 99.5% of links are correct and over 90% are found, more than in SpannerCG and CodeGraph ([accuracy](baseline/accuracy/README.md)). [Details](#goal-10-extraction)|
 |11 Native CLI and MCP|Verified on Windows and Linux|Indexing and queries need no Node, SDK or database server. Clean install, upgrade, rollback, backup and restore pass in the [drills](baseline/drills/README.md). macOS is tested in CI only. The [command line guide](rust/cli/README.md) lists what only the TypeScript program does. [Details](#goal-11-native-cli-and-mcp)|
-|12 Release readiness|Waiting for a quiet machine|Trials of CSR on and off, speed, the agent benchmark and the server on 2 CPUs and 4 GB ran through. The [draft report](docs/release-candidate.md) marks what is pending: those figures, the CSR default and the decision on 1.0|
+|12 Release readiness|Measured, 1.0 to be decided|Speed, memory, CSR on and off, the server on 2 CPUs and 4 GB and 120 agent runs were measured on an idle machine. CSR stays optional. 0.3.0-beta.1 is published. The [release candidate report](docs/release-candidate.md) has the results, also those that went against freeCG|
 
 ## Goal 10. Extraction
 

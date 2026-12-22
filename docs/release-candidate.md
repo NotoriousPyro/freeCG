@@ -1,6 +1,6 @@
 # Release candidate report
 
-**Status: draft.** Figures marked *pending* are still being measured. Speed, memory, CSR and the server under load were measured on 22 December 2026 on an idle Windows 11 PC with 24 threads, with the build of commit 61da6d7.
+**Status: draft.** The decision on 1.0 is open. Speed, memory, CSR, the server under load and the agents were measured on 22 December 2026 on an idle Windows 11 PC with 24 threads, with the build of commit 61da6d7.
 
 ## Is it ready?
 
@@ -12,7 +12,7 @@
 | The same on the team server | Met: about 2 MB for a one-file commit in TypeORM, before 482 MB |
 | Install, upgrade, rollback, backup and restore work | Met on Windows and Linux, see [drills](../baseline/drills/README.md) |
 | Speed, memory and CSR on a quiet machine | Done, see below |
-| Agent benchmark against no tool, SpannerCG and CodeGraph | *Pending* |
+| Agent benchmark against no tool, SpannerCG and CodeGraph | Done, freeCG has the best average in time, cost, tokens and calls |
 
 ## Correctness
 
@@ -85,7 +85,36 @@ Each mode got the same calls in 5 fresh sessions per scenario, without errors. T
 
 ## Agent benchmark
 
-*Pending.*
+Seven questions about seven open-source projects, asked by `claude -p` with Opus 5.6 at low effort, four times for each tool. The questions and projects are those of the CodeGraph README and were not used for tuning. Average change of the medians against an agent that only has search and read tools:
+
+| | freeCG | SpannerCG | CodeGraph | Tectum (2 projects) |
+| --- | ---: | ---: | ---: | ---: |
+| Time | **-28%** | +6% | -8% | -2% |
+| Cost | **-40%** | -14% | -12% | -6% |
+| Tokens | **-21%** | +27% | +3% | -8% |
+| Tool calls | **-68%** | -21% | -34% | -10% |
+| Expected parts named in the answer (87.5% without a tool) | 87.5% | **89.3%** | 86.3% | see below |
+
+Median time and cost of a question:
+
+| | No tool | freeCG | SpannerCG | CodeGraph | Tectum |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| vscode | 26 s, $0.34 | 20 s, $0.26 | 55 s, $0.32 | 33 s, $0.37 | - |
+| excalidraw | 34 s, $0.69 | 26 s, $0.48 | 31 s, $0.68 | 29 s, $0.59 | 32 s, $0.61 |
+| django | 29 s, $0.34 | 19 s, $0.21 | 26 s, $0.28 | 23 s, $0.40 | 30 s, $0.34 |
+| tokio | 33 s, $0.56 | 22 s, $0.33 | 28 s, $0.40 | 30 s, $0.44 | - |
+| okhttp | 22 s, $0.27 | 16 s, $0.08 | 19 s, $0.23 | 20 s, $0.23 | - |
+| gin | 16 s, $0.14 | 12 s, $0.09 | 16 s, $0.13 | 12 s, $0.09 | - |
+| alamofire | 28 s, $0.44 | 21 s, $0.26 | 23 s, $0.36 | 26 s, $0.35 | - |
+
+- **On the two projects of Tectum,** Excalidraw and Django, freeCG took 30% less time and cost 35% less than no tool. The answers named 85% of the parts with Tectum, 88% with CodeGraph, 90% with freeCG, 92% with SpannerCG and 94% without a tool.
+- **The answers are about equally complete, with a tool or without.** Every question has six names that a good answer should mention. On Excalidraw the agent without a tool named 22 of 24 and with freeCG 20. This does not measure wrong statements.
+- The questions ask how something works, which an agent can also find by searching. Questions where a missed caller gives a wrong answer, such as what a change breaks, were not tested.
+- The average question took $0.40, 27 s, 150,000 tokens and 11.9 calls without a tool, and $0.24, 19 s, 117,000 tokens and 4.1 calls with freeCG. Tokens include text read again from the cache. The runs did not record how they split into input, cached text and output. The script does now.
+- SpannerCG costs less than no tool but takes longer, mostly because of VS Code.
+- Four runs per question are few, and the cost of a single run varies a lot. Small differences mean little.
+- The report of the script flags 5 runs without a tool for a graph tool in a shell command. They only used `grep`, `sed` and the like in a folder with `codegraph` in its path.
+- [Raw data](../baseline/final) of all 120 runs. They cost $43.
 
 ## Team server
 
