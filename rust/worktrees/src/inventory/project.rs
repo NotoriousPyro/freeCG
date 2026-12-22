@@ -15,7 +15,7 @@ use std::{collections::BTreeMap, fs, path::Path};
 pub const FILES: [&str; 2] = ["freecg.json", "spannercg.json"];
 const MAX_SIZE: u64 = 1024 * 1024;
 
-const LANGUAGES: [&str; 41] = [
+const LANGUAGES: [&str; 42] = [
     "typescript",
     "tsx",
     "javascript",
@@ -47,6 +47,7 @@ const LANGUAGES: [&str; 41] = [
     "vbnet",
     "solidity",
     "erlang",
+    "lean",
     "terraform",
     "twig",
     "pascal",

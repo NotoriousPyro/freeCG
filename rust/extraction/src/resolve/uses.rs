@@ -19,7 +19,7 @@ use std::collections::{HashMap, HashSet};
 
 type Place = (u64, u64);
 
-pub(super) struct Uses {
+pub(crate) struct Uses {
     /// Declarations by their start: first and last place, the enclosing one, and ID.
     spans: Vec<(Place, Place, Option<usize>, String)>,
     sites: Vec<Value>,
@@ -148,6 +148,7 @@ pub(super) fn edges(
         return;
     };
     let called = matches!(kind, "function" | "method");
+    let lean = hit.node["language"] == "lean";
     // A module of Ruby is a type without instances.
     let is_type = matches!(
         kind,
@@ -155,12 +156,16 @@ pub(super) fn edges(
     ) || kind == "module" && hit.node["language"] == "ruby";
     let kind = match site["referenceKind"].as_str() {
         // A property of Objective-C with a written accessor.
-        Some("calls") if called || kind == "property" && hit.node["language"] == "objc" => "calls",
-        Some("calls" | "instantiates") if matches!(kind, "class" | "struct") => "instantiates",
+        // Fields and constructors of Lean are functions.
+        Some("calls") if called || lean && matches!(kind, "field" | "enum_member") => "calls",
+        Some("calls") if kind == "property" && hit.node["language"] == "objc" => "calls",
+        Some("calls" | "instantiates") if !lean && matches!(kind, "class" | "struct") => {
+            "instantiates"
+        }
         Some("decorates") if is_type => "decorates",
         Some("imports") if called || is_type || kind == "file" => "imports",
         // The links to values and modules are left out to keep the graph small.
-        _ if called || is_type => "references",
+        _ if called || is_type || lean => "references",
         _ => return,
     };
     let kind = Value::from(kind);
