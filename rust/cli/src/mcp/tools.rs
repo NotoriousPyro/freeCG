@@ -401,11 +401,15 @@ impl Context<'_> {
             languages: vec![],
         };
         let limit = count(args, "limit", 10, 100);
-        let mut rows = self.work.catalog.search(query, limit, &filter)?;
+        let catalog = &self.work.catalog;
+        let apart = !catalog.background().is_empty();
+        let most = if apart { limit * 4 } else { limit };
+        let mut rows = catalog.search(query, most, &filter)?;
         if rows.is_empty() {
             return Ok(format!("No results found for \"{query}\""));
         }
-        rows.sort_by_key(|(n, _)| symbols::generated(&n.file));
+        rows.sort_by_key(|(n, _)| symbols::last(catalog, &n.file));
+        rows.truncate(limit);
         let mut lines = vec![
             format!("**Search Results ({} found)**", rows.len()),
             String::new(),

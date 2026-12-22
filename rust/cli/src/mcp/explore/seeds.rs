@@ -54,7 +54,7 @@ fn around(g: &Graph, token: &str) -> Outcome<Vec<Node>> {
     let lower = token.to_ascii_lowercase();
     let found = (g.catalog).infixes(&[token.to_owned()], &[KINDS], 60, g.cancel)?;
     let mut nodes: Vec<_> = (found.into_iter().flat_map(|rows| rows.anywhere))
-        .filter(|n| !test_path(&n.file))
+        .filter(|n| !test_path(&n.file) && !g.last(&n.file))
         .filter(|n| match n.name.to_ascii_lowercase().find(&lower) {
             Some(0) => n.name.len() > token.len(),
             Some(i) => n.name.as_bytes()[i].is_ascii_uppercase(),

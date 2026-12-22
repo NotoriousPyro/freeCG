@@ -200,6 +200,18 @@ pub fn rank(
         }
     }
 
+    // What the query names stays, wherever it is.
+    let asked: HashSet<&str> = (seeds.first.iter())
+        .filter_map(|id| Some(graph.nodes.get(id)?.file.as_str()))
+        .collect();
+    let front = |i: &usize| {
+        let file = out.groups[*i].file.as_str();
+        !g.last(file) || asked.contains(file)
+    };
+    if order.iter().any(front) {
+        order.retain(front);
+    }
+
     let lower = query.to_lowercase();
     let mut words: Vec<&str> = lower
         .split(space)

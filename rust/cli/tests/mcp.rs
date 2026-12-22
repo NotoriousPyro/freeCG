@@ -356,3 +356,53 @@ fn explore_shows_exact_lines_and_names_the_gaps() {
     drop(mcp);
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn background_files_give_way_to_the_rest() {
+    let root = std::env::temp_dir().join(format!("freecg-background-{}", std::process::id()));
+    let (repo, cache) = (root.join("main"), root.join("cache"));
+    fs::create_dir_all(repo.join("new")).unwrap();
+    fs::create_dir(repo.join("old")).unwrap();
+    fs::create_dir(&cache).unwrap();
+    assert!(git(&repo, &cache, &["init", "-q", "-b", "main"]));
+    fs::write(
+        repo.join("new/parcel.rs"),
+        "pub fn weigh_parcel(x: u32) -> u32 {\n    x + 1\n}\n\npub fn openStore() -> u32 {\n    weigh_parcel(2)\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        repo.join("old/parcel.ts"),
+        "export function weighParcel(x: number) {\n  return x + 1;\n}\n\nexport function openStore() {\n  return weighParcel(2);\n}\n\nexport function onlyOld() {\n  return openStore();\n}\n",
+    )
+    .unwrap();
+    let mut mcp = Client::start(&repo, &cache, "direct");
+    mcp.request("initialize", json!({"capabilities": {}}));
+    let mut ask = |tool: &str, query: &str| mcp.ok(tool, json!({ "query": query }));
+
+    let question = "how is a parcel weighed";
+    assert!(ask("explore", question).contains("old/parcel.ts"));
+    assert!(ask("explore", "openStore").contains("old/parcel.ts"));
+
+    // The running server applies the setting to its next answer.
+    fs::write(repo.join("freecg.json"), r#"{"background": ["old/"]}"#).unwrap();
+    for query in [question, "openStore"] {
+        let answer = ask("explore", query);
+        assert!(answer.contains("new/parcel.rs"), "{answer}");
+        assert!(!answer.contains("old/parcel.ts"), "{answer}");
+    }
+    // What exists only there, or is asked for by path, is still found.
+    for query in ["onlyOld", "openStore old/parcel.ts", "openStore in old/"] {
+        let answer = ask("explore", query);
+        assert!(answer.contains("old/parcel.ts"), "{query}: {answer}");
+    }
+    let found = ask("search", "openStore");
+    let at = |file: &str| {
+        found
+            .find(file)
+            .unwrap_or_else(|| panic!("{file}: {found}"))
+    };
+    assert!(at("new/parcel.rs") < at("old/parcel.ts"), "{found}");
+    drop(mcp.input.take());
+    mcp.child.wait().unwrap();
+    fs::remove_dir_all(root).unwrap();
+}

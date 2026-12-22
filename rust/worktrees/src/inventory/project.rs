@@ -8,7 +8,7 @@
 //! The project's own index settings: `freecg.json` in the checkout root, or
 //! the reference's `spannercg.json` when that is absent. As in the reference,
 //! a bad file or entry is reported and skipped. It never stops indexing.
-use super::language;
+use super::{language, Background};
 use serde_json::{json, Map, Value};
 use std::{collections::BTreeMap, fs, path::Path};
 
@@ -66,6 +66,7 @@ pub struct Project {
     extensions: BTreeMap<String, &'static str>,
     pub(super) exclude: Vec<String>,
     pub(super) include: Vec<String>,
+    background: Vec<String>,
     pub warnings: Vec<String>,
 }
 
@@ -159,6 +160,7 @@ impl Project {
         }
         let exclude = patterns(value, "exclude", &mut warnings);
         let include = patterns(value, "include", &mut warnings);
+        let background = patterns(value, "background", &mut warnings);
         if !patterns(value, "includeIgnored", &mut warnings).is_empty() {
             warnings.push(
                 "includeIgnored: nested Git repositories are separate checkouts. Query them by path"
@@ -170,8 +172,14 @@ impl Project {
             extensions,
             exclude,
             include,
+            background,
             warnings,
         }
+    }
+
+    /// Files that answers show last. They are indexed like all others.
+    pub fn background(&self) -> freecg_contracts::Result<Background> {
+        Background::new(&self.background)
     }
 
     /// Settings that change which files are indexed or how. Empty by default.
@@ -211,6 +219,7 @@ mod tests {
             "extensions": {".Dota_Lua": "lua", "tpl": "php", ".d.ts": "lua", ".q": "klingon", ".h": "cpp"},
             "exclude": ["static/", " ", 7],
             "include": "Tools/",
+            "background": ["old/", ""],
             "includeIgnored": ["services/"],
             "spanner": {}
         }));
@@ -222,8 +231,11 @@ mod tests {
         );
         assert_eq!(p.language("x.q"), None);
         assert_eq!((p.exclude.len(), p.include.len()), (1, 0));
-        assert_eq!(p.warnings.len(), 6, "{:?}", p.warnings);
+        assert_eq!(p.warnings.len(), 7, "{:?}", p.warnings);
+        // Showing files last does not need a new index.
         assert_eq!(p.settings().len(), 2);
+        let background = p.background().unwrap();
+        assert!(background.holds("old/a/b.ts") && !background.holds("new/old.ts"));
         assert!(Project::default().settings().is_empty());
     }
 }
