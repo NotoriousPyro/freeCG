@@ -102,7 +102,7 @@
    },
    "edges": {
     "reference": 71,
-    "native": 67,
+    "native": 80,
     "equal": 64,
     "reference_only": {
      "TypeScript default and namespace imports": [
@@ -128,6 +128,21 @@
      ],
      "a namespace call has another label": [
       "calls src/routes/users.ts:1 file users.ts -> src/services/audit.ts:1 function record @12:2 exact-match 0.9"
+     ],
+     "a use of a type or function outside a call": [
+      "imports src/app.ts:1 file app.ts -> src/health.ts:1 file health.ts @4:24 import 0.9 use",
+      "imports src/app.ts:1 file app.ts -> src/middleware/auth.ts:1 file auth.ts @3:29 import 0.9 use",
+      "imports src/app.ts:1 file app.ts -> src/routes/users.ts:1 file users.ts @2:24 import 0.9 use",
+      "imports src/controllers/user.ts:1 file user.ts -> src/services/user.ts:1 file user.ts @1:25 import 0.9 use",
+      "imports src/legacy/routes.js:1 constant orders -> src/legacy/orders.js:1 file orders.js @1:23 import 0.9 use",
+      "imports src/legacy/routes.js:1 file routes.js -> src/legacy/orders.js:1 file orders.js @2:32 import 0.9 use",
+      "imports src/routes/users.ts:1 file users.ts -> src/controllers/user.ts:1 file user.ts @2:48 import 0.9 use",
+      "imports src/routes/users.ts:1 file users.ts -> src/middleware/auth.ts:1 file auth.ts @3:43 import 0.9 use",
+      "imports src/routes/users.ts:1 file users.ts -> src/services/audit.ts:1 file audit.ts @5:23 import 0.9 use",
+      "imports src/routes/users.ts:1 file users.ts -> src/services/user.ts:1 file user.ts @4:25 import 0.9 use",
+      "imports src/web/visit.ts:1 file visit.ts -> src/services/user.ts:1 file user.ts @2:25 import 0.9 use",
+      "references src/app.ts:1 file app.ts -> src/health.ts:1 function ping @9:19 import 0.9 use",
+      "references src/legacy/orders.js:1 file orders.js -> src/legacy/orders.js:2 function cancelOrder @3:22 exact-match 0.9 use"
      ]
     }
    }
@@ -148,7 +163,7 @@
    },
    "edges": {
     "reference": 50,
-    "native": 49,
+    "native": 59,
     "equal": 47,
     "reference_only": {
      "TypeScript default and namespace imports": [
@@ -165,6 +180,18 @@
      ],
      "a default-exported router is the handler": [
       "references src/app.ts:8 route USE /users -> src/routes/users.ts:5 constant router @8:0 import 0.9"
+     ],
+     "a use of a type or function outside a call": [
+      "imports src/app.ts:1 file app.ts -> src/health.ts:1 file health.ts @4:24 import 0.9 use",
+      "imports src/app.ts:1 file app.ts -> src/middleware/auth.ts:1 file auth.ts @3:29 import 0.9 use",
+      "imports src/app.ts:1 file app.ts -> src/routes/users.ts:1 file users.ts @2:24 import 0.9 use",
+      "imports src/controllers/user.ts:1 file user.ts -> src/services/user.ts:1 file user.ts @1:25 import 0.9 use",
+      "imports src/legacy/routes.js:1 constant orders -> src/legacy/orders.js:1 file orders.js @1:23 import 0.9 use",
+      "imports src/legacy/routes.js:1 file routes.js -> src/legacy/orders.js:1 file orders.js @2:32 import 0.9 use",
+      "imports src/routes/users.ts:1 file users.ts -> src/controllers/user.ts:1 file user.ts @2:26 import 0.9 use",
+      "imports src/routes/users.ts:1 file users.ts -> src/files/remove.ts:1 file remove.ts @3:23 import 0.9 use",
+      "imports src/web/visit.ts:1 file visit.ts -> src/services/user.ts:1 file user.ts @2:25 import 0.9 use",
+      "references src/legacy/orders.js:1 file orders.js -> src/legacy/orders.js:2 function cancelOrder @3:22 exact-match 0.9 use"
      ]
     }
    }
@@ -185,7 +212,7 @@
    },
    "edges": {
     "reference": 30,
-    "native": 25,
+    "native": 27,
     "equal": 25,
     "reference_only": {
      "Kotlin and Objective-C import nodes": [
@@ -199,6 +226,12 @@
       "references android/ChartManager.java:3 method setValues -> android/ChartManager.java:2 component Chart @4:24 exact-match 0.9",
       "references android/ChartManager.java:5 method setTitle -> android/ChartManager.java:2 component Chart @6:23 exact-match 0.9"
      ]
+    },
+    "native_only": {
+     "a use of a type or function outside a call": [
+      "imports src/App.tsx:1 file App.tsx -> src/RateViewNativeComponent.ts:1 file RateViewNativeComponent.ts @2:21 import 0.9 use",
+      "references src/RateViewNativeComponent.ts:1 file RateViewNativeComponent.ts -> src/RateViewNativeComponent.ts:3 interface NativeProps @9:38 exact-match 0.9 use"
+     ]
     }
    }
   },
@@ -210,7 +243,7 @@
    },
    "edges": {
     "reference": 27,
-    "native": 22,
+    "native": 24,
     "equal": 22,
     "reference_only": {
      "Kotlin and Objective-C import nodes": [
@@ -223,6 +256,12 @@
      "the name alone does not prove a link": [
       "references android/ChartManager.java:3 method setValues -> android/ChartManager.java:2 component Chart @4:24 exact-match 0.9",
       "references android/ChartManager.java:5 method setTitle -> android/ChartManager.java:2 component Chart @6:23 exact-match 0.9"
+     ]
+    },
+    "native_only": {
+     "a use of a type or function outside a call": [
+      "imports src/App.tsx:1 file App.tsx -> src/RateViewNativeComponent.ts:1 file RateViewNativeComponent.ts @2:21 import 0.9 use",
+      "references src/RateViewNativeComponent.ts:1 file RateViewNativeComponent.ts -> src/RateViewNativeComponent.ts:3 interface NativeProps @6:38 exact-match 0.9 use"
      ]
     }
    }
@@ -255,7 +294,7 @@
    },
    "edges": {
     "reference": 74,
-    "native": 67,
+    "native": 74,
     "equal": 62,
     "reference_only": {
      "TypeScript decorator imports": [
@@ -285,6 +324,15 @@
      "a call on a declared field reaches its class": [
       "calls src/users/users.controller.ts:11 method findAll -> src/users/users.service.ts:5 method findAll @11:43 instance-method 0.9",
       "calls src/users/users.controller.ts:16 method create -> src/users/users.service.ts:6 method create @16:46 instance-method 0.9"
+     ],
+     "a use of a type or function outside a call": [
+      "imports src/app.module.ts:1 file app.module.ts -> src/users/users.module.ts:1 file users.module.ts @3:28 import 0.9 use",
+      "imports src/other/http.ts:1 file http.ts -> src/other/decorators.ts:1 file decorators.ts @1:20 import 0.9 use",
+      "imports src/users/users.controller.ts:1 file users.controller.ts -> src/auth/auth.guard.ts:1 file auth.guard.ts @2:26 import 0.9 use",
+      "imports src/users/users.controller.ts:1 file users.controller.ts -> src/users/users.service.ts:1 file users.service.ts @3:29 import 0.9 use",
+      "imports src/users/users.module.ts:1 file users.module.ts -> src/users/users.controller.ts:1 file users.controller.ts @2:32 import 0.9 use",
+      "imports src/users/users.module.ts:1 file users.module.ts -> src/users/users.service.ts:1 file users.service.ts @3:29 import 0.9 use",
+      "references src/app.module.ts:1 file app.module.ts -> src/users/users.module.ts:6 class UsersModule @9:56 import 0.9 use"
      ],
      "not wired: RouterModule prefix": [
       "references src/users/users.controller.ts:10 route GET /admin/v1/users -> src/users/users.controller.ts:11 method findAll @10:0 exact-match 0.7",
@@ -317,7 +365,7 @@
    },
    "edges": {
     "reference": 64,
-    "native": 59,
+    "native": 65,
     "equal": 56,
     "reference_only": {
      "TypeScript decorator imports": [
@@ -342,6 +390,14 @@
     "native_only": {
      "a call on a declared field reaches its class": [
       "calls src/users/users.controller.ts:9 method findAll -> src/users/users.service.ts:5 method findAll @9:21 instance-method 0.9"
+     ],
+     "a use of a type or function outside a call": [
+      "imports src/app.module.ts:1 file app.module.ts -> src/users/users.module.ts:1 file users.module.ts @3:28 import 0.9 use",
+      "imports src/other/http.ts:1 file http.ts -> src/other/decorators.ts:1 file decorators.ts @1:20 import 0.9 use",
+      "imports src/users/users.controller.ts:1 file users.controller.ts -> src/users/users.service.ts:1 file users.service.ts @2:29 import 0.9 use",
+      "imports src/users/users.module.ts:1 file users.module.ts -> src/users/users.controller.ts:1 file users.controller.ts @2:32 import 0.9 use",
+      "imports src/users/users.module.ts:1 file users.module.ts -> src/users/users.service.ts:1 file users.service.ts @3:29 import 0.9 use",
+      "references src/app.module.ts:1 file app.module.ts -> src/users/users.module.ts:6 class UsersModule @9:56 import 0.9 use"
      ],
      "not wired: RouterModule prefix": [
       "references src/users/users.controller.ts:11 route PUT /admin/v1/people/:id -> src/users/users.controller.ts:12 method rename @11:0 exact-match 0.9",
@@ -373,7 +429,7 @@
    },
    "edges": {
     "reference": 49,
-    "native": 44,
+    "native": 55,
     "equal": 39,
     "reference_only": {
      "TypeScript default and namespace imports": [
@@ -406,6 +462,19 @@
      "a route links to its own component": [
       "references src/App.tsx:14 route /about -> src/views/About.tsx:1 function About @14:0 import 0.9",
       "references src/App.tsx:18 route /session -> src/App.tsx:25 function SessionPanel @18:0 exact-match 0.9"
+     ],
+     "a use of a type or function outside a call": [
+      "imports src/App.tsx:1 file App.tsx -> src/hooks/useSession.ts:1 file useSession.ts @5:27 import 0.9 use",
+      "imports src/App.tsx:1 file App.tsx -> src/views/About.tsx:1 file About.tsx @4:18 import 0.9 use",
+      "imports src/App.tsx:1 file App.tsx -> src/views/Home.tsx:1 file Home.tsx @3:21 import 0.9 use",
+      "imports src/router.tsx:1 file router.tsx -> src/views/About.tsx:1 file About.tsx @3:18 import 0.9 use",
+      "imports src/router.tsx:1 file router.tsx -> src/views/Home.tsx:1 file Home.tsx @2:21 import 0.9 use",
+      "references src/App.tsx:8 function App -> src/App.tsx:25 function SessionPanel @18:39 exact-match 0.9 use",
+      "references src/App.tsx:8 function App -> src/views/About.tsx:1 function About @16:18 import 0.9 use",
+      "references src/App.tsx:8 function App -> src/views/Home.tsx:1 function Home @12:29 import 0.9 use",
+      "references src/App.tsx:8 function App -> src/views/Home.tsx:1 function Home @13:36 import 0.9 use",
+      "references src/App.tsx:8 function App -> src/views/Home.tsx:1 function Home @19:36 import 0.9 use",
+      "references src/router.tsx:5 constant router -> src/views/Home.tsx:1 function Home @6:25 import 0.9 use"
      ]
     }
    }
@@ -423,7 +492,7 @@
    },
    "edges": {
     "reference": 31,
-    "native": 31,
+    "native": 36,
     "equal": 28,
     "reference_only": {
      "TypeScript default and namespace imports": [
@@ -441,6 +510,13 @@
      ],
      "a route links to its own component": [
       "references src/router.tsx:7 route /about -> src/views/About.tsx:2 function About @7:0 import 0.9"
+     ],
+     "a use of a type or function outside a call": [
+      "imports src/App.tsx:1 file App.tsx -> src/views/About.tsx:1 file About.tsx @3:21 import 0.9 use",
+      "imports src/router.tsx:1 file router.tsx -> src/views/About.tsx:1 file About.tsx @3:18 import 0.9 use",
+      "imports src/router.tsx:1 file router.tsx -> src/views/Home.tsx:1 file Home.tsx @2:21 import 0.9 use",
+      "references src/App.tsx:5 function App -> src/views/About.tsx:1 function Home @8:37 import 0.9 use",
+      "references src/router.tsx:5 constant router -> src/views/Home.tsx:1 function Home @6:25 import 0.9 use"
      ]
     }
    }
@@ -461,7 +537,7 @@
    },
    "edges": {
     "reference": 41,
-    "native": 37,
+    "native": 39,
     "equal": 37,
     "reference_only": {
      "Kotlin and Objective-C import nodes": [
@@ -474,6 +550,12 @@
      "the name alone does not prove a link": [
       "calls src/index.ts:9 function drop -> ios/RNThing.m:6 method clear @9:32 framework 0.6"
      ]
+    },
+    "native_only": {
+     "a use of a type or function outside a call": [
+      "imports src/index.ts:1 file index.ts -> src/NativeClock.ts:1 file NativeClock.ts @2:24 import 0.9 use",
+      "references src/NativeClock.ts:1 file NativeClock.ts -> src/NativeClock.ts:3 interface Spec @6:48 exact-match 0.9 use"
+     ]
     }
    }
   },
@@ -485,7 +567,7 @@
    },
    "edges": {
     "reference": 26,
-    "native": 24,
+    "native": 25,
     "equal": 23,
     "reference_only": {
      "Kotlin and Objective-C import nodes": [
@@ -499,6 +581,9 @@
     "native_only": {
      "a renamed iOS method is the same export": [
       "calls src/index.ts:3 function locate -> ios/RNThing.m:4 method currentPosition @3:34 framework 0.6"
+     ],
+     "a use of a type or function outside a call": [
+      "references src/NativeClock.ts:1 file NativeClock.ts -> src/NativeClock.ts:3 interface Spec @6:48 exact-match 0.9 use"
      ]
     }
    }

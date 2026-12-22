@@ -303,6 +303,12 @@ pub fn language(path: &str) -> Option<&'static str> {
         {
             Some("liquid")
         }
+        // What module names mean, see the resolution of scripts.
+        "json" => {
+            let name = path.rsplit('/').next()?;
+            let config = name.starts_with("tsconfig") || name == "jsconfig.json";
+            (config || name == "package.json").then_some("json")
+        }
         _ => None,
     }
 }

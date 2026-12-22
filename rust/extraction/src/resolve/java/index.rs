@@ -981,6 +981,25 @@ impl<'a> Index<'a> {
         self.counterpart(ty)
     }
 
+    /// Class that a Scala object goes with.
+    pub(super) fn described(&self, object: Id) -> Option<Id> {
+        let class = self.class(object);
+        if self.language(object.0) != "scala" || class.kind != "object" {
+            return None;
+        }
+        let name = class.name.strip_suffix('$')?;
+        let around = self.scope((object.0, class.scope)).parent;
+        let entry = self.scope((object.0, around));
+        let list = match entry.owner {
+            0 => &entry.types,
+            owner => &self.class((object.0, owner - 1)).types,
+        };
+        let found = list
+            .iter()
+            .find(|&&t| self.class((object.0, t)).name == name);
+        found.map(|&t| (object.0, t))
+    }
+
     /// Object of a Scala class.
     pub(super) fn counterpart(&self, ty: Id) -> Option<Id> {
         let class = self.class(ty);

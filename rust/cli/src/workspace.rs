@@ -10,8 +10,8 @@ use crate::cache;
 use crate::watch::Watch;
 use freecg_contracts::Error;
 use freecg_overlay::{
-    catalog::Catalog,
-    checkout::{bootstrap_with, committed, config, Checkout, Extractor},
+    catalog::{Catalog, Symbol},
+    checkout::{bootstrap_with, committed, config, Checkout, Extractor, RunTimeName},
 };
 use freecg_worktrees::{
     discover,
@@ -249,7 +249,9 @@ impl Workspace {
             Traversal::CsrWait => checkout.with_csr(true),
         };
         let catalog = current(cache, &checkout, &git.checkout_root, cancel)?;
-        cache::summarize(cache, &git, &git.head, &catalog);
+        let run_time = checkout.run_time_names(catalog.snapshot(), cancel);
+        let run_time = run_time.map_or(0, |places| places.len());
+        cache::summarize(cache, &git, &git.head, &catalog, run_time);
         Ok(Self {
             cache: cache.into(),
             traversal,
@@ -295,7 +297,8 @@ impl Workspace {
             Ok(false) => {
                 self.catalog = current(&self.cache, &self.checkout, &self.root, cancel)?;
                 if let Ok(git) = discover(&self.root, &Value::Null) {
-                    cache::summarize(&self.cache, &git, &self.head, &self.catalog);
+                    let run_time = self.run_time_names(cancel).len();
+                    cache::summarize(&self.cache, &git, &self.head, &self.catalog, run_time);
                 }
                 Ok(())
             }
@@ -308,6 +311,58 @@ impl Workspace {
         }
     }
 
+    fn run_time_names(&self, cancel: &AtomicBool) -> Vec<RunTimeName> {
+        let found = self
+            .checkout
+            .run_time_names(self.catalog.snapshot(), cancel);
+        found.unwrap_or_default()
+    }
+
+    /// One line if code in the language of these symbols picks what to call
+    /// while it runs, so that uses of them can be missing. It names the
+    /// nearest such place.
+    pub fn run_time_note(&self, symbols: &[Symbol], cancel: &AtomicBool) -> Option<String> {
+        let called = |n: &&Symbol| {
+            matches!(
+                n.kind.as_str(),
+                "function" | "method" | "class" | "module" | "component"
+            )
+        };
+        let symbols: Vec<&Symbol> = symbols.iter().filter(called).collect();
+        if symbols.is_empty() {
+            return None;
+        }
+        let shared = |a: &str, b: &str| {
+            let same = a.split('/').zip(b.split('/')).take_while(|(a, b)| a == b);
+            same.count()
+        };
+        let near = |place: &RunTimeName| {
+            let same = symbols
+                .iter()
+                .filter(|n| family(&n.detail.language) == family(&place.language));
+            same.map(|n| shared(&n.file, &place.path)).max()
+        };
+        let mut found: Vec<(usize, RunTimeName)> = (self.run_time_names(cancel).into_iter())
+            .filter_map(|place| Some((near(&place)?, place)))
+            .collect();
+        // Stable, so equally near places stay in path order.
+        found.sort_by_key(|(near, _)| std::cmp::Reverse(*near));
+        let (_, first) = found.first()?;
+        let it = match symbols.len() {
+            1 => "this",
+            _ => "these",
+        };
+        let more = match found.len() - 1 {
+            0 => String::new(),
+            1 => ", as does 1 other place".into(),
+            n => format!(", as do {n} other places"),
+        };
+        Some(format!(
+            "Note: {}:{} picks what to call at run time{more}, so {it} may have uses that are not listed.",
+            first.path, first.line
+        ))
+    }
+
     /// Text of an indexed file, or `None` if it changed after this view was
     /// made. Line endings are normalized to LF.
     pub fn source(&self, path: &str) -> Option<String> {
@@ -315,6 +370,15 @@ impl Workspace {
         let raw = fs::read(self.root.join(path)).ok()?;
         let bytes = inventory::matching(raw, expected)?;
         Some(String::from_utf8_lossy(&bytes).replace("\r\n", "\n"))
+    }
+}
+
+/// Languages that call each other directly.
+fn family(language: &str) -> &str {
+    match language {
+        "typescript" | "tsx" | "javascript" | "jsx" | "vue" | "svelte" | "astro" => "script",
+        "java" | "kotlin" | "scala" => "jvm",
+        other => other,
     }
 }
 

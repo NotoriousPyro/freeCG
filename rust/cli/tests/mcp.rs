@@ -320,6 +320,32 @@ fn explore_shows_exact_lines_and_names_the_gaps() {
     );
     assert!(check_lines(&repo, &asked) > 20, "{asked}");
 
+    assert!(!named.contains("run time"), "{named}");
+    // A plain word between names is a name as well.
+    let plain = mcp.ok(
+        "explore",
+        json!({"query": "shipOrder sendParcel packLater elsewhere"}),
+    );
+    assert!(
+        plain.contains("No definition in the index: elsewhere."),
+        "{plain}"
+    );
+    fs::write(
+        repo.join("plugin.js"),
+        "export function load(name){ return import(name); }\n",
+    )
+    .unwrap();
+    let note = "Note: plugin.js:1 picks what to call at run time, so this may have uses that are not listed.";
+    for tool in ["callers", "impact"] {
+        let answer = mcp.ok(tool, json!({"symbol": "sendParcel"}));
+        assert!(answer.ends_with(note), "{answer}");
+    }
+    let answer = mcp.ok("explore", json!({"query": "sendParcel"}));
+    assert!(answer.ends_with(note), "{answer}");
+    let answer = mcp.ok("callees", json!({"symbol": "sendParcel"}));
+    assert!(!answer.contains("run time"), "{answer}");
+    fs::remove_file(repo.join("plugin.js")).unwrap();
+
     // Uncommitted edits move the lines.
     fs::write(repo.join("store.ts"), format!("// new\n\n{store}")).unwrap();
     let named = mcp.ok(

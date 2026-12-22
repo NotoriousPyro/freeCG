@@ -314,7 +314,8 @@ fn build(
         let reason = files[path]["degraded"].as_str();
         let lang = match Some(known) {
             Some(
-                lang @ ("yaml" | "twig" | "properties" | "razor" | "astro" | "vue" | "svelte"),
+                lang @ ("yaml" | "json" | "twig" | "properties" | "razor" | "astro" | "vue"
+                | "svelte"),
             ) => lang,
             _ => files[path]["nodes"]
                 .as_array()
@@ -358,7 +359,7 @@ fn build(
     let scope = match extractor {
         Extractor::Native => freecg_contracts::NATIVE_SCOPE,
         Extractor::Recovering => freecg_contracts::RECOVERY_SCOPE,
-        Extractor::Local { .. } => "local-reference-source-v46",
+        Extractor::Local { .. } => "local-reference-source-v48",
     };
     tx.execute("INSERT INTO project_metadata(key,value,updated_at) VALUES ('freecg_commit',?,0),('freecg_scope',?,0)",params![git.head,scope]).map_err(storage)?;
     check(cancel)?;

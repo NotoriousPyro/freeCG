@@ -476,11 +476,17 @@ mod tests {
             .unwrap();
         let tree = parser.parse(source, None).unwrap();
         assert!(!tree.root_node().has_error(), "{source}");
-        super::super::factories(tree.root_node(), source, &mut Vec::new(), &mut Vec::new())
-            .into_iter()
-            .filter(|site| site.0 != 0 && !site.3.starts_with('['))
-            .map(|(_, _, receiver, callee, awaited, module, _)| (receiver, callee, awaited, module))
-            .collect()
+        super::super::factories(
+            tree.root_node(),
+            source,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+        )
+        .into_iter()
+        .filter(|site| site.0 != 0 && !site.3.starts_with('['))
+        .map(|(_, _, receiver, callee, awaited, module, _)| (receiver, callee, awaited, module))
+        .collect()
     }
 
     fn row(

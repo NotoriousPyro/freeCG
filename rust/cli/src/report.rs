@@ -92,6 +92,7 @@ fn spelled(language: &str) -> String {
         "php" => "PHP",
         "xml" => "XML",
         "yaml" => "YAML",
+        "json" => "JSON",
         "vbnet" => "VB.NET",
         "cobol" => "COBOL",
         "cfml" => "CFML",

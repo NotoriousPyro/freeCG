@@ -279,10 +279,47 @@ impl<'a> Index<'a> {
                 _ => None,
             },
             _ => match entry.op {
-                Op::Type if self.language(file) == "scala" => class(
-                    &self.written(id).unwrap_or_else(|| self.ty(id)),
-                    entry.at[0],
-                ),
+                Op::Object => {
+                    if let Some(&call) = entry.at.get(2) {
+                        let chosen = self.choice((file, call));
+                        let own = |f: &Found| self.member(f.member).name == "apply";
+                        if chosen.is_empty() || !chosen.iter().all(own) {
+                            return None;
+                        }
+                    }
+                    let row = (file, entry.at[1]);
+                    if self.row(row).op == Op::Name {
+                        let Den::Type(ty) = self.den(row) else {
+                            return None;
+                        };
+                        return class(&ty, entry.at[0]);
+                    }
+                    let named = self.row(row).op == Op::Type;
+                    let own = named.then(|| self.written(row)).flatten();
+                    let ty = own.unwrap_or_else(|| self.ty(row));
+                    let object = match &ty {
+                        Ty::Own(id, _) => self.counterpart(*id).map(|o| Ty::Own(o, vec![])),
+                        _ => None,
+                    };
+                    class(&object.unwrap_or(ty), entry.at[0])
+                }
+                Op::Type if self.language(file) == "scala" => {
+                    let ty = self.written(id).unwrap_or_else(|| self.ty(id));
+                    let ty = match &ty {
+                        Ty::Own(object, _) => self.described(*object).map(|c| Ty::Own(c, vec![])),
+                        _ => None,
+                    }
+                    .unwrap_or(ty);
+                    class(&ty, entry.at[0])
+                }
+                // A method without parameters has no parentheses.
+                Op::Name | Op::Field if site["referenceKind"] == "calls" => {
+                    let node = self.member_node(&self.read(id)?)?;
+                    Some(match entry.op {
+                        Op::Name => exact(names, path, node),
+                        _ => hit(node, "instance-method", 0.9),
+                    })
+                }
                 Op::Member => {
                     let found = self.held(&self.ty((file, entry.at[0])), &entry.name)?;
                     class(&Ty::Own(found, vec![]), 0)

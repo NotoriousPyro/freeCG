@@ -207,6 +207,8 @@ function card(r) {
       textContent: `${count(index.incomplete)} incomplete ${index.incomplete === 1 ? 'file' : 'files'}` }) : null,
     index?.unlinked ? el('span', { title: 'Uses of a name that lead to nothing in this repository. Most belong to libraries or the language itself.',
       textContent: `${count(index.unlinked)} external or unknown` }) : null,
+    index?.run_time ? el('span', { title: 'Places that pick what to call while the program runs. No index can tell what they reach.',
+      textContent: `${count(index.run_time)} run-time ${index.run_time === 1 ? 'call' : 'calls'}` }) : null,
   ].filter(Boolean);
   return el('button', { className: 'repo', type: 'button', 'data-repo': r.id },
     el('div', {}, el('h2', {}, r.name, el('span', { className: `pill ${kind}`, title: hint, textContent: pill })),
@@ -355,11 +357,12 @@ function used(r, file) {
       'data-file': file ?? r.symbol.file, 'data-line': r.at }) : null);
 }
 
-function links(title, found, file) {
+function links(title, found, file, note) {
   const shown = found.rows.length < found.total ? `first ${found.rows.length} of ${found.total}` : `${found.total}`;
   return section(title, shown, el('div', { className: 'list' }, ...(found.rows.length
     ? found.rows.map((r) => used(r, file))
-    : [none('None found')])));
+    : [none('None found')])),
+    note ? el('p', { className: 'note', textContent: note }) : null);
 }
 
 const unread = () => none(selected()?.group === 'server'
@@ -376,7 +379,7 @@ async function content() {
       section('Source', `lines ${s.line}–${s.end}`,
         s.doc ? el('p', { className: 'doc', textContent: s.doc }) : null,
         s.source ? code(s.source, s.line, s.references) : unread()),
-      el('div', { className: 'pair' }, links('Used by', s.incoming), links('Uses', s.outgoing, s.file)),
+      el('div', { className: 'pair' }, links('Used by', s.incoming, undefined, s.note), links('Uses', s.outgoing, s.file)),
     ];
   }
   if (state.file) {

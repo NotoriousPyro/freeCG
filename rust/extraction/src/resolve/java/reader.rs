@@ -897,11 +897,21 @@ impl<'s> Reader<'_, 's> {
         } else {
             self.expression(object, 0)
         };
-        if object.kind() == "identifier" {
-            self.b.site(object, "type", self.b.text(object), owner);
-        }
+        self.mention(object, owner);
         self.b
             .row(Op::Field, self.b.text(field), vec![owner, self.b.scope])
+    }
+
+    /// The name in front of a member can be a type.
+    fn mention(&mut self, object: Node<'_>, row: usize) {
+        let name = match object.kind() {
+            "field_access" => object.child_by_field_name("field"),
+            "identifier" => Some(object),
+            _ => None,
+        };
+        if let Some(name) = name {
+            self.b.site(name, "type", self.b.text(name), row);
+        }
     }
 
     fn arguments(&mut self, node: Option<Node<'_>>, call: usize) -> Vec<usize> {
@@ -925,7 +935,11 @@ impl<'s> Reader<'_, 's> {
                 let path = self.b.text(object);
                 self.b.row(Op::Super, path, vec![self.b.scope])
             }
-            Some(object) => self.expression(object, 0),
+            Some(object) => {
+                let owner = self.expression(object, 0);
+                self.mention(object, owner);
+                owner
+            }
             None => 0,
         };
         let types = node.child_by_field_name("type_arguments").map(children);
@@ -1071,7 +1085,11 @@ impl<'s> Reader<'_, 's> {
                 // Marks a type where a value could stand.
                 self.b.row(Op::Class, "type", vec![ty])
             }
-            _ => self.expression(*owner, 0),
+            _ => {
+                let object = self.expression(*owner, 0);
+                self.mention(*owner, object);
+                object
+            }
         };
         let row = self
             .b

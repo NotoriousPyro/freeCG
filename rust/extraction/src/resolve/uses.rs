@@ -1,0 +1,183 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
+//! Uses of types and functions that the extractors do not report as references, such as
+//! casts, type arguments, annotations, `Type.member` and calls in an initializer.
+//!
+//! `file["uses"]` has a site per name and scope, so that a name is looked up once however
+//! often it is written. `at` lists its places: the ID of a declaration, then line and
+//! column of each use in it. A use without a certain target is dropped, not kept as an
+//! unresolved reference. A graph has one such edge per source, target and line.
+
+use super::{nodes, Hit};
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+
+type Place = (u64, u64);
+
+pub(super) struct Uses {
+    /// Declarations by their start: first and last place, the enclosing one, and ID.
+    spans: Vec<(Place, Place, Option<usize>, String)>,
+    sites: Vec<Value>,
+    known: HashMap<String, usize>,
+    /// Site, declaration and line.
+    seen: HashSet<(usize, usize, u64)>,
+}
+
+impl Uses {
+    pub fn new(file: &Value) -> Self {
+        let place =
+            |n: &Value, line: &str, column: &str| Some((n[line].as_u64()?, n[column].as_u64()?));
+        let mut spans: Vec<_> = nodes(file)
+            .filter(|n| n["kind"] != "import" && n["kind"] != "route")
+            .filter_map(|n| {
+                let start = place(n, "startLine", "startColumn")?;
+                let end = place(n, "endLine", "endColumn")?;
+                let whole = n["kind"] == "file";
+                let start = if whole { (0, 0) } else { start };
+                let end = if whole { (u64::MAX, 0) } else { end };
+                Some((start, end, None, n["id"].as_str()?.to_owned()))
+            })
+            .collect();
+        // Outer declarations first.
+        spans.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)));
+        let mut open: Vec<usize> = Vec::new();
+        for at in 0..spans.len() {
+            while open.last().is_some_and(|o| spans[*o].1 < spans[at].1) {
+                open.pop();
+            }
+            spans[at].2 = open.last().copied();
+            open.push(at);
+        }
+        Self {
+            spans,
+            sites: Vec::new(),
+            known: HashMap::new(),
+            seen: HashSet::new(),
+        }
+    }
+
+    /// The innermost declaration around a place.
+    fn around(&self, place: Place) -> Option<usize> {
+        let mut at = self.spans.partition_point(|s| s.0 <= place).checked_sub(1);
+        while let Some(own) = at.filter(|a| self.spans[*a].1 < place) {
+            at = self.spans[own].2;
+        }
+        at
+    }
+
+    /// ID of the innermost declaration around a place.
+    pub fn owner(&self, place: Place) -> Option<&str> {
+        self.around(place).map(|at| self.spans[at].3.as_str())
+    }
+
+    /// Add a use. `facts` are the keys by which the resolver of the language finds the
+    /// scope and meaning of the name. Uses with equal facts have one target.
+    pub fn add(&mut self, kind: &str, name: &str, facts: &[(&str, Value)], place: Place) {
+        let Some(source) = self.around(place) else {
+            return;
+        };
+        let mut key = format!("{kind} {name}");
+        for (_, value) in facts {
+            key.push(' ');
+            key.push_str(&value.to_string());
+        }
+        let next = self.sites.len();
+        let site = *self.known.entry(key).or_insert(next);
+        if !self.seen.insert((site, source, place.0)) {
+            return;
+        }
+        let id = &self.spans[source].3;
+        if site == next {
+            let mut value = json!({"fromNodeId": id, "referenceName": name,
+                "referenceKind": kind, "line": place.0, "column": place.1, "at": []});
+            for (key, fact) in facts {
+                value[*key] = fact.clone();
+            }
+            self.sites.push(value);
+        }
+        if let Some(at) = self.sites[site]["at"].as_array_mut() {
+            let last = at.iter().rfind(|v| v.is_string());
+            if last.is_none_or(|v| v != id) {
+                at.push(id.as_str().into());
+            }
+            at.extend([place.0.into(), place.1.into()]);
+        }
+    }
+
+    pub fn finish(self, file: &mut Value) {
+        if self.sites.is_empty() {
+            return;
+        }
+        match file["uses"].as_array_mut() {
+            Some(list) => list.extend(self.sites),
+            None => file["uses"] = self.sites.into(),
+        }
+    }
+}
+
+/// Whether a site is from `file["uses"]`.
+pub(super) fn is_use(site: &Value) -> bool {
+    site["at"].is_array()
+}
+
+/// Source, target and line of an edge.
+pub(super) fn place(edge: &Value) -> Option<(String, String, u64)> {
+    let text = |key: &str| edge[key].as_str().map(str::to_owned);
+    Some((text("source")?, text("target")?, edge["line"].as_u64()?))
+}
+
+/// Edges of one site of `file["uses"]`, except where one from the same source to the same
+/// target is already on the line.
+pub(super) fn edges(
+    site: &Value,
+    hit: Hit<'_>,
+    seen: &mut HashSet<(String, String, u64)>,
+    out: &mut Vec<Value>,
+) {
+    let (Some(target), Some(kind)) = (hit.node["id"].as_str(), hit.node["kind"].as_str()) else {
+        return;
+    };
+    let called = matches!(kind, "function" | "method");
+    // A module of Ruby is a type without instances.
+    let is_type = matches!(
+        kind,
+        "class" | "struct" | "interface" | "enum" | "trait" | "protocol" | "type_alias" | "union"
+    ) || kind == "module" && hit.node["language"] == "ruby";
+    let kind = match site["referenceKind"].as_str() {
+        Some("calls") if called => "calls",
+        Some("calls" | "instantiates") if matches!(kind, "class" | "struct") => "instantiates",
+        Some("decorates") if is_type => "decorates",
+        Some("imports") if called || is_type || kind == "file" => "imports",
+        // The links to values and modules are left out to keep the graph small.
+        _ if called || is_type => "references",
+        _ => return,
+    };
+    let mut source = "";
+    let mut line = None;
+    for part in site["at"].as_array().into_iter().flatten() {
+        if let Some(id) = part.as_str() {
+            source = id;
+            continue;
+        }
+        let Some(number) = part.as_u64() else {
+            continue;
+        };
+        let Some(row) = line.take() else {
+            line = Some(number);
+            continue;
+        };
+        if seen.insert((source.to_owned(), target.to_owned(), row)) {
+            out.push(json!({
+                "source": source, "target": target, "kind": kind, "line": row, "column": number,
+                "metadata": {"confidence": hit.confidence, "resolvedBy": hit.strategy}
+            }));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

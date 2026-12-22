@@ -235,9 +235,14 @@ impl Catalog {
     /// Uses at the commit that lead to no symbol of this repository. Most
     /// of them belong to libraries or the language itself.
     pub fn unlinked(&self) -> Result<usize> {
-        self.snapshot
-            .base
-            .query(|db| db.query_row("SELECT count(*) FROM unresolved_refs", [], |r| r.get(0)))
+        self.snapshot.base.query(|db| {
+            db.query_row(
+                "SELECT (SELECT count(*) FROM unresolved_refs)
+                        - (SELECT count(*) FROM unresolved_refs WHERE reference_name=?)",
+                [freecg_extraction::resolve::RUN_TIME_NAME],
+                |r| r.get(0),
+            )
+        })
     }
 
     pub fn totals(&self) -> Result<Totals> {

@@ -106,7 +106,7 @@ const EDITS: u64 = 60;
 
 /// Note what the index of this clone holds now, for the dashboard. Counting
 /// takes a moment in a large repository, so an unchanged index is skipped.
-pub fn summarize(cache: &Path, git: &GitIdentity, head: &str, catalog: &Catalog) {
+pub fn summarize(cache: &Path, git: &GitIdentity, head: &str, catalog: &Catalog, run_time: usize) {
     let Ok(dir) = child(cache, REPOSITORIES, true) else {
         return;
     };
@@ -136,7 +136,7 @@ pub fn summarize(cache: &Path, git: &GitIdentity, head: &str, catalog: &Catalog)
         "files": catalog.files().len(), "symbols": totals.nodes,
         "relationships": totals.edges, "languages": languages,
         "incomplete": catalog.snapshot().degraded.len(),
-        "unlinked": catalog.unlinked().unwrap_or(0)}});
+        "unlinked": catalog.unlinked().unwrap_or(0), "run_time": run_time}});
     // Another process may read or write the note at the same time.
     let part = dir.join(format!("{name}.{}.part", process::id()));
     if fs::write(&part, text.to_string()).is_ok() && fs::rename(&part, &file).is_err() {
