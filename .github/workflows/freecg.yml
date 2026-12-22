@@ -28,6 +28,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
+          cache: npm
       - run: python baseline/verify.py baseline/evidence
       - run: npm ci --no-audit --no-fund
       - run: npm run build
@@ -43,12 +44,23 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
+    env:
+      # Nothing here uses a debugger. Without its data, builds and the cache are smaller.
+      CARGO_PROFILE_DEV_DEBUG: '0'
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal --component clippy
+      - run: rustup default stable
+      # Keeps the compiled dependencies, for one compiler version and one lock file.
+      # Our own crates are always built. Only main and manual runs write it, so pull requests
+      # cannot fill it or change what main uses. The release workflow has no cache.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: rust
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
       - run: cargo +stable clippy --manifest-path rust/Cargo.toml --locked --workspace --all-features --all-targets -- -D warnings
       - run: >-
           cargo +stable test --manifest-path codegraph-kernel/Cargo.toml --locked --no-default-features --lib tsjs:: --target-dir rust/target
@@ -57,10 +69,16 @@ jobs:
         if: runner.os == 'Windows'
         with:
           node-version: '26'
+          cache: npm
       - uses: actions/setup-python@v5
         if: runner.os == 'Windows'
         with:
           python-version: '3.13'
+      # One build for all steps below. Other sets of packages or features would
+      # compile the same crates again.
+      - name: Build the release programs
+        if: runner.os == 'Windows'
+        run: cargo +stable build --manifest-path rust/Cargo.toml --release --locked --workspace --all-features --bins --examples
       - name: Check extraction and resolution against TypeScript
         if: runner.os == 'Windows'
         shell: pwsh
@@ -68,8 +86,6 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           npm ci --no-audit --no-fund
           npm run build
-          cargo +stable build --manifest-path rust/Cargo.toml --release --locked -p freecg-extraction -p freecg-overlay --all-features --examples
-          cargo +stable build --manifest-path rust/Cargo.toml --release --locked -p freecg-cli
           node baseline/decode.cjs --fallback
           node --test baseline/field-audit/index.test.cjs baseline/import-audit/index.test.cjs baseline/call-analysis/index.test.cjs
           node baseline/source-parity.cjs
@@ -88,8 +104,6 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           python -m pip install psutil==7.2.2
           npm install --prefix node_modules/.pgtest --ignore-scripts --no-audit --no-fund '@embedded-postgres/windows-x64@17.12.0-beta.19' pg@8.23.1
-          cargo +stable build --manifest-path rust/Cargo.toml --release --locked -p freecg-postgres --example check
-          cargo +stable build --manifest-path rust/Cargo.toml --release --locked -p freecg-server -p freecg-sync -p freecg-cli --all-features --bins
           python baseline/replay.py baseline/run-sqlite
           python baseline/verify.py baseline/run-sqlite baseline/evidence
           python baseline/replay.py baseline/run-language --language
