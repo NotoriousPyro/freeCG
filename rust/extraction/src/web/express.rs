@@ -7,8 +7,8 @@
 
 //! `app.get('/path', …)` routes of Express, Fastify, Koa and hapi.
 use super::{bound, id, identifier, node, site, text, Import, Out, Place, Text};
+use crate::value::json;
 use regex::Regex;
-use serde_json::json;
 use std::{collections::BTreeMap, sync::LazyLock};
 
 static HEAD: LazyLock<Regex> = LazyLock::new(|| {

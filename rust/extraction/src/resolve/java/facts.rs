@@ -10,7 +10,7 @@
 //! to each other by index. They are stored as `file["jvm"]`, because resolution
 //! sees no source. Sites get `jvm`, the row that they name.
 
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::HashMap;
 use tree_sitter::Node;
 
@@ -250,7 +250,7 @@ impl Facts {
         let rows = self.rows.iter().map(|row| {
             let mut all = vec![json!(OPS[row.op as usize].1), json!(row.name)];
             all.extend(row.at.iter().map(|&n| json!(n)));
-            Value::Array(all)
+            Value::Array(Box::new(all))
         });
         let scopes = self.scopes.iter().map(|s| {
             let imports = s

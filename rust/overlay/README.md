@@ -41,9 +41,34 @@ There is no automatic eviction of old baseline or extraction records.
 The extraction cache is keyed by clone, configuration, path and bytes.
 A rename may require fresh extraction because paths enter symbol IDs.
 Git enumeration and source hashing still scan the selected inventory.
-A changed snapshot rebuilds resolution across the decoded files, then
-compares the full graph. No incremental latency or memory advantage is
-established. This implementation materializes both adjacency directions.
+
+## After an edit
+
+An open `Checkout` keeps the decoded files of its last view, so the next one
+parses only what changed. All references are then resolved again, on several
+threads. No link is carried over from an earlier view. A new declaration can
+change links in files that never named it, so there is nothing to invalidate.
+
+The new graph is compared with digests of the baseline: one per node, and one
+sum per edge list. Lists have a total order, so equal sums mean equal lists.
+Only what differs is written. The baseline is read once per process, at the
+first edit. This and decoding all files make that edit slower than later ones.
+The decoded files stay in memory. For VS Code (17,000 files) that is about
+1.3 GB after the first edit, and nothing before it.
+
+A second scan runs next to the work and must find the inventory of the first.
+Content is only used if it has the digest of that inventory.
+
+`tests/incremental.rs` applies random edits to a small repository and compares
+every view with a fresh index. For real repositories run
+
+```powershell
+cargo build --release --manifest-path rust/Cargo.toml -p freecg-overlay --all-features --example differential
+python baseline/differential.py rust/target/release/examples/differential.exe SCRATCH --steps 150 REPO...
+```
+
+It edits a checkout and a linked worktree with one cache, restarts, switches
+commits and lets a second reader open the same checkout at the same time.
 
 The native bootstrap uses schema.sql version 1 and zero timestamps for Git
 objects. It supports graph reads and the schema's FTS triggers. It does

@@ -21,7 +21,7 @@
 //! - A bare `Foo;` is not a call. A bare `Foo.Bar;` is one in routine and
 //!   `begin` blocks, but not directly in an `initialization` section.
 
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -986,7 +986,7 @@ mod tests {
             .iter()
             .map(|n| match &n[key] {
                 Value::Null => "-".to_string(),
-                Value::String(text) => text.clone(),
+                Value::Text(text) => text.as_str().to_owned(),
                 other => other.to_string(),
             })
             .collect();

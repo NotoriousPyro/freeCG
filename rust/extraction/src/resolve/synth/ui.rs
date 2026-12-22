@@ -12,7 +12,7 @@ use super::text::{end, get, is, re, start, Source, CALLABLE};
 use super::{
     calls, declared, edge, id, list, single, site, Facts, Groups, Model, Name, FANOUT, FUNCTIONS,
 };
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::{HashMap, HashSet};
 
 const CHILDREN: usize = 30;

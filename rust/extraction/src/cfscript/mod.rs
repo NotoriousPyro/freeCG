@@ -18,7 +18,7 @@
 //! The reference shares its variable handling with JavaScript, so its React,
 //! RTK Query, Vuex and Pinia rules apply to CFScript and are kept.
 
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use sha2::{Digest, Sha256};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tree_sitter::Node;
@@ -1171,7 +1171,7 @@ mod tests {
                 let present = keys
                     .iter()
                     .filter_map(|key| Some((key.to_string(), node.get(*key)?.clone())));
-                Value::Object(present.collect())
+                Value::from(present.collect::<crate::value::Map>())
             })
             .collect();
         assert_eq!(actual, expected, "{source}");

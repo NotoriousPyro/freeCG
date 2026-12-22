@@ -9,7 +9,7 @@
 
 use super::text::{closing, end, get, is, re, start, Source};
 use super::{calls, id, single, site, Facts, Groups, Model, Name};
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::{HashMap, HashSet};
 
 const TARGETS: usize = 80;

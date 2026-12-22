@@ -7,7 +7,7 @@
 //! Types, supertypes, members and names of all JVM sources in a snapshot.
 
 use super::facts::{Facts, Import, Member, Row, Scope, Type};
-use serde_json::Value;
+use crate::value::Value;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};

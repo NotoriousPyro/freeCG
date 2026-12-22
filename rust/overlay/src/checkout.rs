@@ -6,10 +6,21 @@
 
 //! Experimental local native source slice. Only the extraction
 //! cache is shared by writers. Every checkout has its own WAL database.
-use super::{check, key, populate, projection::NativeGraph, storage, Digests, OverlayReader};
+use super::{
+    check, create_delta, key,
+    projection::{
+        delta::{changes, Baseline, Change},
+        NativeGraph,
+    },
+    storage, OverlayReader,
+};
 use freecg_contracts::{Direction, Error, Id, Reader, Result, View};
 use freecg_csr::{Layer, Usage};
 pub use freecg_extraction::local::Extractor;
+use freecg_extraction::{
+    files::{Doc, Files},
+    value::Value as Facts,
+};
 use freecg_sqlite::SqliteReader;
 use freecg_worktrees::{
     cache::{self, Inventory, Pin},
@@ -17,7 +28,7 @@ use freecg_worktrees::{
     inventory::Project,
     GitIdentity, Status,
 };
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -44,7 +55,16 @@ pub struct Checkout {
     csr: Option<Arc<Layer<SqliteReader>>>,
     private: PathBuf,
     seen: Mutex<inventory::Seen>,
-    known: OnceLock<Digests>,
+    known: OnceLock<Baseline>,
+    /// The decoded files of the last view that needed them. The next one
+    /// decodes only what changed since.
+    warm: Mutex<Warm>,
+}
+
+#[derive(Default)]
+struct Warm {
+    files: Inventory,
+    decoded: Files,
 }
 
 pub struct Snapshot {
@@ -53,7 +73,6 @@ pub struct Snapshot {
     pub reused: bool,
     /// A damaged private database forced an in-memory rebuild.
     pub volatile: bool,
-    pub ids: Vec<Id>,
     /// Files with incomplete results in this view, with the reason.
     pub degraded: BTreeMap<String, String>,
     /// Content digests of every indexed file in this view.
@@ -63,6 +82,8 @@ pub struct Snapshot {
     pub(crate) overlay: Option<OverlayReader<'static>>,
     /// Set if no checkout holds the baseline.
     pub(crate) _pin: Option<Pin>,
+    /// Only for a graph that came with its IDs.
+    pub(crate) ids: OnceLock<Vec<Id>>,
 }
 
 fn open_base(pin: &Pin) -> Result<SqliteReader> {
@@ -84,14 +105,41 @@ impl Snapshot {
             changed: Vec::new(),
             reused: true,
             volatile: false,
-            ids,
             degraded: BTreeMap::new(),
             files,
             base: Arc::new(base),
             csr: None,
             overlay: None,
             _pin: None,
+            ids: ids.into(),
         }
+    }
+
+    /// Every node ID of this view, in order.
+    pub fn ids(&self, cancel: &AtomicBool) -> Result<Vec<Id>> {
+        if let Some(ids) = self.ids.get() {
+            return Ok(ids.clone());
+        }
+        let base = self.base.ids(cancel)?;
+        let Some(overlay) = &self.overlay else {
+            return Ok(base);
+        };
+        let mut ids: BTreeSet<_> = base.into_iter().collect();
+        let db = overlay.db.lock().map_err(storage)?;
+        let mut stmt = db
+            .prepare("SELECT id,value='null' FROM delta WHERE slot=0")
+            .map_err(storage)?;
+        let mut rows = stmt.query([]).map_err(storage)?;
+        while let Some(row) = rows.next().map_err(storage)? {
+            check(cancel)?;
+            let id: String = row.get(0).map_err(storage)?;
+            if row.get::<_, bool>(1).map_err(storage)? {
+                ids.remove(&id);
+            } else {
+                ids.insert(id);
+            }
+        }
+        Ok(ids.into_iter().collect())
     }
 
     pub fn reader(&self) -> &dyn Reader {
@@ -164,6 +212,17 @@ fn seal(db: &Connection, view: &View, cancel: &AtomicBool) -> Result<String> {
     Ok(format!("{:x}", digest.finalize()))
 }
 
+fn insert(db: &Connection, rows: &[Change], cancel: &AtomicBool) -> Result<()> {
+    let mut insert = db
+        .prepare("INSERT INTO delta VALUES(?,?,?)")
+        .map_err(storage)?;
+    for (id, slot, text) in rows {
+        check(cancel)?;
+        insert.execute(params![id, slot, text]).map_err(storage)?;
+    }
+    Ok(())
+}
+
 mod bootstrap;
 mod compiler;
 pub use bootstrap::{bootstrap, bootstrap_scip, bootstrap_with, committed};
@@ -226,15 +285,16 @@ fn utf8<'a>(extractor: &Extractor, bytes: &'a [u8]) -> Result<Cow<'a, str>> {
 struct Job {
     path: String,
     expected: String,
-    cached: Option<(String, String)>,
 }
 
 struct Fresh {
     text: String,
+    checksum: String,
     degraded: Option<String>,
 }
 
-type Decoded = Result<(Value, Option<Fresh>)>;
+type Batch = Vec<(String, Arc<Doc>)>;
+type Decoded = Result<(Arc<Doc>, Option<Fresh>)>;
 
 /// Everything except the cache database, so that files can run in parallel.
 fn decode(
@@ -242,16 +302,17 @@ fn decode(
     project: &Project,
     k: &str,
     job: &Job,
+    cached: Option<(String, String)>,
     content: impl FnOnce() -> Result<Vec<u8>>,
 ) -> Decoded {
-    let Job { path, expected, .. } = job;
+    let Job { path, expected } = job;
     let source = || {
         let bytes = content()?;
         inventory::matching(bytes, expected).ok_or(Error::Conflict)
     };
-    if let Some((text, sum)) = &job.cached {
+    if let Some((text, sum)) = &cached {
         if hash(format!("{k}{text}")) == *sum {
-            if let Ok(mut data) = serde_json::from_str(text) {
+            if let Ok(mut data) = Facts::parse(text) {
                 // Terraform defaults are input data. Rebuild transient hints
                 // from verified bytes instead of storing them in extracts.
                 if project.language(path) == Some("terraform") {
@@ -259,7 +320,7 @@ fn decode(
                     let source = utf8(extractor, &bytes)?;
                     freecg_extraction::resolve::annotate_terraform(&mut data, &source);
                 }
-                return Ok((data, None));
+                return Ok((Arc::new(data.into()), None));
             }
         }
     }
@@ -283,14 +344,26 @@ fn decode(
     if lossy {
         data["degraded"] = "not valid UTF-8".into();
     }
+    let text = serde_json::to_string(&data).map_err(storage)?;
     let fresh = Fresh {
-        text: serde_json::to_string(&data).map_err(storage)?,
+        checksum: hash(format!("{k}{text}")),
+        text,
         degraded: data["degraded"].as_str().map(str::to_owned),
     };
     if lang == "terraform" {
         freecg_extraction::resolve::annotate_terraform(&mut data, source);
     }
-    Ok((data, Some(fresh)))
+    Ok((Arc::new(data.packed().into()), Some(fresh)))
+}
+
+/// The cached text of a file and its checksum.
+fn stored(db: &Connection, k: &str) -> Result<Option<(String, String)>> {
+    db.prepare_cached("SELECT data,checksum FROM extracts WHERE k=?")
+        .and_then(|mut stmt| {
+            stmt.query_row([k], |r| Ok((r.get(0)?, r.get(1)?)))
+                .optional()
+        })
+        .map_err(storage)
 }
 
 /// Decode a batch in parallel, then store new results in one transaction.
@@ -303,33 +376,29 @@ fn decode_batch(
     batch: Vec<(String, String)>,
     content: &(dyn Fn(usize, &str) -> Result<Vec<u8>> + Sync),
     cancel: &AtomicBool,
-) -> Result<(Vec<(String, Value)>, usize)> {
+) -> Result<(Batch, usize)> {
     // Deeply nested sources recurse far beyond the default stack of a thread.
     const STACK: usize = 64 * 1024 * 1024;
-    let mut jobs = Vec::with_capacity(batch.len());
-    for (path, expected) in batch {
-        let k = extract_key(extraction_key, &path, &expected);
-        let cached = db
-            .prepare_cached("SELECT data,checksum FROM extracts WHERE k=?")
-            .map_err(storage)?
-            .query_row([&k], |r| Ok((r.get(0)?, r.get(1)?)))
-            .optional()
-            .map_err(storage)?;
-        jobs.push((
-            k,
-            Job {
-                path,
-                expected,
-                cached,
-            },
-        ));
-    }
+    let jobs: Vec<_> = batch
+        .into_iter()
+        .map(|(path, expected)| {
+            let k = extract_key(extraction_key, &path, &expected);
+            (k, Job { path, expected })
+        })
+        .collect();
+    // One connection reads far slower than several threads decode.
+    let source = db.path().map(PathBuf::from).filter(|_| jobs.len() > 16);
+    let shared = Mutex::new(&mut *db);
+    let shared = |k: &str| {
+        let db = shared.lock().map_err(storage)?;
+        stored(&db, k)
+    };
     // The reference adapter starts a process per file. Keep those sequential.
     let threads = match extractor {
         Extractor::Local { .. } => 1,
         _ => std::thread::available_parallelism()
             .map_or(1, |n| n.get())
-            .min(8)
+            .min(16)
             .min(jobs.len()),
     };
     let next = AtomicUsize::new(0);
@@ -337,17 +406,33 @@ fn decode_batch(
     std::thread::scope(|scope| -> Result<()> {
         let mut workers = Vec::new();
         for _ in 0..threads {
-            let work = || loop {
-                let i = next.fetch_add(1, Ordering::Relaxed);
-                let Some((k, job)) = jobs.get(i) else { break };
-                let result = check(cancel)
-                    .and_then(|_| decode(extractor, project, k, job, || content(i, &job.path)));
-                let failed = result.is_err();
-                if let Ok(mut slots) = results.lock() {
-                    slots[i] = Some(result);
-                }
-                if failed {
-                    next.store(jobs.len(), Ordering::Relaxed);
+            let work = || {
+                let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
+                let open = |path: &PathBuf| {
+                    let db = Connection::open_with_flags(path, flags).ok()?;
+                    // A row spans many pages, and each would be one call.
+                    db.pragma_update(None, "mmap_size", i64::from(i32::MAX))
+                        .ok()?;
+                    Some(db)
+                };
+                let own = source.as_ref().and_then(open);
+                let cached = |k: &str| match &own {
+                    Some(db) => stored(db, k).or_else(|_| shared(k)),
+                    None => shared(k),
+                };
+                loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some((k, job)) = jobs.get(i) else { break };
+                    let result = check(cancel).and_then(|_| cached(k)).and_then(|cached| {
+                        decode(extractor, project, k, job, cached, || content(i, &job.path))
+                    });
+                    let failed = result.is_err();
+                    if let Ok(mut slots) = results.lock() {
+                        slots[i] = Some(result);
+                    }
+                    if failed {
+                        next.store(jobs.len(), Ordering::Relaxed);
+                    }
                 }
             };
             workers.push(
@@ -374,11 +459,16 @@ fn decode_batch(
     let mut parsed = 0;
     for ((k, job), result) in jobs.into_iter().zip(results) {
         let (data, fresh) = result.ok_or(Error::Unsupported)??;
-        if let Some(Fresh { text, degraded }) = fresh {
+        if let Some(Fresh {
+            text,
+            checksum,
+            degraded,
+        }) = fresh
+        {
             parsed += 1;
             tx.prepare_cached("INSERT OR REPLACE INTO extracts VALUES(?,?,?)")
                 .map_err(storage)?
-                .execute(params![k, text, hash(format!("{k}{text}"))])
+                .execute(params![k, text, checksum])
                 .map_err(storage)?;
             if let Some(reason) = degraded {
                 tx.prepare_cached("INSERT OR REPLACE INTO degraded VALUES(?,?,?,?)")
@@ -462,6 +552,7 @@ impl Checkout {
             private,
             seen: Mutex::default(),
             known: OnceLock::new(),
+            warm: Mutex::default(),
         })
     }
 
@@ -495,6 +586,7 @@ impl Checkout {
             private,
             seen: Mutex::default(),
             known: OnceLock::new(),
+            warm: Mutex::default(),
         })
     }
 
@@ -550,10 +642,14 @@ impl Checkout {
         inventory::scan_against(&now, &self.project, &self.inventory, &mut seen, cancel)
     }
 
-    /// Whether the checkout still matches `snapshot`. After the first scan
-    /// this reads only files whose size or modification time changed.
-    pub fn unchanged(&self, snapshot: &Snapshot, cancel: &AtomicBool) -> Result<bool> {
-        Ok(self.scan(cancel)? == snapshot.files)
+    /// The current view, or `None` if the checkout still matches `snapshot`. After
+    /// the first scan this reads only files whose size or modification time changed.
+    pub fn refresh(&self, snapshot: &Snapshot, cancel: &AtomicBool) -> Result<Option<Snapshot>> {
+        let files = self.scan(cancel)?;
+        if files == snapshot.files {
+            return Ok(None);
+        }
+        self.at(files, cancel).map(Some)
     }
 
     fn verify(&self, files: &Inventory, cancel: &AtomicBool) -> Result<()> {
@@ -563,29 +659,36 @@ impl Checkout {
         Ok(())
     }
 
-    fn extract(
-        &self,
-        files: &Inventory,
-        cancel: &AtomicBool,
-    ) -> Result<(BTreeMap<String, Value>, usize)> {
-        let mut db = cache_db(&self.root, &self.git)?;
-        let mut out = BTreeMap::new();
-        let mut parsed = 0;
-        let files: Vec<_> = files.iter().map(|(p, h)| (p.clone(), h.clone())).collect();
-        for batch in files.chunks(512) {
-            let (data, count) = decode_batch(
-                &self.extractor,
-                &self.project,
-                &mut db,
-                &self.git.key.extraction,
-                batch.to_vec(),
-                &|_, path| fs::read(self.git.checkout_root.join(path)).map_err(storage),
-                cancel,
-            )?;
-            parsed += count;
-            out.extend(data);
+    /// The decoded files of a view and the number of files parsed for it.
+    fn extract(&self, files: &Inventory, cancel: &AtomicBool) -> Result<(Files, usize)> {
+        let mut warm = self.warm.lock().map_err(storage)?;
+        let stale = |path: &String| warm.files.get(path) != files.get(path);
+        let mut fresh = Vec::new();
+        for (path, digest) in files.iter().filter(|(path, _)| stale(path)) {
+            fresh.push((path.clone(), digest.clone()));
         }
-        Ok((out, parsed))
+        let gone = warm.files.keys().filter(|path| !files.contains_key(*path));
+        let mut changed: Vec<_> = gone.map(|path| (path.clone(), None)).collect();
+        let mut parsed = 0;
+        if !fresh.is_empty() {
+            let mut db = cache_db(&self.root, &self.git)?;
+            for batch in fresh.chunks(512) {
+                let (data, count) = decode_batch(
+                    &self.extractor,
+                    &self.project,
+                    &mut db,
+                    &self.git.key.extraction,
+                    batch.to_vec(),
+                    &|_, path| fs::read(self.git.checkout_root.join(path)).map_err(storage),
+                    cancel,
+                )?;
+                parsed += count;
+                changed.extend(data.into_iter().map(|(path, doc)| (path, Some(doc))));
+            }
+        }
+        warm.decoded.change(changed);
+        warm.files.clone_from(files);
+        Ok((warm.decoded.clone(), parsed))
     }
 
     /// Optional one-time cache fill for a verified clean checkout. Check the
@@ -642,11 +745,29 @@ impl Checkout {
     }
 
     pub fn sync(&self, cancel: &AtomicBool) -> Result<Snapshot> {
+        self.at(self.scan(cancel)?, cancel)
+    }
+
+    /// The view of an inventory that was just taken. A second one shows that it
+    /// is of one moment. That runs next to the work, which only reads content
+    /// with the digests of the first.
+    fn at(&self, files: Inventory, cancel: &AtomicBool) -> Result<Snapshot> {
         if !config_matches(&self.config, &self.extractor) {
             return Err(Error::WrongView);
         }
-        let files = self.scan(cancel)?;
-        let mut ids: BTreeSet<_> = self.base.ids(cancel)?.into_iter().collect();
+        std::thread::scope(|scope| {
+            let second = scope.spawn(|| self.verify(&files, cancel));
+            let verified = || second.join().map_err(|_| Error::Corrupt)?;
+            self.view(&files, verified, cancel)
+        })
+    }
+
+    fn view(
+        &self,
+        files: &Inventory,
+        verified: impl FnOnce() -> Result<()>,
+        cancel: &AtomicBool,
+    ) -> Result<Snapshot> {
         let mut changed: BTreeSet<_> = BTreeSet::new();
         for path in files.keys().chain(self.inventory.keys()) {
             if files.get(path) != self.inventory.get(path) {
@@ -654,19 +775,19 @@ impl Checkout {
             }
         }
         if changed.is_empty() {
-            self.verify(&files, cancel)?;
+            verified()?;
             return Ok(Snapshot {
                 parsed: 0,
                 reused: true,
                 volatile: false,
-                ids: ids.into_iter().collect(),
                 changed: vec![],
-                degraded: self.degraded(&files)?,
-                files,
+                degraded: self.degraded(files)?,
+                files: files.clone(),
                 base: self.base.clone(),
                 csr: self.csr.clone(),
                 overlay: None,
                 _pin: None,
+                ids: OnceLock::new(),
             });
         }
         let view = View {
@@ -685,39 +806,25 @@ impl Checkout {
         };
         let (overlay, parsed, reused, volatile) = match self.recover(&view, cancel) {
             Ok(reader) => {
-                self.verify(&files, cancel)?;
+                verified()?;
                 (reader, 0, true, false)
             }
             Err(Error::Cancelled) => return Err(Error::Cancelled),
             Err(_) => {
-                let (mut decoded, parsed) = self.extract(&files, cancel)?;
-                let (covered, links) = self.base.compiler_partition(&changed, cancel)?;
-                for path in covered {
-                    compiler::retain_imports(decoded.get_mut(&path).ok_or(Error::Corrupt)?)?;
-                }
-                let native = NativeGraph::with_compiler_edges(view.clone(), &decoded, links)?;
-                let known = match self.known.get() {
-                    Some(known) => known,
-                    None => {
-                        let base: Vec<_> = ids.iter().cloned().collect();
-                        let known = Digests::new(&*self.base, &base, cancel)?;
-                        self.known.get_or_init(|| known)
-                    }
-                };
+                let (rows, parsed) = self.changes(&view, files, &changed, cancel)?;
                 let (mut db, volatile) = writable(&self.private)?;
                 let tx = db
                     .transaction_with_behavior(TransactionBehavior::Immediate)
                     .map_err(storage)?;
                 tx.execute_batch("DROP TABLE IF EXISTS manifest; DROP TABLE IF EXISTS delta; DROP TABLE IF EXISTS integrity;
                 CREATE TABLE integrity(id INTEGER PRIMARY KEY,checksum TEXT NOT NULL)").map_err(storage)?;
-                populate(&tx, self.base.view(), known, &native, &native.ids(), cancel)?;
+                create_delta(&tx, self.base.view(), &view)?;
+                insert(&tx, &rows, cancel)?;
                 let sum = seal(&tx, &view, cancel)?;
                 tx.execute("INSERT INTO integrity VALUES(1,?)", [sum])
                     .map_err(storage)?;
-                self.verify(&files, cancel)?;
+                verified()?;
                 tx.commit().map_err(storage)?;
-                // Freeing the parsed graph takes longer than writing the delta.
-                std::thread::spawn(move || drop((decoded, native)));
                 let reader = if volatile {
                     OverlayReader::pin(db, self.graph(), &view)?
                 } else {
@@ -726,33 +833,47 @@ impl Checkout {
                 (reader, parsed, false, volatile)
             }
         };
-        {
-            let db = overlay.db.lock().map_err(storage)?;
-            let mut stmt = db
-                .prepare("SELECT id,value='null' FROM delta WHERE slot=0")
-                .map_err(storage)?;
-            let mut rows = stmt.query([]).map_err(storage)?;
-            while let Some(row) = rows.next().map_err(storage)? {
-                let id: String = row.get(0).map_err(storage)?;
-                if row.get::<_, bool>(1).map_err(storage)? {
-                    ids.remove(&id);
-                } else {
-                    ids.insert(id);
-                }
-            }
-        }
+
         Ok(Snapshot {
             parsed,
             reused,
             volatile,
-            ids: ids.into_iter().collect(),
             changed: changed.into_iter().collect(),
-            degraded: self.degraded(&files)?,
-            files,
+            degraded: self.degraded(files)?,
+            files: files.clone(),
             base: self.base.clone(),
             csr: self.csr.clone(),
             overlay: Some(overlay),
             _pin: None,
+            ids: OnceLock::new(),
+        })
+    }
+
+    /// What the private database of a view holds, and the number of files parsed.
+    fn changes(
+        &self,
+        view: &View,
+        files: &Inventory,
+        changed: &BTreeSet<String>,
+        cancel: &AtomicBool,
+    ) -> Result<(Vec<Change>, usize)> {
+        let (covered, links) = self.base.compiler_partition(changed, cancel)?;
+        std::thread::scope(|scope| {
+            // Only the first edit has to read the baseline. The rest can go on.
+            let read = || Baseline::read(&self.base, cancel);
+            let reading = (self.known.get().is_none()).then(|| scope.spawn(read));
+            let (mut decoded, parsed) = self.extract(files, cancel)?;
+            for path in covered {
+                compiler::retain_imports(decoded.get_mut(&path).ok_or(Error::Corrupt)?)?;
+            }
+            let native = NativeGraph::with_compiler_edges(view.clone(), &decoded, links)?;
+            if let Some(reading) = reading {
+                let known = reading.join().map_err(|_| Error::Corrupt)??;
+                self.known.get_or_init(|| known);
+            }
+            let rows = changes(self.known.get().ok_or(Error::Corrupt)?, &native, cancel)?;
+            native.discard();
+            Ok((rows, parsed))
         })
     }
 }

@@ -6,10 +6,11 @@
 // https://opensource.org/licenses/MIT.
 
 mod shape;
-pub(super) use shape::Shapes;
+pub(super) use shape::{ambient, Shapes};
 
 use super::{Hit, Names};
-use serde_json::Value;
+use crate::{files::FastMap, value::Value};
+use std::{cmp::Reverse, collections::BTreeMap};
 
 pub(super) fn choose<'a>(
     names: &Names<'a>,
@@ -78,41 +79,79 @@ pub(super) fn choose<'a>(
     None
 }
 
-// Keep legacy scores when a declared factory return independently
-// verifies the target. A score alone must never authorize a link.
-pub(super) fn corroborated(
-    names: &Names<'_>,
-    path: &str,
-    lang: &str,
-    receiver: &str,
-    method: &str,
-    verified: &Value,
-) -> Option<f64> {
-    let candidates = names.get(method)?;
-    if candidates.len() > 500 {
-        return None;
-    }
-    let mut methods = candidates
-        .iter()
-        .copied()
-        .filter(|n| n["kind"] == "method" && n["language"] == lang);
-    let first = methods.next()?;
-    if methods.clone().next().is_none() {
-        return std::ptr::eq(first, verified).then_some(0.7);
-    }
-    let wanted = words(receiver);
-    let mut best = None;
-    let mut rank = (0, false);
-    for node in std::iter::once(first).chain(methods) {
-        let available = words(node["qualifiedName"].as_str()?);
-        let overlap = wanted.iter().filter(|w| available.contains(w)).count();
-        let score = (overlap, node["filePath"] == path);
-        if overlap > 0 && score > rank {
-            best = Some(node);
-            rank = score;
+/// Methods with one name in one language, by the words of their qualified name.
+struct Pool<'a> {
+    methods: Vec<&'a Value>,
+    words: FastMap<String, Vec<usize>>,
+}
+
+impl<'a> Pool<'a> {
+    fn new(candidates: &[&'a Value], lang: &str) -> Option<Self> {
+        if candidates.len() > 500 {
+            return None;
         }
+        let methods = candidates
+            .iter()
+            .copied()
+            .filter(|n| n["kind"] == "method" && n["language"] == lang)
+            .collect();
+        let mut pool = Self {
+            methods,
+            words: FastMap::default(),
+        };
+        if pool.methods.len() > 1 {
+            for (i, node) in pool.methods.iter().enumerate() {
+                for word in words(node["qualifiedName"].as_str()?) {
+                    let found = pool.words.entry(word).or_default();
+                    if found.last() != Some(&i) {
+                        found.push(i);
+                    }
+                }
+            }
+        }
+        Some(pool)
     }
-    std::ptr::eq(best?, verified).then_some(0.65)
+}
+
+/// Method pools that calls with an ambiguous name have needed.
+#[derive(Default)]
+pub(super) struct Words<'a>(FastMap<(&'a str, &'a str), Option<Pool<'a>>>);
+
+impl<'a> Words<'a> {
+    // Keep legacy scores when a declared factory return independently
+    // verifies the target. A score alone must never authorize a link.
+    pub(super) fn corroborated(
+        &mut self,
+        names: &Names<'a>,
+        path: &str,
+        lang: &'a str,
+        receiver: &str,
+        method: &str,
+        verified: &Value,
+    ) -> Option<f64> {
+        let (name, candidates) = names.get_key_value(method)?;
+        let pool = self
+            .0
+            .entry((name, lang))
+            .or_insert_with(|| Pool::new(candidates, lang))
+            .as_ref()?;
+        if let [only] = pool.methods.as_slice() {
+            return std::ptr::eq(*only, verified).then_some(0.7);
+        }
+        let mut overlap = BTreeMap::new();
+        for word in words(receiver) {
+            for i in pool.words.get(&word).into_iter().flatten() {
+                *overlap.entry(*i).or_insert(0) += 1;
+            }
+        }
+        // The first of the best candidates in lookup order.
+        let score = |(i, overlap): &(usize, i32)| {
+            let node = pool.methods[*i];
+            (*overlap, node["filePath"] == path, Reverse(*i))
+        };
+        let (best, _) = overlap.into_iter().max_by_key(score)?;
+        std::ptr::eq(pool.methods[best], verified).then_some(0.65)
+    }
 }
 
 fn words(name: &str) -> Vec<String> {
@@ -142,7 +181,7 @@ fn words(name: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use crate::value::json;
 
     fn save(file: &str, owner: &str, language: &str) -> Value {
         json!({"kind":"method", "name":"save", "filePath":file, "language":language,
@@ -154,7 +193,7 @@ mod tests {
         let class = json!({"kind":"class","language":"typescript","filePath":"a.ts","name":"User"});
         let other = save("a.ts", "SuperUser", "typescript");
         let user = save("a.ts", "User", "typescript");
-        let names = Names::from([("User", vec![&class]), ("save", vec![&other, &user])]);
+        let names = Names::from_iter([("User", vec![&class]), ("save", vec![&other, &user])]);
         for (receiver, strategy, confidence) in [
             ("User", "qualified-name", 0.85),
             ("user", "instance-method", 0.8),
@@ -169,9 +208,9 @@ mod tests {
     fn bare_method_names_and_partial_word_overlap_are_insufficient() {
         let cache = save("cache.ts", "UserCache", "typescript");
         let store = save("store.ts", "UserStore", "typescript");
-        let mut names = Names::from([("save", vec![&cache])]);
+        let mut names = Names::from_iter([("save", vec![&cache])]);
         assert!(choose(&names, "caller.ts", "typescript", "other", "save").is_none());
-        names.get_mut("save").unwrap().push(&store);
+        names.slot("save").push(&store);
         assert!(choose(&names, "store.ts", "typescript", "user", "save").is_none());
     }
 }

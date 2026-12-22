@@ -8,8 +8,10 @@
 //! Factory call sites store a callee, never the inferred target. Rebind the
 //! return declaration against the current snapshot on every resolution.
 use super::{forward, identifier, nodes, quoted, script_module, unique, Hit, Names};
-use serde_json::{json, Value};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use crate::files::{FastMap, FastSet};
+use crate::value::{json, Value};
+use std::collections::BTreeMap;
+use std::rc::Rc;
 
 pub fn annotate_factories(file: &mut Value, hints: Vec<codegraph_kernel::FactorySite>) {
     if hints.is_empty() {
@@ -18,8 +20,8 @@ pub fn annotate_factories(file: &mut Value, hints: Vec<codegraph_kernel::Factory
     let mut map: BTreeMap<_, Vec<_>> = BTreeMap::new();
     // One position and name can denote two calls, as in a.f().f().
     let mut shapes: BTreeMap<_, &str> = BTreeMap::new();
-    let mut types = serde_json::Map::new();
-    let mut spaces = serde_json::Map::new();
+    let mut types = crate::value::Map::new();
+    let mut spaces = crate::value::Map::new();
     for (l, c, r, callee, awaited, module, nested) in &hints {
         if let (0, Some(end)) = (*l, nested) {
             let lines = spaces.entry(r.as_str()).or_insert_with(|| json!([]));
@@ -101,22 +103,21 @@ pub(super) fn class<'a>(
     name: &str,
     lang: &str,
 ) -> Option<(&'a Value, &'a str)> {
-    let mut local = nodes(file)
-        .filter(|n| n["qualifiedName"] == name && n["kind"] == "class")
+    let outline = files.outline(file);
+    let mut local = outline
+        .named(file, name)
+        .filter(|n| n["kind"] == "class")
         .peekable();
     if local.peek().is_some() {
         return Some((file, unique(local)?["name"].as_str()?));
     }
-    let path = nodes(file).find(|n| n["kind"] == "file")?["filePath"].as_str()?;
-    let (import, original, default) = unique(
-        nodes(file)
-            .filter(|n| n["kind"] == "import")
-            .filter_map(|n| {
-                let (original, mode) = super::named_binding(n, name)?;
-                let default = matches!(mode, super::Binding::Default | super::Binding::DefaultType);
-                (mode != super::Binding::Namespace).then_some((n, original, default))
-            }),
+    let path = outline.file(file)?["filePath"].as_str()?;
+    let (import, original, mode) = unique(
+        outline
+            .bound(file, name)
+            .filter(|(.., mode)| *mode != super::Binding::Namespace),
     )?;
+    let default = matches!(mode, super::Binding::Default | super::Binding::DefaultType);
     let module = script_module(files, path, import["name"].as_str()?, lang)?;
     let original = if default {
         module["defaultExport"].as_str()?
@@ -169,93 +170,108 @@ fn declared_result(node: &Value, awaited: bool) -> Option<(Option<&str>, &str)> 
     (identifier(ty) && ty != "null").then_some((None, ty))
 }
 
-/// Superclass names by file, read only for files that a check reaches.
+type Class<'a> = (*const Value, &'a str);
+
+/// Classes above one class.
 #[derive(Default)]
-pub(super) struct Parents<'a>(HashMap<*const Value, Vec<(&'a str, &'a str)>>);
+struct Reach<'a> {
+    classes: FastSet<Class<'a>>,
+    /// A parent that cannot be bound but shares a project name.
+    uncertain: bool,
+}
 
-impl<'a> Parents<'a> {
-    pub(super) fn of(&mut self, file: &'a Value, name: &str) -> Vec<&'a str> {
-        let clauses = self.0.entry(std::ptr::from_ref(file)).or_insert_with(|| {
-            file["unresolvedReferences"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter(|r| r["referenceKind"] == "extends")
-                .filter_map(|r| {
-                    let class =
-                        nodes(file).find(|n| n["kind"] == "class" && n["id"] == r["fromNodeId"])?;
-                    Some((
-                        class["qualifiedName"].as_str()?,
-                        r["referenceName"].as_str()?,
-                    ))
-                })
-                .collect()
-        });
-        clauses
-            .iter()
-            .filter(|(class, _)| *class == name)
-            .map(|(_, parent)| *parent)
-            .collect()
-    }
+/// Classes above the owners of all methods with one name.
+#[derive(Default)]
+struct Above<'a> {
+    classes: FastMap<Class<'a>, usize>,
+    uncertain: usize,
+}
 
-    /// Whether a class can inherit from an owner. A parent that cannot be
-    /// bound but shares a project name stays uncertain.
-    fn derives(
+/// Which methods a derived class can replace.
+#[derive(Default)]
+pub(super) struct Overrides<'a> {
+    reach: FastMap<(Class<'a>, &'a str), Rc<Reach<'a>>>,
+    above: FastMap<(&'a str, &'a str), Rc<Above<'a>>>,
+}
+
+impl<'a> Overrides<'a> {
+    fn reach(
         &mut self,
         names: &Names<'a>,
         files: &'a super::Files,
-        lang: &str,
+        lang: &'a str,
         start: (&'a Value, &'a str),
-        owner: (&'a Value, &str),
-    ) -> bool {
+    ) -> Rc<Reach<'a>> {
+        let key = ((std::ptr::from_ref(start.0), start.1), lang);
+        if let Some(known) = self.reach.get(&key) {
+            return known.clone();
+        }
+        let mut reach = Reach::default();
         let mut pending = vec![start];
-        let mut visited = BTreeSet::new();
+        let mut visited = FastSet::default();
         while let Some((file, name)) = pending.pop() {
             if !visited.insert((std::ptr::from_ref(file), name)) {
                 continue;
             }
-            for parent in self.of(file, name) {
+            for parent in files.outline(file).parents(file, name) {
                 match class(files, file, parent, lang) {
                     Some((provider, name)) => {
-                        if std::ptr::eq(provider, owner.0) && name == owner.1 {
-                            return true;
-                        }
+                        reach.classes.insert((std::ptr::from_ref(provider), name));
                         pending.push((provider, name));
                     }
-                    None if names.contains_key(parent) => return true,
-                    None => (),
+                    None => reach.uncertain |= names.contains_key(parent),
                 }
             }
         }
-        false
+        let reach = Rc::new(reach);
+        self.reach.insert(key, reach.clone());
+        reach
     }
 
     /// A runtime check can narrow a declared type to a derived class. If one
-    /// of them overrides the method, the declaration alone is insufficient.
+    /// of them overrides the method, the declaration alone is insufficient. A
+    /// class with an uncertain parent can derive from any other.
     pub(super) fn overridden(
         &mut self,
         names: &Names<'a>,
         files: &'a super::Files,
-        lang: &str,
-        method: &Value,
+        lang: &'a str,
+        method: &'a Value,
     ) -> bool {
         let owner = |n: &'a Value| {
             let file = files.get(n["filePath"].as_str()?)?;
             Some((file, n["qualifiedName"].as_str()?.rsplit_once("::")?.0))
         };
-        let candidates = method["name"].as_str().and_then(|name| names.get(name));
-        let Some(&chosen) = candidates.and_then(|c| c.iter().find(|n| std::ptr::eq(**n, method)))
-        else {
+        let (Some(name), Some(target)) = (method["name"].as_str(), owner(method)) else {
             return true;
         };
-        let Some(target) = owner(chosen) else {
+        let Some(candidates) = names.get(name).filter(|_| super::indexed(method)) else {
             return true;
         };
-        candidates.into_iter().flatten().any(|&n| {
-            n["kind"] == "method"
-                && !std::ptr::eq(n, chosen)
-                && owner(n).is_some_and(|start| self.derives(names, files, lang, start, target))
-        })
+        let methods = |n: &&'a Value| n["kind"] == "method";
+        let above = match self.above.get(&(name, lang)) {
+            Some(known) => known.clone(),
+            None => {
+                let mut above = Above::default();
+                for start in candidates.iter().copied().filter(methods).filter_map(owner) {
+                    let reach = self.reach(names, files, lang, start);
+                    above.uncertain += usize::from(reach.uncertain);
+                    for class in &reach.classes {
+                        *above.classes.entry(*class).or_default() += 1;
+                    }
+                }
+                let above = Rc::new(above);
+                self.above.insert((name, lang), above.clone());
+                above
+            }
+        };
+        let class = (std::ptr::from_ref(target.0), target.1);
+        let mut found = above.uncertain + above.classes.get(&class).copied().unwrap_or_default();
+        if methods(&method) {
+            let own = self.reach(names, files, lang, target);
+            found -= usize::from(own.uncertain) + usize::from(own.classes.contains(&class));
+        }
+        found > 0
     }
 }
 
@@ -265,7 +281,7 @@ fn receiver_class<'a>(
     files: &'a super::Files,
     file: &'a Value,
     path: &str,
-    lang: &str,
+    lang: &'a str,
     site: &Value,
     evidence: &'a Value,
 ) -> Option<(&'a Value, &'a str)> {
@@ -275,10 +291,8 @@ fn receiver_class<'a>(
         None => None,
     };
     if let Some(name) = callee.strip_prefix("new ") {
-        if nodes(file)
-            .filter(|n| n["kind"] == "import")
-            .any(|n| super::named_binding(n, name).is_some_and(|(_, mode)| mode.type_only()))
-        {
+        let mut bound = files.outline(file).bound(file, name);
+        if bound.any(|(.., mode)| mode.type_only()) {
             return None;
         }
         return class(files, file, name, lang);
@@ -310,7 +324,10 @@ fn receiver_class<'a>(
         };
         let qualified = format!("{ty}::{member}");
         let factory = unique(
-            nodes(provider).filter(|n| n["kind"] == "method" && n["qualifiedName"] == qualified),
+            files
+                .outline(provider)
+                .named(provider, &qualified)
+                .filter(|n| n["kind"] == "method"),
         )?;
         if owner != "this" && factory["isStatic"] != true {
             return None;
@@ -323,11 +340,14 @@ fn receiver_class<'a>(
             }))?;
         (file, factory)
     } else {
-        if nodes(file).any(|n| n["kind"] == "import" && super::named_binding(n, callee).is_some()) {
+        let outline = files.outline(file);
+        if outline.bound(file, callee).next().is_some() {
             return None;
         }
         let factory = unique(
-            nodes(file).filter(|n| n["kind"] == "function" && n["qualifiedName"] == callee),
+            outline
+                .named(file, callee)
+                .filter(|n| n["kind"] == "function"),
         )?;
         (file, factory)
     };
@@ -354,11 +374,12 @@ fn receiver_class<'a>(
 }
 
 pub(super) fn resolve<'a>(
+    words: &mut super::methods::Words<'a>,
     names: &Names<'a>,
     files: &'a super::Files,
     file: &'a Value,
     path: &str,
-    lang: &str,
+    lang: &'a str,
     site: &'a Value,
 ) -> Option<Hit<'a>> {
     let (receiver, method) = site["referenceName"].as_str()?.split_once('.')?;
@@ -372,8 +393,12 @@ pub(super) fn resolve<'a>(
         }
     }
     let qualified = format!("{owner}::{method}");
-    let node =
-        unique(nodes(target).filter(|n| n["kind"] == "method" && n["qualifiedName"] == qualified))?;
+    let node = unique(
+        files
+            .outline(target)
+            .named(target, &qualified)
+            .filter(|n| n["kind"] == "method"),
+    )?;
     let callee = evidence["callee"].as_str()?;
     if (node["isStatic"] == true) != (callee == "default") {
         return None;
@@ -386,8 +411,9 @@ pub(super) fn resolve<'a>(
     }
     // Preserve the reference confidence only if its heuristic independently
     // selects this same declaration.
-    let confidence =
-        super::methods::corroborated(names, path, lang, receiver, method, node).unwrap_or(0.9);
+    let confidence = words
+        .corroborated(names, path, lang, receiver, method, node)
+        .unwrap_or(0.9);
     Some(Hit {
         node,
         strategy: "instance-method",

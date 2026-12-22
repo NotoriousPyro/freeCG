@@ -16,7 +16,7 @@ mod facts;
 
 use super::csharp::nominal::{is_type, rows, shared, text, Cand, Id, Index, Rules, Ty, Val, ANY};
 use super::{nodes, Files, Hit, Names};
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;

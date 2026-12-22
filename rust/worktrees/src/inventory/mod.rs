@@ -36,7 +36,7 @@ use crate::cache::Inventory;
 use crate::GitIdentity;
 use freecg_contracts::{Error, Result};
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
@@ -480,6 +480,60 @@ pub fn scan(git: &GitIdentity, cancel: &AtomicBool) -> Result<Inventory> {
     )
 }
 
+/// Whether the size and time of a file identify its content from now on.
+enum Stamp {
+    /// They did before, and nothing was read.
+    Same,
+    Settled(u64, SystemTime),
+    Recent,
+}
+
+/// The digests of those files that exist and are not too large.
+fn examine(
+    root: &Path,
+    names: &[String],
+    base: &Inventory,
+    seen: &HashMap<String, (u64, SystemTime, String)>,
+    cancel: &AtomicBool,
+) -> Result<Vec<(String, String, Stamp)>> {
+    let mut checked = HashSet::new();
+    let mut found = Vec::with_capacity(names.len());
+    for name in names {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Error::Cancelled);
+        }
+        let Some((full, meta)) = locate(root, name, &mut checked)? else {
+            continue;
+        };
+        if meta.len() > MAX_FILE_SIZE {
+            continue;
+        }
+        let modified = meta.modified().map_err(|e| io("source", e))?;
+        if let Some((size, time, digest)) = seen.get(name) {
+            if (*size, *time) == (meta.len(), modified) {
+                found.push((name.clone(), digest.clone(), Stamp::Same));
+                continue;
+            }
+        }
+        let read = SystemTime::now();
+        let bytes = fs::read(&full).map_err(|e| io("source", e))?;
+        let mut digest = format!("{:x}", Sha256::digest(&bytes));
+        if let Some(expected) = base.get(name).filter(|e| **e != digest) {
+            if matching(bytes, expected).is_some() {
+                digest.clone_from(expected);
+            }
+        }
+        let settled = read.duration_since(modified).is_ok_and(|d| d > SETTLED);
+        let stamp = if settled {
+            Stamp::Settled(meta.len(), modified)
+        } else {
+            Stamp::Recent
+        };
+        found.push((name.clone(), digest, stamp));
+    }
+    Ok(found)
+}
+
 /// As `scan`, but a file that differs from `base` only by CRLF line endings
 /// keeps its `base` digest. `seen` must always be used with the same `base`.
 pub fn scan_against(
@@ -518,50 +572,44 @@ pub fn scan_against(
     if !project.include.is_empty() {
         included(root, &scope, &mut stdout, cancel)?;
     }
-    let mut inventory = Inventory::new();
-    for raw in stdout.split(|b| *b == 0) {
-        if raw.is_empty() {
-            continue;
-        }
-        if cancel.load(Ordering::Relaxed) {
-            return Err(Error::Cancelled);
-        }
-        let Some(name) = classify_entry(raw, project)? else {
-            continue;
-        };
+    let mut names = BTreeSet::new();
+    for raw in stdout.split(|b| *b == 0).filter(|raw| !raw.is_empty()) {
         // Git lists a path with merge conflicts once per stage, and
         // `included` can repeat a tracked path.
-        if scope.excludes(&name) || inventory.contains_key(&name) {
-            continue;
+        if let Some(name) = classify_entry(raw, project)?.filter(|n| !scope.excludes(n)) {
+            names.insert(name);
         }
-        let Some((full, meta)) = locate(root, &name, &mut checked)? else {
-            continue;
-        };
-        if meta.len() > MAX_FILE_SIZE {
-            continue;
-        }
-        let modified = meta.modified().map_err(|e| io("source", e))?;
-        if let Some((size, time, digest)) = seen.0.get(&name) {
-            if (*size, *time) == (meta.len(), modified) {
-                inventory.insert(name, digest.clone());
-                continue;
+    }
+    let names: Vec<_> = names.into_iter().collect();
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+    // Neighbours share directories, which each thread checks once.
+    let size = names.len().div_ceil(threads).max(64);
+    let known = &seen.0;
+    let found: Vec<_> = std::thread::scope(|scope| {
+        let work = |names| examine(root, names, base, known, cancel);
+        let mut parts = names.chunks(size);
+        let first = parts.next();
+        let rest: Vec<_> = parts.map(|part| scope.spawn(move || work(part))).collect();
+        let first = first.map(work);
+        let rest = rest
+            .into_iter()
+            .map(|part| part.join().map_err(|_| Error::Corrupt)?);
+        first.into_iter().chain(rest).collect()
+    });
+    let mut inventory = Inventory::new();
+    for part in found {
+        for (name, digest, stamp) in part? {
+            match stamp {
+                Stamp::Same => {}
+                Stamp::Settled(size, time) => {
+                    seen.0.insert(name.clone(), (size, time, digest.clone()));
+                }
+                Stamp::Recent => {
+                    seen.0.remove(&name);
+                }
             }
+            inventory.insert(name, digest);
         }
-        let read = SystemTime::now();
-        let bytes = fs::read(&full).map_err(|e| io("source", e))?;
-        let mut digest = format!("{:x}", Sha256::digest(&bytes));
-        if let Some(expected) = base.get(&name).filter(|e| **e != digest) {
-            if matching(bytes, expected).is_some() {
-                digest.clone_from(expected);
-            }
-        }
-        if read.duration_since(modified).is_ok_and(|d| d > SETTLED) {
-            seen.0
-                .insert(name.clone(), (meta.len(), modified, digest.clone()));
-        } else {
-            seen.0.remove(&name);
-        }
-        inventory.insert(name, digest);
     }
     Ok(inventory)
 }

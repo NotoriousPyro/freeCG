@@ -13,8 +13,8 @@
 //! `annotate_erlang` reads the syntax tree where the reference scans stripped
 //! text, so strings are ignored and `<<A, B>>` is one argument.
 
-use super::Files;
-use serde_json::{json, Value};
+use super::{Files, Link};
+use crate::value::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 use tree_sitter::Node;
 
@@ -129,7 +129,7 @@ fn enclosing(file: &Value, line: u64) -> Option<&str> {
 }
 
 /// Heuristic `calls` edges. `resolved` supplies the `implements` edges.
-pub(super) fn edges(files: &Files, resolved: &[Value]) -> Vec<Value> {
+pub(super) fn edges(files: &Files, resolved: &[Vec<Link>]) -> Vec<Value> {
     // Module node id and name for each file, and the file of each module.
     let mut modules = BTreeMap::new();
     let mut module_paths = BTreeMap::new();
@@ -137,8 +137,8 @@ pub(super) fn edges(files: &Files, resolved: &[Value]) -> Vec<Value> {
         for node in list(&file["nodes"]) {
             if node["kind"] == "namespace" && node["language"] == "erlang" {
                 if let (Some(id), Some(name)) = (node["id"].as_str(), node["name"].as_str()) {
-                    modules.entry(path.as_str()).or_insert((id, name));
-                    module_paths.insert(id, path.as_str());
+                    modules.entry(path).or_insert((id, name));
+                    module_paths.insert(id, path);
                 }
             }
         }
@@ -147,7 +147,7 @@ pub(super) fn edges(files: &Files, resolved: &[Value]) -> Vec<Value> {
     // `(fn, arity)` to the behaviours declaring it, by module id.
     let mut declaring: BTreeMap<(&str, u64), BTreeMap<&str, &str>> = BTreeMap::new();
     for (path, file) in files.iter().filter(|(p, _)| erlang_source(p)) {
-        let Some(&(id, module)) = modules.get(path.as_str()) else {
+        let Some(&(id, module)) = modules.get(path) else {
             continue;
         };
         for callback in list(&file[KEY]["callbacks"]) {
@@ -164,7 +164,11 @@ pub(super) fn edges(files: &Files, resolved: &[Value]) -> Vec<Value> {
     }
 
     let mut implementers: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for edge in resolved.iter().filter(|e| e["kind"] == "implements") {
+    for edge in resolved
+        .iter()
+        .flatten()
+        .filter(|e| e["kind"] == "implements")
+    {
         let source = edge["source"].as_str();
         if let (Some(path), Some(behaviour)) = (
             source.and_then(|id| module_paths.get(id)),
@@ -277,11 +281,11 @@ mod tests {
         (path.into(), json!({ "nodes": nodes }))
     }
 
-    fn implements(source: &str, target: &str) -> Value {
-        json!({"source":source, "target":target, "kind":"implements"})
+    fn implements(source: &str, target: &str) -> Link {
+        json!({"source":source, "target":target, "kind":"implements"}).into()
     }
 
-    fn project() -> (Files, Vec<Value>) {
+    fn project() -> (Files, Vec<Vec<Link>>) {
         let mut files = Files::from([
             file("b.erl", &[]),
             file("x.erl", &[("init", true)]),
@@ -291,7 +295,10 @@ mod tests {
         files.get_mut("b.erl").unwrap()[KEY] = json!({"callbacks": [["init", 1]]});
         files.get_mut("s.erl").unwrap()[KEY] =
             json!({"dispatches": [["init", 1, 3], ["init", 1, 4], ["init", 2, 5]]});
-        (files, vec![implements("x", "b"), implements("y", "b")])
+        (
+            files,
+            vec![vec![implements("x", "b"), implements("y", "b")]],
+        )
     }
 
     #[test]
@@ -313,10 +320,10 @@ mod tests {
         for i in 0..FANOUT_CAP {
             let path = format!("m{i}.erl");
             files.extend([file(&path, &[("init", true)])]);
-            resolved.push(implements(&format!("m{i}"), "b"));
+            resolved[0].push(implements(&format!("m{i}"), "b"));
         }
         assert!(edges(&files, &resolved).is_empty());
-        resolved.pop();
+        resolved[0].pop();
         assert_eq!(edges(&files, &resolved).len(), FANOUT_CAP);
         // A second declaring behaviour counts even without implementers.
         files.extend([file("c.erl", &[])]);

@@ -7,7 +7,7 @@
 
 //! ArkUI state changes and component calls.
 use super::{nodes, unique, Hit, Names};
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::Node;
 

@@ -8,8 +8,8 @@
 //! Callback registries, closure collections, event emitters and React Native events.
 
 use super::text::{get, re, start, Source, CALLABLE};
-use super::{calls, family, id, site, Facts, Groups, Model, Name, FANOUT, FUNCTIONS};
-use serde_json::{json, Value};
+use super::{calls, family, id, site, string, Facts, Groups, Model, Name, FANOUT, FUNCTIONS};
+use crate::value::{json, Value};
 
 /// Handlers or dispatchers of one event before it counts as generic.
 const EVENT_FANOUT: usize = 6;
@@ -107,14 +107,14 @@ pub(super) fn callbacks(model: &Model, out: &mut Vec<Value>) {
             .at((path, f[0].as_u64().unwrap_or(0), get_at(f, 1)))
             .push(f);
     }
-    for edge in model.resolved.iter().filter(|e| e["kind"] == "calls") {
-        let Some((path, field, added)) = registrars.get_mut(get(edge, "target")) else {
+    for edge in model.edges().filter(|e| e.kind == "calls") {
+        let Some((path, field, added)) = registrars.get_mut(string(&edge.target)) else {
             continue;
         };
         let (Some(caller), Some(registrar), Some(line)) = (
-            model.node(get(edge, "source")),
-            model.node(get(edge, "target")),
-            edge["line"].as_u64(),
+            model.node(string(&edge.source)),
+            model.node(string(&edge.target)),
+            edge.line.as_u64(),
         ) else {
             continue;
         };

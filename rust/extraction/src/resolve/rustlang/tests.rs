@@ -6,7 +6,7 @@
 
 use crate::local::Extractor;
 
-fn edges(files: &[(&str, &str)]) -> Vec<serde_json::Value> {
+fn edges(files: &[(&str, &str)]) -> Vec<crate::resolve::Link> {
     let files = files.iter().map(|(path, source)| {
         let data = Extractor::Native.extract_for_resolution(path, "rust", source);
         ((*path).to_owned(), data.unwrap())
@@ -15,17 +15,12 @@ fn edges(files: &[(&str, &str)]) -> Vec<serde_json::Value> {
     let ids: std::collections::HashMap<_, _> = files
         .iter()
         .flat_map(|(path, file)| super::nodes(file).map(move |node| (path, node)))
-        .map(|(path, node)| {
-            (
-                node["id"].clone(),
-                (path.clone(), node["qualifiedName"].clone()),
-            )
-        })
+        .map(|(path, node)| (node["id"].clone(), (path, node["qualifiedName"].clone())))
         .collect();
     let mut edges = super::super::resolve(&files).edges;
     for edge in &mut edges {
-        let (path, name) = &ids[&edge["target"]];
-        edge["to"] = format!("{path} {}", name.as_str().unwrap()).into();
+        let (path, name) = &ids[&edge.target];
+        edge.target = format!("{path} {}", name.as_str().unwrap()).into();
     }
     edges
 }
@@ -37,7 +32,7 @@ fn links(kind: &str, files: &[(&str, &str)]) -> Vec<String> {
         .filter(|edge| edge["kind"] == kind)
         .map(|edge| {
             let name = edge["metadata"]["refName"].as_str().unwrap();
-            format!("{name} > {}", edge["to"].as_str().unwrap())
+            format!("{name} > {}", edge["target"].as_str().unwrap())
         })
         .collect();
     found.sort();
@@ -278,7 +273,7 @@ fn function_values_are_references() {
     )])
     .into_iter()
     .filter(|e| e["metadata"]["resolvedBy"] == "function-ref")
-    .map(|e| e["to"].clone())
+    .map(|e| e["target"].clone())
     .collect();
     assert!(
         !found.is_empty() && found.iter().all(|to| to == "src/lib.rs twice"),
@@ -503,4 +498,59 @@ fn const_parameters_match_any_argument() {
         ),
         ["Self::c > Bump::c", "b > Bump::b", "b.a > Bump::a"]
     );
+}
+
+/// The first use of a type in a cycle decides what the others find, and a deep
+/// type is found only if its parts were known before.
+#[test]
+fn threads_find_the_types_of_one_thread() {
+    use crate::resolve::{engine_in_order, Files};
+    let start = "use crate::types::*;\n";
+    let mut cycle = String::from("pub struct S;\nimpl S { pub fn step(&self) {} }\n");
+    let mut deep = cycle.clone();
+    let mut cyclic = Vec::new();
+    let mut nested = Vec::new();
+    for i in 0..60 {
+        cycle += &format!("pub type A{i} = (B{i}, S);\npub type B{i} = (A{i}, S);\n");
+        let name = ["A", "B"][i % 2];
+        cyclic.push(format!(
+            "{start}pub fn a(x: {name}{i}) {{ x.0.1.step(); }}\n"
+        ));
+        let part = if i == 0 {
+            "S".into()
+        } else {
+            format!("T{}", i - 1)
+        };
+        deep += &format!("pub type T{i} = ({part}, S);\n");
+        let path = ".0".repeat(i + 1);
+        nested.push(format!("{start}pub fn a(x: T{i}) {{ x{path}.step(); }}\n"));
+    }
+    // The other name of each cycle comes later, for some thread without the first.
+    for i in 0..60 {
+        let name = ["B", "A"][i % 2];
+        cyclic.push(format!(
+            "{start}pub fn a(x: {name}{i}) {{ x.0.1.step(); }}\n"
+        ));
+    }
+    for (types, uses) in [(cycle, cyclic), (deep, nested)] {
+        let mut files = vec![("src/types.rs".to_owned(), types)];
+        let name = |i: usize| format!("m{i:03}");
+        let modules = (0..uses.len()).map(|i| format!("mod {};\n", name(i)));
+        files.push((
+            "src/lib.rs".into(),
+            modules.collect::<String>() + "mod types;\n",
+        ));
+        let uses = uses.into_iter().enumerate();
+        files.extend(uses.map(|(i, text)| (format!("src/{}.rs", name(i)), text)));
+        let files: Files = files
+            .iter()
+            .map(|(path, source)| {
+                let data = Extractor::Native.extract_for_resolution(path, "rust", source);
+                (path.clone(), data.unwrap())
+            })
+            .collect();
+        let (threads, order) = engine_in_order(&files);
+        assert!(order.iter().map(Vec::len).sum::<usize>() > 60);
+        assert_eq!(threads, order);
+    }
 }

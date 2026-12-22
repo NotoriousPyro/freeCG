@@ -20,7 +20,7 @@
 //! Sites get `rust`, the row of the path or method call that they name.
 
 use super::super::nodes;
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::HashMap;
 use tree_sitter::Node;
 

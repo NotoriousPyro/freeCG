@@ -4,12 +4,12 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
+use freecg_extraction::files::Files;
+use freecg_extraction::value::{json, Value};
 use freecg_extraction::{extract, resolve::resolve};
-use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
 type Sources = BTreeMap<String, String>;
-type Files = BTreeMap<String, Value>;
 
 const CALLER: &str =
     "import { target } from './target';\nfunction run() {\n  return target() + target();\n}";
@@ -40,7 +40,7 @@ impl Snapshot {
     }
 
     fn remove(&mut self, path: &str) -> String {
-        self.files.remove(path).unwrap();
+        self.files.remove(path);
         self.sources.remove(path).unwrap()
     }
 

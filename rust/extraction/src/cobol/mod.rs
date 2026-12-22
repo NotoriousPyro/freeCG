@@ -13,8 +13,8 @@
 //! limit count UTF-16 code units. A limit that splits a surrogate pair leaves
 //! U+FFFD. Trees with errors are deferred to the reference.
 
+use crate::value::{json, Value};
 use regex::Regex;
-use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::sync::LazyLock;

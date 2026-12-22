@@ -12,8 +12,8 @@
 //! Whatever the facts leave open stays unresolved: variants for several build
 //! targets, values of unknown type and names from outside the snapshot.
 
-use super::{nodes, ranking, Files, Hit};
-use serde_json::Value;
+use super::{nodes, ranking, Files, Hit, Names};
+use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -98,9 +98,9 @@ struct Package<'a> {
     methods: HashMap<(&'a str, &'a str), Vec<Id>>,
 }
 
-pub(super) struct Index<'a> {
+pub(super) struct Index<'s, 'a> {
     /// Nodes by name, for the ranking of the reference resolver.
-    pub(super) names: BTreeMap<&'a str, Vec<&'a Value>>,
+    names: &'s Names<'a>,
     files: Vec<File<'a>>,
     paths: HashMap<&'a str, usize>,
     packages: Vec<Package<'a>>,
@@ -338,10 +338,20 @@ fn unify(own: &Ty, ty: &Ty, binding: &mut Binding) {
     }
 }
 
-impl<'a> Index<'a> {
-    pub(super) fn new(files: &'a Files) -> Self {
+/// Declarations of all Go files by name.
+pub(super) fn names(files: &Files) -> Names<'_> {
+    if !files.keys().any(|p| p.ends_with(".go")) {
+        return Names::default();
+    }
+    Names::of(files, |n| {
+        n["kind"] != "import" && n["filePath"].as_str().is_some_and(|p| p.ends_with(".go"))
+    })
+}
+
+impl<'s, 'a> Index<'s, 'a> {
+    pub(super) fn new(files: &'a Files, names: &'s Names<'a>) -> Self {
         let mut index = Self {
-            names: BTreeMap::new(),
+            names,
             files: Vec::new(),
             paths: HashMap::new(),
             packages: Vec::new(),
@@ -353,11 +363,6 @@ impl<'a> Index<'a> {
         };
         let mut packages: BTreeMap<(&str, &str), usize> = BTreeMap::new();
         for (path, file) in files.iter().filter(|(p, _)| p.ends_with(".go")) {
-            for node in nodes(file).filter(|n| n["kind"] != "import") {
-                if let Some(name) = node["name"].as_str() {
-                    index.names.entry(name).or_default().push(node);
-                }
-            }
             let facts = &file["go"];
             let Some(name) = facts["package"].as_str() else {
                 continue;

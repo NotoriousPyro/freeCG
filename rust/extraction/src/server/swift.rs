@@ -7,7 +7,7 @@
 
 //! SwiftUI and UIKit declarations, Vapor routes and `@objc` selectors.
 use super::{js, re, units, Found, Source, Spec};
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::BTreeMap;
 
 fn declarations(

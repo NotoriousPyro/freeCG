@@ -7,7 +7,7 @@
 
 //! Exact-name ranking after language-family, import and lexical filtering.
 
-use serde_json::Value;
+use crate::value::Value;
 
 // Keep persistent graph semantics independent of the launching shell.
 const AMBIGUOUS_LIMIT: usize = 500;
@@ -83,7 +83,7 @@ pub(super) fn choose<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use crate::value::json;
 
     fn node(path: &str, language: &str, kind: &str) -> Value {
         json!({"filePath":path, "language":language, "kind":kind})

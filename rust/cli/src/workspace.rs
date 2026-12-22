@@ -213,10 +213,20 @@ impl Workspace {
     }
 
     fn scan(&mut self, cancel: &AtomicBool) -> Result<(), String> {
-        match self.checkout.unchanged(self.catalog.snapshot(), cancel) {
-            Ok(true) => Ok(()),
-            Ok(false) => {
-                self.catalog = current(&self.checkout, &self.root, cancel)?;
+        let changed = match self.checkout.refresh(self.catalog.snapshot(), cancel) {
+            Ok(None) => return Ok(()),
+            Ok(Some(snapshot)) => Ok(Some(snapshot)),
+            // An editor saved a file during the scan.
+            Err(Error::Conflict) => Ok(None),
+            Err(e) => Err(e),
+        };
+        match changed {
+            Ok(snapshot) => {
+                self.catalog = match snapshot {
+                    Some(snapshot) => Catalog::new(snapshot, &self.root, cancel)
+                        .map_err(|e| explain("catalog", e))?,
+                    None => current(&self.checkout, &self.root, cancel)?,
+                };
                 if let Ok(git) = discover(&self.root, &Value::Null) {
                     cache::summarize(&self.cache, &git, &self.head, &self.catalog);
                 }

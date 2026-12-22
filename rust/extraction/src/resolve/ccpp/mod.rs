@@ -15,7 +15,7 @@
 //! visible macro replaces and names that only a library declares.
 
 use super::{nodes, ranking, reachable, unique, Files, Hit, Names};
-use serde_json::Value;
+use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;

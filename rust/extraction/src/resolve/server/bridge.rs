@@ -98,8 +98,8 @@ impl<'a> Context<'a> {
 
 /// Objective-C methods under every Swift name that could reach them.
 pub(super) fn index<'a>(
-    methods: impl Iterator<Item = &'a serde_json::Value>,
-) -> std::collections::BTreeMap<String, Vec<&'a serde_json::Value>> {
+    methods: impl Iterator<Item = &'a crate::value::Value>,
+) -> std::collections::BTreeMap<String, Vec<&'a crate::value::Value>> {
     let mut index = std::collections::BTreeMap::<_, Vec<_>>::new();
     for method in methods {
         let selector = text(method, "name");

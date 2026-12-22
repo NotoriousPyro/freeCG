@@ -13,7 +13,7 @@
 //! declare the member first, and when a name has two declarations.
 
 use super::{nodes, ranking, reachable, Files, Hit, Names};
-use serde_json::Value;
+use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 

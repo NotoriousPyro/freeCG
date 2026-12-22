@@ -9,18 +9,31 @@
 //! Results are deltas: keep extraction edges separately. Sites retain decoder order
 //! within each file, including repeated calls to the same target.
 
-use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use crate::value::{json, Text, Value};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+};
 
-type Files = BTreeMap<String, Value>;
+pub use crate::files::Files;
+use crate::parallel;
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Resolution {
     /// Decoder edge shape, with the reference resolver's metadata.
-    pub edges: Vec<Value>,
+    pub edges: Vec<Link>,
     /// Original unresolvedReferences grouped by owning file (filePath is optional).
     pub unresolved: BTreeMap<String, Vec<Value>>,
     /// Names of routes that depend on other files, by node id.
+    pub renames: BTreeMap<String, String>,
+}
+
+/// A resolution that borrows the sites of the snapshot.
+#[derive(Default)]
+pub struct Links<'a> {
+    /// Edges in order, in parts that several threads can read.
+    pub edges: Vec<Vec<Link>>,
+    pub unresolved: BTreeMap<&'a str, Vec<Cow<'a, Value>>>,
     pub renames: BTreeMap<String, String>,
 }
 
@@ -103,7 +116,7 @@ impl<'a> Hit<'a> {
         }
     }
 
-    fn edge(self, file: &Value, site: &Value) -> Option<Value> {
+    fn edge(self, file: &Value, site: &Value) -> Option<Link> {
         let source = site["fromNodeId"].as_str()?;
         let original = site["referenceKind"].as_str()?;
         let kind = match (original, self.node["kind"].as_str()?) {
@@ -126,14 +139,16 @@ impl<'a> Hit<'a> {
         if original == "function_ref" {
             metadata["fnRef"] = true.into();
         }
-        Some(json!({
-            "source": source,
-            "target": self.node["id"].as_str()?,
-            "kind": kind,
-            "line": site["line"],
-            "column": site["column"],
-            "metadata": metadata
-        }))
+        self.node["id"].as_str()?;
+        Some(Link {
+            source: site["fromNodeId"].clone(),
+            target: self.node["id"].clone(),
+            kind: kind.into(),
+            line: site["line"].clone(),
+            column: site["column"].clone(),
+            metadata,
+            provenance: Value::Null,
+        })
     }
 }
 
@@ -224,7 +239,7 @@ fn script_module<'a>(
         })
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum Binding {
     Value,
     Type,
@@ -269,13 +284,14 @@ fn import_tokens(text: &str) -> Vec<&str> {
 }
 
 // Import refs use the local spelling. Only accept clauses whose signature
-// proves the original name, including an optional alias.
-fn named_binding<'a>(import: &'a Value, local: &str) -> Option<(&'a str, Binding)> {
-    let signature = import["signature"].as_str()?;
-    if !signature.contains(local) {
-        return None;
-    }
-    let tokens = import_tokens(signature);
+// proves the original name, including an optional alias. A default import
+// comes first.
+fn clauses(import: &Value) -> outline::Clauses {
+    parse_clauses(import).unwrap_or_default().into()
+}
+
+fn parse_clauses(import: &Value) -> Option<Vec<(Text, Text, Binding)>> {
+    let tokens = import_tokens(import["signature"].as_str()?);
     let mut tokens = tokens.strip_prefix(&["import"])?;
     if let [head @ .., ";"] = tokens {
         tokens = head;
@@ -290,24 +306,27 @@ fn named_binding<'a>(import: &'a Value, local: &str) -> Option<(&'a str, Binding
         ["type", rest @ ..] if !rest.is_empty() && rest[0] != "," => (true, rest),
         _ => (false, clause),
     };
+    let mut found = Vec::new();
     if let Some(&name) = clause.first().filter(|name| identifier(name)) {
-        if name == local {
-            let mode = if type_clause {
-                Binding::DefaultType
-            } else {
-                Binding::Default
-            };
-            return Some((name, mode));
-        }
-        clause = clause[1..].strip_prefix(&[","])?;
+        let mode = if type_clause {
+            Binding::DefaultType
+        } else {
+            Binding::Default
+        };
+        found.push((name.into(), name.into(), mode));
+        let Some(rest) = clause[1..].strip_prefix(&[","]) else {
+            return Some(found);
+        };
+        clause = rest;
     }
     if let ["*", "as", name] = clause {
-        return (*name == local).then_some((*name, Binding::Namespace));
+        found.push(((*name).into(), (*name).into(), Binding::Namespace));
+        return Some(found);
     }
     let ["{", names @ .., "}"] = clause else {
-        return None;
+        return Some(found);
     };
-    unique(names.split(|t| *t == ",").filter_map(|words| {
+    found.extend(names.split(|t| *t == ",").filter_map(|words| {
         // "type as T" aliases an ordinary export named type. A leading
         // type modifier in "type A as T" belongs only to that specifier.
         let default = if type_clause {
@@ -322,8 +341,20 @@ fn named_binding<'a>(import: &'a Value, local: &str) -> Option<(&'a str, Binding
             ["type", name, "as", alias] => (*name, *alias, Binding::Type),
             _ => return None,
         };
-        (binding == local && identifier(original)).then_some((original, mode))
-    }))
+        identifier(original).then(|| (binding.into(), original.into(), mode))
+    }));
+    Some(found)
+}
+
+/// The exported name behind a local name. Two clauses for it are ambiguous.
+fn select<'c>(clauses: &'c [(Text, Text, Binding)], local: &str) -> Option<(&'c str, Binding)> {
+    let mut found = clauses
+        .iter()
+        .filter(|(name, ..)| name.as_str() == local)
+        .map(|(_, original, mode)| (original.as_str(), *mode));
+    let first = found.next()?;
+    let default = matches!(first.1, Binding::Default | Binding::DefaultType);
+    (default || found.next().is_none()).then_some(first)
 }
 
 enum Imported<'a> {
@@ -332,15 +363,22 @@ enum Imported<'a> {
     Namespace,
 }
 
-fn imported<'a>(import: &'a Value, local: &str) -> Option<Imported<'a>> {
-    let (original, mode) = named_binding(import, local)?;
-    Some(match mode {
-        Binding::Default | Binding::DefaultType => Imported::Default,
-        Binding::Namespace => Imported::Namespace,
-        _ => Imported::Named(original),
-    })
+impl<'a> Imported<'a> {
+    fn new(original: &'a str, mode: Binding) -> Self {
+        match mode {
+            Binding::Default | Binding::DefaultType => Self::Default,
+            Binding::Namespace => Self::Namespace,
+            _ => Self::Named(original),
+        }
+    }
 }
 
+mod link;
+pub use link::Link;
+mod outline;
+pub mod table;
+pub(crate) use outline::Outline;
+use table::{Ids, Names};
 mod ccpp;
 pub(crate) use ccpp::{annotate as annotate_ccpp, prepare as prepare_ccpp};
 mod csharp;
@@ -439,67 +477,34 @@ fn builtin(name: &str) -> bool {
     )
 }
 
-type Names<'a> = BTreeMap<&'a str, Vec<&'a Value>>;
-
-fn declaration_index(files: &Files) -> Names<'_> {
-    let mut names = Names::new();
-    for node in files.values().flat_map(nodes) {
-        if node["kind"] == "import"
-            || web::synthetic(node)
-            || !matches!(
-                node["language"].as_str(),
-                None | Some("typescript" | "tsx" | "javascript" | "jsx")
-            )
-        {
-            continue;
-        }
-        if let Some(name) = node["name"].as_str() {
-            names.entry(name).or_default().push(node);
-        }
-    }
-    names
+/// Whether script names can mean a node.
+fn indexed(node: &Value) -> bool {
+    node["kind"] != "import"
+        && matches!(
+            node["language"].as_str(),
+            None | Some("typescript" | "tsx" | "javascript" | "jsx")
+        )
+        && !web::synthetic(node)
 }
 
 fn reachable(files: &Files, path: &str, site: &Value, node: &Value) -> bool {
     if node["kind"] != "function" {
         return true;
     }
-    let Some((parent, _)) = node["qualifiedName"]
+    if !node["qualifiedName"]
         .as_str()
-        .and_then(|q| q.rsplit_once("::"))
-    else {
+        .is_some_and(|q| q.contains("::"))
+    {
         return true;
-    };
+    }
     let Some(owner) = node["filePath"].as_str() else {
         return false;
     };
     let Some(file) = files.get(owner) else {
         return false;
     };
-    let mut nested = false;
-    for container in nodes(file).filter(|n| {
-        n["qualifiedName"] == parent && matches!(n["kind"].as_str(), Some("function" | "method"))
-    }) {
-        let (Some(start), Some(end)) = (
-            container["startLine"].as_u64(),
-            container["endLine"].as_u64(),
-        ) else {
-            continue;
-        };
-        if node["startLine"].as_u64().is_some_and(|l| l >= start)
-            && node["endLine"].as_u64().is_some_and(|l| l <= end)
-        {
-            nested = true;
-            if path == owner
-                && site["line"]
-                    .as_u64()
-                    .is_some_and(|l| (start..=end).contains(&l))
-            {
-                return true;
-            }
-        }
-    }
-    !nested
+    let line = site["line"].as_u64().filter(|_| path == owner);
+    files.outline(file).reachable(file, node, line)
 }
 
 fn exact<'a>(
@@ -548,20 +553,6 @@ fn exact<'a>(
     })
 }
 
-/// Whether top-level names of a file stay out of other files.
-fn is_module(file: &Value) -> bool {
-    [
-        "forwarded",
-        "stars",
-        "localExports",
-        "defaultExport",
-        "renamed",
-    ]
-    .iter()
-    .any(|key| !file[*key].is_null())
-        || nodes(file).any(|n| n["kind"] == "import" || n["isExported"] == true)
-}
-
 /// A name without an import can only mean this file or a global script.
 /// Members need a receiver.
 fn unbound<'a>(
@@ -577,7 +568,7 @@ fn unbound<'a>(
                 || !n["filePath"]
                     .as_str()
                     .and_then(|p| files.get(p))
-                    .is_some_and(is_module))
+                    .is_some_and(|file| files.outline(file).module))
     };
     if let Some(hit) = exact(names, files, path, language, site).filter(|h| visible(h.node)) {
         return Some(hit);
@@ -585,7 +576,7 @@ fn unbound<'a>(
     let name = site["referenceName"].as_str()?;
     let pool = names.get(name)?.iter().copied().filter(|n| visible(n));
     exact(
-        &Names::from([(name, pool.collect())]),
+        &Names::from_iter([(name, pool.collect())]),
         files,
         path,
         language,
@@ -596,9 +587,9 @@ fn unbound<'a>(
 // Build once per file. A None entry is ambiguous or unsupported and
 // must not accidentally fall through to bare name resolution.
 type Bindings<'a> = BTreeMap<&'a str, Option<(&'a Value, &'a str, Binding)>>;
-fn bindings(file: &Value) -> Bindings<'_> {
+fn bindings<'a>(files: &'a Files, file: &'a Value) -> Bindings<'a> {
     let mut result = Bindings::new();
-    let imports: Vec<_> = nodes(file).filter(|n| n["kind"] == "import").collect();
+    let outline = files.outline(file);
     for binding in file["unresolvedReferences"]
         .as_array()
         .into_iter()
@@ -611,10 +602,9 @@ fn bindings(file: &Value) -> Bindings<'_> {
         let Some(line) = binding["line"].as_u64() else {
             continue;
         };
-        let mut covering = imports
-            .iter()
-            .copied()
-            .filter(|n| {
+        let mut covering = outline
+            .imports(file)
+            .filter(|(n, _)| {
                 n["startLine"].as_u64().is_some_and(|l| l <= line)
                     && n["endLine"].as_u64().is_some_and(|l| l >= line)
             })
@@ -622,10 +612,9 @@ fn bindings(file: &Value) -> Bindings<'_> {
         if covering.peek().is_none() {
             continue;
         }
-        let entry =
-            unique(covering.filter_map(|n| {
-                named_binding(n, name).map(|(original, mode)| (n, original, mode))
-            }));
+        let entry = unique(covering.filter_map(|(n, clauses)| {
+            select(clauses, name).map(|(original, mode)| (n, original, mode))
+        }));
         result
             .entry(name)
             .and_modify(|v| *v = None)
@@ -645,7 +634,7 @@ fn script_reference<'a>(
     names: &Names<'a>,
     files: &'a Files,
     path: &str,
-    language: &str,
+    language: &'a str,
     site: &'a Value,
 ) -> Option<Hit<'a>> {
     let file = files.get(path)?;
@@ -657,8 +646,8 @@ fn script_reference<'a>(
     if kind == "imports" && (name.starts_with("./") || name.starts_with("../")) {
         // The qualified-name lookup takes the first local declaration,
         // even for subsequent imports of the same module.
-        let import = nodes(file).find(|n| n["kind"] == "import" && n["name"] == name)?;
-        return Some(Hit::qualified(import));
+        let mut imports = files.outline(file).imports(file).map(|(n, _)| n);
+        return Some(Hit::qualified(imports.find(|n| n["name"] == name)?));
     }
     let shape = site["shape"].as_str();
     if let Some(shape) = shape {
@@ -667,7 +656,7 @@ fn script_reference<'a>(
         let found = shapes.target(file, shape).filter(|target| {
             !target.narrowable
                 || !shapes
-                    .parents
+                    .overrides
                     .overridden(names, files, language, target.node)
         });
         if let Some(target) = found {
@@ -681,7 +670,15 @@ fn script_reference<'a>(
             if target.node["isStatic"] == true && owner.is_some_and(Option::is_some) {
                 return Some(Hit::imported(target.node));
             }
-            return Some(verified(names, files, path, language, site, target.node));
+            return Some(verified(
+                &mut shapes.words,
+                names,
+                files,
+                path,
+                language,
+                site,
+                target.node,
+            ));
         }
         if !name.contains('.') {
             return None;
@@ -690,10 +687,13 @@ fn script_reference<'a>(
     if kind == "calls" && name.contains('.') {
         let (owner, member) = name.split_once('.')?;
         if site.get("factory").is_some() {
-            return factories::resolve(names, files, file, path, language, site).filter(|hit| {
-                hit.node["isStatic"] == true
-                    || !shapes.parents.overridden(names, files, language, hit.node)
-            });
+            return factories::resolve(&mut shapes.words, names, files, file, path, language, site)
+                .filter(|hit| {
+                    hit.node["isStatic"] == true
+                        || !shapes
+                            .overrides
+                            .overridden(names, files, language, hit.node)
+                });
         }
         if let Some(binding) = bindings.get(owner) {
             let (import, original, mode) = binding.as_ref()?;
@@ -713,8 +713,10 @@ fn script_reference<'a>(
             if symbol["kind"] == "class" {
                 let qualified = format!("{}::{member}", symbol["qualifiedName"].as_str()?);
                 return unique(
-                    nodes(target)
-                        .filter(|n| n["kind"] == "method" && n["qualifiedName"] == qualified),
+                    files
+                        .outline(target)
+                        .named(target, &qualified)
+                        .filter(|n| n["kind"] == "method"),
                 )
                 .map(Hit::imported);
             }
@@ -864,10 +866,11 @@ fn script_reference<'a>(
 /// A verified call target. Keep the metadata of the name heuristics when they
 /// select the same declaration.
 fn verified<'a>(
+    words: &mut methods::Words<'a>,
     names: &Names<'a>,
     files: &Files,
     path: &str,
-    language: &str,
+    language: &'a str,
     site: &Value,
     node: &'a Value,
 ) -> Hit<'a> {
@@ -878,7 +881,7 @@ fn verified<'a>(
             Some(Hit {
                 node,
                 strategy: "instance-method",
-                confidence: methods::corroborated(names, path, language, receiver, method, node)?,
+                confidence: words.corroborated(names, path, language, receiver, method, node)?,
             })
         }),
     };
@@ -1010,28 +1013,28 @@ fn luau<'a>(files: &'a Files, path: &str, file: &Value, site: &Value) -> Option<
 // Keep the script family and Go package index separate. All other
 // language slices share the same per-language declaration lookup.
 fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
-    let mut indexes = BTreeMap::new();
-    for node in files
-        .values()
-        .flat_map(nodes)
-        .filter(|n| n["kind"] != "import" && !web::synthetic(n) && !server::twin(n))
-    {
-        let (Some(lang), Some(name)) = (node["language"].as_str(), node["name"].as_str()) else {
-            continue;
-        };
-        if !matches!(
-            lang,
-            "javascript" | "typescript" | "tsx" | "jsx" | "go" | "luau" | "terraform"
-        ) {
-            indexes
-                .entry(lang)
-                .or_insert_with(Names::new)
-                .entry(name)
-                .or_default()
-                .push(node);
+    let named = |n: &Value| n["kind"] != "import" && !web::synthetic(n) && !server::twin(n);
+    let batches = parallel::ranges(files.len(), 128);
+    let found = parallel::map(&batches, |batch| {
+        let mut languages = BTreeSet::new();
+        for node in batch.clone().flat_map(|i| nodes(files.at(i).1)) {
+            let (Some(lang), Some(_)) = (node["language"].as_str(), node["name"].as_str()) else {
+                continue;
+            };
+            if !matches!(
+                lang,
+                "javascript" | "typescript" | "tsx" | "jsx" | "go" | "luau" | "terraform"
+            ) && !languages.contains(lang)
+                && named(node)
+            {
+                languages.insert(lang);
+            }
         }
-    }
-    indexes
+        languages
+    });
+    let languages: BTreeSet<_> = found.into_iter().flatten().collect();
+    let index = |lang| Names::of(files, |n| n["language"] == lang && named(n));
+    languages.into_iter().map(|l| (l, index(l))).collect()
 }
 
 /// A Delphi unit owns a form with the same stem in the same directory.
@@ -1051,111 +1054,96 @@ fn pascal_form(files: &Files, path: &str, form: &Value) -> Option<Value> {
     }))
 }
 
-pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
-    let mut result = Resolution::default();
-    let names = declaration_index(files);
-    let go_index = go::Index::new(files);
-    let python_index = python::Index::new(files);
-    let terraform_index = terraform::Index::new(files);
-    let indexes = language_indexes(files);
-    let copybooks = indexes
-        .get("cobol")
-        .map(cobol::Copybooks::new)
-        .unwrap_or_default();
-    let nix_index = indexes.contains_key("nix").then(|| nix::Index::new(files));
-    let rust_index = rustlang::Index::new(files);
-    let cc_index = ccpp::Index::new(files);
-    let objc_index = objc::Index::new(files);
-    let php_index = php::Index::new(files);
-    let ruby_index = ruby::Index::new(files);
-    let csharp_index = csharp::index(files);
-    let dart_index = dart::index(files);
-    let swift_index = swift::index(files);
-    let jvm_index = java::Index::new(files);
-    let mut shapes = Shapes::new(&names, files);
-    let empty = Names::new();
-    let web = web::Index::new(files, &names, &indexes);
-    result.renames = web.renames();
-    let mut shared_names = std::collections::BTreeSet::new();
-    if !indexes.is_empty() || !go_index.names.is_empty() {
-        let mut seen = std::collections::BTreeSet::new();
-        for name in indexes
-            .values()
-            .flat_map(|index| index.keys())
-            .chain(go_index.names.keys())
-            .chain(names.keys())
-        {
-            if !seen.insert(*name) {
-                shared_names.insert(*name);
-            }
-        }
+/// Languages whose resolver keeps results from one site to the next.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Engine {
+    ObjC,
+    CSharp,
+    Cc,
+    Jvm,
+    Rust,
+    Python,
+    Go,
+    Dart,
+    Swift,
+    Php,
+    Ruby,
+}
+
+impl Engine {
+    fn of(language: Option<&str>) -> Option<Self> {
+        Some(match language? {
+            "objc" => Self::ObjC,
+            "csharp" => Self::CSharp,
+            "c" | "cpp" => Self::Cc,
+            "java" | "kotlin" | "scala" => Self::Jvm,
+            "rust" => Self::Rust,
+            "python" => Self::Python,
+            "go" => Self::Go,
+            "dart" => Self::Dart,
+            "swift" => Self::Swift,
+            "php" => Self::Php,
+            "ruby" => Self::Ruby,
+            _ => return None,
+        })
     }
-    for (path, file) in files {
+}
+
+/// Edges and open sites of one file.
+type Resolved<'a> = (Vec<Link>, Vec<Cow<'a, Value>>);
+
+/// What the resolvers of all languages share.
+struct Snapshot<'a> {
+    files: &'a Files,
+    /// Declarations of scripts.
+    names: Names<'a>,
+    go: Names<'a>,
+    /// Declarations of other languages.
+    indexes: BTreeMap<&'a str, Names<'a>>,
+    empty: Names<'a>,
+}
+
+impl<'a> Snapshot<'a> {
+    fn of(&self, language: &str) -> &Names<'a> {
+        self.indexes.get(language).unwrap_or(&self.empty)
+    }
+
+    /// Whether declarations of several languages have a name.
+    fn shared(&self, name: &str) -> bool {
+        self.indexes
+            .values()
+            .chain([&self.go, &self.names])
+            .filter(|index| index.contains_key(name))
+            .nth(1)
+            .is_some()
+    }
+
+    /// Resolve the sites of a file in order.
+    fn file(
+        &self,
+        web: &web::Index<'_, 'a>,
+        position: usize,
+        mut find: impl FnMut(&'a str, &'a Value, Option<&'a str>, &'a Value) -> Option<Hit<'a>>,
+    ) -> Resolved<'a> {
+        let (path, file) = self.files.at(position);
+        let mut edges = Vec::new();
+        let mut open = Vec::new();
         let file_node = unique(nodes(file).filter(|n| n["kind"] == "file"));
         let language = file_node.and_then(|n| n["language"].as_str());
         if language == Some("arkts") {
-            if let Some(edges) = file["arkStateEdges"].as_array() {
-                result.edges.extend(edges.iter().cloned());
-            }
+            let states = file["arkStateEdges"].as_array().into_iter().flatten();
+            edges.extend(states.cloned().map(Link::from));
         }
         if language == Some("pascal") {
-            result
-                .edges
-                .extend(file_node.and_then(|node| pascal_form(files, path, node)));
+            let form = file_node.and_then(|node| pascal_form(self.files, path, node));
+            edges.extend(form.map(Link::from));
         }
-        let local = language
-            .and_then(|lang| indexes.get(lang))
-            .unwrap_or(&empty);
-        let bindings = bindings(file);
         for site in file["unresolvedReferences"]
             .as_array()
             .into_iter()
             .flatten()
         {
-            let mut hit = match language {
-                Some(lang @ ("typescript" | "tsx" | "javascript" | "jsx")) => {
-                    script_reference(&mut shapes, &bindings, &names, files, path, lang, site)
-                }
-                Some("nix") => nix_index
-                    .as_ref()
-                    .and_then(|index| index.resolve(files, path, site)),
-                Some("erlang") => erlang::resolve(files, local, path, file, site),
-                Some("cfml" | "cfscript") => lexical::resolve_cf(
-                    local,
-                    indexes
-                        .get(if language == Some("cfml") {
-                            "cfscript"
-                        } else {
-                            "cfml"
-                        })
-                        .unwrap_or(&empty),
-                    path,
-                    file,
-                    site,
-                ),
-                Some("cobol") => copybooks.resolve(local, path, site),
-                Some("arkts") => arkts::resolve(local, path, file, site),
-                Some("objc") => objc_index.resolve(files, local, path, site),
-                Some("vbnet") => vbnet::resolve(files, local, path, file, site),
-                Some("pascal") => pascal::resolve(files, local, path, file, site),
-                Some("solidity") => solidity::resolve(files, local, path, file, site),
-                Some("terraform") => terraform_index.resolve(path, site),
-                Some("csharp") => csharp_index.resolve(files, local, path, site),
-                Some("c" | "cpp") => cc_index.resolve(files, local, path, site),
-                Some("java" | "kotlin" | "scala") => jvm_index.resolve(local, path, site),
-                Some("rust") => rust_index.resolve(files, local, path, site),
-                Some("python") => python_index.resolve(files, local, path, site),
-                Some("go") => go_index.resolve(path, site),
-                Some("luau") => luau(files, path, file, site),
-                Some("dart") => dart_index.resolve(files, local, path, site),
-                Some("swift") => swift_index.resolve(files, local, path, site),
-                Some("php") => php_index.resolve(files, local, path, site),
-                Some("ruby") => ruby_index.resolve(files, local, path, site),
-                Some("lua") => luau(files, path, file, site)
-                    .or_else(|| lexical::resolve(local, path, file, site)),
-                Some("r" | "astro" | "vue" | "svelte") => lexical::resolve(local, path, file, site),
-                _ => None,
-            };
+            let mut hit = find(path, file, language, site);
             // The reference counts candidates before filtering by language.
             // Keep foreign names out of target selection but account for ties.
             if let Some(h) = hit
@@ -1166,7 +1154,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                     let module_only = language == Some("erlang")
                         && h.node["kind"] == "namespace"
                         && (site["referenceKind"] == "implements" || erlang::app_resource(path));
-                    if !module_only && shared_names.contains(name) {
+                    if !module_only && self.shared(name) {
                         let target = h.node["filePath"].as_str().unwrap_or_default();
                         h.confidence = if ranking::proximity(path, target) >= 30 {
                             0.7
@@ -1176,28 +1164,266 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                     }
                 }
             }
-            let hit = web.resolve(&result.edges, path, language, file, site, hit);
-            if let Some(edge) = hit.and_then(|h| h.edge(file, site)) {
-                result.edges.push(edge);
-            } else {
-                result
-                    .unresolved
-                    .entry(path.clone())
-                    .or_default()
-                    .push(site.clone());
+            let hit = web.resolve(&edges, path, language, file, site, hit);
+            match hit.and_then(|h| h.edge(file, site)) {
+                Some(edge) => edges.push(edge),
+                None => open.push(Cow::Borrowed(site)),
+            }
+        }
+        (edges, open)
+    }
+
+    /// Resolve all files of one engine in order. Limits on its work can make a
+    /// result depend on what it already knows.
+    fn engine(
+        &self,
+        web: &web::Index<'_, 'a>,
+        engine: Engine,
+        list: &[usize],
+    ) -> Vec<Resolved<'a>> {
+        let files = self.files;
+        let run = |find: &dyn Fn(&Names<'a>, &str, &'a Value) -> Option<Hit<'a>>| {
+            list.iter()
+                .map(|position| {
+                    self.file(web, *position, |path, _, language, site| {
+                        find(self.of(language.unwrap_or_default()), path, site)
+                    })
+                })
+                .collect()
+        };
+        match engine {
+            Engine::ObjC => {
+                let index = objc::Index::new(files);
+                run(&|local, path, site| index.resolve(files, local, path, site))
+            }
+            Engine::CSharp => {
+                let index = csharp::index(files);
+                run(&|local, path, site| index.resolve(files, local, path, site))
+            }
+            Engine::Cc => {
+                let index = ccpp::Index::new(files);
+                run(&|local, path, site| index.resolve(files, local, path, site))
+            }
+            Engine::Jvm => {
+                let index = java::Index::new(files);
+                run(&|local, path, site| index.resolve(local, path, site))
+            }
+            Engine::Rust => self.rust(web, list),
+            Engine::Python => {
+                let index = python::Index::new(files);
+                run(&|local, path, site| index.resolve(files, local, path, site))
+            }
+            Engine::Go => {
+                let index = go::Index::new(files, &self.go);
+                run(&|_, path, site| index.resolve(path, site))
+            }
+            Engine::Dart => {
+                let index = dart::index(files);
+                run(&|local, path, site| index.resolve(files, local, path, site))
+            }
+            Engine::Swift => {
+                let index = swift::index(files);
+                run(&|local, path, site| index.resolve(files, local, path, site))
+            }
+            Engine::Php => {
+                let index = php::Index::new(files);
+                run(&|local, path, site| index.resolve(files, local, path, site))
+            }
+            Engine::Ruby => {
+                let index = ruby::Index::new(files);
+                run(&|local, path, site| index.resolve(files, local, path, site))
+            }
+        }
+    }
+}
+
+impl<'a> Snapshot<'a> {
+    /// As `engine`, on several threads. Only the sites whose types depend on
+    /// what was known before are then resolved in order.
+    fn rust(&self, web: &web::Index<'_, 'a>, list: &[usize]) -> Vec<Resolved<'a>> {
+        let local = self.of("rust");
+        let first = rustlang::Index::new(self.files);
+        let tables = first.tables();
+        let sites = |position: usize| {
+            let (path, file) = self.files.at(position);
+            let sites = file["unresolvedReferences"].as_array();
+            (path, sites.map_or(&[][..], Vec::as_slice))
+        };
+        let new = || rustlang::Index::over(tables.clone());
+        let mut found = parallel::map_with(list, new, |index, position| {
+            let (path, sites) = sites(*position);
+            let hits = sites.iter().map(|site| {
+                let hit = index.resolve(self.files, local, path, site);
+                (hit, index.cyclic())
+            });
+            (hits.collect::<Vec<_>>(), index.ordered())
+        });
+        let mut ordered = found.iter().any(|(_, ordered)| *ordered);
+        for all in [false, true] {
+            if all && !ordered {
+                break;
+            }
+            let index = new();
+            for (position, (hits, _)) in list.iter().zip(&mut found) {
+                let (path, sites) = sites(*position);
+                for (site, (hit, _)) in sites.iter().zip(hits).filter(|(_, h)| all || h.1) {
+                    *hit = index.resolve(self.files, local, path, site);
+                }
+            }
+            ordered |= index.ordered();
+        }
+        let done = found.into_iter().zip(list).collect();
+        parallel::map_owned(done, |_, ((hits, _), position)| {
+            let mut hits = hits.into_iter();
+            self.file(web, *position, |_, _, _, _| hits.next()?.0)
+        })
+    }
+}
+
+/// Rust links by file, found by several threads and by one.
+#[cfg(test)]
+fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
+    let snapshot = Snapshot {
+        files,
+        names: Names::default(),
+        go: Names::default(),
+        indexes: language_indexes(files),
+        empty: Names::default(),
+    };
+    let web = web::Index::new(files, &snapshot.names, &snapshot.indexes);
+    let list: Vec<usize> = (0..files.len()).collect();
+    let index = rustlang::Index::new(files);
+    let order = list.iter().map(|position| {
+        let find = |path, _, _, site| index.resolve(files, snapshot.of("rust"), path, site);
+        snapshot.file(&web, *position, find).0
+    });
+    let order = order.collect();
+    let threads = snapshot.rust(&web, &list).into_iter();
+    (threads.map(|(edges, _)| edges).collect(), order)
+}
+
+/// Files that one thread resolves.
+enum Task {
+    Engine(Engine, Vec<usize>),
+    Files(Vec<usize>),
+}
+
+pub fn resolve(files: &Files) -> Resolution {
+    let links = links(files);
+    let owned = |sites: Vec<Cow<Value>>| sites.into_iter().map(Cow::into_owned).collect();
+    let open = links.unresolved.into_iter();
+    Resolution {
+        edges: links.edges.into_iter().flatten().collect(),
+        unresolved: open.map(|(p, s)| (p.to_owned(), owned(s))).collect(),
+        renames: links.renames,
+    }
+}
+
+pub fn links(files: &Files) -> Links<'_> {
+    let snapshot = Snapshot {
+        files,
+        names: Names::of(files, indexed),
+        go: go::names(files),
+        indexes: language_indexes(files),
+        empty: Names::default(),
+    };
+    let Snapshot { names, indexes, .. } = &snapshot;
+    let web = web::Index::new(files, names, indexes);
+    let mut result = Links {
+        renames: web.renames(),
+        ..Links::default()
+    };
+    let copybooks = cobol::Copybooks::new(snapshot.of("cobol"));
+    let nix = indexes.contains_key("nix").then(|| nix::Index::new(files));
+    let terraform = terraform::Index::new(files);
+    let ambient = methods::ambient(files);
+
+    let mut engines: BTreeMap<Engine, Vec<usize>> = BTreeMap::new();
+    let mut plain = Vec::new();
+    for (position, (_, file)) in files.iter().enumerate() {
+        let node = unique(nodes(file).filter(|n| n["kind"] == "file"));
+        match Engine::of(node.and_then(|n| n["language"].as_str())) {
+            Some(engine) => engines.entry(engine).or_default().push(position),
+            None => plain.push(position),
+        }
+    }
+    let mut tasks: Vec<_> = engines
+        .into_iter()
+        .map(|(engine, list)| Task::Engine(engine, list))
+        .collect();
+    tasks.extend(plain.chunks(8).map(|list| Task::Files(list.to_vec())));
+    let done = parallel::map_with(
+        &tasks,
+        || Shapes::new(names, files, &ambient),
+        |shapes, task| match task {
+            Task::Engine(engine, list) => snapshot.engine(&web, *engine, list),
+            Task::Files(list) => list
+                .iter()
+                .map(|position| {
+                    let mut known = None;
+                    snapshot.file(&web, *position, |path, file, language, site| {
+                        let lang = language?;
+                        let local = snapshot.of(lang);
+                        match lang {
+                            "typescript" | "tsx" | "javascript" | "jsx" => {
+                                let bindings = known.get_or_insert_with(|| bindings(files, file));
+                                script_reference(shapes, bindings, names, files, path, lang, site)
+                            }
+                            "nix" => nix.as_ref()?.resolve(files, path, site),
+                            "erlang" => erlang::resolve(files, local, path, file, site),
+                            "cfml" => {
+                                let other = snapshot.of("cfscript");
+                                lexical::resolve_cf(local, other, path, file, site)
+                            }
+                            "cfscript" => {
+                                let other = snapshot.of("cfml");
+                                lexical::resolve_cf(local, other, path, file, site)
+                            }
+                            "cobol" => copybooks.resolve(local, path, site),
+                            "arkts" => arkts::resolve(local, path, file, site),
+                            "vbnet" => vbnet::resolve(files, local, path, file, site),
+                            "pascal" => pascal::resolve(files, local, path, file, site),
+                            "solidity" => solidity::resolve(files, local, path, file, site),
+                            "terraform" => terraform.resolve(path, site),
+                            "luau" => luau(files, path, file, site),
+                            "lua" => luau(files, path, file, site)
+                                .or_else(|| lexical::resolve(local, path, file, site)),
+                            "r" | "astro" | "vue" | "svelte" => {
+                                lexical::resolve(local, path, file, site)
+                            }
+                            _ => None,
+                        }
+                    })
+                })
+                .collect(),
+        },
+    );
+    result.edges.resize_with(files.len(), Vec::new);
+    for (task, done) in tasks.iter().zip(done) {
+        let (Task::Engine(_, list) | Task::Files(list)) = task;
+        for (position, (edges, open)) in list.iter().zip(done) {
+            result.edges[*position] = edges;
+            if !open.is_empty() {
+                result.unresolved.insert(files.at(*position).0, open);
             }
         }
     }
     if indexes.contains_key("erlang") {
         let extra = erlang_behaviour::edges(files, &result.edges);
-        result.edges.extend(extra);
+        result
+            .edges
+            .push(extra.into_iter().map(Link::from).collect());
     }
-    if nix_index.is_some() {
-        result.edges.extend(nix_options::edges(files));
+    if nix.is_some() {
+        let extra = nix_options::edges(files);
+        result
+            .edges
+            .push(extra.into_iter().map(Link::from).collect());
     }
-    server::apply(files, &mut result);
-    let extra = synth::edges(files, &result.edges);
-    result.edges.extend(extra);
+    let ids = Ids::new(files);
+    server::apply(files, &ids, &mut result);
+    let extra = synth::edges(files, &ids, &result.edges);
+    result.edges.push(extra);
     result
 }
 
@@ -1297,7 +1523,7 @@ mod tests {
         }
         let ordinary = json!({"signature":"import { type as g } from './lib';","name":"./lib"});
         assert_eq!(
-            named_binding(&ordinary, "g"),
+            select(&clauses(&ordinary), "g"),
             Some(("type", Binding::Value))
         );
     }

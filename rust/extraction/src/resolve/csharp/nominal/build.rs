@@ -21,7 +21,7 @@
 //!
 //! Sites get `row`, the call, name or type that they refer to.
 
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 

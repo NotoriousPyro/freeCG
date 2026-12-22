@@ -15,7 +15,7 @@
 //! two definitions.
 
 use super::{file_path_hit, nodes, ranking, reachable, Files, Hit, Names};
-use serde_json::Value;
+use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -352,7 +352,7 @@ impl<'a> Index<'a> {
                     .unwrap_or_default();
                 for (name, value) in scope["c"].as_object().into_iter().flatten() {
                     let full = if outer.is_empty() {
-                        name.clone()
+                        name.to_owned()
                     } else {
                         format!("{outer}::{name}")
                     };

@@ -6,7 +6,7 @@
 
 //! Rows and sites that the fact readers of C, PHP and Ruby share.
 
-use serde_json::Value;
+use crate::value::Value;
 use std::collections::HashMap;
 use tree_sitter::Node;
 

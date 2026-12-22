@@ -111,7 +111,7 @@ fn table(title: &str, unit: &str, rows: &[(String, usize)]) -> String {
 /// The totals and lists of one view, without a page around them.
 pub fn body(catalog: &Catalog, cancel: &AtomicBool) -> Result<String, Error> {
     let snapshot = catalog.snapshot();
-    let (reader, ids) = (snapshot.reader(), &snapshot.ids);
+    let (reader, ids) = (snapshot.reader(), &snapshot.ids(cancel)?);
     let totals = catalog.totals()?;
 
     let mut names: Vec<String> = Vec::new();

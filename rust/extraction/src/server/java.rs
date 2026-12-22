@@ -7,7 +7,7 @@
 
 //! Spring mappings, configuration keys and the bindings that read them.
 use super::{join, prefix, re, units, Found, Source, Spec};
-use serde_json::json;
+use crate::value::json;
 
 const TYPE: &str = r"\s*(?:@[\w.]+(?:\([^)]*\))?\s*)*(?:(?:public|private|protected|static|final|abstract|open|data|sealed|internal)\s+)*(?:class|interface|record|object)\b";
 

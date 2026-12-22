@@ -8,8 +8,8 @@
 //! Astro frontmatter and scripts use TypeScript. Preserve block-relative IDs,
 //! then translate row positions into the enclosing component.
 use super::{append_script, pattern, Bundle, CALL, COMPONENT_TAG, COVERED, SCRIPT};
+use crate::value::json;
 use regex::Regex;
-use serde_json::json;
 use std::sync::LazyLock;
 
 static EXPR: LazyLock<Regex> = LazyLock::new(|| pattern(r"\{([^}/][^}]*)\}"));

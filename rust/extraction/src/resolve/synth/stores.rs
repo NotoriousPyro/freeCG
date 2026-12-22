@@ -12,7 +12,7 @@ use super::text::{closing, end, get, has_word, is, re, split, start, Source};
 use super::{
     calls, directory, family, id, list, single, site, Facts, Groups, Model, Name, FANOUT, FUNCTIONS,
 };
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::{HashMap, HashSet};
 
 const THUNKS: usize = 24;

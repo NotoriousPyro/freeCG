@@ -6,7 +6,7 @@
 
 //! Rust handlers, by module path from the file that registers them.
 use super::{callable, nodes, unique, Context, Found};
-use serde_json::Value;
+use crate::value::Value;
 
 impl<'a> Context<'a> {
     /// The file of module `directory` when it is not a crate root itself.
@@ -16,7 +16,7 @@ impl<'a> Context<'a> {
             let path = format!("{directory}{suffix}");
             self.files.get_key_value(path.trim_start_matches('/'))
         });
-        found.map(|(path, _)| path.as_str())
+        found.map(|(path, _)| path)
     }
 
     pub(super) fn rust(&self, path: &str, hint: &Value) -> Found<'a> {

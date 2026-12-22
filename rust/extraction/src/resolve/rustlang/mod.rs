@@ -12,9 +12,10 @@
 //! several matching declarations, unknown receivers and external names.
 
 use super::{nodes, ranking, reachable, unique, Files, Hit, Names};
-use serde_json::Value;
+use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 mod facts;
 mod known;
@@ -89,7 +90,9 @@ struct File<'a> {
     root: Option<usize>,
 }
 
-pub(super) struct Index<'a> {
+/// What does not change while sites are resolved.
+#[derive(Default)]
+pub(super) struct Tables<'a> {
     files: Vec<File<'a>>,
     paths: HashMap<&'a str, usize>,
     /// File of each `mod name;` declaration.
@@ -106,9 +109,37 @@ pub(super) struct Index<'a> {
     /// `cfg` attributes. Structs, enums and traits then count as one type, whose
     /// members are known, but none of the definitions is a target.
     twins: HashSet<Id>,
-    types: RefCell<HashMap<Id, Option<Ty>>>,
-    active: RefCell<HashSet<(Id, String, bool)>>,
+}
+
+/// A type, or None while it is being computed.
+#[derive(Clone)]
+struct Known {
+    ty: Option<Ty>,
+    cyclic: bool,
+}
+
+/// The tables with the types found so far. A type does not depend on what was
+/// known before it, with two exceptions. If its evaluation meets itself, the
+/// result depends on where the cycle was entered: `cyclic`. If a limit or a
+/// search around it cut the evaluation short, it depends on all that was known:
+/// `ordered`. Without the latter, threads that each take their files in order
+/// find the types of one thread. That thread knows at least as much at every
+/// site, so it would have been cut short even less.
+pub(super) struct Index<'a> {
+    tables: Arc<Tables<'a>>,
+    types: RefCell<HashMap<Id, Known>>,
+    /// Names being searched, with the nesting at the start of the search.
+    active: RefCell<HashMap<(Id, String, bool), usize>>,
     nesting: Cell<usize>,
+    cyclic: Cell<bool>,
+    ordered: Cell<bool>,
+}
+
+impl<'a> std::ops::Deref for Index<'a> {
+    type Target = Tables<'a>;
+    fn deref(&self) -> &Tables<'a> {
+        &self.tables
+    }
 }
 
 fn rows(value: &Value) -> impl Iterator<Item = &Value> {
@@ -148,22 +179,9 @@ fn target_root(path: &str) -> bool {
         || parent.ends_with("/src/bin")
 }
 
-impl<'a> Index<'a> {
-    pub(super) fn new(files: &'a Files) -> Self {
-        let mut index = Self {
-            files: Vec::new(),
-            paths: HashMap::new(),
-            modules: HashMap::new(),
-            crates: HashMap::new(),
-            functions: HashMap::new(),
-            declared: HashMap::new(),
-            trait_impls: Vec::new(),
-            traits: Vec::new(),
-            twins: HashSet::new(),
-            types: RefCell::default(),
-            active: RefCell::default(),
-            nesting: Cell::default(),
-        };
+impl<'a> Tables<'a> {
+    fn new(files: &'a Files) -> Self {
+        let mut index = Self::default();
         for (path, file) in files {
             let facts = &file["rust"];
             if !facts.is_object() {
@@ -221,15 +239,6 @@ impl<'a> Index<'a> {
                 }
             }
         }
-        index.traits = vec![HashSet::new(); index.files.len()];
-        for file in 0..index.files.len() {
-            let (mut seen, mut traits) = Default::default();
-            for scope in 0..rows(&index.files[file].facts["scopes"]).count() {
-                index.gather((file, scope), &mut seen, &mut traits);
-            }
-            index.traits[file] = traits;
-        }
-        index.types.borrow_mut().clear();
         index
     }
 
@@ -410,6 +419,50 @@ impl<'a> Index<'a> {
             }
         }
     }
+}
+
+impl<'a> Index<'a> {
+    pub(super) fn new(files: &'a Files) -> Self {
+        let mut index = Self::over(Arc::new(Tables::new(files)));
+        let sole = "the tables have one user";
+        Arc::get_mut(&mut index.tables).expect(sole).traits =
+            vec![HashSet::new(); index.files.len()];
+        for file in 0..index.files.len() {
+            let (mut seen, mut traits) = Default::default();
+            for scope in 0..rows(&index.files[file].facts["scopes"]).count() {
+                index.gather((file, scope), &mut seen, &mut traits);
+            }
+            Arc::get_mut(&mut index.tables).expect(sole).traits[file] = traits;
+        }
+        // The types found so far did not know all traits.
+        Self::over(index.tables)
+    }
+
+    /// Start with nothing but the tables.
+    pub(super) fn over(tables: Arc<Tables<'a>>) -> Self {
+        Self {
+            tables,
+            types: RefCell::default(),
+            active: RefCell::default(),
+            nesting: Cell::default(),
+            cyclic: Cell::default(),
+            ordered: Cell::default(),
+        }
+    }
+
+    pub(super) fn tables(&self) -> &Arc<Tables<'a>> {
+        &self.tables
+    }
+
+    /// Whether the last site can depend on other such sites before it.
+    pub(super) fn cyclic(&self) -> bool {
+        self.cyclic.get()
+    }
+
+    /// Whether any site so far can depend on all sites before it.
+    pub(super) fn ordered(&self) -> bool {
+        self.ordered.get()
+    }
 
     // Names and paths
 
@@ -470,9 +523,18 @@ impl<'a> Index<'a> {
     /// A name that one scope declares, imports or takes from a glob.
     fn within(&self, scope: Id, name: &str, space: Space, from: Id, depth: usize) -> Found {
         let key = (scope, name.to_owned(), space == Space::Types);
-        if depth > MAX_DEPTH || !self.active.borrow_mut().insert(key.clone()) {
+        if depth > MAX_DEPTH {
             return Found::Missing;
         }
+        let nesting = self.nesting.get();
+        if let Some(started) = self.active.borrow().get(&key) {
+            // A type that was known before would not have looked again.
+            if *started != nesting {
+                self.ordered.set(true);
+            }
+            return Found::Missing;
+        }
+        self.active.borrow_mut().insert(key.clone(), nesting);
         let found = self.within_once(scope, name, space, from, depth);
         self.active.borrow_mut().remove(&key);
         found
@@ -671,18 +733,24 @@ impl<'a> Index<'a> {
         if id.1 == 0 {
             return Ty::Unknown;
         }
-        if let Some(known) = self.types.borrow().get(&id) {
-            // None marks a type that is being computed.
-            return known.clone().unwrap_or(Ty::Unknown);
+        if let Some(Known { ty, cyclic }) = self.types.borrow().get(&id) {
+            if *cyclic || ty.is_none() {
+                self.cyclic.set(true);
+            }
+            return ty.clone().unwrap_or(Ty::Unknown);
         }
         if self.nesting.get() > MAX_NESTING {
+            self.ordered.set(true);
             return Ty::Unknown;
         }
-        self.types.borrow_mut().insert(id, None);
+        let known = |ty, cyclic| self.types.borrow_mut().insert(id, Known { ty, cyclic });
+        known(None, true);
+        let before = self.cyclic.replace(false);
         self.nesting.set(self.nesting.get() + 1);
         let ty = self.compute(id).unwrap_or(Ty::Unknown);
         self.nesting.set(self.nesting.get() - 1);
-        self.types.borrow_mut().insert(id, Some(ty.clone()));
+        known(Some(ty.clone()), self.cyclic.get());
+        self.cyclic.set(before || self.cyclic.get());
         ty
     }
 
@@ -1498,6 +1566,7 @@ impl<'a> Index<'a> {
         path: &str,
         site: &Value,
     ) -> Option<Hit<'a>> {
+        self.cyclic.set(false);
         let node = self.target(*self.paths.get(path)?, site["rust"].as_u64()? as usize)?;
         let kind = node["kind"].as_str()?;
         let name = site["referenceName"].as_str()?;

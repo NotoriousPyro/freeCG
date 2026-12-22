@@ -26,7 +26,7 @@
 //! - A comment between methods is no docstring, because the grammar wraps
 //!   each method in a node of its own.
 
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -1162,7 +1162,7 @@ mod tests {
             .iter()
             .map(|n| match &n[key] {
                 Value::Null => "-".to_string(),
-                Value::String(text) => text.clone(),
+                Value::Text(text) => text.as_str().to_owned(),
                 other => other.to_string(),
             })
             .collect();

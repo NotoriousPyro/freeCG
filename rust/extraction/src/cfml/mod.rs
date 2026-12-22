@@ -17,7 +17,7 @@
 //!   Only its line numbers are moved to file positions.
 //! - A component tag's `endColumn` is that of its open tag.
 
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -116,7 +116,7 @@ fn node_id(path: &str, kind: &str, name: &str, line: usize) -> String {
 /// Take one array out of a raw extraction result.
 fn take(result: &mut Value, key: &str) -> Result<Vec<Value>, String> {
     match result.get_mut(key).map(Value::take) {
-        Some(Value::Array(items)) => Ok(items),
+        Some(Value::Array(items)) => Ok(*items),
         _ => Err(format!("cfscript result has no {key} array")),
     }
 }

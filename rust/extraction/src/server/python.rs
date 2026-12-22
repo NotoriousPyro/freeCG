@@ -7,7 +7,7 @@
 
 //! Django URLconfs, DRF routers, Flask and FastAPI decorators, Flask-RESTful.
 use super::{re, units, Found, Source, Spec};
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 
 pub(super) fn evidence(source: &str) -> bool {
     ["django", "rest_framework", "add_", "@", "url"]

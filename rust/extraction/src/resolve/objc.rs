@@ -14,7 +14,7 @@
 //! declared type. Messages to `id` and selectors with two bodies stay unresolved.
 
 use super::{file_path_hit, nodes, ranking, reachable, Files, Hit, Names};
-use serde_json::Value;
+use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 
@@ -133,12 +133,12 @@ impl<'a> Index<'a> {
             typedefs: HashMap::new(),
             types: RefCell::default(),
             nesting: Cell::new(0),
-            headers: Names::new(),
+            headers: Names::default(),
             macros: HashSet::new(),
         };
         for node in all.values().flat_map(nodes).filter(|n| n["kind"] == "file") {
             if let Some(name) = node["name"].as_str().filter(|name| name.ends_with(".h")) {
-                index.headers.entry(name).or_default().push(node);
+                index.headers.slot(name).push(node);
             }
         }
         for (path, file) in all.iter().filter(|(_, file)| file["objc"].is_object()) {

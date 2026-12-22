@@ -34,15 +34,17 @@ fn main() -> Result<(), String> {
         .map_err(map)?;
     let snap = workspace.sync(&cancel).map_err(map)?;
     let reader = snap.reader();
-    let nodes = reader.nodes(&snap.ids, &cancel).map_err(map)?;
+    let nodes = reader
+        .nodes(&snap.ids(&cancel).unwrap(), &cancel)
+        .map_err(map)?;
     let edges: Vec<_> = reader
-        .edges(&snap.ids, Direction::Outgoing, &cancel)
+        .edges(&snap.ids(&cancel).unwrap(), Direction::Outgoing, &cancel)
         .map_err(map)?
         .into_iter()
         .flatten()
         .collect();
     let incoming: Vec<_> = reader
-        .edges(&snap.ids, Direction::Incoming, &cancel)
+        .edges(&snap.ids(&cancel).unwrap(), Direction::Incoming, &cancel)
         .map_err(map)?
         .into_iter()
         .flatten()

@@ -9,7 +9,7 @@
 use super::nominal::build::{
     child, children, fields, has, parse, Builder, OPTIONAL, RECEIVER, VARIADIC,
 };
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use tree_sitter::Node;
 
 pub(super) fn annotate(file: &mut Value, src: &str) {

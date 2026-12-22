@@ -20,9 +20,11 @@ mod python;
 mod ruby;
 mod rust;
 
-use super::{nodes, unique, Files, Hit, Resolution};
+use super::{nodes, unique, Files, Hit, Ids, Link, Links};
+use crate::parallel;
+use crate::value::{json, Value};
 use labels::{Labels, Verdict};
-use serde_json::{json, Value};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 type Found<'a> = Option<(&'a Value, Option<(&'static str, f64)>)>;
@@ -83,10 +85,7 @@ impl<'a> Context<'a> {
             let hints = &file["server"];
             for selector in hints["selectors"].as_array().into_iter().flatten() {
                 let name = selector[0].as_str().unwrap_or_default();
-                exposed
-                    .entry(name)
-                    .or_default()
-                    .push((path.as_str(), &selector[1]));
+                exposed.entry(name).or_default().push((path, &selector[1]));
             }
             if hints.is_object() {
                 for node in nodes(file).filter(|n| text(n, "id").starts_with("spring-config:")) {
@@ -350,36 +349,40 @@ impl<'a> Context<'a> {
 
     /// The one place an ordinary edge changes: the reference's framework rule
     /// or its synthetic twin of the same declaration outranks the match.
-    fn relabel(&self, edge: &mut Value, source: &Value, target: &Value) {
-        let metadata = &edge["metadata"];
-        let Some(confidence) = metadata["confidence"].as_f64().filter(|c| *c < 0.9) else {
-            return;
-        };
-        let kind = metadata["refKind"].as_str().unwrap_or(text(edge, "kind"));
-        let site = json!({"referenceName": metadata["refName"], "referenceKind": kind,
-            "fromNodeId": edge["source"], "line": edge["line"], "column": edge["column"]});
-        let path = text(source, "filePath");
+    fn relabel(&self, edge: &Link, ids: &Ids) -> Option<Link> {
+        let metadata = &edge.metadata;
+        let confidence = metadata["confidence"].as_f64().filter(|c| *c < 0.9)?;
+        let end = |id: &Value| ids.node(id.as_str()?);
+        let source = end(&edge.source)?;
         let language = text(source, "language");
+        let name = metadata["refName"].as_str().unwrap_or_default();
+        if !self.labels.ruled(language, name) {
+            return None;
+        }
+        let target = end(&edge.target)?;
+        let kind = metadata["refKind"].as_str().or(edge.kind.as_str())?;
+        let site = json!({"referenceName": name, "referenceKind": kind,
+            "fromNodeId": edge.source, "line": edge.line, "column": edge.column});
+        let path = text(source, "filePath");
         let Some(Verdict {
             node,
             strategy: strategy @ "framework",
             confidence: better,
         }) = self.labels.verdict(path, language, &site)
         else {
-            return;
+            return None;
         };
         let same = node["id"] == target["id"]
             || twin(node) && ["filePath", "name"].iter().all(|k| node[*k] == target[*k]);
-        if same && better > confidence {
-            let hit = Hit {
-                node,
-                strategy,
-                confidence: better,
-            };
-            if let Some(better) = self.files.get(path).and_then(|f| hit.edge(f, &site)) {
-                *edge = better;
-            }
+        if !same || better <= confidence {
+            return None;
         }
+        let hit = Hit {
+            node,
+            strategy,
+            confidence: better,
+        };
+        hit.edge(self.files.get(path)?, &site)
     }
 }
 
@@ -391,31 +394,30 @@ fn clean(site: &Value) -> Value {
     site
 }
 
-pub(super) fn apply(files: &Files, result: &mut Resolution) {
+pub(super) fn apply<'a>(files: &'a Files, ids: &Ids<'a>, result: &mut Links<'a>) {
     // Every route or framework declaration leaves a hint in its own file.
-    let hinted = files.values().any(|f| f["server"].is_object());
-    let bridged = files
-        .keys()
-        .any(|p| p.ends_with(".swift") || p.ends_with(".go"))
+    let needed = files.values().any(|f| f["server"].is_object())
+        || files
+            .keys()
+            .any(|p| p.ends_with(".swift") || p.ends_with(".go"))
         || result.unresolved.values().flatten().any(|site| {
             site["referenceName"]
                 .as_str()
                 .is_some_and(|n| n.starts_with("cics-transid:"))
         });
-    if !hinted && !bridged {
+    if !needed {
         return;
     }
     let ctx = Context::new(files);
     if ctx.labels.any() {
-        let ids: std::collections::HashMap<_, _> = files
-            .values()
-            .flat_map(nodes)
-            .filter_map(|n| Some((n["id"].as_str()?, n)))
-            .collect();
-        for edge in &mut result.edges {
-            let ends = (ids.get(text(edge, "source")), ids.get(text(edge, "target")));
-            if let (Some(source), Some(target)) = ends {
-                ctx.relabel(edge, source, target);
+        let better = parallel::map(&result.edges, |edges| {
+            let edges = edges.iter().enumerate();
+            let better = edges.filter_map(|(i, edge)| Some((i, ctx.relabel(edge, ids)?)));
+            better.collect::<Vec<_>>()
+        });
+        for (edges, better) in result.edges.iter_mut().zip(better) {
+            for (i, edge) in better {
+                edges[i] = edge;
             }
         }
     }
@@ -433,31 +435,39 @@ pub(super) fn apply(files: &Files, result: &mut Resolution) {
         };
         hit.edge(file, site)
     };
-    for (path, sites) in &mut result.unresolved {
-        sites.retain(|site| {
-            let found = ctx
-                .leftover(path, site)
-                .and_then(|found| edge(path, site, found));
-            result.edges.extend(found.clone());
-            found.is_none()
-        });
+    let mut open: Vec<_> = std::mem::take(&mut result.unresolved).into_iter().collect();
+    let found = parallel::map(&open, |(path, sites)| {
+        let link = |site: &Cow<Value>| edge(path, site, ctx.leftover(path, site)?);
+        let sites = sites.iter().enumerate();
+        let found = sites.filter_map(|(i, site)| Some((i, link(site)?)));
+        found.unzip::<_, _, BTreeSet<_>, Vec<_>>()
+    });
+    for ((_, sites), (linked, edges)) in open.iter_mut().zip(found) {
+        if !linked.is_empty() {
+            let mut i = 0..;
+            sites.retain(|_| i.next().is_some_and(|i| !linked.contains(&i)));
+            result.edges.push(edges);
+        }
     }
-    result.unresolved.retain(|_, sites| !sites.is_empty());
+    open.retain(|(_, sites)| !sites.is_empty());
+    result.unresolved = open.into_iter().collect();
     let packages = go::Packages::new(files);
+    let mut routes = Vec::new();
     for (path, file) in files {
         for site in file["server"]["sites"].as_array().into_iter().flatten() {
             let found = ctx.handler(&packages, path, site);
             match found.and_then(|found| edge(path, site, found)) {
-                Some(edge) => result.edges.push(edge),
+                Some(edge) => routes.push(edge),
                 None => result
                     .unresolved
-                    .entry(path.clone())
+                    .entry(path)
                     .or_default()
-                    .push(clean(site)),
+                    .push(Cow::Owned(clean(site))),
             }
         }
     }
-    result.edges.extend(go::goframe(files));
+    routes.extend(go::goframe(files).into_iter().map(Link::from));
+    result.edges.push(routes);
 }
 
 #[cfg(test)]

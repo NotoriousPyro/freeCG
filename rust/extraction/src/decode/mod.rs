@@ -7,8 +7,8 @@
 
 //! Decode ABI v2 as defined in codegraph-kernel/src/buffers.rs and layout.ts.
 
+use crate::value::{json, Map, Value};
 use codegraph_kernel::EmitOut;
-use serde_json::{json, Map, Value};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const NONE: u32 = u32::MAX;
@@ -76,7 +76,7 @@ impl<'a> Arena<'a> {
 
     fn list(&self, row: &[u8], at: usize, out: &mut Value, key: &str) -> Result<(), String> {
         if let Some(text) = self.text(row, at)? {
-            out[key] = Value::Array(text.split('\0').map(Value::from).collect());
+            out[key] = text.split('\0').collect();
         }
         Ok(())
     }
@@ -142,8 +142,7 @@ pub fn decode(file: &str, language: &str, raw: &EmitOut) -> Result<Value, String
         arena.list(row, 60, &mut node, "decorators")?;
         arena.list(row, 68, &mut node, "typeParameters")?;
         if let Some(extra) = arena.text(row, 84)? {
-            let props: Map<String, Value> =
-                serde_json::from_str(extra).map_err(|e| e.to_string())?;
+            let props: Map = serde_json::from_str(extra).map_err(|e| e.to_string())?;
             for (key, value) in props {
                 node[key] = value;
             }

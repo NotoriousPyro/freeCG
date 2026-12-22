@@ -115,7 +115,6 @@ fn write_delta(
 type Digest128 = [u8; 16];
 
 /// Digests of a graph's nodes and of its incoming and outgoing edge lists.
-/// The base does not change, so one pass over it serves every later edit.
 #[derive(Default)]
 struct Digests(HashMap<Id, [Digest128; 3]>);
 
@@ -190,6 +189,22 @@ impl Digests {
     }
 }
 
+/// The empty tables of a private database, bound to its two views.
+fn create_delta(tx: &rusqlite::Transaction<'_>, base: &View, edited: &View) -> Result<()> {
+    tx.execute_batch(
+        "CREATE TABLE manifest(version INTEGER NOT NULL, base TEXT NOT NULL, edited TEXT NOT NULL);
+         CREATE TABLE delta(id TEXT NOT NULL, slot INTEGER NOT NULL, value TEXT NOT NULL,
+                            PRIMARY KEY(id, slot)) WITHOUT ROWID;",
+    )
+    .map_err(storage)?;
+    tx.execute(
+        "INSERT INTO manifest VALUES(?,?,?)",
+        params![VERSION, key(base), key(edited)],
+    )
+    .map_err(storage)?;
+    Ok(())
+}
+
 fn populate(
     tx: &rusqlite::Transaction<'_>,
     base: &View,
@@ -207,17 +222,7 @@ fn populate(
         .into_iter()
         .cloned()
         .collect();
-    tx.execute_batch(
-        "CREATE TABLE manifest(version INTEGER NOT NULL, base TEXT NOT NULL, edited TEXT NOT NULL);
-         CREATE TABLE delta(id TEXT NOT NULL, slot INTEGER NOT NULL, value TEXT NOT NULL,
-                            PRIMARY KEY(id, slot)) WITHOUT ROWID;",
-    )
-    .map_err(storage)?;
-    tx.execute(
-        "INSERT INTO manifest VALUES(?,?,?)",
-        params![VERSION, key(base), key(edited.view())],
-    )
-    .map_err(storage)?;
+    create_delta(tx, base, edited.view())?;
     let mut insert = tx
         .prepare("INSERT INTO delta VALUES(?,?,?)")
         .map_err(storage)?;

@@ -11,6 +11,7 @@ mod cfscript;
 mod cobol;
 pub mod decode;
 mod erlang;
+pub mod files;
 mod forms;
 pub mod header;
 mod liquid;
@@ -18,6 +19,7 @@ pub mod local;
 mod mybatis;
 mod nix;
 mod objc;
+pub mod parallel;
 mod pascal;
 mod razor;
 pub mod resolve;
@@ -25,6 +27,7 @@ mod server;
 mod sfc;
 mod solidity;
 mod terraform;
+pub mod value;
 mod vbnet;
 mod web;
 
@@ -124,7 +127,7 @@ pub fn terraform_language() -> tree_sitter::Language {
     // a static TSLanguage with tree-sitter ABI 14.
     unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_terraform) }.into()
 }
-use serde_json::Value;
+use crate::value::Value;
 
 pub fn extract(path: &str, language: &str, content: &str) -> Result<Value, String> {
     extract_native(path, language, content, false)
@@ -222,7 +225,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
         "razor" => return razor::extract(path, content),
         // Framework-specific symbols belong to a later resolution pass.
         "yaml" | "twig" | "properties" => {
-            return Ok(serde_json::json!({
+            return Ok(crate::value::json!({
                 "nodes":[],"edges":[],"unresolvedReferences":[],"errors":[]
             }))
         }

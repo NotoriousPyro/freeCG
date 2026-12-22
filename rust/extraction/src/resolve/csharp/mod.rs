@@ -14,8 +14,8 @@ mod facts;
 pub(in crate::resolve) mod nominal;
 
 use super::Files;
+use crate::value::{json, Value};
 use nominal::{is_type, number, rows, shared, text, Id, Index, Rules, Ty, Val, ANY};
-use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::LazyLock;
 

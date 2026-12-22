@@ -12,8 +12,8 @@
 //! `\n` only, as in the reference. XML without a mapper root yields just its
 //! file node. `Err("defer: ...")` marks output this port cannot represent.
 
+use crate::value::{json, Value};
 use regex::{Captures, Regex};
-use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     sync::LazyLock,

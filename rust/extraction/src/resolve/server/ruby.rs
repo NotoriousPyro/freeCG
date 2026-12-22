@@ -6,7 +6,7 @@
 
 //! Rails names its files after its constants, so paths prove the target.
 use super::{is_type, nodes, text, unique, Context, Found};
-use serde_json::Value;
+use crate::value::Value;
 
 fn camel(path: &str) -> String {
     path.split('/')

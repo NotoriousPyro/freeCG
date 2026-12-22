@@ -7,7 +7,7 @@
 
 //! Laravel controllers and models, Drupal handlers and hooks, by full name.
 use super::{callable, nodes, text, unique, Context, Found};
-use serde_json::Value;
+use crate::value::Value;
 
 /// The namespace separator before the short name is `::` in the graph.
 fn full(node: &Value) -> String {

@@ -20,7 +20,7 @@
 //! Sites get `go`, the row of the callee, type or value that they name.
 
 use super::super::nodes;
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::{BTreeSet, HashMap};
 use tree_sitter::Node;
 

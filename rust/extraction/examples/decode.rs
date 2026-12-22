@@ -4,7 +4,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-use serde_json::{json, Value};
+use freecg_extraction::value::{json, Value};
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let grammar = match std::env::args().nth(1).as_deref() {
         Some("--terraform-grammar") => Some(freecg_extraction::terraform_language()),

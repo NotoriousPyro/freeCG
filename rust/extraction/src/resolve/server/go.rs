@@ -8,7 +8,7 @@
 //! Go handlers by package and receiver type, and GoFrame request types.
 use super::{callable, nodes, text, unique, Context, Files, Found};
 use crate::server::re;
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn directory(path: &str) -> &str {

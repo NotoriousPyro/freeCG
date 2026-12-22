@@ -8,8 +8,8 @@
 //! Native modules and views that JavaScript reaches by name: the React Native
 //! bridge, TurboModules, Expo modules and Fabric or legacy view managers.
 use super::{id, node, Place, Text};
+use crate::value::{json, Map, Value};
 use regex::Regex;
-use serde_json::{json, Map, Value};
 use std::{collections::BTreeSet, sync::LazyLock};
 
 fn pattern(source: &str) -> Regex {
@@ -275,7 +275,7 @@ pub(super) fn script(data: &mut Value, path: &str, text: &Text<'_>, out: &mut Ve
 }
 
 /// Exports by JavaScript name. The first declaration of a name wins.
-struct Exports(Map<String, Value>);
+struct Exports(Map);
 
 impl Exports {
     fn add(&mut self, name: &str, id: &Value) {

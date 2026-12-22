@@ -33,3 +33,9 @@ required-features = ["native"]
 [[example]]
 name = "scip"
 required-features = ["native"]
+[[example]]
+name = "differential"
+required-features = ["native"]
+[[test]]
+name = "incremental"
+required-features = ["native"]
