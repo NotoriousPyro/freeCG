@@ -16,7 +16,7 @@
 //! Only files selected by `language` are kept. Entries below `.git`,
 //! `.spannercg` or `node_modules` (in any component) are excluded, and so is
 //! everything the reference leaves out by default (see `scope`): dependency
-//! and build directories, files over 1 MB and symlinked files. Tracked
+//! and build directories, files over 2 MB and symlinked files. Tracked
 //! files deleted from the working tree still appear under `--cached` but
 //! have no bytes on disk, so they are skipped. Every component of every
 //! candidate path is checked with `symlink_metadata`: a symlink or a
@@ -251,14 +251,14 @@ pub fn language(path: &str) -> Option<&'static str> {
         "rs" => Some("rust"),
         "java" => Some("java"),
         "c" | "h" => Some("c"),
-        "cpp" | "cc" | "cxx" | "hpp" | "hxx" => Some("cpp"),
+        "cpp" | "cc" | "cxx" | "hpp" | "hh" | "hxx" | "inl" | "ipp" | "tpp" => Some("cpp"),
         "cs" => Some("csharp"),
         "kt" | "kts" => Some("kotlin"),
         "swift" => Some("swift"),
         "dart" => Some("dart"),
         "scala" | "sc" => Some("scala"),
         "php" | "module" | "install" | "theme" | "inc" => Some("php"),
-        "rb" | "rake" => Some("ruby"),
+        "rb" | "rake" | "ru" | "gemspec" | "thor" => Some("ruby"),
         "r" => Some("r"),
         "lua" => Some("lua"),
         "yaml" | "yml" => Some("yaml"),
@@ -289,7 +289,8 @@ pub fn language(path: &str) -> Option<&'static str> {
         {
             Some("pascal")
         }
-        "xml" => Some("xml"),
+        // MSBuild files say which namespaces all C# files of a project see.
+        "xml" | "csproj" | "props" | "targets" => Some("xml"),
         "astro" => Some("astro"),
         "vue" => Some("vue"),
         "svelte" => Some("svelte"),
@@ -303,6 +304,8 @@ pub fn language(path: &str) -> Option<&'static str> {
         {
             Some("liquid")
         }
+        // Names and dependencies of Rust crates.
+        "toml" => (path.rsplit('/').next()? == "Cargo.toml").then_some("properties"),
         // What module names mean, see the resolution of scripts.
         "json" => {
             let name = path.rsplit('/').next()?;
@@ -625,7 +628,17 @@ mod tests {
             ("main.cxx", "cpp"),
             ("lib.hpp", "cpp"),
             ("lib.hxx", "cpp"),
+            ("lib.hh", "cpp"),
+            ("lib.inl", "cpp"),
+            ("lib.ipp", "cpp"),
+            ("lib.tpp", "cpp"),
             ("App.cs", "csharp"),
+            ("App.csproj", "xml"),
+            ("Directory.Build.props", "xml"),
+            ("b/Cargo.toml", "properties"),
+            ("a.gemspec", "ruby"),
+            ("config.ru", "ruby"),
+            ("tasks.thor", "ruby"),
             ("calc.kt", "kotlin"),
             ("calc.kts", "kotlin"),
             ("calc.swift", "swift"),

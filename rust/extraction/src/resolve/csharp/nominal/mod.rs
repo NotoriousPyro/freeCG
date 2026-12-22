@@ -953,6 +953,24 @@ impl<'a> Index<'a> {
         match text(&row[0]) {
             // Type by path: scope, path, arguments.
             "T" => self.path(file, def(&row[1]), text(&row[2]), types(&row[3])),
+            // Attribute: scope, path, arguments. Its class can have a longer name.
+            "AT" => {
+                let short = text(&row[2]);
+                for path in [&format!("{short}Attribute"), short] {
+                    let found = self.path(file, def(&row[1]), path, types(&row[3]));
+                    if let Val::Type(ty @ Ty::Own(..)) = &found {
+                        let line = self.line(ty).0;
+                        if line.iter().any(|(t, _)| match t {
+                            Ty::Own(n, _) => self.types[*n].name.ends_with("Attribute"),
+                            Ty::Ext(path) => path.ends_with("Attribute"),
+                            _ => false,
+                        }) {
+                            return found;
+                        }
+                    }
+                }
+                Val::None
+            }
             // Type of the standard library: name, arguments.
             "S" => {
                 let args = types(&row[2]);

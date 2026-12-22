@@ -279,6 +279,15 @@ impl<'a> Index<'a> {
                 _ => None,
             },
             _ => match entry.op {
+                Op::Import => self.imported((file, entry.at[0]), &entry.name),
+                Op::Object if self.row((file, entry.at[1])).op == Op::Import => {
+                    let path = &self.row((file, entry.at[1])).name;
+                    let scope = (file, entry.at[0]);
+                    let object = self.imported(scope, &format!("{path}$"));
+                    // A class of Java holds its static members itself.
+                    let class = || self.imported(scope, path);
+                    object.or_else(|| entry.at.get(2).and_then(|_| class()))
+                }
                 Op::Object => {
                     if let Some(&call) = entry.at.get(2) {
                         let chosen = self.choice((file, call));

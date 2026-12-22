@@ -16,7 +16,8 @@ use serde_json::{json, Value};
 use tree_sitter::Node;
 
 pub(super) fn annotate(file: &mut Value, src: &str) {
-    let Some(tree) = parse("dart", src) else {
+    // Names are read from the original.
+    let Some(tree) = parse("dart", &super::mend(src)) else {
         return;
     };
     let mut reader = Reader {
@@ -542,17 +543,37 @@ impl<'s> Reader<'s> {
     ) {
         let nodes = every(node);
         let kind = node.kind();
-        if kind.contains("constructor_signature") {
+        // `factory(..)`, `new(..)` and `new name(..)`
+        let short = node
+            .child_by_field_name("name")
+            .filter(|_| kind == "function_signature" && self.class.is_some())
+            .map(|n| (self.b.text(n), self.b.src[..n.start_byte()].trim_end()))
+            .filter(|(name, before)| {
+                matches!(*name, "factory" | "new")
+                    || before
+                        .strip_suffix("new")
+                        .is_some_and(|b| b.ends_with([' ', '\n']))
+            })
+            .map(|(name, _)| name);
+        if kind.contains("constructor_signature") || short.is_some() {
             let names: Vec<_> = nodes
                 .iter()
                 .take_while(|n| n.kind() != "formal_parameter_list")
                 .filter(|n| n.kind() == "identifier")
                 .map(|n| self.b.text(*n))
                 .collect();
-            let (Some(first), Some(class)) = (names.first(), self.class) else {
-                return;
+            let Some(class) = self.class else { return };
+            let own = self.b.defs[class]["n"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
+            let first = match (short, names.first()) {
+                (Some(_), _) => own.as_str(),
+                (_, Some(first)) => first,
+                _ => return,
             };
-            let name = names.get(1).copied().filter(|n| *n != "new");
+            let name = short.or(names.get(1).copied());
+            let name = name.filter(|n| !matches!(*n, "new" | "factory"));
             let def = match name {
                 Some(name) => self.b.define(name, "method", at),
                 None => self.b.define(first, "ctor", at),
@@ -860,8 +881,17 @@ impl<'s> Reader<'s> {
         let mut name = "";
         let before = &self.b.src[..head.start_byte()];
         let row = match head.kind() {
-            // `.name` of the expected type. The grammar does not know this form.
-            "identifier" if before.ends_with('.') && !before.ends_with("..") => 0,
+            // `.name` of the expected type.
+            "identifier" if before.ends_with('.') && !before.ends_with("..") => {
+                name = self.b.text(head);
+                let ty = self.wrap("#", expected);
+                let row = match name {
+                    "new" => ty,
+                    _ => self.member_of(ty, name),
+                };
+                self.b.site(head, "name", name)(&mut self.b, row);
+                row
+            }
             "identifier" => {
                 name = self.b.text(head);
                 let arguments = tails.first().and_then(|t| child(*t, "type_arguments"));

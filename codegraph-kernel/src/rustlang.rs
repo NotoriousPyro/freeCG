@@ -452,7 +452,7 @@ impl<'t> Walker<'t> {
         } else if kind == "trait_item" {
             self.extract_interface(node);
             skip_children = true;
-        } else if kind == "struct_item" {
+        } else if matches!(kind, "struct_item" | "union_item") {
             self.extract_struct(node);
             skip_children = true;
         } else if kind == "enum_item" {
@@ -585,10 +585,10 @@ impl<'t> Walker<'t> {
         self.stack.pop();
     }
 
-    /// extractStruct — body field REQUIRED (unit structs mint no node; tuple
-    /// structs' ordered_field_declaration_list is a body).
+    /// Also unit structs and unions, which the reference leaves out (tuple
+    /// structs have an ordered_field_declaration_list as body).
     fn extract_struct(&mut self, node: Node<'t>) {
-        let Some(body) = node.child_by_field_name("body") else { return };
+        let body = node.child_by_field_name("body");
         let name = self.extract_name(node);
         let extra = Extra {
             docstring: preceding_docstring(node, self.src),
@@ -598,6 +598,8 @@ impl<'t> Walker<'t> {
         let Some(row) = self.create_node("struct", &name, node, extra) else { return };
         self.extract_inheritance(node, row);
 
+        // `struct Unit;` is a type like any other.
+        let Some(body) = body else { return };
         self.stack.push(Scope { row, kind: "struct", name });
         for i in 0..body.named_child_count() {
             if let Some(c) = body.named_child(i) {
@@ -1136,7 +1138,7 @@ impl<'t> Walker<'t> {
         }
 
         // Structural nodes inside bodies.
-        if kind == "struct_item" {
+        if matches!(kind, "struct_item" | "union_item") {
             self.extract_struct(node);
             return;
         }

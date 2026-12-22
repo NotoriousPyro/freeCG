@@ -781,10 +781,10 @@ impl<'t> Walker<'t> {
         } else if kind == "new_expression" {
             self.extract_instantiation(node);
         } else if self.variant.is_ts()
-            && matches!(kind, "property_signature" | "method_signature")
+            && matches!(kind, "property_signature" | "method_signature" | "abstract_method_signature")
             && self.inside_class_like()
         {
-            let parent = self.top_row();
+            let parent = self.extract_signature(node).unwrap_or(self.top_row());
             self.extract_type_annotations(node, parent);
         }
 

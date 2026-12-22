@@ -32,6 +32,7 @@ struct Reader<'b, 's> {
 }
 
 pub(super) fn read<'s>(b: &mut Builder<'s>, root: Node<'_>) {
+    b.exact = true;
     let mut reader = Reader {
         b,
         package: String::new(),
@@ -234,6 +235,7 @@ impl<'s> Reader<'_, 's> {
         let renamed: Vec<_> = renamed.map(|(from, _)| from.clone()).collect();
         let mut at = vec![self.b.scope];
         let mut name = String::new();
+        self.imports(node, path);
         for (from, to) in selected {
             let full = match (from.as_str(), path) {
                 ("", _) => path.to_owned(),
@@ -269,6 +271,44 @@ impl<'s> Reader<'_, 's> {
         }
         let row = self.b.row(Op::Import, &name, at);
         self.b.site(node, "import", first, row);
+    }
+
+    /// Enter all names of an import. The last one can mean a class and its object.
+    fn imports(&mut self, node: Node<'_>, path: &str) {
+        let mut full = String::new();
+        for part in children(node) {
+            let selected = part.kind() == "namespace_selectors";
+            let items = if selected {
+                children(part)
+            } else {
+                Self::names(part)
+            };
+            for item in items {
+                let name = field(item, "name").unwrap_or(item);
+                let text = plain(self.b.text(name));
+                if name.kind().ends_with("wildcard") || matches!(text, "_root_" | "given") {
+                    continue;
+                }
+                let own = if selected {
+                    format!("{path}.{text}")
+                } else {
+                    let dot = if full.is_empty() { "" } else { "." };
+                    full.push_str(dot);
+                    full.push_str(text);
+                    full.clone()
+                };
+                let text = self.b.text(name);
+                let row = self.b.row(Op::Import, &own, vec![self.b.scope]);
+                let last = selected || own.len() > path.len();
+                if last {
+                    self.b.site(name, "type", text, row);
+                }
+                let mut at = vec![self.b.scope, row];
+                at.extend((!last).then_some(0));
+                let object = self.b.row(Op::Object, plain(text), at);
+                self.b.site(name, "type", text, object);
+            }
+        }
     }
 
     fn renamed(&self, node: Node<'_>) -> (String, String) {
@@ -399,6 +439,7 @@ impl<'s> Reader<'_, 's> {
 
     /// `a.b.C`, where `a` can also be a value.
     fn path_type(&mut self, node: Node<'_>, arguments: Vec<usize>) -> usize {
+        self.prefixes(node);
         let text = self.dotted(node);
         let mut names = text.split('.');
         let first = names.next().unwrap_or_default().to_owned();
@@ -420,6 +461,50 @@ impl<'s> Reader<'_, 's> {
         let mut at = vec![self.b.scope];
         at.extend(arguments);
         self.b.row(Op::Type, &text, at)
+    }
+
+    /// Enter the names in front of the last one of a path, as objects.
+    fn prefixes(&mut self, node: Node<'_>) {
+        let names = Self::names(node);
+        let Some((_, names)) = names.split_last() else {
+            return;
+        };
+        self.steps(names);
+    }
+
+    /// Enter the names of a path as values. Returns the row of the last one.
+    fn steps(&mut self, names: &[Node<'_>]) -> usize {
+        let mut row = 0;
+        for (at, name) in names.iter().enumerate() {
+            let text = plain(self.b.text(*name));
+            if text == "type" {
+                continue;
+            }
+            row = match (at, text) {
+                (_, "this") => self.b.row(Op::This, "", vec![self.b.scope]),
+                (_, "super") => self.b.row(Op::Super, "", vec![self.b.scope]),
+                (0, _) => {
+                    let row = self.b.value(text);
+                    self.used(*name, row);
+                    row
+                }
+                _ => {
+                    let row = self.b.row(Op::Field, text, vec![row, self.b.scope]);
+                    self.b.site(*name, "type", self.b.text(*name), row);
+                    self.b.site(*name, "read", self.b.text(*name), row);
+                    row
+                }
+            };
+        }
+        row
+    }
+
+    /// The single names of a path.
+    fn names(node: Node<'_>) -> Vec<Node<'_>> {
+        match children(node) {
+            parts if parts.is_empty() => vec![node],
+            parts => parts.into_iter().flat_map(Self::names).collect(),
+        }
     }
 
     /// Value that a path names.
@@ -1188,9 +1273,14 @@ impl<'s> Reader<'_, 's> {
                 "this" => self.b.row(Op::This, "", vec![self.b.scope]),
                 "super" => self.b.row(Op::Super, "", vec![self.b.scope]),
                 "_" => self.holes.pop().unwrap_or_default(),
-                name => self.b.value(plain(name)),
+                name => {
+                    let row = self.b.value(plain(name));
+                    self.used(node, row);
+                    row
+                }
             },
             "field_expression" => self.select(node),
+            "stable_identifier" => self.steps(&Self::names(node)),
             "generic_function" => {
                 let Some(function) = field(node, "function") else {
                     return 0;
@@ -1217,7 +1307,9 @@ impl<'s> Reader<'_, 's> {
                     _ => {
                         let mut at = vec![self.b.scope, owner, expected, types.len()];
                         at.extend(types);
-                        self.b.row(Op::Call, name, at)
+                        let row = self.b.row(Op::Call, name, at);
+                        self.b.site(node, "call", name, row);
+                        row
                     }
                 }
             }
@@ -1239,11 +1331,12 @@ impl<'s> Reader<'_, 's> {
                     return self.reference(value, Some(node), expected);
                 }
                 let owner = self.part(value, 0);
-                self.b.row(
-                    Op::Field,
-                    plain(self.b.text(name)),
-                    vec![owner, self.b.scope],
-                )
+                let text = self.b.text(name);
+                let row = self
+                    .b
+                    .row(Op::Field, plain(text), vec![owner, self.b.scope]);
+                self.b.site(name, "read", text, row);
+                row
             }
             "assignment_expression" => {
                 let left = field(node, "left").map_or(0, |n| self.part(n, 0));
@@ -1365,11 +1458,19 @@ impl<'s> Reader<'_, 's> {
 
     /// Value before a dot, whose name can be a site.
     fn owner(&mut self, node: Node<'_>) -> usize {
-        let row = self.part(node, 0);
-        if node.kind() == "identifier" {
-            self.b.site(node, "type", self.b.text(node), row);
+        self.part(node, 0)
+    }
+
+    /// Enter a name that is not a local one, as an object and as a method without
+    /// parentheses.
+    fn used(&mut self, node: Node<'_>, row: usize) {
+        let text = self.b.text(node);
+        // An operator without operands is the rest of an XML literal.
+        let name = node.kind() == "identifier";
+        if name && self.b.env.iter().all(|l| l.0 != plain(text)) {
+            self.b.site(node, "type", text, row);
+            self.b.site(node, "read", text, row);
         }
-        row
     }
 
     fn select(&mut self, node: Node<'_>) -> usize {

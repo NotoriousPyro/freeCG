@@ -6,6 +6,7 @@
 // https://opensource.org/licenses/MIT.
 
 //! Match the reference's source-sensitive .h selection on the first 8192 UTF-16 units.
+//! Words like `(Class)class from:(id)x` do not make an Objective-C header one of C++.
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -17,6 +18,16 @@ pub fn language(source: &str) -> &'static str {
     });
     static OBJC: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"@(?:interface|implementation|protocol|synthesize)(?-u:\b)").unwrap()
+    });
+    // Declarations that begin a line.
+    static OBJC_LINE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?m)^[ \t]*@(?:interface|implementation|protocol)(?-u:\b)").unwrap()
+    });
+    static CPP_LINE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+            r"(?m)^[ \t]*(?-u:(?:namespace|class|struct\s+\w+\s*:|template|using|public|private|protected|virtual)\b)",
+        )
+        .unwrap()
     });
     let mut limit = 8192;
     let end = source
@@ -30,7 +41,8 @@ pub fn language(source: &str) -> &'static str {
         })
         .map_or(source.len(), |(i, _)| i);
     let sample = &source[..end];
-    if CPP.is_match(sample) {
+    let objc = OBJC_LINE.is_match(sample) && !CPP_LINE.is_match(sample);
+    if !objc && CPP.is_match(sample) {
         "cpp"
     } else if OBJC.is_match(sample) {
         "objc"
@@ -48,6 +60,10 @@ mod tests {
         assert_eq!(language("class API Data final : Base {};"), "cpp");
         assert_eq!(language("@interface Test"), "objc");
         assert_eq!(language("@interface Test\nnamespace ns {}"), "cpp");
+        assert_eq!(
+            language("@interface Test\n- (id)make:(Class)class from:(id)x;\n@end"),
+            "objc"
+        );
         assert_eq!(
             language(&format!("{} namespace", "\u{1f600}".repeat(4091))),
             "cpp"

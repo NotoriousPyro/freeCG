@@ -82,6 +82,15 @@ pub fn annotate_receivers(file: &mut Value, source: &str) {
     }
 }
 
+/// Whether the interface of a member is not exported, so that no other file sees it.
+fn private(names: &Names<'_>, owner: &str, member: &Value) -> bool {
+    let mut owners = names.get(owner).into_iter().flatten().filter(|n| {
+        n["filePath"] == member["filePath"] && n["kind"] == "interface" && n["name"] == owner
+    });
+    matches!(member["language"].as_str(), Some("typescript" | "tsx"))
+        && owners.next().is_some_and(|n| n["isExported"] != true)
+}
+
 pub(super) fn resolve<'a>(
     names: &Names<'a>,
     path: &str,
@@ -107,7 +116,7 @@ pub(super) fn resolve<'a>(
         let node = matches
             .clone()
             .find(|n| n["filePath"] == path)
-            .or_else(|| super::unique(matches.by_ref()))?;
+            .or_else(|| super::unique(matches.by_ref()).filter(|n| !private(names, owner, n)))?;
         return Some(Hit {
             node,
             strategy: "instance-method",

@@ -180,7 +180,36 @@ impl<'s> Reader<'s> {
         self.b.def = outer;
     }
 
+    /// Attributes of a declaration, a parameter or a type parameter.
+    fn attributes(&mut self, node: Node<'_>) {
+        for list in children(node) {
+            if list.kind() == "attribute_list" {
+                self.all(list);
+            }
+        }
+    }
+
+    /// `[Name(value, Property = value)]`. The class can have `Attribute` after its name.
+    fn attribute(&mut self, node: Node<'_>) {
+        if let Some(name) = node.child_by_field_name("name") {
+            let mut path = Vec::new();
+            let args = self.path(name, &mut path);
+            let row = json!(["AT", self.b.def, path.join("."), args]);
+            let row = self.b.add(row);
+            let last = path.last().copied().unwrap_or_default();
+            self.b.site(name, "name", last)(&mut self.b, row);
+        }
+        let list = child(node, "attribute_argument_list");
+        for item in list.map(children).into_iter().flatten() {
+            // Without the name of a property or parameter in front.
+            if let Some(value) = children(item).pop() {
+                self.visit(value, 0);
+            }
+        }
+    }
+
     fn member(&mut self, node: Node<'_>) {
+        self.attributes(node);
         let name = node.child_by_field_name("name");
         let text = name.map_or("", |n| self.b.text(n));
         match node.kind() {
@@ -206,8 +235,11 @@ impl<'s> Reader<'s> {
             "enum_declaration" => {
                 let def = self.b.define(text, "enum", node);
                 let value = self.b.add(json!(["this", def]));
+                let body = node.child_by_field_name("body");
+                for item in body.map(children).into_iter().flatten() {
+                    self.attributes(item);
+                }
                 self.b.within(def, |b| {
-                    let body = node.child_by_field_name("body");
                     for item in body.map(children).into_iter().flatten() {
                         if let Some(name) = item.child_by_field_name("name") {
                             let member = b.define(b.text(name), "field", item);
@@ -284,7 +316,7 @@ impl<'s> Reader<'s> {
             "global_statement" => {
                 self.all(node);
             }
-            "attribute_list" => {
+            "attribute_list" | "global_attribute" => {
                 self.all(node);
             }
             kind if kind.starts_with("preproc")
@@ -426,6 +458,7 @@ impl<'s> Reader<'s> {
             }
             let list = node.child_by_field_name("accessors");
             for accessor in list.map(children).into_iter().flatten() {
+                r.attributes(accessor);
                 r.block(|r| {
                     r.b.env.push(("value", value));
                     r.b.env.push(("field", value));
@@ -442,6 +475,7 @@ impl<'s> Reader<'s> {
         let list = child(node, "type_parameter_list");
         let mut own: Vec<(&str, Vec<usize>, bool)> = Vec::new();
         for item in list.map(children).into_iter().flatten() {
+            self.attributes(item);
             if let Some(name) = item.child_by_field_name("name") {
                 own.push((self.b.text(name), vec![], false));
             }
@@ -476,9 +510,13 @@ impl<'s> Reader<'s> {
     fn parameters(&mut self, list: Node<'_>) -> Vec<Value> {
         let mut found = Vec::new();
         for item in children(list) {
+            if item.kind() == "attribute_list" {
+                self.all(item);
+            }
             if item.kind() != "parameter" {
                 continue;
             }
+            self.attributes(item);
             let name = item.child_by_field_name("name");
             let name = name.map_or("", |n| self.b.text(n));
             let ty = item.child_by_field_name("type").map_or(0, |n| self.ty(n));
@@ -993,6 +1031,10 @@ impl<'s> Reader<'s> {
                 0
             }
             "invocation_expression" => self.call(node),
+            "attribute" => {
+                self.attribute(node);
+                0
+            }
             "object_creation_expression" => {
                 let row = self.b.reserve();
                 let ty = node.child_by_field_name("type");
@@ -1314,6 +1356,7 @@ impl<'s> Reader<'s> {
                 };
                 if let Some(row) = self.b.local(self.b.text(name)) {
                     let def = self.b.rows[row][1].as_u64().unwrap_or_default();
+                    self.attributes(node);
                     if self.b.rows[row][0] == "D" {
                         self.function(def as usize, node);
                     }
