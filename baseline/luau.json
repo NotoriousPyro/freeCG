@@ -1,0 +1,198 @@
+{
+  "initial": {
+    "typescript": [
+      [
+        "file:main.luau",
+        "file:math.luau",
+        "imports",
+        1,
+        10,
+        {
+          "confidence": 0.9,
+          "resolvedBy": "import",
+          "refName": "math"
+        }
+      ],
+      [
+        "file:main.luau",
+        "method:99841756473f1a51886976856636d6f4",
+        "calls",
+        6,
+        7,
+        {
+          "confidence": 0.7,
+          "resolvedBy": "instance-method",
+          "refName": "m.double"
+        }
+      ]
+    ],
+    "native": [
+      [
+        "file:main.luau",
+        "file:math.luau",
+        "imports",
+        1,
+        10,
+        {
+          "confidence": 0.9,
+          "refName": "math",
+          "resolvedBy": "import"
+        }
+      ],
+      [
+        "file:main.luau",
+        "method:99841756473f1a51886976856636d6f4",
+        "calls",
+        6,
+        7,
+        {
+          "confidence": 0.7,
+          "refName": "m.double",
+          "resolvedBy": "instance-method"
+        }
+      ]
+    ],
+    "ts_pending": [
+      [
+        "function:4906ceb927f1872d7aad95ca0be342ce",
+        "require",
+        "calls",
+        4,
+        11
+      ]
+    ],
+    "native_pending": [
+      [
+        "function:4906ceb927f1872d7aad95ca0be342ce",
+        "require",
+        "calls",
+        4,
+        11
+      ]
+    ]
+  },
+  "sync": {
+    "typescript": [
+      [
+        "file:main.luau",
+        "file:math.luau",
+        "imports",
+        1,
+        10,
+        {
+          "confidence": 0.9,
+          "resolvedBy": "import",
+          "refName": "math"
+        }
+      ]
+    ],
+    "native": [
+      [
+        "file:main.luau",
+        "file:math.luau",
+        "imports",
+        1,
+        10,
+        {
+          "confidence": 0.9,
+          "refName": "math",
+          "resolvedBy": "import"
+        }
+      ]
+    ],
+    "ts_pending": [
+      [
+        "file:main.luau",
+        "m.double",
+        "calls",
+        6,
+        7
+      ],
+      [
+        "function:4906ceb927f1872d7aad95ca0be342ce",
+        "require",
+        "calls",
+        4,
+        11
+      ]
+    ],
+    "native_pending": [
+      [
+        "file:main.luau",
+        "m.double",
+        "calls",
+        6,
+        7
+      ],
+      [
+        "function:4906ceb927f1872d7aad95ca0be342ce",
+        "require",
+        "calls",
+        4,
+        11
+      ]
+    ]
+  },
+  "fresh": {
+    "typescript": [
+      [
+        "file:main.luau",
+        "file:math.luau",
+        "imports",
+        1,
+        10,
+        {
+          "confidence": 0.9,
+          "resolvedBy": "import",
+          "refName": "math"
+        }
+      ]
+    ],
+    "native": [
+      [
+        "file:main.luau",
+        "file:math.luau",
+        "imports",
+        1,
+        10,
+        {
+          "confidence": 0.9,
+          "refName": "math",
+          "resolvedBy": "import"
+        }
+      ]
+    ],
+    "ts_pending": [
+      [
+        "file:main.luau",
+        "m.double",
+        "calls",
+        6,
+        7
+      ],
+      [
+        "function:4906ceb927f1872d7aad95ca0be342ce",
+        "require",
+        "calls",
+        4,
+        11
+      ]
+    ],
+    "native_pending": [
+      [
+        "file:main.luau",
+        "m.double",
+        "calls",
+        6,
+        7
+      ],
+      [
+        "function:4906ceb927f1872d7aad95ca0be342ce",
+        "require",
+        "calls",
+        4,
+        11
+      ]
+    ]
+  }
+}

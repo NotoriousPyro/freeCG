@@ -6,6 +6,8 @@ freeCG is a local-first code intelligence engine for exploring definitions,
 callers and dependencies across a codebase. The project is migrating to
 Rust in stages. The executable TypeScript reference is available today.
 
+For local indexing and call queries without Node, try the [experimental Rust CLI](rust/cli/README.md). It uses a separate cache. The TypeScript CLI remains the supported interface.
+
 ## Try it locally
 
 Use Git, Node.js 26 and npm. Build from the freeCG checkout, then point
@@ -27,6 +29,15 @@ The CLI, MCP tool names and data directory retain the original
 `spannercg` identifiers for compatibility during migration.
 
 ## Rust migration
+
+See [the progress tracker](PROGRESS.md), [measurement notes](baseline/migration.md)
+and [extraction checks](rust/extraction/README.md). To run the workspace tests
+with stable Rust, Git and a C/C++ toolchain, use the following command.
+
+```sh
+cargo test --manifest-path rust/Cargo.toml --locked --workspace --all-features
+```
+
 
 | Area | Design |
 | --- | --- |

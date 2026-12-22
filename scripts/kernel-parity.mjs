@@ -34,10 +34,10 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const dist = (p) => path.join(ROOT, 'dist', p);
+const dist = (p) => pathToFileURL(path.join(ROOT, 'dist', p)).href;
 
 const args = process.argv.slice(2);
 const paths = [];

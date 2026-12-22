@@ -7,11 +7,15 @@ publish = false
 description = "Native extraction kernel for CodeGraph — tree-sitter parse+extract with one JS boundary crossing per file"
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["node"]
+node = ["dep:napi", "dep:napi-derive", "dep:napi-build"]
 
 [dependencies]
-napi = { version = "3", default-features = false, features = ["napi8"] }
-napi-derive = "3"
+napi = { optional = true, version = "3", default-features = false, features = ["napi8"] }
+napi-derive = { version = "3", optional = true }
 tree-sitter = "0.25"
 sha2 = "0.10"
 regex = "1"
@@ -63,7 +67,7 @@ tree-sitter-luau = "=1.2.0"
 tree-sitter-language = "0.1"
 
 [build-dependencies]
-napi-build = "2"
+napi-build = { version = "2", optional = true }
 cc = "1"
 
 [profile.release]

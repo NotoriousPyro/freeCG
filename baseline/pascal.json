@@ -1,0 +1,398 @@
+{
+  "initial": {
+    "alias_edges": [],
+    "parsed": 6,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Drawing.pas",
+        "ClearClick",
+        "Colors.pas",
+        "ResetColors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"ResetColors\"}"
+      ],
+      [
+        "calls",
+        "Drawing.pas",
+        "FillClick",
+        "Colors.pas",
+        "ResetColors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"ResetColors\"}"
+      ],
+      [
+        "calls",
+        "Studio.dpr",
+        "Studio.dpr",
+        "Colors.pas",
+        "ResetColors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"ResetColors\"}"
+      ],
+      [
+        "imports",
+        "Drawing.pas",
+        "Drawing.pas",
+        "Colors.pas",
+        "Colors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Colors\"}"
+      ],
+      [
+        "imports",
+        "Studio.dpr",
+        "Studio.dpr",
+        "Colors.pas",
+        "Colors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Colors\"}"
+      ],
+      [
+        "imports",
+        "Studio.dpr",
+        "Studio.dpr",
+        "Drawing.pas",
+        "Drawing",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Drawing\"}"
+      ],
+      [
+        "references",
+        "Drawing.dfm",
+        "CanvasButton",
+        "Drawing.pas",
+        "FillClick",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"FillClick\"}"
+      ],
+      [
+        "references",
+        "Drawing.pas",
+        "Drawing.pas",
+        "Drawing.dfm",
+        "Drawing.dfm",
+        "{\"synthesizedBy\":\"pascal-form\",\"registeredAt\":\"Drawing.pas\"}"
+      ],
+      [
+        "references",
+        "Inspector.pas",
+        "Inspector.pas",
+        "Inspector.fmx",
+        "Inspector.fmx",
+        "{\"synthesizedBy\":\"pascal-form\",\"registeredAt\":\"Inspector.pas\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 20,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 23,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 20,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 23,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "edits": {
+    "alias_edges": [],
+    "parsed": 1,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Drawing.pas",
+        "ClearClick",
+        "Colors.pas",
+        "ResetColors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"ResetColors\"}"
+      ],
+      [
+        "calls",
+        "Drawing.pas",
+        "FillClick",
+        "Colors.pas",
+        "ResetColors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"ResetColors\"}"
+      ],
+      [
+        "calls",
+        "Studio.dpr",
+        "Studio.dpr",
+        "Colors.pas",
+        "ResetColors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"ResetColors\"}"
+      ],
+      [
+        "imports",
+        "Drawing.pas",
+        "Drawing.pas",
+        "Colors.pas",
+        "Colors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Colors\"}"
+      ],
+      [
+        "imports",
+        "Studio.dpr",
+        "Studio.dpr",
+        "Colors.pas",
+        "Colors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Colors\"}"
+      ],
+      [
+        "imports",
+        "Studio.dpr",
+        "Studio.dpr",
+        "Drawing.pas",
+        "Drawing",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Drawing\"}"
+      ],
+      [
+        "references",
+        "Drawing.dfm",
+        "CanvasButton",
+        "Drawing.pas",
+        "ClearClick",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"ClearClick\"}"
+      ],
+      [
+        "references",
+        "Drawing.pas",
+        "Drawing.pas",
+        "Drawing.dfm",
+        "Drawing.dfm",
+        "{\"synthesizedBy\":\"pascal-form\",\"registeredAt\":\"Drawing.pas\"}"
+      ],
+      [
+        "references",
+        "Inspector.pas",
+        "Inspector.pas",
+        "Inspector.fmx",
+        "Inspector.fmx",
+        "{\"synthesizedBy\":\"pascal-form\",\"registeredAt\":\"Inspector.pas\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 20,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 23,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 20,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 23,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "delete": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Drawing.pas",
+        "ClearClick",
+        "Colors.pas",
+        "ResetColors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"ResetColors\"}"
+      ],
+      [
+        "calls",
+        "Drawing.pas",
+        "FillClick",
+        "Colors.pas",
+        "ResetColors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"ResetColors\"}"
+      ],
+      [
+        "calls",
+        "Studio.dpr",
+        "Studio.dpr",
+        "Colors.pas",
+        "ResetColors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"ResetColors\"}"
+      ],
+      [
+        "imports",
+        "Drawing.pas",
+        "Drawing.pas",
+        "Colors.pas",
+        "Colors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Colors\"}"
+      ],
+      [
+        "imports",
+        "Studio.dpr",
+        "Studio.dpr",
+        "Colors.pas",
+        "Colors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Colors\"}"
+      ],
+      [
+        "imports",
+        "Studio.dpr",
+        "Studio.dpr",
+        "Drawing.pas",
+        "Drawing",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Drawing\"}"
+      ],
+      [
+        "references",
+        "Inspector.pas",
+        "Inspector.pas",
+        "Inspector.fmx",
+        "Inspector.fmx",
+        "{\"synthesizedBy\":\"pascal-form\",\"registeredAt\":\"Inspector.pas\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 19,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 19,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "rollback": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Drawing.pas",
+        "ClearClick",
+        "Colors.pas",
+        "ResetColors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"ResetColors\"}"
+      ],
+      [
+        "calls",
+        "Drawing.pas",
+        "FillClick",
+        "Colors.pas",
+        "ResetColors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"ResetColors\"}"
+      ],
+      [
+        "calls",
+        "Studio.dpr",
+        "Studio.dpr",
+        "Colors.pas",
+        "ResetColors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"ResetColors\"}"
+      ],
+      [
+        "imports",
+        "Drawing.pas",
+        "Drawing.pas",
+        "Colors.pas",
+        "Colors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Colors\"}"
+      ],
+      [
+        "imports",
+        "Studio.dpr",
+        "Studio.dpr",
+        "Colors.pas",
+        "Colors",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Colors\"}"
+      ],
+      [
+        "imports",
+        "Studio.dpr",
+        "Studio.dpr",
+        "Drawing.pas",
+        "Drawing",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Drawing\"}"
+      ],
+      [
+        "references",
+        "Drawing.dfm",
+        "CanvasButton",
+        "Drawing.pas",
+        "FillClick",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"FillClick\"}"
+      ],
+      [
+        "references",
+        "Drawing.pas",
+        "Drawing.pas",
+        "Drawing.dfm",
+        "Drawing.dfm",
+        "{\"synthesizedBy\":\"pascal-form\",\"registeredAt\":\"Drawing.pas\"}"
+      ],
+      [
+        "references",
+        "Inspector.pas",
+        "Inspector.pas",
+        "Inspector.fmx",
+        "Inspector.fmx",
+        "{\"synthesizedBy\":\"pascal-form\",\"registeredAt\":\"Inspector.pas\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 20,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 23,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 20,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 23,
+        "missing": 1,
+        "extra": 0
+      }
+    }
+  }
+}

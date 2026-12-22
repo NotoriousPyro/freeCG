@@ -1,0 +1,191 @@
+{
+  "initial": {
+    "alias_edges": [],
+    "parsed": 5,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Runner.cs",
+        "Run",
+        "MathBox.cs",
+        "Twice",
+        "{\"confidence\":0.85,\"resolvedBy\":\"qualified-name\",\"refName\":\"MathBox.Twice\"}"
+      ],
+      [
+        "calls",
+        "Runner.cs",
+        "Run",
+        "Runner.cs",
+        "Helper",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Helper\"}"
+      ],
+      [
+        "calls",
+        "calc.c",
+        "runC",
+        "calc.c",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ],
+      [
+        "calls",
+        "calc.cpp",
+        "runCpp",
+        "calc.cpp",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 15,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 14,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 15,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 14,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "edits": {
+    "alias_edges": [],
+    "parsed": 5,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Runner.cs",
+        "Run",
+        "MathBox.cs",
+        "Triple",
+        "{\"confidence\":0.85,\"resolvedBy\":\"qualified-name\",\"refName\":\"MathBox.Triple\"}"
+      ],
+      [
+        "calls",
+        "Runner.cs",
+        "Run",
+        "Runner.cs",
+        "Helper",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Helper\"}"
+      ],
+      [
+        "calls",
+        "calc.c",
+        "runC",
+        "calc.c",
+        "triple",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"triple\"}"
+      ],
+      [
+        "calls",
+        "calc.cpp",
+        "runCpp",
+        "calc.cpp",
+        "triple",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"triple\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 15,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 14,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 15,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 14,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "rollback": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Runner.cs",
+        "Run",
+        "MathBox.cs",
+        "Twice",
+        "{\"confidence\":0.85,\"resolvedBy\":\"qualified-name\",\"refName\":\"MathBox.Twice\"}"
+      ],
+      [
+        "calls",
+        "Runner.cs",
+        "Run",
+        "Runner.cs",
+        "Helper",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Helper\"}"
+      ],
+      [
+        "calls",
+        "calc.c",
+        "runC",
+        "calc.c",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ],
+      [
+        "calls",
+        "calc.cpp",
+        "runCpp",
+        "calc.cpp",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 15,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 14,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 15,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 14,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  }
+}

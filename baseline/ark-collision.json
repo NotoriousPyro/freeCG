@@ -1,0 +1,183 @@
+{
+  "initial": {
+    "alias_edges": [],
+    "parsed": 4,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Badge.svelte",
+        "Badge",
+        "Badge.svelte",
+        "badgeText",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"badgeText\"}"
+      ],
+      [
+        "calls",
+        "Home.ets",
+        "build",
+        "Badge.svelte",
+        "Badge",
+        "{\"confidence\":0.8,\"resolvedBy\":\"framework\",\"refName\":\"Badge\"}"
+      ],
+      [
+        "calls",
+        "Home.ets",
+        "build",
+        "Home.ets",
+        "increment",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"increment\"}"
+      ],
+      [
+        "calls",
+        "Home.ets",
+        "increment",
+        "Home.ets",
+        "build",
+        "{\"synthesizedBy\":\"arkui-state\",\"via\":\"state assignment\",\"registeredAt\":\"Home.ets:6\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 14,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 15,
+        "missing": 1,
+        "extra": 1
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 14,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 15,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "edits": {
+    "alias_edges": [],
+    "parsed": 1,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Badge.svelte",
+        "Badge",
+        "Badge.svelte",
+        "badgeText",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"badgeText\"}"
+      ],
+      [
+        "calls",
+        "Home.ets",
+        "build",
+        "Home.ets",
+        "increment",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"increment\"}"
+      ],
+      [
+        "calls",
+        "Home.ets",
+        "increment",
+        "Home.ets",
+        "build",
+        "{\"synthesizedBy\":\"arkui-state\",\"via\":\"state assignment\",\"registeredAt\":\"Home.ets:6\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 14,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 15,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 14,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 15,
+        "missing": 1,
+        "extra": 0
+      }
+    }
+  },
+  "rollback": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Badge.svelte",
+        "Badge",
+        "Badge.svelte",
+        "badgeText",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"badgeText\"}"
+      ],
+      [
+        "calls",
+        "Home.ets",
+        "build",
+        "Badge.svelte",
+        "Badge",
+        "{\"confidence\":0.8,\"resolvedBy\":\"framework\",\"refName\":\"Badge\"}"
+      ],
+      [
+        "calls",
+        "Home.ets",
+        "build",
+        "Home.ets",
+        "increment",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"increment\"}"
+      ],
+      [
+        "calls",
+        "Home.ets",
+        "increment",
+        "Home.ets",
+        "build",
+        "{\"synthesizedBy\":\"arkui-state\",\"via\":\"state assignment\",\"registeredAt\":\"Home.ets:6\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 14,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 15,
+        "missing": 1,
+        "extra": 1
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 14,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 15,
+        "missing": 1,
+        "extra": 0
+      }
+    }
+  }
+}

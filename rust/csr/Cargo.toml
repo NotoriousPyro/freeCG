@@ -1,0 +1,15 @@
+[package]
+name = "freecg-csr"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+freecg-contracts = { path = "../contracts" }
+serde_json = "1"
+
+[dev-dependencies]
+freecg-sqlite = { path = "../sqlite" }

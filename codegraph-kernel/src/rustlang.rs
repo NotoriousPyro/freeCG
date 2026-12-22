@@ -1319,7 +1319,7 @@ impl<'t> Walker<'t> {
         let scopes = std::mem::take(&mut self.value_scopes);
         let mut targets = std::mem::take(&mut self.fs_values);
         let counts = std::mem::take(&mut self.fs_value_counts);
-        if std::env::var("SPANNERCG_VALUE_REFS").or_else(|_| env::var("CODEGRAPH_VALUE_REFS")).as_deref() == Ok("0") {
+        if std::env::var("SPANNERCG_VALUE_REFS").or_else(|_| std::env::var("CODEGRAPH_VALUE_REFS")).as_deref() == Ok("0") {
             return;
         }
         if targets.is_empty() || scopes.is_empty() || util::is_generated_file(self.file_path) {
@@ -1330,7 +1330,7 @@ impl<'t> Walker<'t> {
         // field) and let_declaration (the shadow source: `pattern` field; a
         // tuple pattern bumps every named child).
         let mut decl_counts: HashMap<&str, u32> = HashMap::new();
-        let mut bump = |decl_counts: &mut HashMap<&'t str, u32>, name_node: Option<Node<'t>>, src: &'t str, targets: &HashMap<String, u32>| {
+        let bump = |decl_counts: &mut HashMap<&'t str, u32>, name_node: Option<Node<'t>>, src: &'t str, targets: &HashMap<String, u32>| {
             if let Some(n) = name_node {
                 if matches!(n.kind(), "identifier" | "simple_identifier") {
                     let nm = &src[n.byte_range()];

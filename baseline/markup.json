@@ -1,0 +1,119 @@
+{
+  "initial": {
+    "alias_edges": [],
+    "parsed": 5,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Card.cshtml",
+        "Card",
+        "card.liquid",
+        "ProductTitle",
+        "{\"synthesizedBy\":\"jsx-render\",\"via\":\"ProductTitle\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 5,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 4,
+        "missing": 1,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 5,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 4,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "edits": {
+    "alias_edges": [],
+    "parsed": 5,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Card.cshtml",
+        "Card",
+        "card.liquid",
+        "OrderTitle",
+        "{\"synthesizedBy\":\"jsx-render\",\"via\":\"OrderTitle\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 5,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 4,
+        "missing": 1,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 5,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 4,
+        "missing": 1,
+        "extra": 0
+      }
+    }
+  },
+  "rollback": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Card.cshtml",
+        "Card",
+        "card.liquid",
+        "ProductTitle",
+        "{\"synthesizedBy\":\"jsx-render\",\"via\":\"ProductTitle\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 5,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 4,
+        "missing": 1,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 5,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 4,
+        "missing": 1,
+        "extra": 0
+      }
+    }
+  }
+}

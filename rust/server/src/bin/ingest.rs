@@ -1,0 +1,190 @@
+//! Single trusted CI job. No request-supplied filesystem paths or database settings.
+use freecg_contracts::View;
+use freecg_overlay::checkout::{bootstrap, bootstrap_scip, ScipIndex};
+use freecg_postgres::import::publish_native;
+use freecg_worktrees::{discover, Status};
+use serde::Deserialize;
+use serde_json::json;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::{self, BufRead, Read},
+    path::PathBuf,
+    sync::atomic::AtomicBool,
+    time::Duration,
+};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Source {
+    scip: Option<CompilerInputs>,
+    checkout: PathBuf,
+    cache: PathBuf,
+    scratch: PathBuf,
+    bodies: Option<PathBuf>,
+    publisher_sha256: String,
+    commit: String,
+    expected: u64,
+    generation: u64,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Job {
+    token: String,
+    repository: String,
+    commit: String,
+    expected: u64,
+    generation: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CompilerArtifact {
+    path: PathBuf,
+    sha256: String,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum CompilerInputs {
+    Single(CompilerArtifact),
+    Ordered(Vec<CompilerArtifact>),
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let mut line = Vec::new();
+    io::stdin().lock().take(4097).read_until(b'\n', &mut line)?;
+    if line.len() > 4096 {
+        return Err("job".into());
+    }
+    let job: Job = serde_json::from_slice(&line)?;
+    let config = std::env::var_os("FREECG_SOURCES").ok_or("source")?;
+    let bytes = fs::read(&config)?;
+    let mut sources: BTreeMap<String, Source> = serde_json::from_slice(&bytes)?;
+    let source = sources.remove(&job.repository).ok_or("source")?;
+    if job.token.len() != 64
+        || !job.token.bytes().all(|c| c.is_ascii_hexdigit())
+        || format!("{:x}", Sha256::digest(job.token.as_bytes())) != source.publisher_sha256
+        || job.commit != source.commit
+        || job.expected != source.expected
+        || job.generation != source.generation
+        || job.generation <= job.expected
+        || !source.checkout.is_absolute()
+        || !source.cache.is_absolute()
+        || !source.scratch.is_absolute()
+    {
+        return Err("denied".into());
+    }
+    let index = match source.scip.as_ref() {
+        None => None,
+        Some(spec) => {
+            let files = match spec {
+                CompilerInputs::Single(a) => std::slice::from_ref(a),
+                CompilerInputs::Ordered(list) => list.as_slice(),
+            };
+            Some(
+                ScipIndex::approved(files.iter().map(|a| (a.path.as_path(), a.sha256.as_str())))
+                    .map_err(|_| "invalid compiler artifacts")?,
+            )
+        }
+    };
+    let scope = index
+        .as_ref()
+        .map(ScipIndex::config)
+        .unwrap_or_else(|| json!({"kernel":freecg_contracts::NATIVE_SCOPE}));
+    let authorized = || {
+        fs::read(&config).is_ok_and(|now| now == bytes)
+            && discover(&source.checkout, &scope).is_ok_and(|git| {
+                git.status == Status::Stable
+                    && git.head == job.commit
+                    && git.checkout_root == source.checkout
+            })
+    };
+    if !authorized() {
+        return Err("wrong source".into());
+    }
+    let cancel = AtomicBool::new(false);
+    let backup = source
+        .scratch
+        .join(format!("{}-{}.db", job.commit, std::process::id()));
+    let (pin, parsed) = match &index {
+        Some(index) => bootstrap_scip(&source.cache, &source.checkout, &backup, index, &cancel),
+        None => bootstrap(&source.cache, &source.checkout, &backup, &scope, &cancel),
+    }
+    .map_err(|_| "index")?;
+    if pin.key.commit != job.commit || !authorized() {
+        return Err("changed".into());
+    }
+    if let Some(root) = &source.bodies {
+        // Only materialize approved, indexed blobs. Never use request paths
+        // or dirty worktree bytes as the source of a response.
+        if !root.is_absolute() || !root.is_dir() {
+            return Err("body root".into());
+        }
+        let git = discover(&source.checkout, &scope).map_err(|_| "source")?;
+        if git.head != job.commit {
+            return Err("wrong revision".into());
+        }
+        freecg_worktrees::inventory::committed(&git, &cancel, |path, raw| {
+            use freecg_contracts::Error;
+            use std::io::Write;
+            if raw.len() > 131072 {
+                return Ok(());
+            }
+            let hash = format!("{:x}", Sha256::digest(raw));
+            if pin.files.get(path) != Some(&hash) {
+                return Err(Error::Conflict);
+            }
+            let file = root.join(freecg_server::body_key(
+                &job.repository,
+                job.generation,
+                &hash,
+            ));
+            match fs::File::create_new(&file) {
+                Ok(mut out) => out
+                    .write_all(raw)
+                    .and_then(|_| out.sync_all())
+                    .map_err(|_| Error::Corrupt),
+                Err(e)
+                    if e.kind() == io::ErrorKind::AlreadyExists
+                        && fs::read(file).is_ok_and(|data| data == raw) =>
+                {
+                    Ok(())
+                }
+                Err(_) => Err(Error::Corrupt),
+            }
+        })
+        .map_err(|_| "source")?;
+    }
+    let mut db = std::env::var("FREECG_WRITER_DATABASE")?.parse::<postgres::Config>()?;
+    db.connect_timeout(Duration::from_secs(3))
+        .options("-c statement_timeout=60000 -c lock_timeout=5000");
+    let mut client = db.connect(postgres::NoTls)?;
+    let view = View {
+        repository: job.repository,
+        generation: job.generation,
+    };
+    let result = publish_native(
+        &mut client,
+        pin.path(),
+        &view,
+        job.expected,
+        &job.commit,
+        &cancel,
+        authorized,
+    )
+    .map_err(|_| "publication")?;
+    println!(
+        "{}",
+        json!({"repository":view.repository,"generation":view.generation,"commit":job.commit,
+        "replay":result.replay,"parsed":parsed,"reused_nodes":result.reused_nodes,"reused_edges":result.reused_edges})
+    );
+    Ok(())
+}
+fn main() {
+    if run().is_err() {
+        eprintln!("publication rejected");
+        std::process::exit(1);
+    }
+}

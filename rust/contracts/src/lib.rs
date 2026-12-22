@@ -1,0 +1,125 @@
+//! FreeCG v1. Readers are immutable and permanently bound to one View.
+pub mod search;
+use std::sync::atomic::AtomicBool;
+
+pub const VERSION: u32 = 1;
+/// Bump when the native file set or projected graph semantics change.
+/// This also participates in the checkout key and CI file fingerprint.
+pub const NATIVE_SCOPE: &str = "native-source-v35";
+pub type Id = String;
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct View {
+    pub repository: String,
+    pub generation: u64,
+}
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub enum Error {
+    WrongView,
+    Unsupported,
+    Corrupt,
+    Cancelled,
+    Conflict,
+    Storage(String),
+}
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Node {
+    pub id: Id,
+    pub kind: String,
+    pub name: String,
+    pub file: String,
+    pub line: u32,
+    pub column: u32,
+    /// Remaining v1 node fields as a JSON object, without updated_at.
+    pub attributes: String,
+}
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Edge {
+    pub source: Id,
+    pub target: Id,
+    pub kind: String,
+    pub line: Option<u32>,
+    pub column: Option<u32>,
+    pub metadata: Option<String>,
+    pub provenance: Option<String>,
+}
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Direction {
+    Incoming,
+    Outgoing,
+}
+impl Direction {
+    pub fn endpoints(self, e: &Edge) -> (&str, &str) {
+        match self {
+            Self::Incoming => (&e.target, &e.source),
+            Self::Outgoing => (&e.source, &e.target),
+        }
+    }
+    pub fn sort(self, edges: &mut [Edge]) {
+        edges.sort_by(|a, b| {
+            fn key(s: &str) -> std::str::EncodeUtf16<'_> {
+                s.encode_utf16()
+            }
+            key(&a.kind)
+                .cmp(key(&b.kind))
+                .then_with(|| key(self.endpoints(a).1).cmp(key(self.endpoints(b).1)))
+                .then_with(|| {
+                    (a.line, a.column, &a.metadata, &a.provenance).cmp(&(
+                        b.line,
+                        b.column,
+                        &b.metadata,
+                        &b.provenance,
+                    ))
+                })
+        });
+    }
+}
+/// One slot per input, including repeated and absent IDs.
+pub trait Reader: Send + Sync {
+    fn view(&self) -> &View;
+    fn nodes(&self, ids: &[Id], cancel: &AtomicBool) -> Result<Vec<Option<Node>>>;
+    fn edges(
+        &self,
+        ids: &[Id],
+        direction: Direction,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<Vec<Edge>>>;
+}
+pub trait Store {
+    fn open(&self, view: &View) -> Result<Box<dyn Reader>>;
+    /// Compare-and-swap a validated staged generation into visibility.
+    fn publish(&self, staged: &View, expected: Option<u64>) -> Result<()>;
+}
+pub trait Snapshots {
+    fn build_and_publish(&self, source: &dyn Reader, ids: &[Id]) -> Result<()>;
+    fn open(&self, view: &View) -> Result<Box<dyn Reader>>;
+}
+pub trait Search {
+    fn search(&self, view: &View, query: &str, limit: usize) -> Result<Vec<(Id, f64)>>;
+}
+pub trait Cache {
+    fn get(&self, view: &View, key: &[u8]) -> Result<Option<Vec<u8>>>;
+    fn apply(&self, view: &View, changes: &[(Vec<u8>, Option<Vec<u8>>)]) -> Result<()>;
+}
+
+/// Never allow a derived reader to change the caller's pinned view.
+pub fn adjacency(
+    base: &dyn Reader,
+    fast: Option<&dyn Reader>,
+    ids: &[Id],
+    direction: Direction,
+    cancel: &AtomicBool,
+) -> Result<Vec<Vec<Edge>>> {
+    if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+        return Err(Error::Cancelled);
+    }
+    if let Some(reader) = fast.filter(|r| r.view() == base.view()) {
+        match reader.edges(ids, direction, cancel) {
+            Ok(rows) if rows.len() == ids.len() => return Ok(rows),
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            _ => {}
+        }
+    }
+    base.edges(ids, direction, cancel)
+}

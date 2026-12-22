@@ -1,0 +1,8 @@
+inherited Palette: TPalette
+  Lines.Strings = (
+    OnChange = Hidden
+  )
+  object Thumbnail: TImage
+    OnTap = CloseClicked
+  end
+end

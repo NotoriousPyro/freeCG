@@ -1,0 +1,122 @@
+{
+  "initial": {
+    "alias_edges": [],
+    "parsed": 2,
+    "restart_parsed": 0,
+    "targets": [],
+    "native": {
+      "nodes": {
+        "expected": 7,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 5,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 7,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 5,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "edits": {
+    "alias_edges": [],
+    "parsed": 2,
+    "restart_parsed": 0,
+    "targets": [],
+    "native": {
+      "nodes": {
+        "expected": 7,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 5,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 7,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 5,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "delete": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [],
+    "native": {
+      "nodes": {
+        "expected": 3,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 2,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 3,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 2,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "rollback": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [],
+    "native": {
+      "nodes": {
+        "expected": 7,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 5,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 7,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 5,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  }
+}

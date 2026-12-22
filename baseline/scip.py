@@ -1,0 +1,126 @@
+"""Compare native committed SQLite snapshots with TypeScript index and sync --scip."""
+import hashlib, json, os, shutil, sqlite3, subprocess, sys, tempfile
+from pathlib import Path
+sys.path.insert(0,str(Path("rust/extraction/fixtures/scip").resolve()))
+from cases import case
+
+exe=Path("rust/target/release/examples/scip"+(".exe" if os.name=="nt" else "")).resolve()
+node=shutil.which("node")
+cli=Path("dist/bin/codegraph.js").resolve()
+tables=["nodes","edges","files","unresolved_refs","scip_defs","scip_ext_refs"]
+
+def graph(path):
+    db=sqlite3.connect(Path(path).as_uri()+"?mode=ro",uri=True)
+    db.row_factory=sqlite3.Row
+    result={}
+    try:
+        for table in tables:
+            rows=[]
+            for row in db.execute("SELECT * FROM "+table):
+                data=dict(row)
+                for key in ["updated_at","modified_at","indexed_at"]:
+                    data.pop(key,None)
+                if table!="nodes":
+                    data.pop("id",None)
+                rows.append(json.dumps(data,sort_keys=True))
+            result[table]=sorted(rows)
+        return result
+    finally:
+        db.close()
+
+def run(folder,*args,reject=False):
+    p=subprocess.run(args,cwd=folder,env=env,encoding="utf8",capture_output=True,timeout=60)
+    if reject:
+        assert p.returncode and "Corrupt" in p.stderr,p.stderr
+        return
+    if p.returncode:
+        raise RuntimeError(p.stderr or p.stdout)
+    return p.stdout.strip()
+
+def compare(actual,expected,label):
+    for key in tables:
+        if actual[key]!=expected[key]:
+            raise AssertionError((label,key,list(set(actual[key])-set(expected[key]))[:1],
+                                  list(set(expected[key])-set(actual[key]))[:1],len(actual[key]),len(expected[key])))
+
+def setup(repo,home):
+    global env
+    env={k:os.environ[k] for k in ("PATH","SYSTEMROOT","COMSPEC","PATHEXT","WINDIR") if k in os.environ}
+    env.update(dict.fromkeys(("HOME","USERPROFILE","APPDATA","LOCALAPPDATA","TEMP","TMP","XDG_CONFIG_HOME"),str(home)))
+    env.update(SPANNERCG_KERNEL="0",SPANNERCG_NO_DAEMON="1",SPANNERCG_NO_WATCH="1",GIT_CONFIG_NOSYSTEM="1")
+    run(repo,"git","init","-b","main")
+    run(repo,"git","config","user.name","Codex")
+    run(repo,"git","config","user.email","codex@openai.com")
+    run(repo,"git","config","core.autocrlf","false")
+
+def main():
+    with tempfile.TemporaryDirectory() as tmp:
+        root=Path(tmp)
+        repo=root/"repo"
+        cache=root/"cache"
+        artifact=root/"index.scip"
+        home=root/"home"
+        for path in (repo,cache,home):
+            path.mkdir()
+        setup(repo,home)
+        report={}
+        def reference(folder,mode,with_index):
+            run(folder,node,cli,mode,"-q",*(["--scip",artifact] if with_index else []))
+            return graph(folder/".spannercg/spannercg.db")
+        def test(label,sources,use,mode=None):
+            fresh=root/label
+            fresh.mkdir()
+            for path,text in sources.items():
+                (fresh/path).write_bytes(text.encode())
+            run(fresh,"git","init","-q")
+            expected=reference(fresh,"index",use)
+            args=[exe,cache,repo,root/(label+".db")]+([artifact] if use else [])
+            first=json.loads(run(root,*args))
+            restarted=json.loads(run(root,*args))
+            assert restarted=={**first,"parsed":0}
+            count=sum(json.loads(e)["provenance"]=="scip" for e in expected["edges"])
+            assert first["scip_edges"]==[count,count]
+            compare(graph(first["path"]),expected,label+" native")
+            if mode:
+                compare(reference(repo,mode,use),expected,label+" reference "+mode)
+            report[label]={"parsed":first["parsed"],"restart_parsed":restarted["parsed"],
+                "tables":{key:len(value) for key,value in expected.items()},
+                "scip_edges":[json.loads(e) for e in expected["edges"] if json.loads(e)["provenance"]=="scip"],
+                "hash":hashlib.sha256(json.dumps(expected,sort_keys=True).encode()).hexdigest()}
+            print(label,report[label]["tables"],first["parsed"],flush=True)
+            return first,expected
+        for v in (1,2,3):
+            sources,raw=case(v)
+            sources["uncovered.ts"]="import { greet } from './a'; export function other(){return greet()}\n"
+            artifact.write_bytes(raw)
+            if v<3:
+                for path,text in sources.items():
+                    (repo/path).write_bytes(text.encode())
+                run(repo,"git","add",*sources)
+                run(repo,"git","commit","-m","compiler fixture "+str(v))
+            if v==1:
+                test("without",sources,False)
+            pin,expected=test("version"+str(v),sources,True,"index" if v==1 else "sync")
+            assert len(report["version"+str(v)]["scip_edges"])==min(v,2)
+            if v==3:
+                assert not pin["parsed"]
+                assert len(expected["scip_ext_refs"])==1 and json.loads(expected["scip_ext_refs"][0])["occ_count"]==2
+        args=[exe,cache,repo,root/"dirty.db",artifact]
+        private=repo/"private.ts"
+        private.write_bytes(b"export function privateOnly(){}\n")
+        assert json.loads(run(root,*args))["scip_edges"]==[2,2]
+        (repo/"a.ts").write_bytes(b"export function different(){}\n")
+        assert json.loads(run(root,*args))["scip_edges"]==[0,0]
+        (repo/"a.ts").write_bytes(sources["a.ts"].encode())
+        assert json.loads(run(root,*args))["scip_edges"]==[2,2]
+        private.unlink()
+        for invalid in [b"",raw[:-1],b"\x12\xff"]:
+            artifact.write_bytes(invalid)
+            run(root,exe,cache,repo,root/"invalid.db",artifact,reject=True)
+            assert not (root/"invalid.db").exists()
+            compare(graph(pin["path"]),expected,"previous pin")
+        test("disabled",sources,False)
+        Path("baseline/scip.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf8")
+
+if __name__=="__main__":
+    main()

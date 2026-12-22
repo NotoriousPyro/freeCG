@@ -1,0 +1,4 @@
+{application, studio, [
+  {mod, {paint, []}},
+  {applications, [kernel, stdlib, palette]}
+]}.

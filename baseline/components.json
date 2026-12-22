@@ -1,0 +1,143 @@
+{
+  "initial": {
+    "alias_edges": [],
+    "parsed": 5,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Badge.svelte",
+        "Badge",
+        "Badge.svelte",
+        "badgeText",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"badgeText\"}"
+      ],
+      [
+        "calls",
+        "Star.astro",
+        "Star",
+        "Star.astro",
+        "starText",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"starText\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "edits": {
+    "alias_edges": [],
+    "parsed": 5,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Badge.svelte",
+        "Badge",
+        "Badge.svelte",
+        "badgeTextNew",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"badgeTextNew\"}"
+      ],
+      [
+        "calls",
+        "Star.astro",
+        "Star",
+        "Star.astro",
+        "starTextNew",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"starTextNew\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "rollback": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Badge.svelte",
+        "Badge",
+        "Badge.svelte",
+        "badgeText",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"badgeText\"}"
+      ],
+      [
+        "calls",
+        "Star.astro",
+        "Star",
+        "Star.astro",
+        "starText",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"starText\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  }
+}

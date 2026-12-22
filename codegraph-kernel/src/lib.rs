@@ -28,27 +28,30 @@ mod cfnptr;
 mod csharp;
 mod dart;
 mod docstring;
-mod ids;
 mod go;
+mod ids;
 mod java;
 mod kotlin;
 mod langs;
 mod lua;
 mod php;
+mod python;
 mod rlang;
 mod ruby;
 mod rustlang;
 mod scala;
 mod swift;
 mod textutil;
-mod python;
 mod tsjs;
 
+#[cfg(feature = "node")]
 use napi::bindgen_prelude::*;
+#[cfg(feature = "node")]
 use napi_derive::napi;
 
 /// The five flat tables for one file. See buffers.rs for the byte layout;
 /// `src/extraction/kernel/layout.ts` is the TS mirror.
+#[cfg(feature = "node")]
 #[napi(object)]
 pub struct ExtractBuffers {
     pub meta: Buffer,
@@ -61,7 +64,7 @@ pub struct ExtractBuffers {
 /// Wire-contract description — the TS loader verifies this against
 /// src/types.ts before routing anything to the kernel, so an out-of-date
 /// `.node` degrades to the wasm path instead of mis-decoding.
-#[napi(object)]
+#[cfg_attr(feature = "node", napi(object))]
 pub struct ContractInfo {
     pub abi_version: u32,
     pub kernel_version: String,
@@ -74,7 +77,7 @@ pub struct ContractInfo {
 /// Grammar identity for the grammar-source-parity gate: the wasm grammar and
 /// the native grammar must expose identical node-kind/field tables, or
 /// kernel-vs-fallback routing would be non-deterministic.
-#[napi(object)]
+#[cfg_attr(feature = "node", napi(object))]
 pub struct GrammarInfo {
     pub abi_version: u32,
     pub node_kind_count: u32,
@@ -83,7 +86,7 @@ pub struct GrammarInfo {
     pub field_names: Vec<String>,
 }
 
-#[napi]
+#[cfg_attr(feature = "node", napi)]
 pub fn contract_info() -> ContractInfo {
     ContractInfo {
         abi_version: buffers::KERNEL_ABI_VERSION as u32,
@@ -94,7 +97,7 @@ pub fn contract_info() -> ContractInfo {
     }
 }
 
-#[napi]
+#[cfg_attr(feature = "node", napi)]
 pub fn grammar_info(language: String) -> Option<GrammarInfo> {
     let lang = langs::grammar_for(&language)?;
     let node_kind_count = lang.node_kind_count();
@@ -117,30 +120,30 @@ pub fn grammar_info(language: String) -> Option<GrammarInfo> {
 
 /// One struct node's extent for the cFnPtr sweep (mirror of the TS caller's
 /// `{ id, startLine, endLine }`, with `endLine ?? startLine` applied TS-side).
-#[napi(object)]
+#[cfg_attr(feature = "node", napi(object))]
 pub struct CfnptrStructIn {
     pub id: String,
     pub start_line: u32,
     pub end_line: u32,
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "node", napi(object))]
 pub struct CfnptrFileIn {
     /// RAW file text, exactly as the resolver's readFile returned it.
     pub text: String,
     pub structs: Vec<CfnptrStructIn>,
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "node", napi(object))]
 pub struct CfnptrField {
     pub name: String,
     pub index: u32,
     pub ptr: bool,
-    #[napi(js_name = "type")]
+    #[cfg_attr(feature = "node", napi(js_name = "type"))]
     pub ty: String,
 }
 
-#[napi(object)]
+#[cfg_attr(feature = "node", napi(object))]
 pub struct CfnptrStructOut {
     pub id: String,
     pub parsed: bool,
@@ -149,7 +152,7 @@ pub struct CfnptrStructOut {
 
 /// The cFnPtr extraction-sweep facts for one file — see cfnptr.rs (and the
 /// TS synthesizer's `FileFacts`) for field semantics.
-#[napi(object)]
+#[cfg_attr(feature = "node", napi(object))]
 pub struct CfnptrFacts {
     pub fn_ptr_typedefs: Vec<String>,
     pub fn_type_typedefs: Vec<String>,
@@ -170,7 +173,7 @@ pub struct CfnptrFacts {
 /// of files and returns their collected facts, amortizing the NAPI boundary.
 /// Feature-detected by the TS loader — absent on older binaries, where the
 /// synthesizer keeps its JS sweep.
-#[napi]
+#[cfg_attr(feature = "node", napi)]
 pub fn cfnptr_scan_files(files: Vec<CfnptrFileIn>) -> Vec<CfnptrFacts> {
     files
         .into_iter()
@@ -178,7 +181,11 @@ pub fn cfnptr_scan_files(files: Vec<CfnptrFileIn>) -> Vec<CfnptrFacts> {
             let structs: Vec<cfnptr::StructExtent> = f
                 .structs
                 .into_iter()
-                .map(|s| cfnptr::StructExtent { id: s.id, start_line: s.start_line, end_line: s.end_line })
+                .map(|s| cfnptr::StructExtent {
+                    id: s.id,
+                    start_line: s.start_line,
+                    end_line: s.end_line,
+                })
                 .collect();
             let facts = cfnptr::scan_file(&f.text, &structs);
             CfnptrFacts {
@@ -193,7 +200,12 @@ pub fn cfnptr_scan_files(files: Vec<CfnptrFileIn>) -> Vec<CfnptrFacts> {
                         fields: s
                             .fields
                             .into_iter()
-                            .map(|fl| CfnptrField { name: fl.name, index: fl.index, ptr: fl.ptr, ty: fl.ty })
+                            .map(|fl| CfnptrField {
+                                name: fl.name,
+                                index: fl.index,
+                                ptr: fl.ptr,
+                                ty: fl.ty,
+                            })
                             .collect(),
                     })
                     .collect(),
@@ -215,30 +227,19 @@ pub fn cfnptr_scan_files(files: Vec<CfnptrFileIn>) -> Vec<CfnptrFacts> {
 /// Debug/differential hook: the native `stripCommentsForRegex(text, 'c')`.
 /// Exists so the strip differential oracle can pin the Rust stripper against
 /// the TS reference directly.
-#[napi]
+#[cfg_attr(feature = "node", napi)]
 pub fn cfnptr_strip_c(text: String) -> String {
     String::from_utf8_lossy(&cfnptr::strip_c(text.as_bytes())).into_owned()
 }
 
+#[cfg(feature = "node")]
 #[napi]
-pub fn extract_file(file_path: String, content: String, language: String) -> Result<ExtractBuffers> {
-    let out = match language.as_str() {
-        "java" => java::extract(&file_path, &content).map_err(Error::from_reason)?,
-        "python" => python::extract(&file_path, &content).map_err(Error::from_reason)?,
-        "go" => go::extract(&file_path, &content).map_err(Error::from_reason)?,
-        "c" | "cpp" => ccpp::extract(&file_path, &content, &language).map_err(Error::from_reason)?,
-        "rust" => rustlang::extract(&file_path, &content).map_err(Error::from_reason)?,
-        "csharp" => csharp::extract(&file_path, &content).map_err(Error::from_reason)?,
-        "ruby" => ruby::extract(&file_path, &content).map_err(Error::from_reason)?,
-        "php" => php::extract(&file_path, &content).map_err(Error::from_reason)?,
-        "swift" => swift::extract(&file_path, &content).map_err(Error::from_reason)?,
-        "kotlin" => kotlin::extract(&file_path, &content).map_err(Error::from_reason)?,
-        "r" => rlang::extract(&file_path, &content).map_err(Error::from_reason)?,
-        "lua" | "luau" => lua::extract(&file_path, &content, &language).map_err(Error::from_reason)?,
-        "scala" => scala::extract(&file_path, &content).map_err(Error::from_reason)?,
-        "dart" => dart::extract(&file_path, &content).map_err(Error::from_reason)?,
-        _ => tsjs::extract(&file_path, &content, &language).map_err(Error::from_reason)?,
-    };
+pub fn extract_file(
+    file_path: String,
+    content: String,
+    language: String,
+) -> Result<ExtractBuffers> {
+    let out = extract(&file_path, &content, &language).map_err(Error::from_reason)?;
     Ok(ExtractBuffers {
         meta: out.meta.into(),
         nodes: out.nodes.into(),
@@ -246,4 +247,47 @@ pub fn extract_file(file_path: String, content: String, language: String) -> Res
         refs: out.refs.into(),
         arena: out.arena.into(),
     })
+}
+
+pub use buffers::EmitOut;
+
+/// Line, UTF-16 column, local receiver, initializer callee, await flag, relative module and nested declaration line.
+pub type FactorySite = (u32, u32, String, String, bool, Option<String>, Option<u32>);
+#[derive(Default)]
+pub struct ScriptHints {
+    pub factories: Vec<FactorySite>,
+    pub collection_calls: Vec<(u32, u32, String)>,
+    pub parameter_calls: Vec<(u32, u32, String)>,
+    pub default_export: Option<String>,
+    pub inline_default: bool,
+    pub stars: Vec<String>,
+    pub local_exports: Vec<String>,
+    pub ambient: Vec<(String, u32, u32)>,
+}
+pub use tsjs::extract_arkts;
+pub use tsjs::extract_with_hints as extract_script_with_hints;
+
+/// Native entry point with the same table layout as the Node binding.
+pub fn extract(
+    file_path: &str,
+    content: &str,
+    language: &str,
+) -> std::result::Result<EmitOut, String> {
+    match language {
+        "java" => java::extract(file_path, content),
+        "python" => python::extract(file_path, content),
+        "go" => go::extract(file_path, content),
+        "c" | "cpp" => ccpp::extract(file_path, content, language),
+        "rust" => rustlang::extract(file_path, content),
+        "csharp" => csharp::extract(file_path, content),
+        "ruby" => ruby::extract(file_path, content),
+        "php" => php::extract(file_path, content),
+        "swift" => swift::extract(file_path, content),
+        "kotlin" => kotlin::extract(file_path, content),
+        "r" => rlang::extract(file_path, content),
+        "lua" | "luau" => lua::extract(file_path, content, language),
+        "scala" => scala::extract(file_path, content),
+        "dart" => dart::extract(file_path, content),
+        _ => tsjs::extract(file_path, content, language),
+    }
 }

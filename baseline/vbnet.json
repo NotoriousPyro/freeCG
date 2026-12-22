@@ -1,0 +1,143 @@
+{
+  "initial": {
+    "alias_edges": [],
+    "parsed": 4,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Studio.vb",
+        "Preview",
+        "BlueBrush.vb",
+        "Shade",
+        "{\"confidence\":0.8,\"resolvedBy\":\"instance-method\",\"refName\":\"blueBrush.Shade\"}"
+      ],
+      [
+        "imports",
+        "Studio.vb",
+        "Studio.vb",
+        "BlueBrush.vb",
+        "Drawing",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"Drawing\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 16,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 16,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "edits": {
+    "alias_edges": [],
+    "parsed": 1,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Studio.vb",
+        "Preview",
+        "BlueBrush.vb",
+        "Shade",
+        "{\"confidence\":0.8,\"resolvedBy\":\"instance-method\",\"refName\":\"blueBrush.Shade\"}"
+      ],
+      [
+        "imports",
+        "Studio.vb",
+        "Studio.vb",
+        "BlueBrush.vb",
+        "Drawing",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"Drawing\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 16,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 17,
+        "missing": 1,
+        "extra": 1
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 16,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "rollback": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Studio.vb",
+        "Preview",
+        "BlueBrush.vb",
+        "Shade",
+        "{\"confidence\":0.8,\"resolvedBy\":\"instance-method\",\"refName\":\"blueBrush.Shade\"}"
+      ],
+      [
+        "imports",
+        "Studio.vb",
+        "Studio.vb",
+        "BlueBrush.vb",
+        "Drawing",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"Drawing\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 16,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 16,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  }
+}

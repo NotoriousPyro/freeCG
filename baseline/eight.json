@@ -1,0 +1,287 @@
+{
+  "initial": {
+    "alias_edges": [],
+    "parsed": 8,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "calc.dart",
+        "run",
+        "calc.dart",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ],
+      [
+        "calls",
+        "calc.kt",
+        "run",
+        "calc.kt",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ],
+      [
+        "calls",
+        "calc.lua",
+        "run",
+        "calc.lua",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ],
+      [
+        "calls",
+        "calc.php",
+        "run",
+        "calc.php",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ],
+      [
+        "calls",
+        "calc.r",
+        "run",
+        "calc.r",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ],
+      [
+        "calls",
+        "calc.rb",
+        "run",
+        "calc.rb",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ],
+      [
+        "calls",
+        "calc.scala",
+        "run",
+        "calc.scala",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ],
+      [
+        "calls",
+        "calc.swift",
+        "run",
+        "calc.swift",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "edits": {
+    "alias_edges": [],
+    "parsed": 8,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "calc.dart",
+        "run",
+        "calc.dart",
+        "triple",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"triple\"}"
+      ],
+      [
+        "calls",
+        "calc.kt",
+        "run",
+        "calc.kt",
+        "triple",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"triple\"}"
+      ],
+      [
+        "calls",
+        "calc.lua",
+        "run",
+        "calc.lua",
+        "triple",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"triple\"}"
+      ],
+      [
+        "calls",
+        "calc.php",
+        "run",
+        "calc.php",
+        "triple",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"triple\"}"
+      ],
+      [
+        "calls",
+        "calc.r",
+        "run",
+        "calc.r",
+        "triple",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"triple\"}"
+      ],
+      [
+        "calls",
+        "calc.rb",
+        "run",
+        "calc.rb",
+        "triple",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"triple\"}"
+      ],
+      [
+        "calls",
+        "calc.scala",
+        "run",
+        "calc.scala",
+        "triple",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"triple\"}"
+      ],
+      [
+        "calls",
+        "calc.swift",
+        "run",
+        "calc.swift",
+        "triple",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"triple\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "rollback": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "calc.dart",
+        "run",
+        "calc.dart",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ],
+      [
+        "calls",
+        "calc.kt",
+        "run",
+        "calc.kt",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ],
+      [
+        "calls",
+        "calc.lua",
+        "run",
+        "calc.lua",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ],
+      [
+        "calls",
+        "calc.php",
+        "run",
+        "calc.php",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ],
+      [
+        "calls",
+        "calc.r",
+        "run",
+        "calc.r",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ],
+      [
+        "calls",
+        "calc.rb",
+        "run",
+        "calc.rb",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ],
+      [
+        "calls",
+        "calc.scala",
+        "run",
+        "calc.scala",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ],
+      [
+        "calls",
+        "calc.swift",
+        "run",
+        "calc.swift",
+        "twice",
+        "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"twice\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  }
+}

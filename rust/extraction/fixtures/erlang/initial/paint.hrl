@@ -1,0 +1,2 @@
+-define(OFFSET, 1).
+-record(swatch, {name, value}).

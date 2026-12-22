@@ -1,0 +1,239 @@
+{
+  "initial": {
+    "alias_edges": [],
+    "parsed": 7,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "entry.nix",
+        "entry.nix",
+        "entry.nix",
+        "run",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"run\"}"
+      ],
+      [
+        "calls",
+        "entry.nix",
+        "run",
+        "entry.nix",
+        "double",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"double\"}"
+      ],
+      [
+        "imports",
+        "entry.nix",
+        "entry.nix",
+        "alpha/default.nix",
+        "default.nix",
+        "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"./alpha\"}"
+      ],
+      [
+        "imports",
+        "entry.nix",
+        "entry.nix",
+        "common.nix",
+        "common.nix",
+        "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"./common.nix\"}"
+      ],
+      [
+        "imports",
+        "entry.nix",
+        "entry.nix",
+        "helper.nix",
+        "helper.nix",
+        "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"./helper.nix\"}"
+      ],
+      [
+        "references",
+        "entry.nix",
+        "config.services.agent.enable",
+        "options.nix",
+        "enable",
+        "{\"synthesizedBy\":\"nix-option-path\",\"optionPath\":\"services.agent.enable\",\"registeredAt\":\"options.nix:4\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 30,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 29,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 30,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 29,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "edits": {
+    "alias_edges": [],
+    "parsed": 1,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "entry.nix",
+        "entry.nix",
+        "entry.nix",
+        "run",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"run\"}"
+      ],
+      [
+        "calls",
+        "entry.nix",
+        "run",
+        "entry.nix",
+        "double",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"double\"}"
+      ],
+      [
+        "imports",
+        "entry.nix",
+        "entry.nix",
+        "beta/default.nix",
+        "default.nix",
+        "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"./beta\"}"
+      ],
+      [
+        "imports",
+        "entry.nix",
+        "entry.nix",
+        "common.nix",
+        "common.nix",
+        "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"./common.nix\"}"
+      ],
+      [
+        "imports",
+        "entry.nix",
+        "entry.nix",
+        "helper.nix",
+        "helper.nix",
+        "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"./helper.nix\"}"
+      ],
+      [
+        "references",
+        "entry.nix",
+        "config.services.agent.enable",
+        "options.nix",
+        "enable",
+        "{\"synthesizedBy\":\"nix-option-path\",\"optionPath\":\"services.agent.enable\",\"registeredAt\":\"options.nix:4\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 30,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 29,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 30,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 29,
+        "missing": 1,
+        "extra": 0
+      }
+    }
+  },
+  "rollback": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "entry.nix",
+        "entry.nix",
+        "entry.nix",
+        "run",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"run\"}"
+      ],
+      [
+        "calls",
+        "entry.nix",
+        "run",
+        "entry.nix",
+        "double",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"double\"}"
+      ],
+      [
+        "imports",
+        "entry.nix",
+        "entry.nix",
+        "alpha/default.nix",
+        "default.nix",
+        "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"./alpha\"}"
+      ],
+      [
+        "imports",
+        "entry.nix",
+        "entry.nix",
+        "common.nix",
+        "common.nix",
+        "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"./common.nix\"}"
+      ],
+      [
+        "imports",
+        "entry.nix",
+        "entry.nix",
+        "helper.nix",
+        "helper.nix",
+        "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"./helper.nix\"}"
+      ],
+      [
+        "references",
+        "entry.nix",
+        "config.services.agent.enable",
+        "options.nix",
+        "enable",
+        "{\"synthesizedBy\":\"nix-option-path\",\"optionPath\":\"services.agent.enable\",\"registeredAt\":\"options.nix:4\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 30,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 29,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 30,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 29,
+        "missing": 1,
+        "extra": 0
+      }
+    }
+  }
+}

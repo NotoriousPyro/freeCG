@@ -1,0 +1,106 @@
+{
+  "revision": "b4f30132ff1c80596efc96154861bfd3c344b17d",
+  "files": 218,
+  "deferred": [
+    "src/db/spanner-push.ts"
+  ],
+  "normalized_sha256": "06168abd24d10ba484c170e3e2b715c45dc6bdfafacdf4a9a7af9bcb7a9cc0be",
+  "medians": {
+    "raw": {
+      "ns": 472201000.0,
+      "private": 62818304.0,
+      "peak_ws": 66232320.0
+    },
+    "hints": {
+      "ns": 589665300.0,
+      "private": 64047104.0,
+      "peak_ws": 67538944.0
+    }
+  },
+  "runs": [
+    {
+      "pair": 0,
+      "mode": "raw",
+      "ns": 477184900,
+      "private": 62910464,
+      "peak_ws": 66641920
+    },
+    {
+      "pair": 0,
+      "mode": "hints",
+      "ns": 588694000,
+      "private": 64016384,
+      "peak_ws": 67481600
+    },
+    {
+      "pair": 1,
+      "mode": "hints",
+      "ns": 594822900,
+      "private": 64094208,
+      "peak_ws": 67616768
+    },
+    {
+      "pair": 1,
+      "mode": "raw",
+      "ns": 477538600,
+      "private": 62816256,
+      "peak_ws": 66220032
+    },
+    {
+      "pair": 2,
+      "mode": "raw",
+      "ns": 461947600,
+      "private": 62816256,
+      "peak_ws": 66236416
+    },
+    {
+      "pair": 2,
+      "mode": "hints",
+      "ns": 590636600,
+      "private": 64012288,
+      "peak_ws": 67477504
+    },
+    {
+      "pair": 3,
+      "mode": "hints",
+      "ns": 577836500,
+      "private": 64077824,
+      "peak_ws": 67596288
+    },
+    {
+      "pair": 3,
+      "mode": "raw",
+      "ns": 471788800,
+      "private": 62820352,
+      "peak_ws": 66215936
+    },
+    {
+      "pair": 4,
+      "mode": "raw",
+      "ns": 472613200,
+      "private": 62816256,
+      "peak_ws": 66240512
+    },
+    {
+      "pair": 4,
+      "mode": "hints",
+      "ns": 598118700,
+      "private": 64094208,
+      "peak_ws": 67596288
+    },
+    {
+      "pair": 5,
+      "mode": "hints",
+      "ns": 588534800,
+      "private": 64012288,
+      "peak_ws": 67481600
+    },
+    {
+      "pair": 5,
+      "mode": "raw",
+      "ns": 464257000,
+      "private": 62820352,
+      "peak_ws": 66228224
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "revision": "b4f30132ff1c80596efc96154861bfd3c344b17d",
+  "compiler": "5.9.3",
+  "counts": {
+    "matched/qualified-name": {
+      "local_import_node": 666
+    },
+    "matched/import": {
+      "same_declaration": 1334
+    },
+    "matched/exact-match": {
+      "same_declaration": 125
+    },
+    "missing/exact-match": {
+      "external": 111
+    }
+  },
+  "examples": {
+    "matched/qualified-name/local_import_node": {
+      "file": "src/extraction/languages/c-cpp.ts",
+      "line": 10,
+      "column": 0,
+      "name": "../tree-sitter-helpers",
+      "target": "src/extraction/languages/c-cpp.ts",
+      "start": 10,
+      "location": "src/extraction/tree-sitter-helpers.ts"
+    },
+    "missing/exact-match/external": {
+      "file": "src/ui/shimmer-worker.ts",
+      "line": 10,
+      "column": 0,
+      "name": "fs",
+      "target": "src/utils.ts",
+      "start": 439,
+      "builtin": true
+    }
+  },
+  "supportedMisses": [],
+  "missingBuiltins": [
+    {
+      "specifier": "fs",
+      "target": "src/utils.ts",
+      "start": 439,
+      "targetName": "fs",
+      "kind": "constant",
+      "count": 111
+    }
+  ]
+}

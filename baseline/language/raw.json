@@ -1,0 +1,110 @@
+[
+  {
+    "label": "startup",
+    "args": [
+      "version"
+    ],
+    "ms": 222.4864000454545,
+    "exit": 0,
+    "private": 60878848,
+    "rss": 94846976,
+    "rpc_ms": [],
+    "stdout": "0.1.19\n",
+    "stderr": ""
+  },
+  {
+    "label": "index",
+    "args": [
+      "index",
+      "-q"
+    ],
+    "ms": 953.4760001115501,
+    "exit": 0,
+    "private": 681951232,
+    "rss": 369250304,
+    "rpc_ms": [],
+    "stdout": "[i] No remote backend configured \u2014 building local knowledge only (run `spannercg setup` to create one).\n[i] Corpus: no excludes configured\n[i] Initialized .spannercg/ in <fixture>\\repo\n",
+    "stderr": ""
+  },
+  {
+    "label": "sync",
+    "args": [
+      "sync"
+    ],
+    "ms": 605.3932001814246,
+    "exit": 0,
+    "private": 192622592,
+    "rss": 152915968,
+    "rpc_ms": [],
+    "stdout": "T  Syncing codebase knowledge\n|\nScanning files...\nParsing code...\nParsing code... 2/4\nParsing code... 3/4\nParsing code... 4/4\nConnecting symbol references...\nConnecting symbol references... 1/2\nConnecting symbol references... 2/2\n|\n*  Synced 6 changed files\n|\n\u2022  2 added, 2 modified, 2 removed - 10 symbols updated in 314ms\n|\n\u2014  Done\n\n",
+    "stderr": ""
+  },
+  {
+    "label": "fresh",
+    "args": [
+      "index",
+      "-q"
+    ],
+    "ms": 570.0916999485344,
+    "exit": 0,
+    "private": 682688512,
+    "rss": 370868224,
+    "rpc_ms": [],
+    "stdout": "[i] No remote backend configured \u2014 building local knowledge only (run `spannercg setup` to create one).\n[i] Corpus: no excludes configured\n[i] Initialized .spannercg/ in <fixture>\\fresh\n",
+    "stderr": ""
+  },
+  {
+    "label": "startup",
+    "args": [
+      "version"
+    ],
+    "ms": 215.08230012841523,
+    "exit": 0,
+    "private": 60514304,
+    "rss": 94887936,
+    "rpc_ms": [],
+    "stdout": "0.1.19\n",
+    "stderr": ""
+  },
+  {
+    "label": "index",
+    "args": [
+      "index",
+      "-q"
+    ],
+    "ms": 1008.9626000262797,
+    "exit": 0,
+    "private": 682180608,
+    "rss": 369680384,
+    "rpc_ms": [],
+    "stdout": "[i] No remote backend configured \u2014 building local knowledge only (run `spannercg setup` to create one).\n[i] Corpus: no excludes configured\n[i] Initialized .spannercg/ in <fixture>\\repo\n",
+    "stderr": ""
+  },
+  {
+    "label": "sync",
+    "args": [
+      "sync"
+    ],
+    "ms": 631.7632999271154,
+    "exit": 0,
+    "private": 190185472,
+    "rss": 152842240,
+    "rpc_ms": [],
+    "stdout": "T  Syncing codebase knowledge\n|\nScanning files...\nParsing code...\nParsing code... 2/4\nParsing code... 3/4\nParsing code... 4/4\nConnecting symbol references...\nConnecting symbol references... 1/2\nConnecting symbol references... 2/2\n|\n*  Synced 6 changed files\n|\n\u2022  2 added, 2 modified, 2 removed - 10 symbols updated in 336ms\n|\n\u2014  Done\n\n",
+    "stderr": ""
+  },
+  {
+    "label": "fresh",
+    "args": [
+      "index",
+      "-q"
+    ],
+    "ms": 561.3599999342114,
+    "exit": 0,
+    "private": 664211456,
+    "rss": 358412288,
+    "rpc_ms": [],
+    "stdout": "[i] No remote backend configured \u2014 building local knowledge only (run `spannercg setup` to create one).\n[i] Corpus: no excludes configured\n[i] Initialized .spannercg/ in <fixture>\\fresh\n",
+    "stderr": ""
+  }
+]

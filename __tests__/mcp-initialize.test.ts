@@ -20,6 +20,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawn, ChildProcessWithoutNullStreams } from 'child_process';
+import { once } from 'events';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -115,10 +116,14 @@ describe('MCP initialize handshake (issue #172)', () => {
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codegraph-mcp-init-'));
   });
 
-  afterEach(() => {
-    if (child && !child.killed) {
-      child.kill('SIGKILL');
-      child = null;
+  afterEach(async () => {
+    // The watcher can still write to .spannercg after the signal is sent.
+    const server = child;
+    child = null;
+    if (server && server.exitCode === null && server.signalCode === null) {
+      const closed = once(server, 'close');
+      server.kill('SIGKILL');
+      await closed;
     }
     fs.rmSync(tempDir, { recursive: true, force: true });
   });

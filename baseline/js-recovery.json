@@ -1,0 +1,434 @@
+{
+  "initial": {
+    "sync": {
+      "nodes": {
+        "expected": 15,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 18,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "bridge.ts",
+        "lib.js"
+      ],
+      [
+        "use.js",
+        "lib.js"
+      ],
+      [
+        "view.jsx",
+        "lib.jsx"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 15,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 18,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "jsx": {
+    "sync": {
+      "nodes": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "bridge.ts",
+        "lib.jsx"
+      ],
+      [
+        "use.js",
+        "lib.jsx"
+      ],
+      [
+        "view.jsx",
+        "lib.jsx"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "directory": {
+    "sync": {
+      "nodes": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 16,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "bridge.ts",
+        "lib/index.js"
+      ],
+      [
+        "use.js",
+        "lib/index.js"
+      ],
+      [
+        "view.jsx",
+        "lib/index.js"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 16,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "cjs": {
+    "sync": {
+      "nodes": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "bridge.ts",
+        "lib/index.js"
+      ],
+      [
+        "use.js",
+        "lib.cjs"
+      ],
+      [
+        "view.jsx",
+        "lib/index.js"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "mjs": {
+    "sync": {
+      "nodes": {
+        "expected": 15,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 18,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "bridge.ts",
+        "lib/index.js"
+      ],
+      [
+        "use.js",
+        "lib.mjs"
+      ],
+      [
+        "view.jsx",
+        "lib/index.js"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 15,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 18,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "aliases": {
+    "sync": {
+      "nodes": {
+        "expected": 23,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 22,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "bridge.ts",
+        "lib/index.js"
+      ],
+      [
+        "use.js",
+        "lib.mjs"
+      ],
+      [
+        "view.jsx",
+        "lib/index.js"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 23,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 22,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "commonjs": {
+    "sync": {
+      "nodes": {
+        "expected": 27,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "bridge.ts",
+        "lib/index.js"
+      ],
+      [
+        "consume.js",
+        "common.cjs"
+      ],
+      [
+        "use.js",
+        "lib.mjs"
+      ],
+      [
+        "view.jsx",
+        "lib/index.js"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 27,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "cross_language": {
+    "sync": {
+      "nodes": {
+        "expected": 27,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "bridge.ts",
+        "lib/index.js"
+      ],
+      [
+        "consume.ts",
+        "common.cjs"
+      ],
+      [
+        "use.js",
+        "lib.mjs"
+      ],
+      [
+        "view.jsx",
+        "lib/index.js"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 27,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 25,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "malformed": {
+    "sync": {
+      "nodes": {
+        "expected": 30,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 26,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "bridge.ts",
+        "lib/index.js"
+      ],
+      [
+        "use.js",
+        "lib.mjs"
+      ],
+      [
+        "view.jsx",
+        "lib/index.js"
+      ]
+    ],
+    "fallback": {
+      "nodes": {
+        "expected": 30,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 26,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "reference": {
+      "nodes": {
+        "expected": 30,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 26,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "repaired": {
+    "sync": {
+      "nodes": {
+        "expected": 23,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 22,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "calls": [
+      [
+        "bridge.ts",
+        "lib/index.js"
+      ],
+      [
+        "use.js",
+        "lib.mjs"
+      ],
+      [
+        "view.jsx",
+        "lib/index.js"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 23,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 22,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "fallback": {
+      "nodes": {
+        "expected": 23,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 22,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  }
+}

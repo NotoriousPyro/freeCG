@@ -1,0 +1,330 @@
+[
+  {
+    "language": "typescript",
+    "extension": ".ts",
+    "native": true,
+    "sample": "export function greet(name: string): string {\n  return `Hello, ${name}`;\n}",
+    "symbol": "greet",
+    "notes": "WASM grammar tree-sitter-typescript.wasm (vendored, v0.23.2 f975a62, kernel-parity). Also .mts/.cts. Native kernel: tree_sitter_typescript::LANGUAGE_TYPESCRIPT."
+  },
+  {
+    "language": "javascript",
+    "extension": ".js",
+    "native": true,
+    "sample": "function greet(name) {\n  return 'Hello, ' + name;\n}",
+    "symbol": "greet",
+    "notes": "WASM grammar tree-sitter-javascript.wasm (vendored, v0.25.0 44c892e). Also .mjs/.cjs/.xsjs/.xsjslib. Native kernel: tree_sitter_javascript::LANGUAGE."
+  },
+  {
+    "language": "tsx",
+    "extension": ".tsx",
+    "native": true,
+    "sample": "export function Greet({ name }: { name: string }) {\n  return <div>Hello, {name}</div>;\n}",
+    "symbol": "Greet",
+    "notes": "Own WASM grammar tree-sitter-tsx.wasm (vendored, same v0.23.2 rev as typescript). Native kernel: tree_sitter_typescript::LANGUAGE_TSX. Shares typescriptExtractor config."
+  },
+  {
+    "language": "jsx",
+    "extension": ".jsx",
+    "native": true,
+    "sample": "export function Greet({ name }) {\n  return <div>Hello, {name}</div>;\n}",
+    "symbol": "Greet",
+    "notes": "Shares the javascript grammar (tree-sitter-javascript.wasm) on both wasm and kernel sides; jsx is a routing alias, not a separate grammar. Native kernel maps jsx -> tree_sitter_javascript::LANGUAGE."
+  },
+  {
+    "language": "arkts",
+    "extension": ".ets",
+    "native": true,
+    "sample": "@Component\nstruct GreetPage {\n  build() {\n    Text('Hello')\n  }\n}",
+    "symbol": "GreetPage",
+    "notes": "ArkTS package 0.2.0 includes the exact pinned WASM. Native struct and declarative UI syntax."
+  },
+  {
+    "language": "python",
+    "extension": ".py",
+    "native": true,
+    "sample": "def greet(name: str) -> str:\n    return f\"Hello, {name}\"",
+    "symbol": "greet",
+    "notes": "WASM grammar tree-sitter-python.wasm (vendored, v0.23.6 bffb65a). Also .pyw. Native kernel: tree_sitter_python::LANGUAGE."
+  },
+  {
+    "language": "go",
+    "extension": ".go",
+    "native": true,
+    "sample": "package main\n\nfunc Greet(name string) string {\n\treturn \"Hello, \" + name\n}",
+    "symbol": "Greet",
+    "notes": "WASM grammar tree-sitter-go.wasm (vendored, v0.23.4 3c3775f). Native kernel: tree_sitter_go::LANGUAGE."
+  },
+  {
+    "language": "rust",
+    "extension": ".rs",
+    "native": true,
+    "sample": "pub fn greet(name: &str) -> String {\n    format!(\"Hello, {}\", name)\n}",
+    "symbol": "greet",
+    "notes": "WASM grammar tree-sitter-rust.wasm (vendored, v0.24.2 77a3747). Native kernel: tree_sitter_rust::LANGUAGE."
+  },
+  {
+    "language": "java",
+    "extension": ".java",
+    "native": true,
+    "sample": "public class Greeter {\n    public static String greet(String name) {\n        return \"Hello, \" + name;\n    }\n}",
+    "symbol": "Greeter",
+    "notes": "WASM grammar tree-sitter-java.wasm (vendored, v0.23.5 94703d5). Native kernel: tree_sitter_java::LANGUAGE."
+  },
+  {
+    "language": "c",
+    "extension": ".c",
+    "native": true,
+    "sample": "const char *greet(const char *name) {\n    return name;\n}",
+    "symbol": "greet",
+    "notes": "WASM grammar tree-sitter-c.wasm (vendored, v0.24.2 b780e47). .h defaults to C then content-sniffs to cpp/objc. Native kernel: tree_sitter_c::LANGUAGE."
+  },
+  {
+    "language": "cpp",
+    "extension": ".cpp",
+    "native": true,
+    "sample": "#include <string>\n\nstd::string greet(const std::string& name) {\n    return \"Hello, \" + name;\n}",
+    "symbol": "greet",
+    "notes": "WASM grammar tree-sitter-cpp.wasm (vendored, v0.23.4 f41e1a0). Also .cc/.cxx/.hpp/.hxx and dialects .metal (MSL) / .cu/.cuh (CUDA) with TS-side blanking pre-passes. Native kernel: tree_sitter_cpp::LANGUAGE."
+  },
+  {
+    "language": "csharp",
+    "extension": ".cs",
+    "native": true,
+    "sample": "public class Greeter {\n    public static string Greet(string name) => \"Hello, \" + name;\n}",
+    "symbol": "Greeter",
+    "notes": "WASM grammar tree-sitter-c_sharp.wasm (vendored ABI-15 0.23.5; tree-sitter-wasms build lacks primary constructors). Native kernel: tree_sitter_c_sharp::LANGUAGE."
+  },
+  {
+    "language": "razor",
+    "extension": ".cshtml",
+    "native": true,
+    "sample": "@page\n@model GreeterModel\n\n<h1>@Model.Greeting</h1>",
+    "symbol": null,
+    "notes": "Native Rust adapter, no tree-sitter grammar. Custom RazorExtractor (.cshtml/.razor) links @model/@inject/component tags to C# types; markup is not parsed. Not in native kernel."
+  },
+  {
+    "language": "php",
+    "extension": ".php",
+    "native": true,
+    "sample": "<?php\nfunction greet(string $name): string {\n    return \"Hello, $name\";\n}",
+    "symbol": "greet",
+    "notes": "WASM grammar tree-sitter-php.wasm (vendored full HTML-interleaving v0.24.2 5b5627f, not php_only). Also Drupal .module/.install/.theme/.inc. Native kernel: tree_sitter_php::LANGUAGE_PHP."
+  },
+  {
+    "language": "ruby",
+    "extension": ".rb",
+    "native": true,
+    "sample": "def greet(name)\n  \"Hello, #{name}\"\nend",
+    "symbol": "greet",
+    "notes": "WASM grammar tree-sitter-ruby.wasm (vendored v0.23.1 71bd32f). Also .rake. Native kernel: tree_sitter_ruby::LANGUAGE."
+  },
+  {
+    "language": "swift",
+    "extension": ".swift",
+    "native": true,
+    "sample": "func greet(name: String) -> String {\n    return \"Hello, \\(name)\"\n}",
+    "symbol": "greet",
+    "notes": "WASM grammar tree-sitter-swift.wasm (vendored from crate 0.7.3 tarball src). Native kernel: tree_sitter_swift::LANGUAGE."
+  },
+  {
+    "language": "kotlin",
+    "extension": ".kt",
+    "native": true,
+    "sample": "fun greet(name: String): String = \"Hello, $name\"",
+    "symbol": "greet",
+    "notes": "WASM grammar tree-sitter-kotlin.wasm (vendored fwcd 0.3.8 e1a2d5a). Also .kts. Native kernel uses build.rs-compiled vendored C (tree_sitter_kotlin), since the crates.io crate pins tree-sitter <0.23."
+  },
+  {
+    "language": "dart",
+    "extension": ".dart",
+    "native": true,
+    "sample": "String greet(String name) => 'Hello, $name';",
+    "symbol": "greet",
+    "notes": "WASM grammar tree-sitter-dart.wasm (vendored UserNobody14 d4d8f3e). Native kernel uses build.rs-compiled vendored C (tree_sitter_dart); crates.io fork rejected."
+  },
+  {
+    "language": "svelte",
+    "extension": ".svelte",
+    "native": true,
+    "sample": "<script>\n  export function greet(name) {\n    return 'Hello, ' + name;\n  }\n</script>\n\n<h1>{greet('world')}</h1>",
+    "symbol": "greet",
+    "notes": "Native Rust adapter, no own grammar. Custom extractor delegates <script> block to the TS/JS extractor (expandGrammarLanguages pulls in typescript+javascript). Not in native kernel."
+  },
+  {
+    "language": "vue",
+    "extension": ".vue",
+    "native": true,
+    "sample": "<script>\nexport function greet(name) {\n  return 'Hello, ' + name;\n}\n</script>\n\n<template><h1>{{ greet('world') }}</h1></template>",
+    "symbol": "greet",
+    "notes": "Native Rust adapter, no own grammar. Custom extractor delegates <script> to TS/JS extractor. Not in native kernel."
+  },
+  {
+    "language": "astro",
+    "extension": ".astro",
+    "native": true,
+    "sample": "---\nfunction greet(name: string): string {\n  return `Hello, ${name}`;\n}\n---\n<h1>{greet('world')}</h1>",
+    "symbol": "greet",
+    "notes": "Native Rust adapter, no own grammar. Custom extractor delegates frontmatter/<script> to TS/JS extractor. Not in native kernel."
+  },
+  {
+    "language": "liquid",
+    "extension": ".liquid",
+    "native": true,
+    "sample": "{% assign greeting = 'Hello' %}\n{{ greeting }}, {{ name }}!",
+    "symbol": null,
+    "notes": "Native Rust adapter, custom regex extractor (no grammar). Shopify OS 2.0 templates/*.json and sections/*.json route here via isShopifyLiquidJson. Not in native kernel."
+  },
+  {
+    "language": "pascal",
+    "extension": ".pas",
+    "native": true,
+    "sample": "unit Greeter;\ninterface\nimplementation\nend.",
+    "symbol": "Greeter",
+    "notes": "Native Isopod/tree-sitter-pascal a3cef0f (ABI 14). DFM and FMX use the separate forms extractor."
+  },
+  {
+    "language": "scala",
+    "extension": ".scala",
+    "native": true,
+    "sample": "object Greeter {\n  def greet(name: String): String = s\"Hello, $name\"\n}",
+    "symbol": "Greeter",
+    "notes": "WASM grammar tree-sitter-scala.wasm (vendored master@0aca5d0a6f). Also .sc. Native kernel uses build.rs-compiled vendored C (tree_sitter_scala)."
+  },
+  {
+    "language": "lua",
+    "extension": ".lua",
+    "native": true,
+    "sample": "function greet(name)\n  return \"Hello, \" .. name\nend",
+    "symbol": "greet",
+    "notes": "WASM grammar tree-sitter-lua.wasm (vendored ABI-15; tree-sitter-wasms ABI-13 build corrupts the shared WASM heap). Native kernel uses build.rs-compiled vendored C (tree_sitter_lua, v0.4.1)."
+  },
+  {
+    "language": "luau",
+    "extension": ".luau",
+    "native": true,
+    "sample": "local function greet(name: string): string\n  return \"Hello, \" .. name\nend",
+    "symbol": "greet",
+    "notes": "WASM grammar tree-sitter-luau.wasm (vendored, crate 1.2.0). Native kernel: tree_sitter_luau::LANGUAGE."
+  },
+  {
+    "language": "objc",
+    "extension": ".m",
+    "native": true,
+    "sample": "@interface Greeter : NSObject\n- (NSString *)greet:(NSString *)name;\n@end",
+    "symbol": "Greeter",
+    "notes": "Objective-C and Objective-C++ files use tree-sitter-objc. Headers select the language by content."
+  },
+  {
+    "language": "r",
+    "extension": ".r",
+    "native": true,
+    "sample": "greet <- function(name) {\n  paste0(\"Hello, \", name)\n}",
+    "symbol": "greet",
+    "notes": "WASM grammar tree-sitter-r.wasm (vendored, r-lib v1.2.0). Native kernel: tree_sitter_r::LANGUAGE (crate 1.2.0)."
+  },
+  {
+    "language": "solidity",
+    "extension": ".sol",
+    "native": true,
+    "sample": "// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0;\n\ncontract Greeter {\n    function greet(string memory name) public pure returns (string memory) {\n        return string.concat(\"Hello, \", name);\n    }\n}",
+    "symbol": "Greeter",
+    "notes": "Native tree-sitter-solidity at b239a95, ABI 14."
+  },
+  {
+    "language": "nix",
+    "extension": ".nix",
+    "native": true,
+    "sample": "{ pkgs }: {\n  greet = name: \"Hello, ${name}\";\n}",
+    "symbol": "greet",
+    "notes": "Native tree-sitter-nix regenerated at 3d0173d (ABI 15). Static imports and same-file calls."
+  },
+  {
+    "language": "yaml",
+    "extension": ".yml",
+    "native": true,
+    "sample": "title: Hello\nroutes:\n  - path: /greet\n    controller: Greeter",
+    "symbol": null,
+    "notes": "File-level only (isFileLevelOnlyLanguage): no grammar, zero symbol nodes; Drupal routing extraction via framework resolver. Play conf/routes (extensionless) routes here."
+  },
+  {
+    "language": "twig",
+    "extension": ".twig",
+    "native": true,
+    "sample": "{% set greeting = 'Hello' %}\n{{ greeting }} {{ name }}!",
+    "symbol": null,
+    "notes": "File-level only: no grammar, zero symbol nodes."
+  },
+  {
+    "language": "xml",
+    "extension": ".xml",
+    "native": true,
+    "sample": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<mapper namespace=\"com.example.GreeterMapper\">\n</mapper>",
+    "symbol": null,
+    "notes": "No grammar. MyBatis mapper extractor matches <mapper namespace=...> and emits SQL-statement nodes; other XML produces only a file node. Not in native kernel."
+  },
+  {
+    "language": "properties",
+    "extension": ".properties",
+    "native": true,
+    "sample": "greeting=Hello\ngreeting.target=world",
+    "symbol": null,
+    "notes": "File tracking only. Framework-specific property extraction is separate."
+  },
+  {
+    "language": "cfml",
+    "extension": ".cfc",
+    "native": true,
+    "sample": "<cfcomponent displayname=\"Greeter\">\n  <cffunction name=\"greet\" returntype=\"string\">\n    <cfreturn \"Hello\">\n  </cffunction>\n</cfcomponent>",
+    "symbol": "sample",
+    "notes": "Tag and bare components (.cfc and .cfm). Component names come from the file stem."
+  },
+  {
+    "language": "cfscript",
+    "extension": ".cfs",
+    "native": true,
+    "sample": "component {\n  public string function greet(string name) {\n    return \"Hello, \" & arguments.name;\n  }\n}",
+    "symbol": "greet",
+    "notes": "Standalone scripts and embedded CFScript bodies."
+  },
+  {
+    "language": "cfquery",
+    "extension": null,
+    "native": true,
+    "sample": "SELECT id FROM colors WHERE id = #paintSwatch()#",
+    "symbol": null,
+    "notes": "Embedded SQL only. Hash expressions can contain script calls. Named parameters are not declarations."
+  },
+  {
+    "language": "cobol",
+    "extension": ".cbl",
+    "native": true,
+    "sample": "       IDENTIFICATION DIVISION.\n       PROGRAM-ID. GREETER.\n       PROCEDURE DIVISION.\n           DISPLAY \"Hello\".\n           STOP RUN.",
+    "symbol": "GREETER",
+    "notes": "Patched yutaro-sakamoto/tree-sitter-cobol. Fixed and free format programs and copybooks."
+  },
+  {
+    "language": "vbnet",
+    "extension": ".vb",
+    "native": true,
+    "sample": "Public Class Greeter\n    Public Function Greet(name As String) As String\n        Return \"Hello, \" & name\n    End Function\nEnd Class",
+    "symbol": "Greeter",
+    "notes": "Patched govindbanura/tree-sitter-vbnet, regenerated with CLI 0.25.10."
+  },
+  {
+    "language": "erlang",
+    "extension": ".erl",
+    "native": true,
+    "sample": "-module(greeter).\n-export([greet/1]).\n\ngreet(Name) ->\n    io:format(\"Hello, ~s~n\", [Name]).",
+    "symbol": "greet",
+    "notes": "Native WhatsApp/tree-sitter-erlang a4edabc (ABI 14). Also .hrl, .escript and OTP .app/.app.src."
+  },
+  {
+    "language": "terraform",
+    "extension": ".tf",
+    "native": true,
+    "sample": "resource \"aws_s3_bucket\" \"greeter\" {\n  bucket = \"hello-world\"\n}",
+    "symbol": "aws_s3_bucket.greeter",
+    "notes": "Native Terraform dialect from tree-sitter-hcl 1.2.0, including .tfvars and .tofu. Syntax errors defer."
+  }
+]

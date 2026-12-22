@@ -1,0 +1,167 @@
+{
+  "initial": {
+    "alias_edges": [],
+    "parsed": 4,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Ledger.cbl",
+        "APPLY-ENTRY",
+        "DEBIT.cob",
+        "DEBIT",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"DEBIT\"}"
+      ],
+      [
+        "calls",
+        "Ledger.cbl",
+        "MAIN-PARA",
+        "Ledger.cbl",
+        "APPLY-ENTRY",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"APPLY-ENTRY\"}"
+      ],
+      [
+        "imports",
+        "Ledger.cbl",
+        "LEDGER",
+        "account.cpy",
+        "account.cpy",
+        "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"ACCOUNT\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "edits": {
+    "alias_edges": [],
+    "parsed": 1,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Ledger.cbl",
+        "APPLY-ENTRY",
+        "CREDIT.cob",
+        "CREDIT",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"CREDIT\"}"
+      ],
+      [
+        "calls",
+        "Ledger.cbl",
+        "MAIN-PARA",
+        "Ledger.cbl",
+        "APPLY-ENTRY",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"APPLY-ENTRY\"}"
+      ],
+      [
+        "imports",
+        "Ledger.cbl",
+        "LEDGER",
+        "account.cpy",
+        "account.cpy",
+        "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"ACCOUNT\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "rollback": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "Ledger.cbl",
+        "APPLY-ENTRY",
+        "DEBIT.cob",
+        "DEBIT",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"DEBIT\"}"
+      ],
+      [
+        "calls",
+        "Ledger.cbl",
+        "MAIN-PARA",
+        "Ledger.cbl",
+        "APPLY-ENTRY",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"APPLY-ENTRY\"}"
+      ],
+      [
+        "imports",
+        "Ledger.cbl",
+        "LEDGER",
+        "account.cpy",
+        "account.cpy",
+        "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"ACCOUNT\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 12,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+[package]
+name = "freecg-cli"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "freecg"
+path = "src/main.rs"
+
+[dependencies]
+freecg-contracts = { path = "../contracts" }
+freecg-overlay = { path = "../overlay", features = ["native"] }
+freecg-worktrees = { path = "../worktrees" }
+serde_json = "1"
+freecg-sync = { path = "../sync" }

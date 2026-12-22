@@ -1,0 +1,120 @@
+{
+  "without": {
+    "parsed": 3,
+    "restart_parsed": 0,
+    "tables": {
+      "nodes": 8,
+      "edges": 11,
+      "files": 3,
+      "unresolved_refs": 0,
+      "scip_defs": 0,
+      "scip_ext_refs": 0
+    },
+    "scip_edges": [],
+    "hash": "94b14e5e9d96abe9fd5986afa721786f36cb272e8aef9164fbfea1912ef53964"
+  },
+  "version1": {
+    "parsed": 0,
+    "restart_parsed": 0,
+    "tables": {
+      "nodes": 8,
+      "edges": 11,
+      "files": 3,
+      "unresolved_refs": 0,
+      "scip_defs": 2,
+      "scip_ext_refs": 0
+    },
+    "scip_edges": [
+      {
+        "col": null,
+        "kind": "calls",
+        "line": 3,
+        "metadata": "{\"resolvedBy\":\"scip-overlay\",\"refName\":\"greet\",\"confidence\":1}",
+        "provenance": "scip",
+        "source": "function:37d7a3f0c4284eeb48968004570d75d9",
+        "target": "function:16eaaea657984b54b4049f1b6f67896e"
+      }
+    ],
+    "hash": "1b10fe6e944faa72a8572578a934b64fa1f799aafdc9f13766ac9cd6bea4f301"
+  },
+  "version2": {
+    "parsed": 2,
+    "restart_parsed": 0,
+    "tables": {
+      "nodes": 9,
+      "edges": 13,
+      "files": 3,
+      "unresolved_refs": 0,
+      "scip_defs": 3,
+      "scip_ext_refs": 0
+    },
+    "scip_edges": [
+      {
+        "col": null,
+        "kind": "calls",
+        "line": 4,
+        "metadata": "{\"resolvedBy\":\"scip-overlay\",\"refName\":\"greet\",\"confidence\":1}",
+        "provenance": "scip",
+        "source": "function:130102e77244c355e8b5bf360b2f633d",
+        "target": "function:16eaaea657984b54b4049f1b6f67896e"
+      },
+      {
+        "col": null,
+        "kind": "calls",
+        "line": 5,
+        "metadata": "{\"resolvedBy\":\"scip-overlay\",\"refName\":\"greet\",\"confidence\":1}",
+        "provenance": "scip",
+        "source": "function:5cb16bd4b0c58323cfe280b66eda4471",
+        "target": "function:16eaaea657984b54b4049f1b6f67896e"
+      }
+    ],
+    "hash": "7e73f18a8ff207d8064bc1a790d1a32310a2746c36c3836d86e80783705358f3"
+  },
+  "version3": {
+    "parsed": 0,
+    "restart_parsed": 0,
+    "tables": {
+      "nodes": 9,
+      "edges": 13,
+      "files": 3,
+      "unresolved_refs": 0,
+      "scip_defs": 3,
+      "scip_ext_refs": 1
+    },
+    "scip_edges": [
+      {
+        "col": null,
+        "kind": "calls",
+        "line": 4,
+        "metadata": "{\"resolvedBy\":\"scip-overlay\",\"refName\":\"greet\",\"confidence\":1}",
+        "provenance": "scip",
+        "source": "function:130102e77244c355e8b5bf360b2f633d",
+        "target": "function:16eaaea657984b54b4049f1b6f67896e"
+      },
+      {
+        "col": null,
+        "kind": "calls",
+        "line": 5,
+        "metadata": "{\"resolvedBy\":\"scip-overlay\",\"refName\":\"greet\",\"confidence\":1}",
+        "provenance": "scip",
+        "source": "function:5cb16bd4b0c58323cfe280b66eda4471",
+        "target": "function:16eaaea657984b54b4049f1b6f67896e"
+      }
+    ],
+    "hash": "45067f656062ecff27bff203aa11685ccfd720649ecb1f6e27bc86b7a9395966"
+  },
+  "disabled": {
+    "parsed": 0,
+    "restart_parsed": 0,
+    "tables": {
+      "nodes": 9,
+      "edges": 13,
+      "files": 3,
+      "unresolved_refs": 0,
+      "scip_defs": 0,
+      "scip_ext_refs": 0
+    },
+    "scip_edges": [],
+    "hash": "f18ad7b2e0573a5eee741c22bc2860ed9c2c945d3089842e8ff74af943351bbb"
+  }
+}

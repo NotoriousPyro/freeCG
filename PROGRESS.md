@@ -1,0 +1,79 @@
+# freeCG progress
+
+Reference b4f30132ff1c80596efc96154861bfd3c344b17d. [PR #2](https://github.com/NotoriousPyro/freeCG/pull/2) merged as 3c03ec9 after all eight checks passed.
+[PR #1](https://github.com/NotoriousPyro/freeCG/pull/1) merged as 8c05960 after all six checks passed.
+[PR #3](https://github.com/NotoriousPyro/freeCG/pull/3) is the experimental Rust draft. Linux and Windows passed on 1cb634f, including hosted Windows PostgreSQL restart, Git ingestion, offline sync and both SQLite fixture families after expanding the temporary path before provisioning.
+Node 22 at bb2b4c7 failed with ENOTEMPTY during MCP test cleanup. The fixture now awaits server termination. Three handshake tests passed locally on Node 26. Hosted Node 22 passed at 6d41c9e along with the other three required checks.
+The lead owns integration, manifests, locks, shared builds and acceptance.
+Use T3 delegate_task only. New delegates are restricted to Opus 5.6 Low,
+Sonnet 5.6 Low and Mistral. No Astra subagents.
+
+| Goal | State | Evidence or next gate |
+|---|---|---|
+|01 Baseline|Verified|baseline/README.md and baseline/evidence. Two clean replays and sync parity.|
+|02 Interfaces|Verified|rust/contracts, 34 operations mapped, two offline tests and Clippy passed|
+|03 SQLite|Verified|Rust matched both directions and all nodes in three states. See baseline/sqlite.json and check-reader.py|
+|04 CSR|Positive warm traversal, disabled by default|All five walks matched and ran about 4.5x to 5.4x faster than Rust SQLite by median. Break-even 150 deep walks or 8,864 simple caller lookups per rebuild. Direct reads remain default. See baseline/DECISIONS.md|
+|05 Worktrees|Fixture gate verified|Committed native SQLite base, concurrent conflicting edits, pinned readers, fresh index parity, branch switch, process restart and corrupt overlay recovery passed. Native source slice only. Full inventory and graph scans remain|
+|06 LMDB|Trace measured, SQLite retained|Faster LMDB hash reads, slower p95 commits. No end-to-end gain established|
+|07 PostgreSQL|Graph gate verified|Rust bulk import, pooled reads, scoped discovery, rollback, restart and indexed lookups passed on 17.12. Ordered search differs in 5 of 14 cases. See rust/postgres/README.md|
+|08 Team API|Local fixture gate verified|Authenticated loopback queries, bounded edges, opt-in source, approved Git commits, retry, rollback, revocation and four sessions passed. See rust/server/README.md and baseline/network.json. No public deployment or sustained capacity claim|
+|09 Sync|Local fixture gate verified|Full 126,121 application bytes, one-file delta 63,198, unchanged 482. Drop, corruption, revocation, offline restart, rollback, private overlay rebase and clean TypeScript graph parity passed. See rust/sync/README.md and baseline/sync.json. Whole graph in memory, manual retention, native overlay limits|
+|10 Extraction|Active|218/218 TypeScript files match. Full graph parity remains open. [Results and next steps](#goal-10-extraction)|
+|11 Native CLI and MCP|Local, server and offline pilot active|[Rust CLI](rust/cli/README.md) passed on Windows. Linux covers local use only. Goal 10 still blocks cutover.|
+|12 Release readiness|Pending|09 through 11, then paired CSR on/off across local and server workloads (baseline/DECISIONS.md) and full release checks|
+
+## Goal 10. Extraction
+
+### Current results
+
+- **Extraction** matched [218/218 pinned files](baseline/source-parity.json) natively. Restart parsed zero files.
+- **Coverage** includes 41 languages in the [inventory](rust/extraction/coverage/coverage.json). All 41 inventory samples ran natively. Across the full suite 206 matched natively and 15 matched through fallback.
+- **Typed map cost** split [12 paired runs](baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
+- **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.
+- **Local verification** passed 340 workspace tests, 22 kernel tests and both SQLite fixture sets.
+- **Full graph parity still fails.** All 5,395 nodes match. Rust omits 1,598 reference edges and adds none. See the [graph comparison](baseline/source-graph.json).
+
+### Remaining work
+
+- Resolve [12 compiler-supported method calls](baseline/method-audit.json). All 415 retained instance-method targets agree with the compiler.
+- Investigate [120 standard-library calls](baseline/call-audit.json) that both engines still link to project methods.
+- Expand [language coverage](rust/extraction/language-audit/README.md) beyond samples, verify directory ordering and test real compiler data.
+- Keep the TypeScript reference executable until parity is demonstrated. Full CLI and MCP cutover depends on this work.
+
+### Verified differences
+
+- Rust now follows the declared map value type to `FileWatcher.ingestEventForTests` at [watcher.ts line 995](src/sync/watcher.ts#L995). The TypeScript compiler confirmed the target.
+- [ArkTS](baseline/arkts.json) kept a state callback that TypeScript sync lost. In a [name collision](baseline/ark-collision.json), Rust chose the ArkTS struct while TypeScript chose a Svelte component.
+- [VB.NET](baseline/vbnet.json) matched all 16 nodes. After changing the declared type, Rust followed `RedBrush.Shade` while TypeScript kept `BlueBrush.Shade`.
+- [Delphi](baseline/pascal.json) matched fresh graphs across all four states. Rust restored the handler and unit-to-form link after deletion. TypeScript sync lost the latter.
+- [Erlang](baseline/erlang.json) matched all 30 nodes. Rust rejected one incorrect link from `halk:shade` to `chalk:shade` during an edit.
+- [Nix](baseline/nix.json) matched all 30 nodes and 29 edges in three fresh graphs. TypeScript sync lost one option link after edit and rollback.
+- The 1,598 omitted edges comprise 1,487 calls and [111 built-in fs imports](baseline/import-audit.json) that TypeScript links to one unrelated constant.
+- Rust removed 206 incorrect collection links, including [six resets](baseline/collection-audit/README.md), and 76 callback links while retaining all 3,450 compiler-confirmed exact calls.
+- Of 861 differing declaration positions, 81 share a binding or function value and 158 point to declared implementations.
+
+### Replay coverage
+
+- [Objective-C](baseline/objc.json) matched 10 nodes and 10 edges through a selector change and rollback. Nullability macros still trigger fallback.
+- [COBOL](baseline/cobol.json) matched 12 nodes and 11 edges on a program switch and rollback, including paragraph calls and a copybook import.
+- [CFML](baseline/cfml.json) matched 12 nodes and 13 edges across script edits and rollback, including a call inside SQL.
+- [Solidity](baseline/solidity.json) matched 17 nodes and 19 edges through a base contract switch and rollback.
+- [TypeScript and Luau](baseline/recovery.json) cover edits, import precedence, malformed inputs, cache recovery and linked worktrees. Two re-export edits exposed stale targets in TypeScript sync.
+- [JavaScript and JSX](baseline/js-recovery.json) matched across ten mixed states. [Typed loaders](baseline/loaders.json) passed edits, restart and rollback.
+- [Python and Go](baseline/polyglot.json), [Rust and Java](baseline/jrust.json), [C family](baseline/cfamily.json) and [eight more languages](baseline/eight.json) passed scoped replay checks. Python adds two AST-confirmed alias edges per state.
+- [Components](baseline/components.json), [markup](baseline/markup.json) and [Delphi forms](baseline/forms.json) cover templates, edits and rollback.
+- [Single](baseline/scip.json) and [multiple SCIP artifacts](baseline/scip-multi.json) passed SQLite, PostgreSQL and offline sync checks. Artifact-only updates parsed zero source files.
+
+### Performance
+
+- The shared syntax walk was faster in [11 of 12 pairs against v21](baseline/syntax-v22.json) and [6 of 12 against v20](baseline/syntax-v20-v22.json). The v21 graph and hints were unchanged.
+- See the [extraction notes](rust/extraction/README.md) for earlier measurements, limitations and reproduction commands.
+
+## Goal 11. Native CLI and MCP
+
+- **Local pilot** supports index, status, search, node, callers and callees. The [command guide](rust/cli/README.md) describes JSON output and compatibility limits.
+- **Windows** passed nine query tests and a Git-only PATH replay with restarts, linked checkouts, malformed input and rollback. The same replay passed on hosted Linux at ec668c6.
+- **Server mode** lists, searches and reads nodes and calls over the authenticated loopback service. Results matched direct server replies. Denied grants, wrong generations and hostile replies failed without printing a token.
+- **Offline mode** fetched a full graph and a delta, then answered queries without a token after access was revoked. Private checkout edits and rollback passed. These network checks run on Windows only.
+- **Remaining** work includes search parity, configuration migration, MCP and session replay. Measure ranking and context assembly separately from traversal.

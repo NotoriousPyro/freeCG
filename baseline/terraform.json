@@ -1,0 +1,383 @@
+{
+  "initial": {
+    "alias_edges": [],
+    "parsed": 5,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "imports",
+        "main.tf",
+        "network",
+        "blue/main.tf",
+        "main.tf",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"module.network:file\"}"
+      ],
+      [
+        "references",
+        "blue/main.tf",
+        "aws_vpc.network",
+        "blue/main.tf",
+        "cidr",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"var.cidr\"}"
+      ],
+      [
+        "references",
+        "blue/main.tf",
+        "id",
+        "blue/main.tf",
+        "aws_vpc.network",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"aws_vpc.network\"}"
+      ],
+      [
+        "references",
+        "envs/prod.tfvars",
+        "prod.tfvars",
+        "main.tf",
+        "network_range",
+        "{\"confidence\":0.9,\"resolvedBy\":\"framework\",\"refName\":\"var.network_range\"}"
+      ],
+      [
+        "references",
+        "extra.tofu",
+        "tags",
+        "extra.tofu",
+        "label",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"local.label\"}"
+      ],
+      [
+        "references",
+        "extra.tofu",
+        "tags",
+        "extra.tofu",
+        "tags",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"local.tags\"}"
+      ],
+      [
+        "references",
+        "green/main.tf",
+        "aws_vpc.network",
+        "green/main.tf",
+        "cidr",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"var.cidr\"}"
+      ],
+      [
+        "references",
+        "green/main.tf",
+        "id",
+        "green/main.tf",
+        "aws_vpc.network",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"aws_vpc.network\"}"
+      ],
+      [
+        "references",
+        "main.tf",
+        "network",
+        "blue/main.tf",
+        "cidr",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"module.network:var.cidr\"}"
+      ],
+      [
+        "references",
+        "main.tf",
+        "network",
+        "main.tf",
+        "network_range",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"var.network_range\"}"
+      ],
+      [
+        "references",
+        "main.tf",
+        "selected",
+        "blue/main.tf",
+        "id",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"module.network:output.id\"}"
+      ],
+      [
+        "references",
+        "main.tf",
+        "selected",
+        "main.tf",
+        "network",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"module.network\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 24,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 24,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "edits": {
+    "alias_edges": [],
+    "parsed": 1,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "imports",
+        "main.tf",
+        "network",
+        "green/main.tf",
+        "main.tf",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"module.network:file\"}"
+      ],
+      [
+        "references",
+        "blue/main.tf",
+        "aws_vpc.network",
+        "blue/main.tf",
+        "cidr",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"var.cidr\"}"
+      ],
+      [
+        "references",
+        "blue/main.tf",
+        "id",
+        "blue/main.tf",
+        "aws_vpc.network",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"aws_vpc.network\"}"
+      ],
+      [
+        "references",
+        "envs/prod.tfvars",
+        "prod.tfvars",
+        "main.tf",
+        "network_range",
+        "{\"confidence\":0.9,\"resolvedBy\":\"framework\",\"refName\":\"var.network_range\"}"
+      ],
+      [
+        "references",
+        "extra.tofu",
+        "tags",
+        "extra.tofu",
+        "label",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"local.label\"}"
+      ],
+      [
+        "references",
+        "extra.tofu",
+        "tags",
+        "extra.tofu",
+        "tags",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"local.tags\"}"
+      ],
+      [
+        "references",
+        "green/main.tf",
+        "aws_vpc.network",
+        "green/main.tf",
+        "cidr",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"var.cidr\"}"
+      ],
+      [
+        "references",
+        "green/main.tf",
+        "id",
+        "green/main.tf",
+        "aws_vpc.network",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"aws_vpc.network\"}"
+      ],
+      [
+        "references",
+        "main.tf",
+        "network",
+        "green/main.tf",
+        "cidr",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"module.network:var.cidr\"}"
+      ],
+      [
+        "references",
+        "main.tf",
+        "network",
+        "main.tf",
+        "network_range",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"var.network_range\"}"
+      ],
+      [
+        "references",
+        "main.tf",
+        "selected",
+        "green/main.tf",
+        "id",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"module.network:output.id\"}"
+      ],
+      [
+        "references",
+        "main.tf",
+        "selected",
+        "main.tf",
+        "network",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"module.network\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 24,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 24,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "rollback": {
+    "alias_edges": [],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "imports",
+        "main.tf",
+        "network",
+        "blue/main.tf",
+        "main.tf",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"module.network:file\"}"
+      ],
+      [
+        "references",
+        "blue/main.tf",
+        "aws_vpc.network",
+        "blue/main.tf",
+        "cidr",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"var.cidr\"}"
+      ],
+      [
+        "references",
+        "blue/main.tf",
+        "id",
+        "blue/main.tf",
+        "aws_vpc.network",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"aws_vpc.network\"}"
+      ],
+      [
+        "references",
+        "envs/prod.tfvars",
+        "prod.tfvars",
+        "main.tf",
+        "network_range",
+        "{\"confidence\":0.9,\"resolvedBy\":\"framework\",\"refName\":\"var.network_range\"}"
+      ],
+      [
+        "references",
+        "extra.tofu",
+        "tags",
+        "extra.tofu",
+        "label",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"local.label\"}"
+      ],
+      [
+        "references",
+        "extra.tofu",
+        "tags",
+        "extra.tofu",
+        "tags",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"local.tags\"}"
+      ],
+      [
+        "references",
+        "green/main.tf",
+        "aws_vpc.network",
+        "green/main.tf",
+        "cidr",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"var.cidr\"}"
+      ],
+      [
+        "references",
+        "green/main.tf",
+        "id",
+        "green/main.tf",
+        "aws_vpc.network",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"aws_vpc.network\"}"
+      ],
+      [
+        "references",
+        "main.tf",
+        "network",
+        "blue/main.tf",
+        "cidr",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"module.network:var.cidr\"}"
+      ],
+      [
+        "references",
+        "main.tf",
+        "network",
+        "main.tf",
+        "network_range",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"var.network_range\"}"
+      ],
+      [
+        "references",
+        "main.tf",
+        "selected",
+        "blue/main.tf",
+        "id",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"module.network:output.id\"}"
+      ],
+      [
+        "references",
+        "main.tf",
+        "selected",
+        "main.tf",
+        "network",
+        "{\"confidence\":0.95,\"resolvedBy\":\"framework\",\"refName\":\"module.network\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 24,
+        "missing": 0,
+        "extra": 0
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 17,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 24,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  }
+}

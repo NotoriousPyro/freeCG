@@ -1,0 +1,224 @@
+{
+  "initial": {
+    "alias_edges": [
+      {
+        "kind": "imports",
+        "source": "file:py_use.py",
+        "target": "function:188d197377466165b4a204fa1e8ecdf3",
+        "line": 1,
+        "column": 30,
+        "provenance": null,
+        "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"compute\"}"
+      },
+      {
+        "kind": "calls",
+        "source": "function:23af5d3bd9f90b3922176e7dc4a1b9e5",
+        "target": "function:188d197377466165b4a204fa1e8ecdf3",
+        "line": 9,
+        "column": 11,
+        "provenance": null,
+        "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"compute\"}"
+      }
+    ],
+    "parsed": 5,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "py_use.py",
+        "run",
+        "py_use.py",
+        "local_helper",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"local_helper\"}"
+      ],
+      [
+        "calls",
+        "use.go",
+        "Run",
+        "math.go",
+        "Twice",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Twice\"}"
+      ],
+      [
+        "calls",
+        "use.go",
+        "Run",
+        "use.go",
+        "helper",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"helper\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 2
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "edits": {
+    "alias_edges": [
+      {
+        "kind": "imports",
+        "source": "file:py_use.py",
+        "target": "function:e64a52b675660f9d8ae355b247802f6e",
+        "line": 1,
+        "column": 30,
+        "provenance": null,
+        "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"compute\"}"
+      },
+      {
+        "kind": "calls",
+        "source": "function:23af5d3bd9f90b3922176e7dc4a1b9e5",
+        "target": "function:e64a52b675660f9d8ae355b247802f6e",
+        "line": 9,
+        "column": 11,
+        "provenance": null,
+        "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"compute\"}"
+      }
+    ],
+    "parsed": 3,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "py_use.py",
+        "run",
+        "py_use.py",
+        "local_helper",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"local_helper\"}"
+      ],
+      [
+        "calls",
+        "use.go",
+        "Run",
+        "math.go",
+        "Triple",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Triple\"}"
+      ],
+      [
+        "calls",
+        "use.go",
+        "Run",
+        "use.go",
+        "helper",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"helper\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 2
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  },
+  "rollback": {
+    "alias_edges": [
+      {
+        "kind": "imports",
+        "source": "file:py_use.py",
+        "target": "function:188d197377466165b4a204fa1e8ecdf3",
+        "line": 1,
+        "column": 30,
+        "provenance": null,
+        "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"compute\"}"
+      },
+      {
+        "kind": "calls",
+        "source": "function:23af5d3bd9f90b3922176e7dc4a1b9e5",
+        "target": "function:188d197377466165b4a204fa1e8ecdf3",
+        "line": 9,
+        "column": 11,
+        "provenance": null,
+        "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"compute\"}"
+      }
+    ],
+    "parsed": 0,
+    "restart_parsed": 0,
+    "targets": [
+      [
+        "calls",
+        "py_use.py",
+        "run",
+        "py_use.py",
+        "local_helper",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"local_helper\"}"
+      ],
+      [
+        "calls",
+        "use.go",
+        "Run",
+        "math.go",
+        "Twice",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"Twice\"}"
+      ],
+      [
+        "calls",
+        "use.go",
+        "Run",
+        "use.go",
+        "helper",
+        "{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"helper\"}"
+      ]
+    ],
+    "native": {
+      "nodes": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 2
+      }
+    },
+    "sync": {
+      "nodes": {
+        "expected": 13,
+        "missing": 0,
+        "extra": 0
+      },
+      "edges": {
+        "expected": 11,
+        "missing": 0,
+        "extra": 0
+      }
+    }
+  }
+}
