@@ -2,29 +2,29 @@
  "date": "2026-12-22",
  "system": "Windows",
  "cpus": 24,
- "old": "freecg-0.2.0-beta.1-x86_64-pc-windows-msvc.zip",
- "new_sha256": "4aefc40aee37a32ec23fbb5d723bc48e05406a210ea520ea8b0d04c4e79b42de",
+ "old": "freecg-0.3.0-beta.1-x86_64-pc-windows-msvc.zip",
+ "new_sha256": "d0deaf358e2266464aed0c546d78213f2b2bfa02b0f5d3449b8355fddc171da4",
  "drills": {
   "1 clean install": {
    "result": "pass",
    "steps": [
     {
      "step": "checksum",
-     "archive": "freecg-0.2.0-beta.1-x86_64-pc-windows-msvc.zip",
-     "sha256": "58c61c6099f7f3d7873c23485ffaaab7f4ef63e721dd45ffd3b39bc29b1a0c7d",
+     "archive": "freecg-0.3.0-beta.1-x86_64-pc-windows-msvc.zip",
+     "sha256": "12a199a66afac5b8470b966adcd5760ba50abd5d6384eb48e5fc7ceac47ea736",
      "matches": true
     },
     {
      "step": "index",
      "command": "freecg index",
-     "version": "freecg 0.2.0-beta.1",
-     "nodes": 24001,
-     "ms": 7168,
-     "incomplete": 25
+     "version": "freecg 0.3.0-beta.1",
+     "nodes": 24770,
+     "ms": 2757,
+     "incomplete": 6
     },
     {
      "step": "index again",
-     "ms": 358
+     "ms": 173
     },
     {
      "step": "search and callers",
@@ -34,42 +34,42 @@
      "step": "mcp session",
      "command": "freecg mcp",
      "tools": 8,
-     "initialize_ms": 8,
+     "initialize_ms": 12,
      "edit_seen": true,
      "removal_seen": true
     },
     {
      "step": "report and dashboard",
-     "report": "not in this release",
-     "dashboard": "not in this release"
+     "report_bytes": 14440,
+     "dashboard": "listed the repository, refused a request without token"
     },
     {
      "step": "cache",
      "megabytes": {
-      "baseline.sqlite": 97.6,
-      "extract-v1": 46.6,
+      "baseline.sqlite": 21.9,
+      "extract-v1": 66.4,
       "manifest.json": 0.1,
       "other": 0.0,
       "overlay-": 0.0
      }
     }
    ],
-   "seconds": 16.6
+   "seconds": 9.0
   },
   "2 upgrade and 3 rollback": {
    "result": "pass",
    "steps": [
     {
      "step": "first index",
-     "version": "freecg 0.2.0-beta.1",
-     "nodes": 24404,
-     "ms": 3405,
-     "files_parsed_again": 1320,
-     "megabytes_before": 144.4,
-     "megabytes_after": 231.3,
+     "version": "freecg 0.3.0-beta.2",
+     "nodes": 24770,
+     "ms": 4131,
+     "files_parsed_again": 1332,
+     "megabytes_before": 88.5,
+     "megabytes_after": 177.0,
      "kinds": {
-      "baseline.sqlite": 119.2,
-      "extract-v1": 111.8,
+      "baseline.sqlite": 43.8,
+      "extract-v1": 132.8,
       "manifest.json": 0.3,
       "other": 0.0,
       "overlay-": 0.0
@@ -82,13 +82,13 @@
     {
      "step": "mcp session",
      "tools": 8,
-     "initialize_ms": 18,
+     "initialize_ms": 15,
      "edit_seen": true,
      "removal_seen": true
     },
     {
      "step": "report and dashboard",
-     "report_bytes": 14357,
+     "report_bytes": 13452,
      "dashboard": "listed the repository, refused a request without token"
     },
     {
@@ -99,7 +99,7 @@
     {
      "step": "index with the old program",
      "files_parsed_again": 0,
-     "ms": 710
+     "ms": 359
     },
     {
      "step": "answers equal those before the upgrade",
@@ -108,12 +108,12 @@
     {
      "step": "mcp session",
      "tools": 8,
-     "initialize_ms": 12,
+     "initialize_ms": 19,
      "edit_seen": true,
      "removal_seen": true
     }
    ],
-   "seconds": 33.5
+   "seconds": 32.2
   },
   "4 backup and damage": {
    "result": "pass",
@@ -322,12 +322,16 @@
       {
        "file": "extract-v1-*.sqlite",
        "damage": "one bit flipped at 0.5",
-       "outcome": "recovered"
+       "outcome": "error",
+       "message": "freecg: sync: database disk image is malformed. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
       },
       {
        "file": "extract-v1-*.sqlite",
        "damage": "one bit flipped at 0.75",
-       "outcome": "recovered"
+       "outcome": "error",
+       "message": "freecg: sync: database disk image is malformed. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
+       "names_the_way_out": true
       },
       {
        "file": "extract-v1-*.sqlite",
@@ -337,7 +341,7 @@
      ]
     }
    ],
-   "seconds": 37.3
+   "seconds": 43.8
   },
   "4 kill while indexing": {
    "result": "pass",
@@ -347,49 +351,49 @@
      "outcome": "the next command finished the work, answers equal",
      "runs": [
       {
-       "at_ms": 188,
+       "at_ms": 205,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 752,
+       "at_ms": 819,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 1316,
+       "at_ms": 1433,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 1692,
+       "at_ms": 1842,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 2069,
+       "at_ms": 2251,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 2445,
+       "at_ms": 2660,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 2821,
+       "at_ms": 3070,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 3197,
+       "at_ms": 3479,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
@@ -397,22 +401,22 @@
      ]
     }
    ],
-   "seconds": 21.6
+   "seconds": 25.3
   },
   "5 migrate": {
    "result": "pass",
    "steps": [
     {
      "step": "migrate, migrate --write, index, search and mcp",
-     "files_compared": 7,
+     "files_compared": 5,
      "byte_identical": true,
-     "old_database_nodes": 15254,
+     "old_database_nodes": 89,
      "unused_settings": [
       "spanner"
      ]
     }
    ],
-   "seconds": 8.3
+   "seconds": 10.0
   }
  }
 }

@@ -2,29 +2,29 @@
  "date": "2026-12-22",
  "system": "Linux",
  "cpus": 24,
- "old": "freecg-0.2.0-beta.1-x86_64-unknown-linux-gnu.tar.gz",
- "new_sha256": "6b995fee8e2e382613d58c1c73e92fcf8aefac7afd0b394d8a3da5f680781575",
+ "old": "freecg-0.3.0-beta.1-x86_64-unknown-linux-gnu.tar.gz",
+ "new_sha256": "3785a423f1fd6a68da0aabd88f0b110ee050a990cfb63f7a0fa71423f1cd9323",
  "drills": {
   "1 clean install": {
    "result": "pass",
    "steps": [
     {
      "step": "checksum",
-     "archive": "freecg-0.2.0-beta.1-x86_64-unknown-linux-gnu.tar.gz",
-     "sha256": "4ac2612e6d027cd8100749debbe89071080169cb316d83ee2642a10e2795e5ff",
+     "archive": "freecg-0.3.0-beta.1-x86_64-unknown-linux-gnu.tar.gz",
+     "sha256": "0765392668b72b75914c592b7568335b5639b698ca003b0c95c9cc8ff0d30b2a",
      "matches": true
     },
     {
      "step": "index",
      "command": "freecg index",
-     "version": "freecg 0.2.0-beta.1",
-     "nodes": 22823,
-     "ms": 4931,
-     "incomplete": 25
+     "version": "freecg 0.3.0-beta.1",
+     "nodes": 23226,
+     "ms": 2049,
+     "incomplete": 6
     },
     {
      "step": "index again",
-     "ms": 118
+     "ms": 40
     },
     {
      "step": "search and callers",
@@ -40,36 +40,36 @@
     },
     {
      "step": "report and dashboard",
-     "report": "not in this release",
-     "dashboard": "not in this release"
+     "report_bytes": 14353,
+     "dashboard": "listed the repository, refused a request without token"
     },
     {
      "step": "cache",
      "megabytes": {
-      "baseline.sqlite": 92.6,
-      "extract-v1": 44.2,
+      "baseline.sqlite": 20.5,
+      "extract-v1": 61.7,
       "manifest.json": 0.1,
       "other": 0.0,
       "overlay-": 0.0
      }
     }
    ],
-   "seconds": 10.6
+   "seconds": 6.3
   },
   "2 upgrade and 3 rollback": {
    "result": "pass",
    "steps": [
     {
      "step": "first index",
-     "version": "freecg 0.3.0-beta.1",
+     "version": "freecg 0.3.0-beta.2",
      "nodes": 23226,
-     "ms": 2615,
+     "ms": 2748,
      "files_parsed_again": 1282,
-     "megabytes_before": 136.9,
-     "megabytes_after": 219.3,
+     "megabytes_before": 82.4,
+     "megabytes_after": 164.8,
      "kinds": {
-      "baseline.sqlite": 113.1,
-      "extract-v1": 105.9,
+      "baseline.sqlite": 41.0,
+      "extract-v1": 123.5,
       "manifest.json": 0.3,
       "other": 0.0,
       "overlay-": 0.0
@@ -88,7 +88,7 @@
     },
     {
      "step": "report and dashboard",
-     "report_bytes": 14353,
+     "report_bytes": 13390,
      "dashboard": "listed the repository, refused a request without token"
     },
     {
@@ -99,7 +99,7 @@
     {
      "step": "index with the old program",
      "files_parsed_again": 0,
-     "ms": 168
+     "ms": 91
     },
     {
      "step": "answers equal those before the upgrade",
@@ -108,12 +108,12 @@
     {
      "step": "mcp session",
      "tools": 8,
-     "initialize_ms": 3,
+     "initialize_ms": 12,
      "edit_seen": true,
      "removal_seen": true
     }
    ],
-   "seconds": 16.4
+   "seconds": 14.3
   },
   "4 backup and damage": {
    "result": "pass",
@@ -322,12 +322,16 @@
       {
        "file": "extract-v1-*.sqlite",
        "damage": "one bit flipped at 0.5",
-       "outcome": "recovered"
+       "outcome": "error",
+       "message": "freecg: sync: database disk image is malformed. The cache may be damaged. Stop every freecg process, delete CACHE/freecg-local-v1 and try again",
+       "names_the_way_out": true
       },
       {
        "file": "extract-v1-*.sqlite",
        "damage": "one bit flipped at 0.75",
-       "outcome": "recovered"
+       "outcome": "error",
+       "message": "freecg: sync: database disk image is malformed. The cache may be damaged. Stop every freecg process, delete CACHE/freecg-local-v1 and try again",
+       "names_the_way_out": true
       },
       {
        "file": "extract-v1-*.sqlite",
@@ -337,7 +341,7 @@
      ]
     }
    ],
-   "seconds": 18.9
+   "seconds": 22.2
   },
   "4 kill while indexing": {
    "result": "pass",
@@ -347,49 +351,49 @@
      "outcome": "the next command finished the work, answers equal",
      "runs": [
       {
-       "at_ms": 160,
+       "at_ms": 161,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 641,
+       "at_ms": 643,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 1121,
+       "at_ms": 1125,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 1441,
+       "at_ms": 1446,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 1762,
+       "at_ms": 1768,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 2082,
+       "at_ms": 2089,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 2402,
+       "at_ms": 2410,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 2723,
+       "at_ms": 2732,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
@@ -397,7 +401,7 @@
      ]
     }
    ],
-   "seconds": 15.9
+   "seconds": 18.1
   },
   "5 migrate": {
    "result": "pass",

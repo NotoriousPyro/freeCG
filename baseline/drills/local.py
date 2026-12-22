@@ -340,6 +340,8 @@ def migrate():
     new, old_project = state["new"], work / "spanner"
     git("clone", "-q", "--no-hardlinks", "-c", "core.autocrlf=false", source, old_project, at=work)
     shutil.copytree(a.spannercg, old_project / ".spannercg")
+    # This repository has settings of its own.
+    (old_project / "freecg.json").unlink(missing_ok=True)
     (old_project / "spannercg.json").write_text('{"exclude": ["scripts/"], "extensions": {".tpl": "php"}, "spanner": {"project": "none"}}\n')
     (old_project / ".mcp.json").write_text('{"mcpServers": {"spannercg": {"command": "spannercg", "args": ["serve", "--mcp"]}}}\n')
     agent = work / "home" / ".claude"
