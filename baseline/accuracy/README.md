@@ -10,7 +10,7 @@ Each cell is correct / found in percent. "Pooled" adds up all links of all proje
 
 | Language | Projects | freeCG pooled | freeCG median | SpannerCG pooled | SpannerCG median | CodeGraph pooled | CodeGraph median |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| TypeScript/JavaScript | 4 | 99.95 / 92.1 | 99.97 / 93.1 | 71.44 / 65.5 | 76.28 / 64.5 | 97.45 / 72.5 | 97.90 / 73.9 |
+| TypeScript/JavaScript | 4 | 99.95 / 92.2 | 99.97 / 93.4 | 71.44 / 65.6 | 76.28 / 64.7 | 97.45 / 72.7 | 97.90 / 74.0 |
 | Rust | 38 | 99.57 / 95.1 | 100.00 / 93.2 | 65.68 / 41.6 | 70.20 / 39.6 | 95.02 / 70.1 | 96.04 / 64.7 |
 | Go | 12 | 100.00 / 97.5 | 100.00 / 99.9 | 88.44 / 62.8 | 92.04 / 62.2 | 99.48 / 78.7 | 99.78 / 80.5 |
 | Python | 12 | 99.97 / 99.3 | 99.99 / 99.6 | 80.59 / 54.9 | 83.33 / 57.5 | 98.74 / 74.5 | 99.48 / 75.5 |
@@ -60,7 +60,7 @@ A pytest fixture linked from a parameter of its name is unjudged, because the ty
 
 | Language | freeCG same line | SpannerCG same line | CodeGraph same line | freeCG correct, kin accepted | SpannerCG | CodeGraph |
 | --- | --- | --- | --- | --- | --- | --- |
-| TypeScript/JavaScript | 99.18 / 91.4 | 71.05 / 65.1 | 96.74 / 72.0 | 99.96 | 72.46 | 98.59 |
+| TypeScript/JavaScript | 99.18 / 91.6 | 71.05 / 65.2 | 96.74 / 72.1 | 99.96 | 72.46 | 98.59 |
 | Rust | 98.31 / 93.8 | 64.37 / 40.7 | 93.76 / 69.1 | 99.69 | 71.37 | 96.26 |
 | Go | 98.95 / 97.5 | 87.89 / 62.3 | 98.20 / 77.5 | 100.00 | 90.43 | 99.69 |
 | Python | 99.92 / 99.3 | 80.54 / 54.9 | 98.73 / 74.5 | 99.99 | 83.67 | 99.15 |
