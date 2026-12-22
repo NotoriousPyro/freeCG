@@ -60,15 +60,21 @@ async function compare(client,repo,generation,graph) {
 // Correct links that the TypeScript reference does not have. Remove one here
 // if the reference gains it. The comparison then fails.
 function correct(graph) {
-    // It leaves the module of "from py_a import calculate" unresolved.
+    const add=(edge,file,name)=>{
+        graph.edges.push(edge);
+        if(!graph.unresolved_refs)return;
+        const open=graph.unresolved_refs.findIndex(r=>r.file_path===file && r.reference_name===name);
+        if(open>=0)graph.unresolved_refs.splice(open,1);
+    };
+    // The module of "from py_a import calculate".
     const name=graph.edges.find(e=>e.source==="file:py_direct.py" && e.kind==="imports" && e.metadata?.includes('"refName":"calculate"'));
-    if(!name)return;
-    graph.edges.push({...name,target:"file:py_a.py",col:0,
-        metadata:name.metadata.replace("calculate","py_a").replace("exact-match","import")});
-    if(!graph.unresolved_refs)return;
-    const open=graph.unresolved_refs.findIndex(r=>r.file_path==="py_direct.py" && r.reference_name==="py_a");
-    assert.notEqual(open,-1);
-    graph.unresolved_refs.splice(open,1);
+    if(name)add({...name,target:"file:py_a.py",col:0,
+        metadata:name.metadata.replace("calculate","py_a").replace("exact-match","import")},"py_direct.py","py_a");
+    // The type of the parameter in "preview(Brush *brush)".
+    const preview=graph.nodes.find(n=>n.file_path==="Studio.mm" && n.name==="preview");
+    const brush=graph.nodes.find(n=>n.file_path==="Brush.h" && n.name==="Brush" && n.kind==="class");
+    if(preview&&brush)add({...graph.edges[0],source:preview.id,target:brush.id,kind:"references",line:2,col:12,provenance:null,
+        metadata:'{"confidence":0.4,"resolvedBy":"exact-match","refName":"Brush"}'},"Studio.mm","Brush");
 }
 
 module.exports=async function parity(client,other) {

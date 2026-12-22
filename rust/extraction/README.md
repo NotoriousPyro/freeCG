@@ -159,6 +159,25 @@ Known gaps: platform variants, unions whose classes declare different methods,
 and types known only to third-party code. Go module paths are inferred from
 imports, so a nested module whose directory differs from its path can be missed.
 
+## C, C++, Objective-C, PHP and Ruby
+
+Calls and types resolve from declarations, includes, namespaces and inferred
+receiver types. Unknown receivers, equal candidates and library names stay
+unresolved. The figures add up all projects of a language.
+
+| Language | Judge | Projects | Precision | Recall | Reference precision | Reference recall |
+| --- | --- | --- | --- | --- | --- | --- |
+| C | clang ([summary](../../baseline/clang-audit/summary.json)) | 4 | 99.98% | 97.8% | 93.8% | 74.9% |
+| C++ | clang | 6 | 99.94% | 97.9% | 77.4% | 57.1% |
+| Objective-C | clang with stub Apple headers | 2 | 100% | 96.1% | 77.5% | 71.5% |
+| PHP | PHPStan ([summary](../../baseline/php-audit/summary.json)) | 5 | 100% | 99.8% | 93.6% | 84.1% |
+| Ruby | run-time trace ([summary](../../baseline/ruby-audit/summary.json)) | 5 | 99.98% | 87.8% | 83.9% | 58.8% |
+
+The summaries also hold the first run on 12 projects that were unseen until
+then. Known gaps: untyped Ruby parameters and classes built at run time, code in
+inactive `#if` branches, and Objective-C types from headers detected as C. The
+Ruby trace judges only code that the test suites ran, and no imports.
+
 ## JavaScript and JSX
 
 The --js replay adds ten states in baseline/js-recovery.json. It compares
