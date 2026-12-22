@@ -6,6 +6,7 @@
 
 use super::*;
 use freecg_extraction::scip::{wire, Overlay};
+use freecg_sqlite::layout;
 use std::io::Read;
 
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
@@ -185,10 +186,21 @@ pub(super) fn persist(db: &Connection, overlay: &Overlay, cancel: &AtomicBool) -
             return Err(Error::Corrupt);
         }
     }
+    let mut links = layout::Links::new(db).map_err(storage)?;
     for e in &overlay.edges {
         check(cancel)?;
-        db.prepare_cached("INSERT OR IGNORE INTO edges(source,target,kind,line,col,metadata,provenance) VALUES(?,?,?,?,?,?,?)").map_err(storage)?
- .execute(params![e.source,e.target,e.kind,e.line,e.column,e.metadata,e.provenance]).map_err(storage)?;
+        let number = |id| (layout::node(db, id).map_err(storage)?).ok_or(Error::Corrupt);
+        links
+            .add_new(&layout::Link {
+                source: number(&e.source)?,
+                target: number(&e.target)?,
+                kind: &e.kind,
+                line: e.line,
+                column: e.column,
+                metadata: e.metadata.as_deref(),
+                provenance: e.provenance.as_deref(),
+            })
+            .map_err(storage)?;
     }
     for (symbol, d) in &overlay.definitions {
         check(cancel)?;

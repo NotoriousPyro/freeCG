@@ -7,6 +7,7 @@
 use super::*;
 use crate::projection::COLUMNS;
 use freecg_extraction::parallel;
+use freecg_sqlite::layout;
 use rusqlite::params_from_iter;
 
 /// Build the experimental source slice from committed Git objects. The caller
@@ -125,7 +126,9 @@ fn create_indexes(
     Ok(())
 }
 
-fn write_nodes(db: &Connection, graph: &NativeGraph<'_>, cancel: &AtomicBool) -> Result<()> {
+/// Returns the rowid of each node by its number.
+fn write_nodes(db: &Connection, graph: &NativeGraph<'_>, cancel: &AtomicBool) -> Result<Vec<i64>> {
+    let mut rowids = Vec::new();
     let sql = format!(
         "INSERT INTO nodes({},updated_at) VALUES({}0)",
         COLUMNS.join(","),
@@ -135,18 +138,23 @@ fn write_nodes(db: &Connection, graph: &NativeGraph<'_>, cancel: &AtomicBool) ->
     for file in 0..graph.len() {
         check(cancel)?;
         for number in graph.numbers(file) {
+            let mut rowid = 0;
             if let Some(cells) = graph.cells(number)? {
-                insert.execute(params_from_iter(&cells)).map_err(storage)?;
+                rowid = insert.insert(params_from_iter(&cells)).map_err(storage)?;
             }
+            rowids.push(rowid);
         }
     }
-    Ok(())
+    Ok(rowids)
 }
 
-fn write_edges(db: &Connection, graph: &NativeGraph<'_>, cancel: &AtomicBool) -> Result<()> {
-    let mut insert = db
-        .prepare("INSERT INTO edges(source,target,kind,line,col,metadata,provenance) VALUES(?,?,?,?,?,?,?)")
-        .map_err(storage)?;
+fn write_edges(
+    db: &Connection,
+    graph: &NativeGraph<'_>,
+    rowids: &[i64],
+    cancel: &AtomicBool,
+) -> Result<()> {
+    let mut links = layout::Links::new(db).map_err(storage)?;
     for chunk in parallel::ranges(graph.len(), 512) {
         check(cancel)?;
         let files: Vec<usize> = chunk.collect();
@@ -155,16 +163,16 @@ fn write_edges(db: &Connection, graph: &NativeGraph<'_>, cancel: &AtomicBool) ->
             rows.map(|r| (r, r.metadata())).collect::<Vec<_>>()
         });
         for (r, metadata) in rows.into_iter().flatten() {
-            insert
-                .execute(params![
-                    graph.id(r.source),
-                    graph.id(r.target),
-                    r.kind(),
-                    r.line,
-                    r.column,
-                    metadata,
-                    r.provenance()
-                ])
+            links
+                .add(&layout::Link {
+                    source: rowids[r.source as usize],
+                    target: rowids[r.target as usize],
+                    kind: r.kind(),
+                    line: r.line,
+                    column: r.column,
+                    metadata: metadata.as_deref(),
+                    provenance: r.provenance(),
+                })
                 .map_err(storage)?;
         }
     }
@@ -277,19 +285,19 @@ pub(super) fn build(
     )
     .map_err(storage)?;
     let tx = dest.transaction().map_err(storage)?;
-    tx.execute_batch(include_str!("../../../../src/db/schema.sql"))
-        .map_err(storage)?;
+    layout::create(&tx).map_err(storage)?;
     let indexes = drop_indexes(&tx)?;
     // The reference inserts in path and extraction order, and row order breaks
     // search ties. It also keeps the nodes of one file on neighbouring pages.
-    write_nodes(&tx, &graph, cancel)?;
-    write_edges(&tx, &graph, cancel)?;
+    let rowids = write_nodes(&tx, &graph, cancel)?;
+    write_edges(&tx, &graph, &rowids, cancel)?;
     create_indexes(
         &tx,
         &indexes,
-        |table| matches!(table, "nodes" | "edges"),
+        |table| matches!(table, "nodes" | "links"),
         cancel,
     )?;
+    let mut references = layout::References::new(&tx);
     for (path, digest) in &inventory {
         check(cancel)?;
         // Templates can have component roots, and file-only formats have no nodes.
@@ -319,21 +327,32 @@ pub(super) fn build(
             ],
         )
         .map_err(storage)?;
+        let file = tx.last_insert_rowid();
         for site in graph.unresolved.remove(path.as_str()).into_iter().flatten() {
             let name = site["referenceName"].as_str().ok_or(Error::Corrupt)?;
             let candidates = site
                 .get("candidates")
                 .filter(|v| !v.is_null())
                 .map(Facts::to_string);
-            tx.execute("INSERT INTO unresolved_refs(from_node_id,reference_name,reference_kind,line,col,candidates,file_path,language,status,name_tail)
-                VALUES(?,?,?,?,?,?,?,?,'failed',?)",params![site["fromNodeId"].as_str(),name,site["referenceKind"].as_str(),
-                site["line"].as_u64(),site["column"].as_u64(),candidates,path,lang,name.rsplit('.').next()]).map_err(storage)?;
+            let node = site["fromNodeId"].as_str().and_then(|id| graph.number(id));
+            let place = |key: &str| site[key].as_u64().and_then(|n| u32::try_from(n).ok());
+            references
+                .add(&layout::Reference {
+                    node: rowids[node.ok_or(Error::Corrupt)? as usize],
+                    file,
+                    name,
+                    kind: site["referenceKind"].as_str().ok_or(Error::Corrupt)?,
+                    line: place("line").ok_or(Error::Corrupt)?,
+                    column: place("column").ok_or(Error::Corrupt)?,
+                    candidates: candidates.as_deref(),
+                })
+                .map_err(storage)?;
         }
     }
     create_indexes(
         &tx,
         &indexes,
-        |table| !matches!(table, "nodes" | "edges"),
+        |table| !matches!(table, "nodes" | "links"),
         cancel,
     )?;
     if let Some(overlay) = evidence {
@@ -342,7 +361,7 @@ pub(super) fn build(
     let scope = match extractor {
         Extractor::Native => freecg_contracts::NATIVE_SCOPE,
         Extractor::Recovering => freecg_contracts::RECOVERY_SCOPE,
-        Extractor::Local { .. } => "local-reference-source-v51",
+        Extractor::Local { .. } => "local-reference-source-v52",
     };
     tx.execute("INSERT INTO project_metadata(key,value,updated_at) VALUES ('freecg_commit',?,0),('freecg_scope',?,0)",params![git.head,scope]).map_err(storage)?;
     check(cancel)?;

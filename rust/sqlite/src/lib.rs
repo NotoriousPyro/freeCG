@@ -4,9 +4,10 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Read-only adapter for TypeScript graph databases and bounded Reader consumers.
+//! Read-only adapter for freeCG and TypeScript graph databases, and bounded Reader consumers.
+pub mod layout;
 mod search;
-use freecg_contracts::{Direction, Edge, Error, Id, Node, Reader, Result, View};
+use freecg_contracts::{Direction, Edge, Error, Id, Node, Reader, Result, View, LAYOUT};
 use rusqlite::{Connection, OpenFlags, Row};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -18,6 +19,15 @@ use std::sync::{
 pub struct SqliteReader {
     db: Mutex<Connection>,
     view: View,
+    layout: Layout,
+}
+
+#[derive(Clone, Copy)]
+enum Layout {
+    /// The tables of the TypeScript reference.
+    Reference,
+    /// See [`layout`].
+    Compact,
 }
 
 fn storage(e: rusqlite::Error) -> Error {
@@ -42,11 +52,19 @@ const NODES: &str = "SELECT i.key,n.id,n.kind,n.name,n.file_path,n.start_line,n.
         'decorators',n.decorators,'type_parameters',n.type_parameters,'return_type',n.return_type)
     FROM json_each(?1) i CROSS JOIN nodes n ON n.id=i.value";
 
-fn edge_query(direction: Direction) -> &'static str {
-    match direction {
-        Direction::Incoming => "SELECT i.key,e.source,e.target,e.kind,e.line,e.col,e.metadata,e.provenance
+fn edge_query(layout: Layout, direction: Direction) -> &'static str {
+    match (layout, direction) {
+        (Layout::Compact, Direction::Incoming) => "SELECT i.key,s.id,t.id,k.kind,l.line,l.col,k.metadata,k.provenance
+            FROM json_each(?1) i CROSS JOIN nodes t ON t.id=i.value
+            CROSS JOIN links l INDEXED BY links_target ON l.target=t.rowid
+            CROSS JOIN labels k ON k.number=l.label CROSS JOIN nodes s ON s.rowid=l.source",
+        (Layout::Compact, Direction::Outgoing) => "SELECT i.key,s.id,t.id,k.kind,l.line,l.col,k.metadata,k.provenance
+            FROM json_each(?1) i CROSS JOIN nodes s ON s.id=i.value
+            CROSS JOIN links l ON l.source=s.rowid
+            CROSS JOIN labels k ON k.number=l.label CROSS JOIN nodes t ON t.rowid=l.target",
+        (Layout::Reference, Direction::Incoming) => "SELECT i.key,e.source,e.target,e.kind,e.line,e.col,e.metadata,e.provenance
             FROM json_each(?1) i CROSS JOIN edges e INDEXED BY idx_edges_target_kind ON e.target=i.value",
-        Direction::Outgoing => "SELECT i.key,e.source,e.target,e.kind,e.line,e.col,e.metadata,e.provenance
+        (Layout::Reference, Direction::Outgoing) => "SELECT i.key,e.source,e.target,e.kind,e.line,e.col,e.metadata,e.provenance
             FROM json_each(?1) i CROSS JOIN edges e INDEXED BY idx_edges_source_kind ON e.source=i.value",
     }
 }
@@ -67,20 +85,61 @@ impl SqliteReader {
         let version: Option<i64> = db
             .query_row("SELECT max(version) FROM schema_versions", [], |r| r.get(0))
             .map_err(storage)?;
-        if !matches!(version, Some(1 | 10)) {
-            return Err(Error::Unsupported);
-        }
+        let layout = match version {
+            Some(1 | 10) => Layout::Reference,
+            Some(LAYOUT) => Layout::Compact,
+            _ => return Err(Error::Unsupported),
+        };
         for sql in [
             NODES,
-            edge_query(Direction::Incoming),
-            edge_query(Direction::Outgoing),
+            edge_query(layout, Direction::Incoming),
+            edge_query(layout, Direction::Outgoing),
         ] {
             db.prepare(sql).map_err(storage)?;
         }
         Ok(Self {
             db: Mutex::new(db),
             view,
+            layout,
         })
+    }
+
+    /// Names of the tables with one row for each edge and each unresolved
+    /// reference. Only for counting, since the columns differ.
+    pub fn tables(&self) -> [&'static str; 2] {
+        match self.layout {
+            Layout::Compact => ["links", "refs"],
+            Layout::Reference => ["edges", "unresolved_refs"],
+        }
+    }
+
+    /// The number of edges from these nodes. `ids` is a JSON list.
+    pub fn count_outgoing(&self, ids: &str) -> Result<usize> {
+        let sql = match self.layout {
+            Layout::Compact => {
+                "SELECT count(*) FROM json_each(?) i CROSS JOIN nodes s ON s.id=i.value
+                CROSS JOIN links l ON l.source=s.rowid"
+            }
+            Layout::Reference => {
+                "SELECT count(*) FROM json_each(?) i CROSS JOIN edges e ON e.source=i.value"
+            }
+        };
+        self.query(|db| db.query_row(sql, [ids], |r| r.get(0)))
+    }
+
+    /// SQL for every edge: the rowids of both nodes, kind, line, column, metadata
+    /// and provenance. A rowid is null if the node is missing.
+    pub fn all_edges(&self) -> &'static str {
+        match self.layout {
+            Layout::Compact => {
+                "SELECT l.source,l.target,k.kind,l.line,l.col,k.metadata,k.provenance
+                FROM links l CROSS JOIN labels k ON k.number=l.label"
+            }
+            Layout::Reference => {
+                "SELECT s.rowid,t.rowid,e.kind,e.line,e.col,e.metadata,e.provenance
+                FROM edges e LEFT JOIN nodes s ON s.id=e.source LEFT JOIN nodes t ON t.id=e.target"
+            }
+        }
     }
 
     /// Read compiler evidence from the same pinned transaction as normal queries.
@@ -227,7 +286,7 @@ impl Reader for SqliteReader {
     ) -> Result<Vec<Vec<Edge>>> {
         let mut slots = self.batch(
             ids,
-            edge_query(direction),
+            edge_query(self.layout, direction),
             cancel,
             |r, slot: &mut Vec<Edge>| {
                 slot.push(Edge {

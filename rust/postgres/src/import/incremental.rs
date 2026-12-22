@@ -178,10 +178,10 @@ pub fn publish_native(
     let scope = |scope: &str| -> Result<bool> {
         source
             .query_row(
-                "SELECT (SELECT max(version) FROM schema_versions)=1
+                "SELECT (SELECT max(version) FROM schema_versions)=?3
        AND EXISTS(SELECT 1 FROM project_metadata WHERE key='freecg_commit' AND value=?1)
        AND EXISTS(SELECT 1 FROM project_metadata WHERE key='freecg_scope' AND value=?2)",
-                [commit, scope],
+                rusqlite::params![commit, scope, freecg_contracts::LAYOUT],
                 |r| r.get(0),
             )
             .map_err(storage)

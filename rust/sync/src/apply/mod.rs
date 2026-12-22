@@ -6,6 +6,7 @@
 
 use super::{hash, Manifest, Patch, Snapshot, MAX_BYTES, VERSION};
 use freecg_contracts::{Error, Result};
+use freecg_sqlite::layout;
 use rusqlite::{params, Connection, OpenFlags};
 use serde_json::Value;
 use std::{collections::HashMap, fs, path::Path};
@@ -136,8 +137,7 @@ pub fn materialize(snapshot: &Snapshot, path: &Path) -> Result<()> {
     db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=DELETE")
         .map_err(storage)?;
     let tx = db.transaction().map_err(storage)?;
-    tx.execute_batch(include_str!("../../../../src/db/schema.sql"))
-        .map_err(storage)?;
+    layout::create(&tx).map_err(storage)?;
     insert_graph(&tx, snapshot).map_err(storage)?;
     tx.commit().map_err(storage)?;
     let status: String = db
@@ -150,9 +150,6 @@ pub fn materialize(snapshot: &Snapshot, path: &Path) -> Result<()> {
 }
 
 fn insert_graph(db: &Connection, snapshot: &Snapshot) -> rusqlite::Result<()> {
-    // Synced snapshots are read-only. Preserve parallel sites from the
-    // graph contract instead of applying the local indexer's deduplication.
-    db.execute_batch("DROP INDEX IF EXISTS idx_edges_identity")?;
     let mut files = db.prepare(
         "INSERT INTO files(path,content_hash,language,size,modified_at,indexed_at,node_count,scip_doc_hash)
          VALUES(?,?,?,?,0,0,?,?)",
@@ -167,6 +164,7 @@ fn insert_graph(db: &Connection, snapshot: &Snapshot) -> rusqlite::Result<()> {
          ?7->>'is_async',?7->>'is_static',?7->>'is_abstract',?7->>'decorators',
          ?7->>'type_parameters',?7->>'return_type',0)",
     )?;
+    let mut rowids = HashMap::new();
     for (path, file) in &snapshot.files {
         files.execute(params![
             path,
@@ -177,7 +175,7 @@ fn insert_graph(db: &Connection, snapshot: &Snapshot) -> rusqlite::Result<()> {
             file.scip_doc_hash
         ])?;
         for n in &file.nodes {
-            nodes.execute(params![
+            let rowid = nodes.insert(params![
                 n.id,
                 n.kind,
                 n.name,
@@ -186,22 +184,24 @@ fn insert_graph(db: &Connection, snapshot: &Snapshot) -> rusqlite::Result<()> {
                 n.column,
                 n.attributes
             ])?;
+            rowids.insert(n.id.as_str(), rowid);
         }
     }
-    let mut edges = db.prepare(
-        "INSERT INTO edges(source,target,kind,line,col,metadata,provenance) VALUES(?,?,?,?,?,?,?)",
-    )?;
+    // Synced snapshots are read-only. Preserve parallel sites from the
+    // graph contract instead of applying the local indexer's deduplication.
+    let mut links = layout::Links::new(db)?;
     for file in snapshot.files.values() {
         for e in &file.edges {
-            edges.execute(params![
-                e.source,
-                e.target,
-                e.kind,
-                e.line,
-                e.column,
-                e.metadata,
-                e.provenance
-            ])?;
+            let rowid = |id: &str| rowids.get(id).copied();
+            links.add(&layout::Link {
+                source: rowid(&e.source).ok_or(rusqlite::Error::QueryReturnedNoRows)?,
+                target: rowid(&e.target).ok_or(rusqlite::Error::QueryReturnedNoRows)?,
+                kind: &e.kind,
+                line: e.line,
+                column: e.column,
+                metadata: e.metadata.as_deref(),
+                provenance: e.provenance.as_deref(),
+            })?;
         }
     }
     Ok(())
@@ -297,8 +297,7 @@ mod tests {
     #[test]
     fn sqlite_preserves_parallel_edges() {
         let db = Connection::open_in_memory().unwrap();
-        db.execute_batch(include_str!("../../../../src/db/schema.sql"))
-            .unwrap();
+        layout::create(&db).unwrap();
         insert_graph(&db, &snapshot("lib.rs", 1)).unwrap();
         let count: i64 = db
             .query_row("SELECT count(*) FROM edges", [], |r| r.get(0))
