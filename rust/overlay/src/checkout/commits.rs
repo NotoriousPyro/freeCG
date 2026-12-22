@@ -1,0 +1,211 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
+//! A commit as a difference to the baseline of another one. A baseline is a whole
+//! database, so a commit or a branch switch writes a new one only if none is near.
+use super::{bootstrap, *};
+
+/// The largest difference is one part in `SHARE` of the files, or `FEW` files. In
+/// TypeORM a jump over 3% of the files writes half as much as a new baseline, and in
+/// freeCG one over half of the files writes as much. Every query also has to leave
+/// out the replaced symbols: with a sixth of the files it took 4.3 ms, not 2.6 ms.
+const SHARE: usize = 20;
+const FEW: usize = 20;
+
+fn near(distance: usize, files: usize) -> bool {
+    distance <= (files / SHARE).max(FEW)
+}
+
+type Source<'a> = (&'a Extractor, &'a Project);
+
+/// A pinned baseline with the content of the commit that was asked for.
+struct Found {
+    pin: Pin,
+    head: Inventory,
+    /// Committed files that the baseline does not have.
+    blobs: BTreeMap<String, Vec<u8>>,
+    parsed: usize,
+}
+
+/// The baseline of this commit, else the nearest one, else a new one.
+fn find(
+    root: &Path,
+    git: &GitIdentity,
+    backup: &Path,
+    config: &Value,
+    cancel: &AtomicBool,
+    source: Source<'_>,
+) -> Result<Found> {
+    if config.get("scip_v1").is_some() || !config_matches(config, source.0) {
+        return Err(Error::WrongView);
+    }
+    let whole = |(pin, parsed): (Pin, usize)| Found {
+        head: pin.files.clone(),
+        pin,
+        blobs: BTreeMap::new(),
+        parsed,
+    };
+    if let Some(pin) = cache::pin(root, git)? {
+        return Ok(whole((pin, 0)));
+    }
+    let candidates = cache::candidates(root, git)?;
+    if !candidates.is_empty() {
+        let tree = Tree::read(git, source.1, cancel)?;
+        let mut ranked = Vec::new();
+        for other in candidates {
+            // Git can have dropped the commit of an old baseline.
+            let Ok(known) = Tree::read(&other, source.1, cancel) else {
+                check(cancel)?;
+                continue;
+            };
+            let distance = tree.distance(&known);
+            if near(distance, tree.len()) {
+                ranked.push((distance, other, known));
+            }
+        }
+        ranked.sort_by(|a, b| (a.0, &a.1.head).cmp(&(b.0, &b.1.head)));
+        for (_, other, known) in ranked {
+            // Another process can have removed it. A damaged one is no reason to fail.
+            let Ok(Some(pin)) = cache::pin(root, &other) else {
+                continue;
+            };
+            let mut blobs = BTreeMap::new();
+            let head = tree.inventory(git, (&known, &pin.files), cancel, |path, bytes| {
+                blobs.insert(path.to_owned(), bytes.to_vec());
+                Ok(())
+            })?;
+            return Ok(Found {
+                pin,
+                head,
+                blobs,
+                parsed: 0,
+            });
+        }
+    }
+    bootstrap::build(
+        root,
+        git,
+        backup,
+        config,
+        cancel,
+        source,
+        None,
+        cache::adopt,
+    )
+    .map(whole)
+}
+
+/// Remove unused baselines of the clone with everything that belongs to them.
+fn tidy(root: &Path, git: &GitIdentity) -> Result<()> {
+    for (fingerprint, sha256) in cache::prune(root, git)? {
+        let view = View {
+            repository: format!("{fingerprint}:{sha256}"),
+            generation: 1,
+        };
+        let _ = fs::remove_file(root.join(format!("csr-{}.bin", hash(key(&view)))));
+    }
+    for entry in fs::read_dir(root).map_err(storage)?.flatten() {
+        let name = entry.file_name();
+        let Some(rest) = name.to_str().and_then(|n| n.strip_prefix("commit-")) else {
+            continue;
+        };
+        let owner = rest.split('-').next().unwrap_or_default();
+        if !root.join(format!("freecg-v1-{owner}")).exists() {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+    Ok(())
+}
+
+impl Checkout {
+    /// Open a checkout at its current HEAD. Returns the number of files parsed for
+    /// a new baseline. `backup` is an unused private path on the volume of the cache.
+    pub fn attach(
+        root: &Path,
+        checkout: &Path,
+        backup: &Path,
+        config: &Value,
+        cancel: &AtomicBool,
+        extractor: Extractor,
+        project: Project,
+    ) -> Result<(Self, usize)> {
+        let git = discover(checkout, config)?;
+        let found = find(root, &git, backup, config, cancel, (&extractor, &project))?;
+        bootstrap::unmoved(checkout, config, &git)?;
+        // Without a note another worktree could remove this baseline once it is closed,
+        // which only costs a new one. A full disk must not prevent answers.
+        if cache::record(root, &git, &found.pin.key).is_ok() {
+            let _ = tidy(root, &git);
+        }
+        let own = Self::over(root, git, found.pin, found.head, config)?;
+        Ok((own.with_project(extractor, project)?, found.parsed))
+    }
+
+    /// Go on after HEAD moved, with the baseline that is already open. Returns
+    /// false if this needs `attach`.
+    pub fn follow(&mut self, cancel: &AtomicBool) -> Result<bool> {
+        let Some(pin) = self.pin.as_ref().filter(|_| self.blobs.is_none()) else {
+            return Ok(false);
+        };
+        let now = discover(&self.git.checkout_root, &self.config)?;
+        if now.status == Status::Ambiguous
+            || now.key.clone != self.git.key.clone
+            || now.key.extraction != self.git.key.extraction
+            || now.admin_dir != self.git.admin_dir
+            || now.checkout_root != self.git.checkout_root
+        {
+            return Ok(false);
+        }
+        let Ok(known) = now
+            .at(&pin.key.commit)
+            .and_then(|base| Tree::read(&base, &self.project, cancel))
+        else {
+            check(cancel)?;
+            return Ok(false);
+        };
+        let tree = Tree::read(&now, &self.project, cancel)?;
+        if !near(tree.distance(&known), tree.len()) {
+            return Ok(false);
+        }
+        let head = tree.inventory(&now, (&known, &pin.files), cancel, |_, _| Ok(()))?;
+        let seen = self.seen.get_mut().map_err(storage)?;
+        seen.rebase(&self.head, &head);
+        self.head = head;
+        self.git = now;
+        Ok(true)
+    }
+}
+
+/// The view of one commit without any checkout's edits. `git` comes from
+/// [`GitIdentity::at`]. The baseline is shared with the checkouts of the clone.
+pub fn committed(
+    root: &Path,
+    git: &GitIdentity,
+    backup: &Path,
+    config: &Value,
+    cancel: &AtomicBool,
+    extractor: Extractor,
+    project: Project,
+) -> Result<Snapshot> {
+    if git.key.extraction != freecg_worktrees::extraction_key(config) {
+        return Err(Error::WrongView);
+    }
+    let found = find(root, git, backup, config, cancel, (&extractor, &project))?;
+    let private = format!(
+        "commit-{}-{}.sqlite",
+        found.pin.key.fingerprint(),
+        git.key.fingerprint()
+    );
+    let mut own = Checkout::over(root, git.clone(), found.pin, found.head, config)?;
+    own.private = root.join(private);
+    own.blobs = Some(found.blobs);
+    let own = own.with_project(extractor, project)?;
+    let mut snapshot = own.sync(cancel)?;
+    snapshot.parsed += found.parsed;
+    snapshot.reused &= found.parsed == 0;
+    snapshot._pin = own.pin;
+    Ok(snapshot)
+}

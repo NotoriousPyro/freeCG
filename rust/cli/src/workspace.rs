@@ -11,7 +11,7 @@ use crate::watch::Watch;
 use freecg_contracts::Error;
 use freecg_overlay::{
     catalog::Catalog,
-    checkout::{bootstrap_with, committed, config, Checkout, Extractor},
+    checkout::{committed, config, Checkout, Extractor},
 };
 use freecg_worktrees::{
     discover,
@@ -188,7 +188,7 @@ impl Committed {
         let git = at(&config).map_err(fail)?;
         let root = cache::child(cache, LOCAL, true)?;
         let snapshot = staged(cache, |backup| {
-            committed(&root, &git, backup, &config, cancel, &extractor, &project)
+            committed(&root, &git, backup, &config, cancel, extractor, project)
         })?;
         // Only the project's own name is taken from disk. It adjusts ranking.
         let catalog = Catalog::new(snapshot, &git.checkout_root, cancel)
@@ -229,20 +229,17 @@ impl Workspace {
         let watch = Watch::start(&git, &project);
         cache::remember(cache, &git);
         let root = cache::child(cache, LOCAL, true)?;
-        let (_pin, base_parsed) = staged(cache, |backup| {
-            bootstrap_with(
+        let (checkout, base_parsed) = staged(cache, |backup| {
+            Checkout::attach(
                 &root,
                 &git.checkout_root,
                 backup,
                 &config,
                 cancel,
-                &extractor,
-                &project,
+                extractor,
+                project.clone(),
             )
         })?;
-        let checkout = Checkout::open(&root, &git.checkout_root, &git.checkout_root, &config)
-            .and_then(|c| c.with_project(extractor, project.clone()))
-            .map_err(|e| explain(cache, "open", e))?;
         let checkout = match traversal {
             Traversal::Direct => checkout,
             Traversal::Csr => checkout.with_csr(false),
@@ -299,8 +296,16 @@ impl Workspace {
                 }
                 Ok(())
             }
-            // HEAD moved, so a different baseline applies.
+            // HEAD moved. Usually the open baseline still serves.
             Err(Error::WrongView) => {
+                if self.checkout.follow(cancel).unwrap_or(false) {
+                    self.head = self.checkout.head().into();
+                    self.catalog = current(&self.cache, &self.checkout, &self.root, cancel)?;
+                    if let Ok(git) = discover(&self.root, &Value::Null) {
+                        cache::summarize(&self.cache, &git, &self.head, &self.catalog);
+                    }
+                    return Ok(());
+                }
                 *self = Self::open(&self.cache, &self.root, self.traversal, cancel)?;
                 Ok(())
             }

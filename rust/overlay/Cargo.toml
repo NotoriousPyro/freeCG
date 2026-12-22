@@ -36,3 +36,6 @@ required-features = ["native"]
 [[test]]
 name = "run_time_names"
 required-features = ["native"]
+[[test]]
+name = "commits"
+required-features = ["native"]

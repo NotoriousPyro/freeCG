@@ -101,6 +101,11 @@ fn symbol(r: &Row<'_>) -> rusqlite::Result<Symbol> {
     })
 }
 
+/// Order in the source, whether a row comes from the baseline or the delta.
+fn placed(n: &Symbol) -> impl Ord + '_ {
+    (&n.file, n.line, n.kind != "file", n.column, &n.id)
+}
+
 /// Insert one v1 node into a reference schema database.
 pub(crate) fn insert(db: &Connection, n: &Node) -> rusqlite::Result<usize> {
     db.prepare_cached(
@@ -209,7 +214,7 @@ impl Catalog {
             .into_iter()
             .map(|f| (f.path.clone(), f))
             .collect();
-        for path in &self.snapshot.changed {
+        for path in &self.snapshot.replaced {
             files.remove(path);
             if self.snapshot.files.contains_key(path) {
                 let nodes = self.in_file(path)?;
@@ -232,9 +237,12 @@ impl Catalog {
         Ok(files.into_values().collect())
     }
 
-    /// Uses at the commit that lead to no symbol of this repository. Most
-    /// of them belong to libraries or the language itself.
+    /// Uses that lead to no symbol of this repository. Most of them belong to
+    /// libraries or the language itself.
     pub fn unlinked(&self) -> Result<usize> {
+        if let Some(count) = self.snapshot.unlinked {
+            return Ok(count);
+        }
         self.snapshot
             .base
             .query(|db| db.query_row("SELECT count(*) FROM unresolved_refs", [], |r| r.get(0)))
@@ -353,14 +361,14 @@ impl Catalog {
             "n.name,n.rowid",
             prefix,
         )?;
-        rows.sort_by(|a, b| a.name.cmp(&b.name));
+        rows.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| placed(a).cmp(&placed(b))));
         rows.truncate(limit);
         Ok(rows)
     }
 
     pub fn in_file(&self, path: &str) -> Result<Vec<Symbol>> {
         let mut rows = self.select("n.file_path=?1", "n.start_line,n.rowid", path)?;
-        rows.sort_by_key(|n| n.line);
+        rows.sort_by(|a, b| placed(a).cmp(&placed(b)));
         Ok(rows)
     }
 
@@ -647,7 +655,8 @@ fn private(overlay: &OverlayReader<'_>, cancel: &AtomicBool) -> Result<Private> 
     for batch in ids.chunks(512) {
         nodes.extend(overlay.nodes(batch, cancel)?.into_iter().flatten());
     }
-    nodes.sort_by(|a, b| (&a.file, a.line, a.column).cmp(&(&b.file, b.line, b.column)));
+    let place = |n: &Node| (n.file.clone(), n.line, n.kind != "file", n.column);
+    nodes.sort_by_cached_key(place);
     let mut db = Connection::open_in_memory().map_err(storage)?;
     let tx = db.transaction().map_err(storage)?;
     tx.execute_batch(include_str!("../../../../src/db/schema.sql"))

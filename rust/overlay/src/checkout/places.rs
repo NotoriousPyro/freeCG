@@ -43,7 +43,7 @@ impl Checkout {
             })?;
             rows.collect::<rusqlite::Result<Vec<_>>>()
         })?;
-        let changed: BTreeSet<_> = snapshot.changed.iter().collect();
+        let changed: BTreeSet<_> = snapshot.replaced.iter().collect();
         found.retain(|place| !changed.contains(&place.path));
         let files = &snapshot.files;
         let edited = changed.into_iter();
