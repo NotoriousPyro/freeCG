@@ -172,6 +172,10 @@ impl Extractor {
                 }
                 return Ok(result);
             }
+            if language == "dart" {
+                let source = crate::resolve::mend_dart(source);
+                return crate::extract_native(path, language, &source, hints);
+            }
             if language == "objc" {
                 let source = crate::resolve::prepare_objc(source);
                 let mut result = crate::extract_native(path, language, &source, hints)?;

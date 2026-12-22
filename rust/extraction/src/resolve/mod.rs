@@ -349,7 +349,7 @@ mod ccpp;
 pub(crate) use ccpp::{annotate as annotate_ccpp, prepare as prepare_ccpp};
 mod csharp;
 pub(crate) use csharp::{annotate as annotate_csharp, annotate_msbuild};
-pub(crate) use dart::annotate as annotate_dart;
+pub(crate) use dart::{annotate as annotate_dart, mend as mend_dart};
 pub(crate) use swift::annotate as annotate_swift;
 mod dynamic;
 mod erlang;
