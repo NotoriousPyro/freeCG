@@ -11,7 +11,7 @@
 //! sees no source. Sites get `jvm`, the row that they name. A place that no reference
 //! names becomes one of `file["uses"]`.
 
-use crate::resolve::uses::Uses;
+use crate::resolve::{runtime, uses::Uses};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
@@ -375,6 +375,7 @@ pub(crate) struct Builder<'s> {
     sites: Sites,
     /// Names of all local variables. One can be used in front of its declaration.
     pub locals: HashSet<String>,
+    runtime: Vec<runtime::Place>,
 }
 
 pub(crate) fn children<'t>(node: Node<'t>) -> Vec<Node<'t>> {
@@ -684,6 +685,7 @@ impl<'s> Builder<'s> {
             }
         }
         uses.finish(file);
+        runtime::record(file, self.runtime);
         file["jvm"] = self.facts.encode();
     }
 }
@@ -702,6 +704,7 @@ pub(crate) fn read<'s>(
     let tree = parser.parse(mended.as_deref().unwrap_or(src), None)?;
     let mut builder = Builder::new(src);
     run(&mut builder, tree.root_node());
+    builder.runtime = runtime::find(tree.root_node(), src, language);
     Some(builder)
 }
 

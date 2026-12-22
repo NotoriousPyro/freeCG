@@ -382,6 +382,8 @@ mod rustlang;
 pub(crate) use rustlang::annotate as annotate_rust;
 mod dart;
 mod modules;
+mod runtime;
+pub use runtime::NAME as RUN_TIME_NAME;
 mod server;
 mod solidity;
 mod swift;
@@ -1207,6 +1209,10 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                     .or_default()
                     .push(site.clone());
             }
+        }
+        if let Some(unknown) = file["runtime"].as_array() {
+            let sites = result.unresolved.entry(path.clone()).or_default();
+            sites.extend(unknown.iter().cloned());
         }
         let mut seen = std::collections::HashSet::new();
         for (at, site) in list(&file["uses"]).enumerate() {

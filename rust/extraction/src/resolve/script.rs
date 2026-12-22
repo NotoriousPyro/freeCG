@@ -7,7 +7,7 @@
 //! Uses of names in JavaScript and TypeScript that have no reference, see `uses`. The
 //! kernel gives each one a shape, which `methods::Shapes` evaluates.
 
-use super::{list, methods::Shapes, modules::Modules, nodes, uses::Uses, Hit};
+use super::{list, methods::Shapes, modules::Modules, nodes, runtime, uses::Uses, Hit};
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -26,13 +26,24 @@ pub(crate) fn annotate(file: &mut Value, found: Vec<codegraph_kernel::Use>) {
             ))
         })
         .collect();
+    let mut unknown = Vec::new();
     for (line, column, name, kind, shape) in &found {
         let place = (u64::from(*line), u64::from(*column));
+        if *kind == runtime::KIND {
+            let call = if name == "require" {
+                "require"
+            } else {
+                "import"
+            };
+            unknown.push((place.0, place.1, call));
+            continue;
+        }
         if !known.contains(&(place.0, place.1, name.as_str())) {
             uses.add(kind, name, &[("shape", shape.as_str().into())], place);
         }
     }
     uses.finish(file);
+    runtime::record(file, unknown);
 }
 
 pub(super) fn resolve<'a>(

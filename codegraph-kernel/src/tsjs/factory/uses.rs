@@ -249,7 +249,16 @@ impl<'s, 'a> Uses<'s, 'a> {
                     .filter(|_| loads)
                     .and_then(|list| list.named_child(0))
                 {
-                    self.module(first);
+                    let kind = first.kind();
+                    let text = matches!(kind, "string" | "template_string")
+                        && first.named_children(&mut first.walk()).all(|n| n.kind() != "template_substitution");
+                    if text {
+                        self.module(first);
+                    } else {
+                        // The name is known only at run time.
+                        let load = field(node, "function").map_or("", |f| self.text(f));
+                        self.found.push((node, "runtime", load, String::new()));
+                    }
                 }
             }
             _ => {}

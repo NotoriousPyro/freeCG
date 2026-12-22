@@ -733,3 +733,89 @@ fn c_macro_arguments_have_links() {
         );
     }
 }
+
+#[test]
+fn python_modules_and_members_by_literal_name() {
+    let calc = "def triple(): pass\ndef quad(): pass\nclass Box:\n    size = 1\n";
+    let main = "import importlib\nimport calc\nNAME = 'calc'\ndef run(other):\n    \
+                name = 'calc'\n    mod = importlib.import_module(name)\n    mod.triple()\n    \
+                getattr(calc, 'quad')()\n    getattr(mod, other)()\n    \
+                importlib.import_module(other).triple()\n    getattr(other, 'x', None)\n    \
+                getattr(other, name)\n    getattr(calc.Box(), 'size', 0)\n";
+    let sources = [("calc.py", calc), ("main.py", main)];
+    assert_eq!(
+        all(&sources, "main.py"),
+        [
+            "13 run > calc.py:Box",
+            "7 run > calc.py:triple",
+            "8 run > calc.py:quad"
+        ]
+    );
+    assert_eq!(unknown(&sources), ["9 run getattr", "10 run import_module"]);
+}
+
+/// Places that look a name up at run time, as `line symbol call`.
+fn unknown(sources: &[(&str, &str)]) -> Vec<String> {
+    let files = index(sources);
+    let mut found = Vec::new();
+    for site in resolve(&files).unresolved.values().flatten() {
+        if site["referenceKind"] == "runtime" {
+            assert_eq!(site["referenceName"], super::super::runtime::NAME);
+            let mut all = files.values().flat_map(nodes);
+            let owner = all.find(|n| n["id"] == site["fromNodeId"]).unwrap();
+            let (name, call) = (&owner["name"], &site["candidates"][0]);
+            found.push(format!(
+                "{} {} {}",
+                site["line"],
+                name.as_str().unwrap(),
+                call.as_str().unwrap()
+            ));
+        }
+    }
+    found
+}
+
+#[test]
+fn run_time_names_are_recorded_in_their_symbol() {
+    for (path, source, expected) in [
+        (
+            "a.ts",
+            "async function run(x: string) {\n  await import(x);\n  require(`./${x}`);\n  \
+             await import('./b');\n  require(`./b`);\n}\n",
+            vec!["2 run import", "3 run require"],
+        ),
+        (
+            "a.rb",
+            "def run(o, x)\n  o.send(x)\n  Object.const_get(\"A#{x}\")\n  o.send(:y)\n  \
+             YAML.load(x)\n  load(x)\nend\n",
+            vec!["2 run send", "3 run const_get", "6 run load"],
+        ),
+        (
+            "a.php",
+            "<?php\nfunction run(string $f, $g, $c) {\n  $f(1);\n  $g(1);\n  new $c();\n  \
+             $h = fn () => 1;\n  $h();\n  $c->$f();\n}\n",
+            vec!["3 run $function()", "5 run new $class", "8 run $method()"],
+        ),
+        (
+            "A.java",
+            "class A {\n  void run(String n) {\n    Class.forName(n);\n    \
+             Class.forName(\"x.Y\");\n    o.getClass().getMethod(n);\n    \
+             Class.forName(A.class.getName());\n  }\n}\n",
+            vec!["3 run Class.forName", "5 run getMethod"],
+        ),
+        (
+            "a.kt",
+            "fun run(n: String) {\n  Class.forName(n)\n  Class.forName(\"x.Y\")\n}\n",
+            vec!["2 run Class.forName"],
+        ),
+        (
+            "a.cs",
+            "class A {\n  void Run(string n) {\n    System.Type.GetType(n);\n    \
+             n.GetType();\n    typeof(A).GetMethod(n);\n    \
+             typeof(A).GetMethod(nameof(Run));\n  }\n}\n",
+            vec!["3 Run Type.GetType", "5 Run GetMethod"],
+        ),
+    ] {
+        assert_eq!(unknown(&[(path, source)]), expected, "{path}");
+    }
+}

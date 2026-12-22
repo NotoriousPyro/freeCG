@@ -21,7 +21,7 @@
 //! doc comments give types where declarations have none.
 
 use super::super::dynamic::table::{child, children, Table};
-use super::super::nodes;
+use super::super::{nodes, runtime};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use tree_sitter::Node;
@@ -85,6 +85,7 @@ pub(crate) fn annotate(file: &mut Value, src: &str) {
     facts.t.add(json!(["X"]));
     facts.block(tree.root_node());
     facts.finish(file);
+    runtime::record(file, runtime::find(tree.root_node(), src, "php"));
 }
 
 fn doc_of<'s>(facts: &Facts<'s>, node: Node<'_>) -> &'s str {

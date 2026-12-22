@@ -69,6 +69,11 @@ impl Uses {
         at
     }
 
+    /// ID of the innermost declaration around a place.
+    pub fn owner(&self, place: Place) -> Option<&str> {
+        self.around(place).map(|at| self.spans[at].3.as_str())
+    }
+
     /// Add a use. `facts` are the keys by which the resolver of the language finds the
     /// scope and meaning of the name. Uses with equal facts have one target.
     pub fn add(&mut self, kind: &str, name: &str, facts: &[(&str, Value)], place: Place) {

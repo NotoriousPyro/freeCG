@@ -16,7 +16,7 @@
 //! - `types`: rows of expressions, see `Index::compute`.
 
 use super::super::dynamic::table::{child, children, Table};
-use super::super::nodes;
+use super::super::{nodes, runtime};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use tree_sitter::Node;
@@ -69,6 +69,7 @@ pub(crate) fn annotate(file: &mut Value, src: &str) {
     facts.t.add(json!(["X"]));
     facts.body(tree.root_node());
     facts.finish(file);
+    runtime::record(file, runtime::find(tree.root_node(), src, "ruby"));
 }
 
 fn push(value: &mut Value, key: &str, item: Value) {
