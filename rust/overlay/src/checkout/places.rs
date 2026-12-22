@@ -30,7 +30,7 @@ impl Checkout {
         let mut found = self.base.query(|db| {
             let mut stmt = db.prepare_cached(
                 "SELECT file_path,line,language,from_node_id,json_extract(candidates,'$[0]')
-                 FROM unresolved_refs WHERE reference_name=?",
+                 FROM unresolved_refs WHERE reference_name=? AND candidates IS NOT NULL",
             )?;
             let rows = stmt.query_map([freecg_extraction::resolve::RUN_TIME_NAME], |r| {
                 Ok(RunTimeName {

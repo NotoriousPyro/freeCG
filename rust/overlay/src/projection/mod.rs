@@ -357,6 +357,11 @@ impl<'a> NativeGraph<'a> {
         node.and_then(complete).unwrap_or_default()
     }
 
+    /// The number of the node with this id.
+    pub(crate) fn number(&self, id: &str) -> Option<Number> {
+        self.numbers.get(id)?.map(|(first, _)| first)
+    }
+
     /// The numbers of the nodes of a file. Some have no node.
     pub(crate) fn numbers(&self, file: usize) -> Range<Number> {
         self.starts[file]..self.starts[file + 1]

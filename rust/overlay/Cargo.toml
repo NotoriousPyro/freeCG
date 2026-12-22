@@ -45,3 +45,6 @@ required-features = ["native"]
 [[test]]
 name = "commits"
 required-features = ["native"]
+[[test]]
+name = "layout"
+required-features = ["native"]

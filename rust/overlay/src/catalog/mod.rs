@@ -243,10 +243,14 @@ impl Catalog {
         if let Some(count) = self.snapshot.unlinked {
             return Ok(count);
         }
+        let [_, table] = self.snapshot.base.tables();
         self.snapshot.base.query(|db| {
             db.query_row(
-                "SELECT (SELECT count(*) FROM unresolved_refs)
-                        - (SELECT count(*) FROM unresolved_refs WHERE reference_name=?)",
+                &format!(
+                    "SELECT (SELECT count(*) FROM {table})
+                        - (SELECT count(*) FROM unresolved_refs
+                            WHERE reference_name=? AND candidates IS NOT NULL)"
+                ),
                 [freecg_extraction::resolve::RUN_TIME_NAME],
                 |r| r.get(0),
             )
@@ -265,10 +269,11 @@ impl Catalog {
         };
         let mut totals = Totals::default();
         let mut rows = self.snapshot.base.query(|db| kinds(db, mask))?;
+        let [table, _] = self.snapshot.base.tables();
         let mut edges: usize = self
             .snapshot
             .base
-            .query(|db| db.query_row("SELECT count(*) FROM edges", [], |r| r.get(0)))?;
+            .query(|db| db.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)))?;
         if let Some(p) = &self.private {
             rows.extend(kinds(&*p.db.lock().map_err(storage)?, "[]").map_err(storage)?);
         }
@@ -283,13 +288,7 @@ impl Catalog {
                     |r| Ok((r.get(0)?, r.get(1)?)),
                 )
                 .map_err(storage)?;
-            let removed: usize = self.snapshot.base.query(|db| {
-                db.query_row(
-                    "SELECT count(*) FROM json_each(?) i CROSS JOIN edges e ON e.source=i.value",
-                    [&ids],
-                    |r| r.get(0),
-                )
-            })?;
+            let removed = self.snapshot.base.count_outgoing(&ids)?;
             edges = edges + added - removed;
         }
         for (kind, count) in rows {

@@ -79,8 +79,15 @@ impl Baseline {
         let mut out = Self::default();
         let mut row = RowDigest::default();
         let mut complete = true;
+        // By slot, and the slot of each rowid.
+        let mut ids: Vec<Box<str>> = Vec::new();
+        let mut slots: Vec<u32> = Vec::new();
         base.query(|db| {
-            let mut stmt = db.prepare(&format!("SELECT {} FROM nodes", COLUMNS.join(",")))?;
+            let sql = format!(
+                "SELECT {},rowid FROM nodes ORDER BY rowid",
+                COLUMNS.join(",")
+            );
+            let mut stmt = db.prepare(&sql)?;
             let mut rows = stmt.query([])?;
             while let Some(r) = rows.next()? {
                 if check(cancel).is_err() {
@@ -89,31 +96,41 @@ impl Baseline {
                 for i in 0..COLUMNS.len() {
                     row.push(r.get_ref(i)?);
                 }
-                let id: Box<str> = r.get_ref(0)?.as_str()?.into();
-                out.numbers.insert(id, out.slots.len() as u32);
+                slots.resize(r.get(COLUMNS.len())?, u32::MAX);
+                slots.push(ids.len() as u32);
+                ids.push(r.get_ref(0)?.as_str()?.into());
                 out.slots.push([row.finish(), [0; 2], [0; 2]]);
             }
-            let mut stmt =
-                db.prepare("SELECT source,target,kind,line,col,metadata,provenance FROM edges")?;
+            let mut stmt = db.prepare(base.all_edges())?;
             let mut rows = stmt.query([])?;
             while let Some(r) = rows.next()? {
                 if check(cancel).is_err() {
                     return Ok(());
                 }
-                for i in 0..7 {
+                let end = |column| -> rusqlite::Result<Option<usize>> {
+                    let rowid: Option<usize> = r.get(column)?;
+                    let slot = rowid.and_then(|rowid| slots.get(rowid));
+                    Ok(slot
+                        .map(|slot| *slot as usize)
+                        .filter(|slot| *slot < ids.len()))
+                };
+                let (Some(source), Some(target)) = (end(0)?, end(1)?) else {
+                    complete = false;
+                    continue;
+                };
+                row.text(Some(&ids[source]));
+                row.text(Some(&ids[target]));
+                for i in 2..7 {
                     row.push(r.get_ref(i)?);
                 }
                 let sum = row.finish();
-                for (column, slot) in [(1, 1), (0, 2)] {
-                    match out.numbers.get(r.get_ref(column)?.as_str()?) {
-                        Some(number) => add(&mut out.slots[*number as usize][slot], sum),
-                        None => complete = false,
-                    }
-                }
+                add(&mut out.slots[target][1], sum);
+                add(&mut out.slots[source][2], sum);
             }
             Ok(())
         })?;
         check(cancel)?;
+        out.numbers = ids.into_iter().zip(0..).collect();
         complete.then_some(out).ok_or(Error::Corrupt)
     }
 }
