@@ -1,0 +1,81 @@
+React Native events and both-platform modules.
+=== package.json
+{"name":"geo","dependencies":{"react-native":"0.73.0"}}
+=== ios/Geo.m
+#import "Geo.h"
+
+@implementation Geo
+RCT_EXPORT_MODULE()
+
+RCT_EXPORT_METHOD(getPosition:(RCTResponseSenderBlock)cb)
+{
+  cb(@[]);
+}
+
+- (void)didUpdate:(NSDictionary *)body
+{
+  [self sendEventWithName:@"locationUpdate" body:body];
+}
+@end
+=== android/GeoModule.java
+package geo;
+
+public class GeoModule extends ReactContextBaseJavaModule {
+    @ReactMethod
+    public void getPosition(Callback cb) {
+        cb.invoke();
+    }
+
+    private void onLocation(Location l) {
+        emitter.emit("locationUpdate", l);
+    }
+
+    private void onHeading(Object h) {
+        sendEvent(context, "headingUpdate", h);
+    }
+}
+=== android/Speed.kt
+package geo
+
+class Speed(val emitter: Emitter) {
+    fun report(v: Double) {
+        emitter.emit("speedUpdate", v)
+    }
+}
+=== ios/Swifty.swift
+class Swifty: RCTEventEmitter {
+    func push() {
+        sendEvent(withName: "headingUpdate", body: nil)
+    }
+}
+=== src/index.ts
+import { NativeEventEmitter, NativeModules } from 'react-native';
+
+const emitter = new NativeEventEmitter(NativeModules.Geo);
+
+function handleLocation(l: unknown) {
+  return l;
+}
+export function start() {
+  emitter.addListener('locationUpdate', handleLocation);
+}
+export function watchHeading(listener: (h: unknown) => void) {
+  return emitter.addListener('headingUpdate', listener);
+}
+export const Speedometer = {
+  watch(cb: () => void) {
+    return emitter.addListener('speedUpdate', cb);
+  },
+};
+export function locate() {
+  return NativeModules.Geo.getPosition(() => {});
+}
+=== edit src/index.ts
+import { NativeEventEmitter, NativeModules } from 'react-native';
+
+const emitter = new NativeEventEmitter(NativeModules.Geo);
+
+export function watchHeading(listener: (h: unknown) => void) {
+  return emitter.addListener('locationUpdate', listener);
+}
+=== differences

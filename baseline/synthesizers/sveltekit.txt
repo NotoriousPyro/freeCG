@@ -1,0 +1,31 @@
+SvelteKit page loaders and form actions, paired by path.
+=== package.json
+{"name":"kit","devDependencies":{"@sveltejs/kit":"2.0.0","svelte":"4.0.0"}}
+=== src/routes/blog/+page.svelte
+<script lang="ts">
+  export let data;
+</script>
+<h1>{data.title}</h1>
+=== src/routes/blog/+page.server.ts
+export async function load() {
+  return { title: 'Blog' };
+}
+export const actions = {
+  default: async () => ({ ok: true }),
+};
+function helper() {
+  return 1;
+}
+=== src/routes/+layout.svelte
+<script lang="ts">
+  export let data;
+</script>
+<slot />
+=== src/routes/+layout.ts
+export const load = async () => ({ user: null });
+=== src/routes/about/+page.svelte
+<h1>About</h1>
+=== edit src/routes/blog/+page.server.ts
+export const actions = {
+  default: async () => ({ ok: true }),
+};

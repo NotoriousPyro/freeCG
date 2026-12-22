@@ -1,0 +1,35 @@
+Kotlin multiplatform expect and actual.
+=== common/Platform.kt
+package app
+
+expect fun platformName(): String
+
+expect class Clock {
+    fun now(): Long
+}
+
+fun describe(): String = platformName()
+=== jvm/Platform.jvm.kt
+package app
+
+actual fun platformName(): String = "jvm"
+
+actual class Clock {
+    actual fun now(): Long = 1L
+}
+=== native/Platform.native.kt
+package app
+
+actual fun platformName(): String = "native"
+
+actual typealias Clock = NativeClock
+
+class NativeClock
+=== other/Unrelated.kt
+package other
+
+fun platformName(): String = "other"
+=== edit native/Platform.native.kt
+package app
+
+fun nativeOnly(): String = "native"

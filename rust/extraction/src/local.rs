@@ -119,6 +119,7 @@ impl Extractor {
         }
         crate::web::annotate(&mut data, path, language, source);
         crate::server::annotate(&mut data, path, language, source);
+        crate::resolve::annotate_synth(&mut data, path, language, source);
         Ok(data)
     }
 

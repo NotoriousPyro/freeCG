@@ -1,0 +1,157 @@
+C function pointers: tables, designators, typedefs, macros and bare arrays.
+=== git/cmd.c
+struct cmd { const char *name; int (*fn)(int argc); };
+static int cmd_add(int argc) { return argc + 1; }
+static int cmd_rm(int argc) { return argc - 1; }
+static int cmd_noop(int argc) { return argc; }   /* not in the table */
+
+static struct cmd commands[] = {
+    { "add", cmd_add },
+    { "rm",  cmd_rm  },
+};
+
+int run_builtin(struct cmd *p, int argc) {
+    return p->fn(argc);
+}
+=== hook/hook.c
+typedef void (*hook_func)(void);
+struct hooks { hook_func func; };
+struct entry { const char *name; hook_func hfn; };
+
+static void hk_set(void) {}
+static void hk_get(void) {}
+
+static const struct entry registry[] = {
+    { "set", hk_set },
+    { "get", hk_get },
+};
+
+void call(struct hooks *h, const struct entry *found) {
+    h->func = found->hfn;
+    h->func();
+}
+=== io/ops.c
+struct io { int (*read)(void); int (*write)(int); int size; };
+static int do_read(void) { return 0; }
+static int do_write(int x) { return x; }
+static struct io disk = { .read = do_read, .write = do_write, .size = 4 };
+
+int only_reads(struct io *p) { return p->read(); }
+int by_value(struct io o) { return o.write(o.size); }
+=== redis/reg.h
+typedef void cmdProc(int x);
+struct command { const char *name; cmdProc *proc; };
+struct context { int id; struct command *cmd, *last; };
+=== redis/reg.c
+#include "reg.h"
+#define ENTRY(nm, handler) nm, handler
+#define CMD_T command
+static void getCmd(int x) {}
+static void setCmd(int x) {}
+static void unusedCmd(int x) {}
+static struct CMD_T table[] = {
+    { ENTRY("get", getCmd) },
+    { ENTRY("set", setCmd) },
+};
+void run(struct context *ctx, int x) {
+    ctx->cmd->proc(x);
+}
+=== sqlite/fn.h
+typedef void sqlFn(int *ctx);
+struct FuncDef { int nArg; sqlFn *xFunc; const char *zName; };
+#define MKFUNC(name, impl) { 1, impl, #name }
+=== sqlite/fn.c
+#include "fn.h"
+static void absImpl(int *ctx) {}
+static void lenImpl(int *ctx) {}
+static struct FuncDef builtins[] = {
+    MKFUNC(abs, absImpl),
+    MKFUNC(len, lenImpl),
+};
+void invoke(struct FuncDef *p, int *x) { p->xFunc(x); }
+=== vim/cmds.h
+#ifdef DECLARE_TABLE
+# define CMD(id, name, fn) { name, fn }
+typedef void (*cmd_fn)(int arg);
+static struct cmd_entry { const char *cmd_name; cmd_fn handler; } cmd_table[] =
+#else
+# define CMD(id, name, fn)  id
+enum cmd_id
+#endif
+{
+CMD(C_a, "a", do_a),
+CMD(C_b, "b", do_b),
+};
+=== vim/main.c
+#define DECLARE_TABLE
+#include "cmds.h"
+static void do_a(int arg) {}
+static void do_b(int arg) {}
+void run_ex(int idx, int x) { (cmd_table[idx].handler)(x); }
+=== def/inc.h
+typedef int opRun(void);
+struct op { const char *name; opRun *exec; };
+=== def/inc.c
+#include "inc.h"
+#define MK(nm, fn) nm, fn
+static int a_impl(void) { return 0; }
+#include "ops.def"
+int go(struct op *o) { return o->exec(); }
+=== def/ops.def
+static struct op optable[] = {
+  { MK("a", a_impl) },
+};
+=== cpu/cpu.c
+typedef void op_t(int *vm, unsigned char opcode);
+static void nop(int *vm, unsigned char opcode) {}
+static void inc(int *vm, unsigned char opcode) {}
+static op_t *opcodes[256] = { nop, inc };
+void cpu_run(int *vm) {
+    unsigned char opcode = 0;
+    opcodes[opcode](vm, opcode);
+}
+=== cpu/disasm.c
+typedef void dis_t(int *vm);
+static void d_nop(int *vm) {}
+static dis_t *opcodes[256] = { d_nop };
+void dis_run(int *vm, int i) { (*opcodes[i])(vm); }
+=== zend/rc.c
+#define FASTCALL
+typedef void (FASTCALL *dtor_t)(int *p);
+static void str_dtor(int *p) {}
+static void arr_dtor(int *p) {}
+static int type_of(int *p) { return 0; }
+static const dtor_t rc_dtor[] = {
+    [0] = (dtor_t)str_dtor,
+    [1] = (dtor_t)arr_dtor,
+};
+void rc_free(int *p) { rc_dtor[type_of(p)](p); }
+=== lua/pkg.c
+typedef int searcher_t(int *L);
+static int s_preload(int *L) { return 0; }
+static searcher_t *searchers[] = { s_preload, 0 };
+extern void register_one(int *L, searcher_t *s);
+void setup(int *L) {
+    for (int i = 0; searchers[i]; i++) register_one(L, searchers[i]);
+}
+=== edit git/cmd.c
+struct cmd { const char *name; int (*fn)(int argc); };
+static int cmd_add(int argc) { return argc + 1; }
+static int cmd_rm(int argc) { return argc - 1; }
+static int cmd_noop(int argc) { return argc; }
+
+static struct cmd commands[] = {
+    { "noop", cmd_noop },
+    { "rm",  cmd_rm  },
+};
+
+int run_builtin(struct cmd *p, int argc) {
+    return p->fn(argc);
+}
+=== edit sqlite/fn.h
+typedef void sqlFn(int *ctx);
+struct FuncDef { int nArg; sqlFn *xFunc; const char *zName; };
+#define MKFUNC(name, impl) { 1, 0, #name }
+=== differences
+missing initial fn-pointer-dispatch def/inc.c:go -> def/inc.c:a_impl: the entries are in a .def file, which is not indexed
+missing edit fn-pointer-dispatch def/inc.c:go -> def/inc.c:a_impl: the entries are in a .def file, which is not indexed

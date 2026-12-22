@@ -1,0 +1,402 @@
+//! Edges for framework and runtime dispatch, a port of `callback-synthesizer.ts`
+//! and `c-fnptr-synthesizer.ts` in `src/resolution`.
+//!
+//! The reference reads source while it links. Here `annotate` stores what each
+//! synthesizer needs from a file next to its nodes, so it is cached with them, and
+//! `edges` combines those facts after ordinary resolution. The result depends only
+//! on the snapshot.
+//!
+//! The reference links a callback by its bare name to the first such symbol
+//! anywhere. `Model::target` asks for evidence instead: the same file, an import, or
+//! a unique symbol where the language has no imports to consult.
+
+use super::Files;
+use serde_json::{json, Map, Value};
+use std::cell::OnceCell;
+use std::collections::{HashMap, HashSet};
+
+mod cfnptr;
+mod jobs;
+mod observers;
+mod stores;
+mod text;
+mod types;
+mod ui;
+
+use text::{get, has_word, is, start, Source};
+
+const KEY: &str = "synth";
+const FUNCTIONS: &[&str] = &["function", "method"];
+/// Targets linked from one dispatcher, class or channel.
+const FANOUT: usize = 40;
+
+/// Per-file facts, one list for each name.
+#[derive(Default)]
+struct Facts(Map<String, Value>);
+
+impl Facts {
+    fn push(&mut self, key: &str, fact: Value) {
+        let list = self.0.entry(key).or_insert_with(|| json!([]));
+        if let Some(list) = list.as_array_mut() {
+            list.push(fact);
+        }
+    }
+}
+
+pub(crate) fn annotate(file: &mut Value, path: &str, language: &str, text: &str) {
+    let mut facts = Facts::default();
+    if let Some(nodes) = file["nodes"].as_array() {
+        let source = Source::new(path, language, text, nodes);
+        observers::facts(&source, &mut facts);
+        ui::facts(&source, &file["edges"], &mut facts);
+        stores::facts(&source, &mut facts);
+        jobs::facts(&source, &mut facts);
+        types::facts(&source, &mut facts);
+        cfnptr::facts(&source, &mut facts);
+    }
+    if !facts.0.is_empty() {
+        file[KEY] = facts.0.into();
+    }
+}
+
+fn list(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten()
+}
+
+fn id(node: &Value) -> &str {
+    get(node, "id")
+}
+
+fn site(path: &str, line: u64) -> String {
+    format!("{path}:{line}")
+}
+
+fn declared(node: &Value) -> String {
+    site(get(node, "filePath"), start(node))
+}
+
+fn edge(source: &str, target: &str, kind: &str, line: Option<u64>, metadata: Value) -> Value {
+    json!({"source":source, "target":target, "kind":kind, "line":line,
+           "provenance":"heuristic", "metadata":metadata})
+}
+
+fn calls(source: &str, target: &str, line: impl Into<Option<u64>>, metadata: Value) -> Value {
+    edge(source, target, "calls", line.into(), metadata)
+}
+
+/// Languages whose symbols can refer to each other by bare name.
+fn family(language: &str) -> &str {
+    match language {
+        "typescript" | "tsx" | "javascript" | "jsx" | "vue" | "svelte" | "astro" | "arkts" => "js",
+        "java" | "kotlin" | "scala" => "jvm",
+        "c" | "cpp" | "objc" => "c",
+        "csharp" | "razor" => "csharp",
+        other => other,
+    }
+}
+
+fn directory(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+/// Resolve `.` and `..`; `None` above the repository root.
+fn join(dir: &str, spec: &str) -> Option<String> {
+    let mut parts: Vec<_> = dir.split('/').filter(|p| !p.is_empty()).collect();
+    for part in spec.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            _ => parts.push(part),
+        }
+    }
+    Some(parts.join("/"))
+}
+
+fn top_level(node: &Value) -> bool {
+    let name = get(node, "name");
+    let qualified = get(node, "qualifiedName");
+    qualified.is_empty() || qualified == name || get(node, "kind") == "component"
+}
+
+fn single<'a>(mut nodes: impl Iterator<Item = &'a Value>) -> Option<&'a Value> {
+    let first = nodes.next()?;
+    nodes.next().is_none().then_some(first)
+}
+
+/// A name as written at a site.
+#[derive(Clone, Copy)]
+struct Name<'n> {
+    path: &'n str,
+    language: &'n str,
+    text: &'n str,
+    /// Written `this.name` or `self.name`.
+    member: bool,
+}
+
+struct Model<'a> {
+    files: &'a Files,
+    resolved: &'a [Value],
+    ids: OnceCell<HashMap<&'a str, &'a Value>>,
+    names: OnceCell<HashMap<&'a str, Vec<&'a Value>>>,
+    links: OnceCell<HashMap<(&'a str, &'a str), &'a Value>>,
+    members: OnceCell<HashMap<&'a str, Vec<&'a Value>>>,
+    /// Type ids with their direct supertypes.
+    supers: OnceCell<Vec<(&'a str, &'a Value)>>,
+}
+
+impl<'a> Model<'a> {
+    fn new(files: &'a Files, resolved: &'a [Value]) -> Self {
+        Self {
+            files,
+            resolved,
+            ids: OnceCell::new(),
+            names: OnceCell::new(),
+            links: OnceCell::new(),
+            members: OnceCell::new(),
+            supers: OnceCell::new(),
+        }
+    }
+
+    fn nodes(&self) -> impl Iterator<Item = &'a Value> {
+        self.files.values().flat_map(super::nodes)
+    }
+
+    fn of<'k>(&self, kinds: &'k [&'k str]) -> impl Iterator<Item = &'a Value> + use<'a, 'k> {
+        self.files
+            .values()
+            .flat_map(super::nodes)
+            .filter(move |n| is(n, kinds))
+    }
+
+    fn file(&self, path: &str) -> impl Iterator<Item = &'a Value> + use<'a> {
+        self.files.get(path).into_iter().flat_map(super::nodes)
+    }
+
+    /// `(path, fact)` in path order.
+    fn facts<'k>(&self, key: &'k str) -> impl Iterator<Item = (&'a str, &'a Value)> + use<'a, 'k> {
+        self.files
+            .iter()
+            .flat_map(move |(path, file)| list(&file[KEY][key]).map(|f| (path.as_str(), f)))
+    }
+
+    fn any(&self, key: &str) -> bool {
+        self.facts(key).next().is_some()
+    }
+
+    fn node(&self, id: &str) -> Option<&'a Value> {
+        self.ids
+            .get_or_init(|| self.nodes().map(|n| (get(n, "id"), n)).collect())
+            .get(id)
+            .copied()
+    }
+
+    /// Declarations with a name, in path order.
+    fn named(&self, name: &str) -> &[&'a Value] {
+        self.names
+            .get_or_init(|| {
+                let mut names = HashMap::<_, Vec<_>>::new();
+                for node in self.nodes().filter(|n| !is(n, &["import", "file"])) {
+                    names.entry(get(node, "name")).or_default().push(node);
+                }
+                names
+            })
+            .get(name)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// What ordinary resolution already linked a name in a file to.
+    fn linked(&self, path: &str, name: &str) -> Option<&'a Value> {
+        self.links
+            .get_or_init(|| {
+                let mut links = HashMap::new();
+                for edge in self.resolved {
+                    let Some(name) = edge["metadata"]["refName"].as_str() else {
+                        continue;
+                    };
+                    let (Some(source), Some(target)) = (
+                        self.node(get(edge, "source")),
+                        self.node(get(edge, "target")),
+                    ) else {
+                        continue;
+                    };
+                    if is(target, &["import", "file"]) {
+                        continue;
+                    }
+                    let key = (get(source, "filePath"), name);
+                    if edge["kind"] == "imports" {
+                        links.insert(key, target);
+                    } else {
+                        links.entry(key).or_insert(target);
+                    }
+                }
+                links
+            })
+            .get(&(path, name))
+            .copied()
+    }
+
+    /// Members that a type contains, in source order.
+    fn members(&self, id: &str) -> &[&'a Value] {
+        self.members
+            .get_or_init(|| {
+                let mut members = HashMap::<_, Vec<_>>::new();
+                for edge in self.files.values().flat_map(|f| list(&f["edges"])) {
+                    if edge["kind"] == "contains" {
+                        if let Some(node) = self.node(get(edge, "target")) {
+                            if is(node, &["method"]) {
+                                members.entry(get(edge, "source")).or_default().push(node);
+                            }
+                        }
+                    }
+                }
+                members
+            })
+            .get(id)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// The module that a script imports a name from.
+    fn module(&self, path: &str, name: &str) -> Option<&'a str> {
+        self.file(path)
+            .find(|n| is(n, &["import"]) && has_word(get(n, "signature"), name))
+            .map(|n| get(n, "name"))
+    }
+
+    /// The declaration of `kinds` that a bare or member name refers to.
+    fn target(&self, name: Name, kinds: &[&str]) -> Option<&'a Value> {
+        let script = family(name.language) == "js";
+        let pool: Vec<_> = self
+            .named(name.text)
+            .iter()
+            .copied()
+            .filter(|n| is(n, kinds) && family(get(n, "language")) == family(name.language))
+            // A script needs a receiver to reach a method.
+            .filter(|n| !script || name.member || get(n, "kind") != "method")
+            .collect();
+        let local = |n: &&&Value| get(n, "filePath") == name.path;
+        if name.member {
+            let method = |n: &&&Value| get(n, "kind") == "method";
+            let mut own = pool.iter().filter(local);
+            return own
+                .clone()
+                .find(method)
+                .or_else(|| own.next())
+                .copied()
+                .or_else(|| single(pool.iter().filter(method).copied()));
+        }
+        if let Some(node) = pool.iter().find(local) {
+            return Some(node);
+        }
+        if let Some(node) = self.linked(name.path, name.text) {
+            return pool
+                .iter()
+                .find(|n| id(n) == id(node))
+                .copied()
+                .or_else(|| {
+                    // An alias has another name at its declaration.
+                    (is(node, kinds) && get(node, "name") != name.text).then_some(node)
+                });
+        }
+        let pool = pool.iter().copied().filter(|n| !script || top_level(n));
+        if !script {
+            return single(pool);
+        }
+        match self.module(name.path, name.text) {
+            Some(spec) if spec.starts_with('.') => {
+                let base = join(directory(name.path), spec)?;
+                let exact = pool.clone().find(|n| {
+                    get(n, "filePath")
+                        .strip_prefix(base.as_str())
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '/']))
+                });
+                exact.or_else(|| single(pool))
+            }
+            Some(spec) if spec.starts_with(['@', '~', '#', '$']) => {
+                let alias = ["@/", "~", "#", "$lib"].iter().any(|p| spec.starts_with(p));
+                single(pool).filter(|_| alias)
+            }
+            Some(_) => None,
+            // A classic script shares one global scope.
+            None => single(pool).filter(|_| {
+                matches!(name.language, "javascript" | "jsx")
+                    && !self.file(name.path).any(|n| is(n, &["import"]))
+            }),
+        }
+    }
+}
+
+/// Insertion-ordered groups, as a JavaScript `Map` of arrays.
+struct Groups<K, V>(Vec<(K, Vec<V>)>, HashMap<K, usize>);
+
+impl<K: Copy + Eq + std::hash::Hash, V> Groups<K, V> {
+    fn new() -> Self {
+        Self(Vec::new(), HashMap::new())
+    }
+
+    fn at(&mut self, key: K) -> &mut Vec<V> {
+        let next = self.0.len();
+        let slot = *self.1.entry(key).or_insert(next);
+        if slot == next {
+            self.0.push((key, Vec::new()));
+        }
+        &mut self.0[slot].1
+    }
+
+    fn get(&self, key: K) -> &[V] {
+        self.1.get(&key).map_or(&[], |&slot| &self.0[slot].1)
+    }
+}
+
+/// Synthesized edges for a snapshot whose ordinary references are resolved.
+pub(super) fn edges(files: &Files, resolved: &[Value]) -> Vec<Value> {
+    // Go interfaces come first: interface dispatch reads the result.
+    let mut model = Model::new(files, resolved);
+    let mut out = types::go(&model);
+    let first = out.len();
+    types::adopt(&mut model, &out);
+
+    // The first synthesizer to link a pair keeps it, in the reference's order.
+    observers::callbacks(&model, &mut out);
+    observers::closures(&model, &mut out);
+    observers::emitters(&model, &mut out);
+    ui::ready(&model, "render", &mut out);
+    ui::jsx(&model, &mut out);
+    ui::vue(&model, &mut out);
+    ui::sveltekit(&model, &mut out);
+    ui::ready(&model, "flutter", &mut out);
+    ui::arkui(&model, &mut out);
+    types::overrides(&model, &mut out);
+    types::expect_actual(&model, &mut out);
+    types::grpc(&model, &mut out);
+    observers::react_native(&model, &mut out);
+    types::platforms(&model, &mut out);
+    types::mybatis(&model, &mut out);
+    stores::gin(&model, &mut out);
+    stores::thunks(&model, &mut out);
+    stores::registries(&model, &mut out);
+    ui::ready(&model, "rtk", &mut out);
+    stores::pinia(&model, &mut out);
+    stores::vuex(&model, &mut out);
+    jobs::edges(&model, &mut out);
+    cfnptr::edges(&model, &mut out);
+
+    let mut seen: HashSet<(String, String)> = HashSet::new();
+    let pair = |e: &Value| (get(e, "source").to_owned(), get(e, "target").to_owned());
+    seen.extend(
+        resolved
+            .iter()
+            .filter(|e| e["provenance"] == "heuristic")
+            .map(pair),
+    );
+    let mut index = 0;
+    out.retain(|e| {
+        index += 1;
+        index <= first || (e["source"] != e["target"] && seen.insert(pair(e)))
+    });
+    out
+}
+
+#[cfg(test)]
+mod tests;

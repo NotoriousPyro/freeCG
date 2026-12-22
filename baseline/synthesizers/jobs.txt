@@ -1,0 +1,96 @@
+Celery and Sidekiq jobs.
+=== tasks.py
+from celery import shared_task
+from shop.celery import app
+
+
+@shared_task
+def send_email(to):
+    return to
+
+
+@app.task(bind=True, max_retries=3)
+def crunch(self, n):
+    return n * 2
+
+
+def plain(x):
+    return x
+=== views.py
+from celery import group
+from tasks import send_email, crunch, plain
+
+
+def handle(req):
+    """send: crunch.delay(1) is documented here"""
+    send_email.delay(req.addr)
+    plain.delay(req.x)
+    group([send_email.s(a) for a in req.addrs]).delay()
+
+
+class View:
+    def post(self, req):
+        crunch.apply_async(args=[5])
+
+
+crunch.delay(3)
+=== app/workers/mail_worker.rb
+class MailWorker
+  include Sidekiq::Worker
+
+  def perform(id)
+    id
+  end
+end
+
+module Forum
+  class MailWorker
+    include Sidekiq::Job
+
+    def perform(id)
+      id
+    end
+  end
+
+  class PlainWorker
+    def perform(id)
+      id
+    end
+  end
+end
+=== app/services/notify.rb
+class Notify
+  def call(id)
+    Forum::MailWorker.perform_async(id)
+    PlainWorker.perform_async(id)
+  end
+
+  def later(id)
+    # DigestWorker.perform_in(5, id)
+    DigestWorker.perform_in(10, id)
+  end
+
+  def vague(id)
+    MailWorker.perform_async(id)
+  end
+end
+=== app/workers/digest_worker.rb
+class DigestWorker
+  include Sidekiq::Job
+
+  def perform(id)
+    id
+  end
+end
+=== edit views.py
+from tasks import send_email, crunch
+
+
+def handle(req):
+    crunch.delay(req.addr)
+=== edit app/services/notify.rb
+class Notify
+  def call(id)
+    DigestWorker.perform_at(1, id)
+  end
+end

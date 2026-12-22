@@ -1,0 +1,67 @@
+Field-backed observers. The registrar and dispatcher share `callbacks`.
+=== src/scene.ts
+export class Scene {
+  private callbacks = new Set<() => void>();
+  onUpdate(cb: () => void) {
+    this.callbacks.add(cb);
+  }
+  triggerUpdate() {
+    for (const cb of Array.from(this.callbacks)) cb();
+  }
+  size() {
+    return this.callbacks.size;
+  }
+}
+=== src/other.ts
+export class Other {
+  private callbacks: string[] = [];
+  notifyAll() {
+    this.callbacks.forEach((c) => console.log(c));
+  }
+}
+=== src/render.ts
+export function repaint() {
+  return 1;
+}
+export function redraw() {
+  return 2;
+}
+=== src/app.ts
+import { Scene } from './scene';
+import { repaint, redraw } from './render';
+
+export class App {
+  scene: Scene = new Scene();
+  mount() {
+    this.scene.onUpdate(repaint);
+    this.scene.onUpdate(this.triggerRender);
+  }
+  triggerRender() {
+    return redraw();
+  }
+}
+=== src/param.ts
+import { Scene } from './scene';
+
+export class Forward {
+  scene: Scene = new Scene();
+  attach(redraw: () => void) {
+    this.scene.onUpdate(redraw);
+  }
+}
+=== edit src/app.ts
+import { Scene } from './scene';
+import { repaint, redraw } from './render';
+
+export class App {
+  scene: Scene = new Scene();
+  mount() {
+    this.scene.onUpdate(redraw);
+    this.scene.onUpdate(this.triggerRender);
+  }
+  triggerRender() {
+    return repaint();
+  }
+}
+=== differences
+missing initial callback src/scene.ts:triggerUpdate -> src/render.ts:redraw: `redraw` is a parameter of the registering function, not the function in render.ts

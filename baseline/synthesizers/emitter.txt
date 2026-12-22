@@ -1,0 +1,82 @@
+String-keyed event emitters.
+=== src/bus.ts
+import { EventEmitter } from 'events';
+
+export const bus = new EventEmitter();
+=== src/orders.ts
+import { bus } from './bus';
+
+export function placeOrder(id: string) {
+  bus.emit('order:placed', id);
+}
+export function cancelOrder(id: string) {
+  // was bus.emit('order:shipped', id)
+  bus.emit('order:cancelled', id);
+}
+=== src/mail.ts
+import { bus } from './bus';
+
+function sendReceipt(id: string) {
+  return id;
+}
+export function refund(id: string) {
+  return id;
+}
+export function ship(id: string) {
+  return id;
+}
+export function wire() {
+  bus.on('order:placed', sendReceipt);
+  bus.once('order:shipped', ship);
+}
+=== src/refunds.ts
+import { bus } from './bus';
+import { refund } from './mail';
+
+export class Refunds {
+  start() {
+    bus.on('order:cancelled', refund);
+    bus.on('order:cancelled', this.audit);
+    bus.addListener('order:cancelled', function logCancel() {});
+  }
+  audit() {
+    return 'ok';
+  }
+}
+=== src/subscribe.ts
+import { bus } from './bus';
+
+export function onPlaced(ship: (id: string) => void) {
+  bus.on('order:placed', ship);
+}
+=== src/generic.ts
+import { bus } from './bus';
+
+export function e1() { bus.emit('change'); }
+export function e2() { bus.emit('change'); }
+export function e3() { bus.emit('change'); }
+export function e4() { bus.emit('change'); }
+export function e5() { bus.emit('change'); }
+export function e6() { bus.emit('change'); }
+export function e7() { bus.emit('change'); }
+export function changed() {}
+export function listen() { bus.on('change', changed); }
+=== edit src/refunds.ts
+import { bus } from './bus';
+import { ship } from './mail';
+
+export class Refunds {
+  start() {
+    bus.on('order:cancelled', ship);
+    bus.on('order:cancelled', this.audit);
+  }
+  audit() {
+    return 'ok';
+  }
+}
+=== differences
+missing initial event-emitter src/orders.ts:cancelOrder -> src/mail.ts:ship: `order:shipped` is emitted only in a comment
+missing initial event-emitter src/orders.ts:placeOrder -> src/mail.ts:ship: `ship` is a parameter where it is registered
+missing edit event-emitter src/orders.ts:cancelOrder -> src/mail.ts:ship: `order:shipped` is emitted only in a comment
+extra edit event-emitter src/orders.ts:cancelOrder -> src/mail.ts:ship: `order:cancelled` registers it at src/refunds.ts:6, and the reference reports the commented `order:shipped` instead
+missing edit event-emitter src/orders.ts:placeOrder -> src/mail.ts:ship: `ship` is a parameter where it is registered

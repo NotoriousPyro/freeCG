@@ -111,7 +111,7 @@ REASONS = [
     ("a route links to its own component", "reference_only native_only", r"^react\|references src/\w+.tsx:\d+ route /(about|session)"),
     ("TypeScript decorator imports", "reference_only", r"decorates src/other/http.ts:4 method load"),
     ("the name alone does not prove a link", "reference_only",
-     r"route /missing|route DELETE /:id -> src/files/remove|function drop -> |src/web/visit.ts:1 .* constant router|decorators.ts:1 function Get|(setValues|setTitle) -> .* component Chart"),
+     r"route /missing|route DELETE /:id -> src/files/remove|function drop -> |src/web/visit.ts:1 .* constant router|decorators.ts:1 function Get|(setValues|setTitle) -> .* component Chart|-> src/widgets/Nowhere.ts:1 class Nowhere"),
     ("another package owns this router or decorator", "reference_only", r"src/web/visit.ts:3 route|src/other/http.ts:3 route"),
     ("the file has no route handler or page", "reference_only",
      r"route /helpers|route /names|route /api/users/helpers|logging.py:1 function logging|^vue\|node app/middleware/auth.ts:1 function auth"),
@@ -122,8 +122,6 @@ REASONS = [
     ("a default-exported router is the handler", "native_only", r"^express\|references src/app.ts:8 route USE /users"),
     # Native work that is not part of framework routes.
     ("not wired: RouterModule prefix", "reference_only native_only", r"^nestjs\|(node|references) src/users/users.controller.ts:\d+ route"),
-    ("synthesizers", "reference_only",
-     r" (jsx-render|vue-handler|sveltekit-load|fabric-native-impl|expo-cross-platform|rn-cross-platform) $"),
     ("TypeScript default and namespace imports", "reference_only",
      r"\|imports \S+\.tsx?:1 file \S+ -> \S+ file \S+ .* import 0.9$|users.ts:1 file users.ts -> .* function record|references src/router.tsx:1 file router.tsx"),
     ("Swift calls inside a trailing closure", "reference_only", r"definition -> .* method run"),

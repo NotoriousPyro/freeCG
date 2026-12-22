@@ -1,0 +1,39 @@
+C++ virtual overrides.
+=== shape.cpp
+class Shape {
+public:
+  virtual double area() const { return 0; }
+  virtual void draw() {}
+  static Shape* make() { return nullptr; }
+  void name() {}
+};
+
+class Circle : public Shape {
+public:
+  double area() const override { return 3.14; }
+  static Circle* make() { return nullptr; }
+  int radius() { return 1; }
+};
+
+class Square : public Shape {
+public:
+  double area() const override { return 4; }
+  void draw() override {}
+};
+
+double total(Shape* s) { return s->area(); }
+=== edit shape.cpp
+class Shape {
+public:
+  virtual double area() const { return 0; }
+  virtual void draw() {}
+};
+
+class Circle : public Shape {
+public:
+  void draw() override {}
+};
+
+double total(Shape* s) { return s->area(); }
+=== differences
+missing initial cpp-override shape.cpp:make -> shape.cpp:make: `make` is static, so no call dispatches to it

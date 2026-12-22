@@ -80,6 +80,7 @@ jobs:
           }
           python -B baseline/server_frameworks.py
           python -B baseline/web_frameworks.py --reference dist/bin/codegraph.js
+          python -B baseline/synthesizers.py dist/bin/codegraph.js
       - name: Verify SQLite, PostgreSQL restart, Git ingestion and offline sync
         if: runner.os == 'Windows'
         shell: pwsh

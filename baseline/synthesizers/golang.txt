@@ -1,0 +1,140 @@
+Go method sets, methods in other files, gRPC stubs and gin.
+=== go.mod
+module example.com/shop
+
+go 1.22
+=== store/types.go
+package store
+
+type Store interface {
+	Load(id string) (string, error)
+	Close() error
+}
+
+type Disk struct{ root string }
+
+type Partial struct{}
+
+type Shutter struct{}
+
+type Any interface{}
+=== store/disk.go
+package store
+
+func (d *Disk) Load(id string) (string, error) { return d.root + id, nil }
+
+func (d *Disk) Close() error { return nil }
+
+func (p Partial) Load(id string) (string, error) { return id, nil }
+=== store/shutter.go
+package store
+
+func (s Shutter) Load(id string) (string, error) { return id, nil }
+
+func (s Shutter) Close(force bool) {}
+=== bank/bank_grpc.pb.go
+package bank
+
+import "context"
+
+type UnimplementedBankServer struct{}
+
+func (UnimplementedBankServer) Send(ctx context.Context, r *Req) (*Res, error) { return nil, nil }
+func (UnimplementedBankServer) Burn(ctx context.Context, r *Req) (*Res, error) { return nil, nil }
+func (UnimplementedBankServer) mustEmbedUnimplementedBankServer()             {}
+
+type bankClient struct{}
+
+func (c *bankClient) Send(ctx context.Context, r *Req) (*Res, error) { return nil, nil }
+func (c *bankClient) Burn(ctx context.Context, r *Req) (*Res, error) { return nil, nil }
+
+type Req struct{}
+type Res struct{}
+=== bank/server.go
+package bank
+
+import "context"
+
+type server struct{ UnimplementedBankServer }
+
+func (s *server) Send(ctx context.Context, r *Req) (*Res, error) { return &Res{}, nil }
+func (s *server) Burn(ctx context.Context, r *Req) (*Res, error) { return &Res{}, nil }
+
+type half struct{}
+
+func (h *half) Send(ctx context.Context, r *Req) (*Res, error) { return &Res{}, nil }
+=== bank/audit.go
+package bank
+
+import "context"
+
+type audit struct{}
+
+func (a *audit) Send(ctx context.Context, r *Req) (*Res, error) { return &Res{}, nil }
+func (a *audit) Burn(ctx context.Context, r *Req) (*Res, error) { return &Res{}, nil }
+=== gin/context.go
+package gin
+
+type HandlerFunc func(*Context)
+
+type Context struct {
+	handlers []HandlerFunc
+	index    int
+}
+
+func (c *Context) Next() {
+	for c.index < len(c.handlers) {
+		c.handlers[c.index](c)
+		c.index++
+	}
+}
+
+func Logger() HandlerFunc { return func(c *Context) {} }
+=== main.go
+package main
+
+import "example.com/shop/gin"
+
+func auth(c *gin.Context)     {}
+func listUsers(c *gin.Context) {}
+func orphan(c *gin.Context)   {}
+
+func routes(r *Engine, repo *Repo) {
+	r.Use(gin.Logger(), auth)
+	r.GET("/users", listUsers)
+	// r.GET("/orphan", orphan)
+	r.POST("/users", func(c *gin.Context) {})
+}
+
+type Engine struct{}
+type Repo struct{}
+=== edit store/disk.go
+package store
+
+func (d *Disk) Load(id string) (string, error) { return d.root + id, nil }
+
+func (p Partial) Load(id string) (string, error) { return id, nil }
+
+func (p Partial) Close() error { return nil }
+=== edit main.go
+package main
+
+import "example.com/shop/gin"
+
+func auth(c *gin.Context)     {}
+func listUsers(c *gin.Context) {}
+func orphan(c *gin.Context)   {}
+
+func routes(r *Engine) {
+	r.Use(gin.Logger())
+	r.GET("/orphan", auth, orphan)
+}
+
+type Engine struct{}
+=== differences
+missing initial go-implements store/types.go:Shutter -> store/types.go:Store: `Shutter.Close(force bool)` does not match `Close()`, so Shutter is not a Store
+missing initial interface-impl store/types.go:Close -> store/shutter.go:Close: `Shutter.Close(force bool)` does not match `Close()`, so Shutter is not a Store
+missing initial interface-impl store/types.go:Load -> store/shutter.go:Load: `Shutter.Close(force bool)` does not match `Close()`, so Shutter is not a Store
+missing edit go-implements store/types.go:Shutter -> store/types.go:Store: `Shutter.Close(force bool)` does not match `Close()`, so Shutter is not a Store
+missing edit interface-impl store/types.go:Close -> store/shutter.go:Close: `Shutter.Close(force bool)` does not match `Close()`, so Shutter is not a Store
+missing edit interface-impl store/types.go:Load -> store/shutter.go:Load: `Shutter.Close(force bool)` does not match `Close()`, so Shutter is not a Store

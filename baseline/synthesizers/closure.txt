@@ -1,0 +1,65 @@
+Closure collections in Swift and Kotlin.
+=== Request.swift
+class Request {
+    var validators: [() -> Void] = []
+    var handlers: [() -> Void] = []
+    var names: [String] = []
+
+    func didCompleteTask() {
+        validators.forEach { $0() }
+    }
+
+    func runHandlers() {
+        // handlers.forEach { $0() } already ran once
+        handlers.forEach { $0() }
+    }
+
+    func printNames() {
+        names.forEach { print($0) }
+    }
+}
+=== DataRequest.swift
+class DataRequest: Request {
+    func validate(_ validation: @escaping () -> Void) -> Self {
+        let validator: () -> Void = { validation() }
+        validators.write { $0.append(validator) }
+        return self
+    }
+
+    func onEvent(_ handler: @escaping () -> Void) {
+        handlers.append(handler)
+    }
+
+    func addName(_ n: String) {
+        names.append(n)
+    }
+}
+=== Hooks.kt
+class Hooks {
+    private val listeners = mutableListOf<() -> Unit>()
+
+    fun register(cb: () -> Unit) {
+        listeners.add(cb)
+    }
+
+    fun fire() {
+        listeners.forEach { it() }
+    }
+}
+=== edit DataRequest.swift
+class DataRequest: Request {
+    func validate(_ validation: @escaping () -> Void) -> Self {
+        return self
+    }
+
+    func onEvent(_ handler: @escaping () -> Void) {
+        validators.append(handler)
+    }
+
+    func addName(_ n: String) {
+        names.append(n)
+    }
+}
+=== differences
+missing initial closure-collection Request.swift:runHandlers -> DataRequest.swift:onEvent: the reference reports line 11, a comment, and the call is on line 12
+extra initial closure-collection Request.swift:runHandlers -> DataRequest.swift:onEvent: the reference reports line 11, a comment, and the call is on line 12

@@ -13,15 +13,11 @@
    },
    "edges": {
     "reference": 34,
-    "native": 31,
-    "equal": 31,
+    "native": 33,
+    "equal": 33,
     "reference_only": {
      "a file does not link to itself for a framework import": [
       "imports src/pages/index.astro:2 file index.astro -> src/pages/index.astro:2 file index.astro @3:0 framework 1"
-     ],
-     "synthesizers": [
-      "calls src/pages/blog/[...path].astro:1 component [...path] -> src/components/Card.astro:1 component Card @1:None jsx-render ",
-      "calls src/pages/index.astro:1 component index -> src/layouts/Layout.astro:1 component Layout @1:None jsx-render "
      ]
     }
    }
@@ -39,14 +35,8 @@
    },
    "edges": {
     "reference": 21,
-    "native": 19,
-    "equal": 19,
-    "reference_only": {
-     "synthesizers": [
-      "calls src/pages/blog/[...path].astro:1 component [...path] -> src/components/Card.astro:1 component Card @1:None jsx-render ",
-      "calls src/pages/index.astro:1 component index -> src/components/Card.astro:1 component Card @1:None jsx-render "
-     ]
-    }
+    "native": 21,
+    "equal": 21
    }
   },
   "rollback": "equals initial"
@@ -65,8 +55,8 @@
    },
    "edges": {
     "reference": 22,
-    "native": 17,
-    "equal": 17,
+    "native": 19,
+    "equal": 19,
     "reference_only": {
      "Kotlin and Objective-C import nodes": [
       "imports android/HapticsModule.kt:1 file HapticsModule.kt -> android/HapticsModule.kt:1 import expo.modules.kotlin.modules.Module @1:0 qualified-name 0.95",
@@ -74,10 +64,6 @@
      ],
      "Swift calls inside a trailing closure": [
       "calls ios/HapticsModule.swift:3 method definition -> ios/HapticsModule.swift:11 method run @6:55 exact-match 0.9"
-     ],
-     "synthesizers": [
-      "calls android/HapticsModule.kt:6 method impactNative -> ios/HapticsModule.swift:6 method impactNative @6:None expo-cross-platform ",
-      "calls ios/HapticsModule.swift:6 method impactNative -> android/HapticsModule.kt:6 method impactNative @6:None expo-cross-platform "
      ]
     }
    }
@@ -193,8 +179,8 @@
    },
    "edges": {
     "reference": 30,
-    "native": 19,
-    "equal": 19,
+    "native": 25,
+    "equal": 25,
     "reference_only": {
      "Kotlin and Objective-C import nodes": [
       "imports ios/RCTChartManager.m:1 file RCTChartManager.m -> ios/RCTChartManager.m:1 import RCTChartManager.h @1:0 qualified-name 0.95",
@@ -202,14 +188,6 @@
      ],
      "TypeScript default and namespace imports": [
       "imports src/App.tsx:1 file App.tsx -> src/RateViewNativeComponent.ts:1 file RateViewNativeComponent.ts @2:7 import 0.9"
-     ],
-     "synthesizers": [
-      "calls android/ChartManager.java:2 component Chart -> android/ChartManager.java:2 class ChartManager @None:None fabric-native-impl ",
-      "calls android/RateViewManager.kt:2 component Rate -> android/RateViewManager.kt:2 class RateViewManager @None:None fabric-native-impl ",
-      "calls ios/RCTChartManager.m:2 component Chart -> android/ChartManager.java:2 class ChartManager @None:None fabric-native-impl ",
-      "calls src/App.tsx:3 function App -> src/RateViewNativeComponent.ts:9 component RateView @3:None jsx-render ",
-      "calls src/RateViewNativeComponent.ts:9 component RateView -> android/RateViewManager.kt:2 class RateViewManager @None:None fabric-native-impl ",
-      "calls src/RateViewNativeComponent.ts:9 component RateView -> ios/RateView.mm:2 class RateViewComponentView @None:None fabric-native-impl "
      ],
      "the name alone does not prove a link": [
       "references android/ChartManager.java:3 method setValues -> android/ChartManager.java:2 component Chart @4:24 exact-match 0.9",
@@ -226,8 +204,8 @@
    },
    "edges": {
     "reference": 27,
-    "native": 19,
-    "equal": 19,
+    "native": 22,
+    "equal": 22,
     "reference_only": {
      "Kotlin and Objective-C import nodes": [
       "imports ios/RCTChartManager.m:1 file RCTChartManager.m -> ios/RCTChartManager.m:1 import RCTChartManager.h @1:0 qualified-name 0.95",
@@ -235,11 +213,6 @@
      ],
      "TypeScript default and namespace imports": [
       "imports src/App.tsx:1 file App.tsx -> src/RateViewNativeComponent.ts:1 file RateViewNativeComponent.ts @2:7 import 0.9"
-     ],
-     "synthesizers": [
-      "calls android/ChartManager.java:2 component Chart -> android/ChartManager.java:2 class ChartManager @None:None fabric-native-impl ",
-      "calls android/RateViewManager.kt:2 component Rate -> android/RateViewManager.kt:2 class RateViewManager @None:None fabric-native-impl ",
-      "calls ios/RCTChartManager.m:2 component Chart -> android/ChartManager.java:2 class ChartManager @None:None fabric-native-impl "
      ],
      "the name alone does not prove a link": [
       "references android/ChartManager.java:3 method setValues -> android/ChartManager.java:2 component Chart @4:24 exact-match 0.9",
@@ -380,8 +353,8 @@
    },
    "edges": {
     "reference": 49,
-    "native": 38,
-    "equal": 36,
+    "native": 41,
+    "equal": 39,
     "reference_only": {
      "TypeScript default and namespace imports": [
       "imports src/App.tsx:1 file App.tsx -> src/views/About.tsx:1 file About.tsx @4:7 import 0.9",
@@ -395,17 +368,12 @@
      "each route is read once, from its own tag": [
       "references src/App.tsx:12 route /home -> src/views/Home.tsx:1 function Home @12:0 import 0.9"
      ],
-     "synthesizers": [
-      "calls src/App.tsx:8 function App -> src/App.tsx:25 function SessionPanel @8:None jsx-render ",
-      "calls src/App.tsx:8 function App -> src/views/About.tsx:1 function About @8:None jsx-render ",
-      "calls src/App.tsx:8 function App -> src/views/Home.tsx:1 function Home @8:None jsx-render ",
-      "calls src/App.tsx:8 function App -> src/widgets/Nowhere.ts:1 class Nowhere @8:None jsx-render "
-     ],
      "text in a comment, a string or a template is not code": [
       "references src/App.tsx:26 route /quoted -> src/views/Home.tsx:1 function Home @26:0 import 0.9",
       "references src/App.tsx:7 route /commented -> src/views/Home.tsx:1 function Home @7:0 import 0.9"
      ],
      "the name alone does not prove a link": [
+      "calls src/App.tsx:8 function App -> src/widgets/Nowhere.ts:1 class Nowhere @8:None jsx-render ",
       "references src/App.tsx:20 route /missing -> src/widgets/Nowhere.ts:1 class Nowhere @20:0 framework 0.8"
      ]
     },
@@ -430,8 +398,8 @@
    },
    "edges": {
     "reference": 31,
-    "native": 28,
-    "equal": 27,
+    "native": 29,
+    "equal": 28,
     "reference_only": {
      "TypeScript default and namespace imports": [
       "imports src/router.tsx:1 file router.tsx -> src/views/About.tsx:1 file About.tsx @3:7 import 0.9",
@@ -439,9 +407,6 @@
      ],
      "a route links to its own component": [
       "references src/router.tsx:7 route /about -> src/views/About.tsx:1 function Home @7:0 import 0.9"
-     ],
-     "synthesizers": [
-      "calls src/App.tsx:5 function App -> src/views/About.tsx:1 function Home @5:None jsx-render "
      ]
     },
     "native_only": {
@@ -467,8 +432,8 @@
    },
    "edges": {
     "reference": 41,
-    "native": 31,
-    "equal": 31,
+    "native": 37,
+    "equal": 37,
     "reference_only": {
      "Kotlin and Objective-C import nodes": [
       "imports ios/Clock.mm:1 file Clock.mm -> ios/Clock.mm:1 import Clock.h @1:0 qualified-name 0.95",
@@ -476,14 +441,6 @@
      ],
      "TypeScript default and namespace imports": [
       "imports src/index.ts:1 file index.ts -> src/NativeClock.ts:1 file NativeClock.ts @2:7 import 0.9"
-     ],
-     "synthesizers": [
-      "calls android/Clock.kt:4 method readClock -> ios/Clock.mm:4 method readClock @4:None rn-cross-platform ",
-      "calls android/RNThing.java:4 method pingDevice -> ios/RNThing.m:4 method pingDevice @4:None rn-cross-platform ",
-      "calls android/RNThing.java:5 method currentPosition -> ios/RNThing.m:5 method currentPosition @5:None rn-cross-platform ",
-      "calls ios/Clock.mm:4 method readClock -> android/Clock.kt:4 method readClock @4:None rn-cross-platform ",
-      "calls ios/RNThing.m:4 method pingDevice -> android/RNThing.java:4 method pingDevice @4:None rn-cross-platform ",
-      "calls ios/RNThing.m:5 method currentPosition -> android/RNThing.java:5 method currentPosition @5:None rn-cross-platform "
      ],
      "the name alone does not prove a link": [
       "calls src/index.ts:9 function drop -> ios/RNThing.m:6 method clear @9:32 framework 0.6"
@@ -499,8 +456,8 @@
    },
    "edges": {
     "reference": 26,
-    "native": 22,
-    "equal": 21,
+    "native": 24,
+    "equal": 23,
     "reference_only": {
      "Kotlin and Objective-C import nodes": [
       "imports ios/Clock.mm:1 file Clock.mm -> ios/Clock.mm:1 import Clock.h @1:0 qualified-name 0.95",
@@ -508,10 +465,6 @@
      ],
      "a renamed iOS method is the same export": [
       "calls src/index.ts:3 function locate -> android/RNThing.java:5 method currentPosition @3:34 framework 0.6"
-     ],
-     "synthesizers": [
-      "calls android/RNThing.java:5 method currentPosition -> ios/RNThing.m:4 method currentPosition @5:None rn-cross-platform ",
-      "calls ios/RNThing.m:4 method currentPosition -> android/RNThing.java:5 method currentPosition @4:None rn-cross-platform "
      ]
     },
     "native_only": {
@@ -532,16 +485,11 @@
    },
    "edges": {
     "reference": 51,
-    "native": 47,
-    "equal": 47,
+    "native": 50,
+    "equal": 50,
     "reference_only": {
      "a file does not link to itself for a framework import": [
       "imports src/routes/+page.svelte:1 file +page.svelte -> src/routes/+page.svelte:1 file +page.svelte @4:2 framework 1"
-     ],
-     "synthesizers": [
-      "calls src/routes/+page.svelte:1 component +page -> src/lib/Card.svelte:1 component Card @1:None jsx-render ",
-      "calls src/routes/blog/[slug]/+page.svelte:1 component +page -> src/routes/blog/[slug]/Badge.svelte:1 component Badge @1:None jsx-render ",
-      "references src/routes/blog/[slug]/+page.svelte:1 component +page -> src/routes/blog/[slug]/+page.server.ts:2 function load @1:None sveltekit-load "
      ]
     }
    }
@@ -554,14 +502,8 @@
    },
    "edges": {
     "reference": 34,
-    "native": 32,
-    "equal": 32,
-    "reference_only": {
-     "synthesizers": [
-      "calls src/routes/blog/[slug]/+page.svelte:1 component +page -> src/routes/blog/[slug]/Badge.svelte:1 component Badge @1:None jsx-render ",
-      "references src/routes/blog/[slug]/+page.svelte:1 component +page -> src/routes/blog/[slug]/+page.server.ts:2 function load @1:None sveltekit-load "
-     ]
-    }
+    "native": 34,
+    "equal": 34
    }
   },
   "rollback": "equals initial"
@@ -589,17 +531,12 @@
    },
    "edges": {
     "reference": 39,
-    "native": 34,
-    "equal": 34,
+    "native": 37,
+    "equal": 37,
     "reference_only": {
      "a file does not link to itself for a framework import": [
       "calls app/pages/index.vue:1 file index.vue -> app/pages/index.vue:1 file index.vue @6:14 framework 1",
       "imports app/pages/index.vue:1 file index.vue -> app/pages/index.vue:1 file index.vue @4:9 framework 1"
-     ],
-     "synthesizers": [
-      "calls app/components/UserCard.vue:1 component UserCard -> app/components/UserCard.vue:3 function select @1:None vue-handler ",
-      "calls app/pages/index.vue:1 component index -> app/components/BaseButton.vue:1 component BaseButton @1:None jsx-render ",
-      "calls app/pages/index.vue:1 component index -> app/components/UserCard.vue:1 component UserCard @1:None jsx-render "
      ]
     }
    }
@@ -627,14 +564,8 @@
    },
    "edges": {
     "reference": 21,
-    "native": 19,
-    "equal": 19,
-    "reference_only": {
-     "synthesizers": [
-      "calls app/components/UserCard.vue:1 component UserCard -> app/components/UserCard.vue:3 function select @1:None vue-handler ",
-      "calls app/pages/index.vue:1 component index -> app/components/BaseButton.vue:1 component BaseButton @1:None jsx-render "
-     ]
-    }
+    "native": 21,
+    "equal": 21
    }
   },
   "rollback": "equals initial"

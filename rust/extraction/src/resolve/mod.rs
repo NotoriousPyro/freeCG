@@ -279,8 +279,10 @@ mod methods;
 pub use forward::annotate_exports;
 mod ranking;
 mod receiver;
+mod synth;
 mod web;
 pub use receiver::annotate_receivers;
+pub(crate) use synth::annotate as annotate_synth;
 fn builtin(name: &str) -> bool {
     matches!(
         name,
@@ -930,6 +932,8 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
         result.edges.extend(nix_options::edges(files));
     }
     server::apply(files, &mut result);
+    let extra = synth::edges(files, &result.edges);
+    result.edges.extend(extra);
     result
 }
 

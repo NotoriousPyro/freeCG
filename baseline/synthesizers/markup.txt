@@ -1,0 +1,49 @@
+Components in Razor, Astro and Svelte markup.
+=== blazor/PriceTag.razor
+<b>@Amount</b>
+=== blazor/PriceTag.razor.cs
+namespace Shop;
+
+public partial class PriceTag
+{
+    [Parameter] public int Amount { get; set; }
+    public void Reload() { }
+}
+=== blazor/Chart.cs
+namespace Shop;
+
+public class Chart : ComponentBase
+{
+    public void Draw() { }
+}
+=== blazor/Badge.razor
+<i>new</i>
+=== blazor/Cart.razor
+<div>
+    <PriceTag Amount="3" />
+    @* <Badge /> *@
+    <Chart></Chart>
+</div>
+=== astro/Pill.astro
+---
+const a = 1;
+---
+<p>{a}</p>
+=== astro/Home.astro
+---
+import Pill from './Pill.astro';
+---
+<Pill />
+=== svelte/Chip.svelte
+<p>hi</p>
+=== svelte/List.svelte
+<script>
+  import Chip from './Chip.svelte';
+</script>
+<Chip />
+=== edit blazor/Cart.razor
+<div>
+    <Badge />
+</div>
+=== differences
+missing initial jsx-render blazor/Cart.razor:Cart -> blazor/Badge.razor:Badge: `<Badge />` is in a Razor comment
