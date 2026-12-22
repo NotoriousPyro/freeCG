@@ -39,6 +39,8 @@ struct Facts<'s> {
     function: bool,
     /// In a block of a class body, which can run in an instance, as `before` does.
     inside: bool,
+    /// Methods that blocks around define for themselves.
+    local: HashMap<String, usize>,
     method: Option<String>,
     env: Env,
     depth: usize,
@@ -62,6 +64,7 @@ pub(crate) fn annotate(file: &mut Value, src: &str) {
         own: false,
         function: false,
         inside: false,
+        local: HashMap::new(),
         method: None,
         env: Env::new(),
         depth: 0,
@@ -243,6 +246,8 @@ impl<'s> Facts<'s> {
             let row = self.visit(base);
             self.t.fill(site, row);
             self.owner = owner;
+            // Ruby tells the superclass.
+            self.operation(node, row, "inherited");
             scope["sup"] = row.into();
         }
         self.enter(
@@ -263,9 +268,11 @@ impl<'s> Facts<'s> {
         };
         let name = self.text(name);
         let object = node.child_by_field_name("object");
+        // In a block, `self` can be any object.
         let foreign = object.is_some_and(|n| {
-            n.kind() != "self"
-                && self.scopes[self.scope]["n"].as_str().map(last) != Some(self.text(n))
+            (n.kind() != "self" || self.inside)
+                && (n.kind() == "self"
+                    || self.scopes[self.scope]["n"].as_str().map(last) != Some(self.text(n)))
         });
         let single = self.static_method(object) || object.is_some() && !foreign;
         let place = self.t.position(node);
@@ -299,6 +306,10 @@ impl<'s> Facts<'s> {
         self.inside = inside;
         self.env = env;
         self.method = method;
+        if self.inside && object.is_none_or(|n| n.kind() == "self") {
+            let method = self.t.add(json!(["L", place.0, place.1, row]));
+            self.local.insert(name.to_owned(), method);
+        }
         if !foreign {
             let value = json!({"l":[place.0, place.1], "t":row});
             self.declare(single, name, value);
@@ -397,6 +408,7 @@ impl<'s> Facts<'s> {
         match target.kind() {
             "identifier" => self.set(name, row),
             "instance_variable" | "class_variable" => {
+                let row = self.without(row, name);
                 let list = if self.single && target.kind() == "instance_variable" {
                     "siv"
                 } else {
@@ -454,6 +466,27 @@ impl<'s> Facts<'s> {
                 self.visit(target);
             }
         }
+    }
+
+    /// Alternatives of a value apart from the variable that it is assigned to.
+    fn without(&mut self, row: usize, name: &str) -> usize {
+        let own = |facts: &Self, row: usize| {
+            facts.t.rows[row][0] == "I" && facts.t.rows[row][3] == name
+        };
+        if own(self, row) {
+            return NIL;
+        }
+        if self.t.rows[row][0] != "U" {
+            return row;
+        }
+        let parts: Vec<_> = self.t.rows[row][1]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|n| n.as_u64().unwrap_or_default() as usize)
+            .filter(|&n| !own(self, n))
+            .collect();
+        self.union(parts)
     }
 
     /// Report an operator that a class of the project can define.
@@ -584,8 +617,10 @@ impl<'s> Facts<'s> {
     }
 
     fn block(&mut self, node: Node<'_>, known: &[usize]) -> usize {
-        let inside = self.inside || !self.function && self.single;
+        let inside = self.inside || !self.function;
         let inside = std::mem::replace(&mut self.inside, inside);
+        let local = self.local.clone();
+        let outside: HashSet<String> = self.env.keys().cloned().collect();
         let row = self.repeated(node, |facts| {
             let parameters = node.child_by_field_name("parameters");
             // Parameters hide variables outside.
@@ -617,11 +652,17 @@ impl<'s> Facts<'s> {
             row
         });
         self.inside = inside;
+        self.local = local;
+        // A variable that starts in the block ends with it.
+        self.env.retain(|name, _| outside.contains(name));
         row
     }
 
     /// Row of a call without a receiver.
     fn bare(&mut self, name: &str) -> usize {
+        if let Some(&row) = self.local.get(name).filter(|_| self.inside) {
+            return row;
+        }
         self.t.add(if self.inside {
             json!(["B", self.scope, self.single, name, true])
         } else {
@@ -813,10 +854,11 @@ impl<'s> Facts<'s> {
             | "def_delegators"
             | "delegate"
             | "def_instance_delegators" => {
+                let other = name != "define_method";
                 for value in list.iter().filter(|n| n.kind() == "simple_symbol") {
                     let name = symbol(self, value);
                     let single = self.own;
-                    self.declare(single, &name, json!({"t":0}));
+                    self.declare(single, &name, json!({"t":0, "other":other}));
                 }
             }
             "module_function" => {
@@ -1180,12 +1222,27 @@ impl<'s> Facts<'s> {
             }
             "lambda" => {
                 let body = node.child_by_field_name("body");
+                let before = self.env.clone();
                 self.repeated(node, |facts| {
                     facts.parameters(node.child_by_field_name("parameters"), &[]);
                     if let Some(body) = body.and_then(|n| n.child_by_field_name("body")) {
                         facts.body(body);
                     }
                 });
+                // Its parameters and own variables end with it.
+                let mut after = std::mem::replace(&mut self.env, before);
+                let hidden: HashSet<_> = node
+                    .child_by_field_name("parameters")
+                    .map(children)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|n| self.text(n.child_by_field_name("name").unwrap_or(n)))
+                    .collect();
+                for (name, value) in &mut self.env {
+                    if let Some(new) = after.remove(name).filter(|_| !hidden.contains(&**name)) {
+                        *value = new;
+                    }
+                }
                 0
             }
             "alias" => {
