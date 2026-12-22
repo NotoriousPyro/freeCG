@@ -114,6 +114,9 @@ impl Extractor {
         if language == "go" {
             crate::resolve::annotate_go(&mut data, source);
         }
+        if language == "rust" {
+            crate::resolve::annotate_rust(&mut data, source);
+        }
         crate::web::annotate(&mut data, path, language, source);
         crate::server::annotate(&mut data, path, language, source);
         Ok(data)

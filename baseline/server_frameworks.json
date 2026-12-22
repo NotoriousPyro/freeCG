@@ -855,8 +855,8 @@
     },
     "edges": {
      "reference": 14,
-     "native": 11,
-     "equal": 11
+     "native": 14,
+     "equal": 14
     }
    },
    "differences": {
@@ -865,11 +865,7 @@
     "+references route GET /users (src/main.rs:9) -> function list_users (src/handlers.rs:1) [9:0 import 0.9]": "the handler is handlers::list_users; the reference picks admin's"
    },
    "changed": [],
-   "ordinaryDifferences": [
-    "-references function config (src/admin.rs:6) -> function hello (src/admin.rs:4) [8:40 function-ref 0.95]",
-    "-references function config (src/admin.rs:6) -> function list_users (src/admin.rs:13) [9:63 function-ref 0.95]",
-    "-references function main (src/main.rs:7) -> function health (src/main.rs:15) [11:30 function-ref 0.95]"
-   ]
+   "ordinaryDifferences": []
   },
   "edits": {
    "framework": {
@@ -892,8 +888,8 @@
     },
     "edges": {
      "reference": 10,
-     "native": 9,
-     "equal": 9
+     "native": 10,
+     "equal": 10
     }
    },
    "differences": {
@@ -901,9 +897,7 @@
     "-references route GET /admin (src/main.rs:10) -> function list_users (src/handlers.rs:1) [10:0 exact-match 0.9]": "admin::list_users no longer exists after the edit; the reference picks handlers'"
    },
    "changed": [],
-   "ordinaryDifferences": [
-    "-references function main (src/main.rs:7) -> function health (src/main.rs:15) [11:30 function-ref 0.95]"
-   ]
+   "ordinaryDifferences": []
   },
   "rollback": {
    "equalsInitial": true

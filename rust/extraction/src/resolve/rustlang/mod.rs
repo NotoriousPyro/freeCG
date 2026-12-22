@@ -1,687 +1,1585 @@
-//! Rust free function calls through same-file declarations and explicit `use`.
+//! Rust paths, types and method calls, resolved the way rustc scopes them.
 //!
-//! The kernel emits one full-path `imports` reference per `use` binding, so
-//! paths come from those references. The import signature is only consulted at
-//! the reference position, to read an optional alias. Module paths follow
-//! resolveRustModuleFile in src/resolution/import-resolver.ts.
+//! `facts` reads each file once and stores scopes, declarations and typed
+//! expressions. `Index` joins the files into module trees and answers what a
+//! path or method call denotes. Whatever the facts leave open stays unresolved:
+//! several matching declarations, unknown receivers and external names.
 
 use super::{nodes, ranking, reachable, unique, Files, Hit, Names};
 use serde_json::Value;
-use std::cmp::Reverse;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 
-const MAX_REEXPORTS: usize = 8;
+mod facts;
+mod known;
+pub(crate) use facts::annotate;
 
-/// The name may be bound, but the facts do not identify a single path.
-struct Ambiguous;
+/// Limits re-export chains and supertraits.
+const MAX_DEPTH: usize = 24;
+/// Limits nested type evaluation, which uses the stack.
+const MAX_NESTING: usize = 48;
 
-fn word(c: char) -> bool {
-    c == '_' || c.is_alphanumeric()
+/// (file, row) in one of the tables of `file["rust"]`.
+type Id = (usize, usize);
+
+#[derive(Clone, Debug, PartialEq)]
+enum Ty {
+    Unknown,
+    /// Struct, enum or trait of the project. A trait stands for `dyn Trait`.
+    Own(Id, Vec<Ty>),
+    /// Last segment for the standard library, full path for other crates.
+    Ext(String, Vec<Ty>),
+    /// Generic parameter of a scope. `Self` is one inside a trait.
+    Param(Id, String),
+    Tuple(Vec<Ty>),
+    Fn(Vec<Ty>, Box<Ty>),
+    /// Several bounds, such as `dyn A + B`.
+    Bounds(Vec<Ty>),
 }
 
-fn position(node: &Value, line: &str, column: &str) -> Option<(u64, u64)> {
-    Some((node[line].as_u64()?, node[column].as_u64()?))
+/// What a path denotes.
+#[derive(Clone, Debug, PartialEq)]
+enum Res {
+    Module(Id),
+    Def(Id),
+    Variant(Id, String),
+    Type(Ty),
+    External(String),
 }
 
-/// Byte offset of a zero-based line and UTF-16 column.
-fn offset(text: &str, line: u64, column: u64) -> Option<usize> {
-    let mut start = 0;
-    for _ in 0..line {
-        start += text[start..].find('\n')? + 1;
-    }
-    let mut units = 0;
-    for (at, c) in text[start..].char_indices() {
-        if units == column {
-            return Some(start + at);
-        }
-        units += c.len_utf16() as u64;
-    }
-    None
+enum Found {
+    Missing,
+    Ambiguous,
+    One(Res),
 }
 
-/// Local spelling of the binding that `reference` describes within `import`.
-fn local_name<'a>(import: &'a Value, reference: &'a Value) -> Option<&'a str> {
-    let (first, indent) = position(import, "startLine", "startColumn")?;
-    let (line, column) = position(reference, "line", "column")?;
-    let row = line.checked_sub(first)?;
-    let column = if row == 0 {
-        column.checked_sub(indent)?
-    } else {
-        column
-    };
-    let signature = import["signature"].as_str()?;
-    let rest = &signature[offset(signature, row, column)?..];
-    let end = rest.find(|c| !word(c) && c != ':').unwrap_or(rest.len());
-    let (written, tail) = rest.split_at(end);
-    let full = reference["referenceName"].as_str()?;
-    if written.is_empty() || !full.ends_with(written) {
-        return None;
-    }
-    let tail = tail.trim_start();
-    if tail.is_empty() || tail.starts_with([',', '}', ';']) {
-        return full.rsplit("::").next();
-    }
-    let alias = tail.strip_prefix("as")?;
-    if !alias.starts_with(char::is_whitespace) {
-        return None;
-    }
-    let alias = alias.trim_start();
-    let end = alias.find(|c| !word(c)).unwrap_or(alias.len());
-    (end != 0).then_some(&alias[..end])
+#[derive(Clone, Copy, PartialEq)]
+enum Space {
+    Types,
+    Values,
 }
 
-fn import_at<'a>(file: &'a Value, reference: &Value) -> Option<&'a Value> {
-    let at = position(reference, "line", "column")?;
-    unique(nodes(file).filter(|n| {
-        n["kind"] == "import"
-            && position(n, "startLine", "startColumn").is_some_and(|start| start <= at)
-            && position(n, "endLine", "endColumn").is_some_and(|end| at < end)
-    }))
+/// Values of the generic parameters of an impl, and of `Self`.
+#[derive(Default)]
+struct Binding(Vec<(Id, String, Ty)>);
+
+/// A method or associated function with its generic parameters.
+struct Method {
+    def: Id,
+    binding: Binding,
+    /// The trait it implements belongs to another crate.
+    foreign: bool,
+    /// Implemented for every type with some bound, or for references.
+    general: bool,
 }
 
-/// Inline modules have no nodes. An indented `use` may belong to one, where
-/// `self`, `super` and bare paths do not start from the file's own module.
-fn anchored(import: &Value, full: &str) -> bool {
-    import["startColumn"] == 0 || full.starts_with("crate::")
+struct File<'a> {
+    path: &'a str,
+    facts: &'a Value,
+    nodes: HashMap<(u64, u64, &'a str), &'a Value>,
+    /// Module that declares this file, if exactly one does.
+    parent: Option<Id>,
+    /// Root module of the crate, if the module tree reaches this file.
+    root: Option<usize>,
 }
 
-/// Full path that an explicit `use` in this file binds to `name`.
-fn binding<'a>(file: &'a Value, name: &str) -> Result<Option<&'a str>, Ambiguous> {
-    let mut bound = None;
-    for reference in file["unresolvedReferences"]
-        .as_array()
-        .into_iter()
-        .flatten()
-    {
-        if reference["referenceKind"] != "imports" {
-            continue;
-        }
-        // The statement also emits its root segment, which binds nothing.
-        let Some(full) = reference["referenceName"]
-            .as_str()
-            .filter(|path| path.contains("::"))
-        else {
-            continue;
-        };
-        let import = import_at(file, reference).ok_or(Ambiguous)?;
-        if local_name(import, reference).ok_or(Ambiguous)? != name {
-            continue;
-        }
-        if !anchored(import, full) || bound.is_some_and(|other| other != full) {
-            return Err(Ambiguous);
-        }
-        bound = Some(full);
-    }
-    Ok(bound)
+pub(super) struct Index<'a> {
+    files: Vec<File<'a>>,
+    paths: HashMap<&'a str, usize>,
+    /// File of each `mod name;` declaration.
+    modules: HashMap<Id, usize>,
+    crates: HashMap<String, usize>,
+    /// Functions in impls by name: (impl, definition).
+    functions: HashMap<&'a str, Vec<(Id, Id)>>,
+    /// Functions in traits by name: (trait, definition).
+    declared: HashMap<&'a str, Vec<(Id, Id)>>,
+    trait_impls: Vec<Id>,
+    /// Traits that some scope of a file declares or imports.
+    traits: Vec<HashSet<Id>>,
+    /// Definitions that share a name in one scope, usually under different
+    /// `cfg` attributes. Structs, enums and traits then count as one type, whose
+    /// members are known, but none of the definitions is a target.
+    twins: HashSet<Id>,
+    types: RefCell<HashMap<Id, Option<Ty>>>,
+    active: RefCell<HashSet<(Id, String, bool)>>,
+    nesting: Cell<usize>,
+}
+
+fn rows(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten()
+}
+
+fn number(value: &Value) -> usize {
+    value.as_u64().unwrap_or_default() as usize
+}
+
+fn text(value: &Value) -> &str {
+    value.as_str().unwrap_or_default()
+}
+
+fn directory(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(directory, _)| directory)
 }
 
 fn join(directory: &str, name: &str) -> String {
-    if directory.is_empty() {
-        name.to_owned()
-    } else {
-        format!("{directory}/{name}")
+    match (directory, name.strip_prefix("../")) {
+        ("", _) => name.to_owned(),
+        (_, Some(rest)) => join(self::directory(directory), rest),
+        _ => format!("{directory}/{name}"),
     }
 }
 
-/// Every module on the path needs exactly one `name.rs` or `name/mod.rs`.
-fn module_file<'a>(files: &'a Files, root: &str, module: &[&str]) -> Option<(&'a str, &'a Value)> {
-    let mut directory = root.to_owned();
-    let mut found = None;
-    for segment in module {
-        directory = join(&directory, segment);
-        let candidates = [format!("{directory}.rs"), format!("{directory}/mod.rs")];
-        found = Some(unique(
-            candidates.iter().filter_map(|c| files.get_key_value(c)),
-        )?);
-    }
-    found.map(|(path, file)| (path.as_str(), file))
+/// Files that Cargo compiles as the root of a target by default.
+fn target_root(path: &str) -> bool {
+    let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
+    let folder = parent.rsplit('/').next().unwrap_or_default();
+    matches!(name, "lib.rs" | "main.rs" | "build.rs")
+        || matches!(folder, "tests" | "examples" | "benches")
+            && !directory(parent).ends_with("src")
+            && !parent.starts_with("src/")
+            && !parent.contains("/src/")
+        || parent == "src/bin"
+        || parent.ends_with("/src/bin")
 }
 
-/// Crate root directory and module segments of a file. Files that the module
-/// tree does not reach, such as `src/bin/tool.rs`, have their own crate root.
-fn module_of<'p>(files: &Files, path: &'p str) -> Option<(&'p str, Vec<&'p str>)> {
-    let parent = |p: &'p str| p.rsplit_once('/').map_or("", |(directory, _)| directory);
-    let mut root = parent(path);
-    while !["lib.rs", "main.rs"]
-        .iter()
-        .any(|name| files.contains_key(&join(root, name)))
-    {
-        if root.is_empty() {
+impl<'a> Index<'a> {
+    pub(super) fn new(files: &'a Files) -> Self {
+        let mut index = Self {
+            files: Vec::new(),
+            paths: HashMap::new(),
+            modules: HashMap::new(),
+            crates: HashMap::new(),
+            functions: HashMap::new(),
+            declared: HashMap::new(),
+            trait_impls: Vec::new(),
+            traits: Vec::new(),
+            twins: HashSet::new(),
+            types: RefCell::default(),
+            active: RefCell::default(),
+            nesting: Cell::default(),
+        };
+        for (path, file) in files {
+            let facts = &file["rust"];
+            if !facts.is_object() {
+                continue;
+            }
+            let number = index.files.len();
+            index.paths.insert(path, number);
+            index.files.push(File {
+                path,
+                facts,
+                nodes: nodes(file)
+                    .filter(|n| n["kind"] != "import" && n["kind"] != "file")
+                    .filter_map(|n| {
+                        let line = n["startLine"].as_u64()?;
+                        Some(((line, n["startColumn"].as_u64()?, n["name"].as_str()?), n))
+                    })
+                    .collect(),
+                parent: None,
+                root: None,
+            });
+        }
+        index.link();
+        index.name_crates();
+        for (file, entry) in index.files.iter().enumerate() {
+            let defs = &entry.facts["defs"];
+            for scope in rows(&entry.facts["scopes"]) {
+                let mut named: HashMap<_, Vec<_>> = HashMap::new();
+                for def in rows(&scope["def"])
+                    .map(number)
+                    .filter(|&d| defs[d]["k"] != "mod")
+                {
+                    let value = matches!(text(&defs[def]["k"]), "fn" | "const");
+                    named
+                        .entry((text(&defs[def]["n"]), value))
+                        .or_default()
+                        .push((file, def));
+                }
+                index
+                    .twins
+                    .extend(named.into_values().filter(|n| n.len() > 1).flatten());
+            }
+            for (row, item) in rows(&entry.facts["impls"]).enumerate() {
+                if item["r"] != 0 {
+                    index.trait_impls.push((file, row));
+                }
+                for def in rows(&item["fns"]).map(number) {
+                    let list = index.functions.entry(text(&defs[def]["n"])).or_default();
+                    list.push(((file, row), (file, def)));
+                }
+            }
+            for (row, item) in rows(defs).enumerate().filter(|(_, d)| d["k"] == "trait") {
+                for def in rows(&item["fns"]).map(number) {
+                    let list = index.declared.entry(text(&defs[def]["n"])).or_default();
+                    list.push(((file, row), (file, def)));
+                }
+            }
+        }
+        index.traits = vec![HashSet::new(); index.files.len()];
+        for file in 0..index.files.len() {
+            let (mut seen, mut traits) = Default::default();
+            for scope in 0..rows(&index.files[file].facts["scopes"]).count() {
+                index.gather((file, scope), &mut seen, &mut traits);
+            }
+            index.traits[file] = traits;
+        }
+        index.types.borrow_mut().clear();
+        index
+    }
+
+    /// Follow `mod` declarations from the crate roots.
+    fn link(&mut self) {
+        let mut roots: Vec<_> = (0..self.files.len())
+            .filter(|&f| target_root(self.files[f].path))
+            .collect();
+        let mut claims: HashMap<usize, Vec<Id>> = HashMap::new();
+        let mut seen = HashSet::new();
+        for pass in 0..2 {
+            let mut pending: Vec<_> = roots.iter().map(|&f| (f, f)).collect();
+            while let Some((file, root)) = pending.pop() {
+                if !seen.insert(file) {
+                    continue;
+                }
+                let children = self.children(file, file == root);
+                // A file outside Cargo's layout is a crate only if it has modules.
+                if pass == 0 || !children.is_empty() {
+                    self.files[file].root = Some(root);
+                }
+                for &(def, scope, child) in &children {
+                    // Alternatives of `cfg_attr(.., path = "..")` share a parent.
+                    if children.iter().filter(|c| c.0 == def).count() == 1 {
+                        self.modules.insert((file, def), child);
+                    }
+                    claims.entry(child).or_default().push((file, scope));
+                    pending.push((child, root));
+                }
+            }
+            roots = (0..self.files.len())
+                .filter(|f| !seen.contains(f))
+                .collect();
+        }
+        for (file, mut claims) in claims {
+            // `lib.rs` and `main.rs` can both own a module. Two declarations in
+            // one place only differ in their attributes.
+            claims.dedup();
+            match claims.as_slice() {
+                [only] => self.files[file].parent = Some(*only),
+                _ => self.files[file].root = None,
+            }
+        }
+        // Modules below a shared module do not know their crate either.
+        for file in 0..self.files.len() {
+            let mut at = file;
+            for _ in 0..MAX_DEPTH {
+                match self.files[at].parent {
+                    Some((parent, _)) => at = parent,
+                    None => break,
+                }
+            }
+            if self.files[at].root.is_none() {
+                self.files[file].root = None;
+            }
+        }
+    }
+
+    /// Files of the `mod name;` declarations: (definition, scope, file).
+    fn children(&self, file: usize, root: bool) -> Vec<(usize, usize, usize)> {
+        let File { path, facts, .. } = &self.files[file];
+        let base = directory(path);
+        let stem = path[base.len()..]
+            .trim_start_matches('/')
+            .trim_end_matches(".rs");
+        let own = if root || stem == "mod" {
+            base.to_owned()
+        } else {
+            join(base, stem)
+        };
+        let scopes = &facts["scopes"];
+        let mut found = Vec::new();
+        for (scope, entry) in rows(scopes).enumerate() {
+            for def in rows(&entry["def"]).map(number) {
+                let item = &facts["defs"][def];
+                if item["k"] != "mod" || !item["s"].is_null() {
+                    continue;
+                }
+                let mut directory = own.clone();
+                let mut names = Vec::new();
+                let mut at = scope;
+                while at != 0 {
+                    names.extend(rows(&facts["defs"]).find(|d| d["k"] == "mod" && d["s"] == at));
+                    at = number(&scopes[at]["p"]);
+                }
+                for name in names.iter().rev() {
+                    directory = join(&directory, text(&name["n"]));
+                }
+                let name = text(&item["n"]);
+                let files = ["", "/mod"].map(|end| join(&directory, &format!("{name}{end}.rs")));
+                let files = files.iter().filter_map(|c| self.paths.get(c.as_str()));
+                let usual = unique(files).copied();
+                if let Some(paths) = item["path"].as_array() {
+                    if paths.iter().any(|p| p == "") {
+                        found.extend(usual.map(|child| (def, scope, child)));
+                    }
+                    let paths = paths.iter().filter(|p| *p != "");
+                    let paths = paths.map(|p| text(p).trim_start_matches("./"));
+                    let files = paths.filter_map(|p| self.paths.get(join(base, p).as_str()));
+                    if scope == 0 {
+                        found.extend(files.map(|&child| (def, scope, child)));
+                    }
+                    continue;
+                }
+                found.extend(usual.map(|child| (def, scope, child)));
+            }
+        }
+        found
+    }
+
+    /// Cargo.toml is not part of the snapshot, so crate names come from crate
+    /// directories. `tools/core` holds `acme_core` if the sources also use the
+    /// prefix `acme_` for another crate next to it, and `core` otherwise. A
+    /// library that uses the latter name itself means a different crate.
+    fn name_crates(&mut self) {
+        let mut heads: HashMap<&str, HashSet<Option<usize>>> = HashMap::new();
+        for file in &self.files {
+            let scopes = rows(&file.facts["scopes"]).flat_map(|scope| {
+                let uses = rows(&scope["use"]).map(|u| &u[1]);
+                uses.chain(rows(&scope["glob"]).map(|g| &g[0]))
+            });
+            let paths = rows(&file.facts["exprs"])
+                .filter(|r| r[0] == "P" || r[0] == "T")
+                .map(|r| &r[2])
+                .filter(|p| text(p).contains("::"));
+            for path in scopes.chain(paths) {
+                let path = text(path).trim_start_matches(':');
+                let head = path.split("::").next().unwrap_or(path);
+                heads.entry(head).or_default().insert(file.root);
+            }
+        }
+        let mut groups: HashMap<&str, Vec<(String, usize)>> = HashMap::new();
+        for (number, file) in self.files.iter().enumerate() {
+            if let Some(package) = file.path.strip_suffix("/src/lib.rs") {
+                let name = package
+                    .rsplit('/')
+                    .next()
+                    .unwrap_or(package)
+                    .replace('-', "_");
+                groups
+                    .entry(directory(package))
+                    .or_default()
+                    .push((name, number));
+            }
+        }
+        let mut found: HashMap<String, Vec<usize>> = HashMap::new();
+        for crates in groups.values() {
+            let mut families: HashMap<&str, usize> = HashMap::new();
+            for (name, _) in crates {
+                for prefix in heads
+                    .keys()
+                    .filter_map(|head| head.strip_suffix(name.as_str()))
+                {
+                    if prefix.ends_with('_') {
+                        *families.entry(prefix).or_default() += 1;
+                    }
+                }
+            }
+            families.retain(|_, count| *count > 1);
+            for (name, file) in crates {
+                for prefix in families.keys() {
+                    found
+                        .entry(format!("{prefix}{name}"))
+                        .or_default()
+                        .push(*file);
+                }
+                let own = heads
+                    .get(name.as_str())
+                    .is_some_and(|r| r.contains(&Some(*file)));
+                if !own && families.keys().all(|prefix| name.starts_with(prefix)) {
+                    found.entry(name.clone()).or_default().push(*file);
+                }
+            }
+        }
+        for (name, files) in found {
+            if let [only] = files[..] {
+                self.crates.insert(name, only);
+            }
+        }
+    }
+
+    // Names and paths
+
+    fn def(&self, (file, row): Id) -> &'a Value {
+        let facts = self.files[file].facts;
+        &facts["defs"][row]
+    }
+
+    fn scope(&self, (file, row): Id) -> &'a Value {
+        let facts = self.files[file].facts;
+        &facts["scopes"][row]
+    }
+
+    fn outer(&self, (file, row): Id) -> Id {
+        (file, number(&self.scope((file, row))["p"]))
+    }
+
+    /// The module that contains a scope.
+    fn module(&self, mut scope: Id) -> Id {
+        while scope.1 != 0 && self.scope(scope)["m"] != true {
+            scope = self.outer(scope);
+        }
+        scope
+    }
+
+    fn above(&self, module: Id) -> Option<Id> {
+        if module.1 == 0 {
+            self.files[module.0].parent.map(|scope| self.module(scope))
+        } else {
+            Some(self.module(self.outer(module)))
+        }
+    }
+
+    /// Private names of a module are visible in the module and below it.
+    fn sees_private(&self, from: Id, module: Id) -> bool {
+        let mut at = Some(self.module(from));
+        for _ in 0..MAX_DEPTH {
+            match at {
+                Some(own) if own == module => return true,
+                Some(own) => at = self.above(own),
+                None => return false,
+            }
+        }
+        false
+    }
+
+    fn declaration(&self, id: Id) -> Option<Res> {
+        let def = self.def(id);
+        if def["k"] != "mod" {
+            return Some(Res::Def(id));
+        }
+        match def["s"].as_u64() {
+            Some(scope) => Some(Res::Module((id.0, scope as usize))),
+            None => self.modules.get(&id).map(|&file| Res::Module((file, 0))),
+        }
+    }
+
+    /// A name that one scope declares, imports or takes from a glob.
+    fn within(&self, scope: Id, name: &str, space: Space, from: Id, depth: usize) -> Found {
+        let key = (scope, name.to_owned(), space == Space::Types);
+        if depth > MAX_DEPTH || !self.active.borrow_mut().insert(key.clone()) {
+            return Found::Missing;
+        }
+        let found = self.within_once(scope, name, space, from, depth);
+        self.active.borrow_mut().remove(&key);
+        found
+    }
+
+    fn within_once(&self, scope: Id, name: &str, space: Space, from: Id, depth: usize) -> Found {
+        let entry = self.scope(scope);
+        let private = entry["m"] != true || self.sees_private(from, scope);
+        let own = rows(&entry["def"])
+            .map(|d| (scope.0, number(d)))
+            .filter(|&id| {
+                let def = self.def(id);
+                def["n"] == name
+                    && (private || def["pub"] == true)
+                    && match text(&def["k"]) {
+                        "fn" | "const" => space == Space::Values,
+                        "struct" => space == Space::Types || def["tuple"] == true,
+                        _ => space == Space::Types,
+                    }
+            });
+        let mut own: Vec<_> = own.map(|id| (id, self.declaration(id))).collect();
+        let one_type = |id: Id| {
+            self.twins.contains(&id)
+                && matches!(text(&self.def(id)["k"]), "struct" | "enum" | "trait")
+        };
+        own.dedup_by(|a, b| a.1 == b.1 || one_type(a.0) && one_type(b.0));
+        if let Some((id, res)) = own.pop() {
+            // A type can replace an import of its name under another `cfg`. The
+            // import of a name that a trait has is usually its derive macro.
+            if matches!(text(&self.def(id)["k"]), "struct" | "enum" | "alias")
+                && space == Space::Types
+                && rows(&entry["use"]).any(|u| u[0] == name)
+            {
+                return Found::Ambiguous;
+            }
+            return match res {
+                Some(res) if own.is_empty() => Found::One(res),
+                _ => Found::Ambiguous,
+            };
+        }
+        let mut found: Vec<Res> = Vec::new();
+        let mut bound = false;
+        for import in rows(&entry["use"]).filter(|u| u[0] == name && (private || u[2] == true)) {
+            bound = true;
+            if let Some(res) = self.path(scope, text(&import[1]), space, depth + 1) {
+                if !found.contains(&res) {
+                    found.push(res);
+                }
+            }
+        }
+        if !bound {
+            for glob in rows(&entry["glob"]).filter(|g| private || g[1] == true) {
+                let res = match self.path(scope, text(&glob[0]), Space::Types, depth + 1) {
+                    Some(Res::Module(module)) => self.within(module, name, space, scope, depth + 1),
+                    Some(Res::Def(id)) => self.variant(id, name).map_or(Found::Missing, Found::One),
+                    _ => Found::Missing,
+                };
+                match res {
+                    Found::One(res) if !found.contains(&res) => found.push(res),
+                    Found::Ambiguous => return Found::Ambiguous,
+                    _ => {}
+                }
+            }
+        }
+        match (found.pop(), found.is_empty()) {
+            (Some(res), true) => Found::One(res),
+            (None, _) if !bound => Found::Missing,
+            _ => Found::Ambiguous,
+        }
+    }
+
+    fn variant(&self, id: Id, name: &str) -> Option<Res> {
+        self.def(id)["v"][name]
+            .is_object()
+            .then(|| Res::Variant(id, name.to_owned()))
+    }
+
+    /// Look a name up from a scope outwards, then among crates and the prelude.
+    fn lookup(&self, start: Id, name: &str, space: Space, depth: usize) -> Found {
+        let mut scope = start;
+        loop {
+            let entry = self.scope(scope);
+            if space == Space::Types && rows(&entry["gen"]).any(|g| g[0] == name) {
+                return Found::One(Res::Type(Ty::Param(scope, name.to_owned())));
+            }
+            if name == "Self" {
+                if entry["trait"].is_u64() {
+                    return Found::One(Res::Type(Ty::Param(scope, name.to_owned())));
+                }
+                if let Some(row) = entry["self"].as_u64() {
+                    return Found::One(Res::Type(self.ty((scope.0, row as usize))));
+                }
+            }
+            match self.within(scope, name, space, start, depth) {
+                Found::Missing => {}
+                found => return found,
+            }
+            if scope.1 == 0 || entry["m"] == true {
+                break;
+            }
+            scope = self.outer(scope);
+        }
+        if space == Space::Types {
+            if let Some(&file) = self.crates.get(name) {
+                return Found::One(Res::Module((file, 0)));
+            }
+        }
+        if known::prelude(name) {
+            return Found::One(Res::External(format!("std::{name}")));
+        }
+        Found::Missing
+    }
+
+    fn path(&self, scope: Id, path: &str, space: Space, depth: usize) -> Option<Res> {
+        if depth > MAX_DEPTH {
             return None;
         }
-        root = parent(root);
-    }
-    let stem = path[root.len()..]
-        .trim_start_matches('/')
-        .strip_suffix(".rs")?;
-    if matches!(stem, "lib" | "main") {
-        return Some((root, Vec::new()));
-    }
-    let module: Vec<_> = stem
-        .strip_suffix("/mod")
-        .unwrap_or(stem)
-        .split('/')
-        .collect();
-    (module_file(files, root, &module)?.0 == path).then_some((root, module))
-}
-
-/// Split a `use` path into the file of its module and the item name.
-fn target<'a, 'p>(
-    files: &'a Files,
-    path: &str,
-    full: &'p str,
-) -> Option<(&'a str, &'a Value, &'p str)> {
-    let (prefix, item) = full.rsplit_once("::")?;
-    let (root, current) = module_of(files, path)?;
-    let at_root = current.is_empty();
-    let mut module = current;
-    let mut parts = prefix.split("::").peekable();
-    match parts.peek() {
-        Some(&"crate") => {
-            module.clear();
-            parts.next();
+        let mut parts = path.split("::").peekable();
+        let first = parts.next()?;
+        let mut module = self.module(scope);
+        let mut current = match first {
+            "crate" => Res::Module((self.files[scope.0].root?, 0)),
+            "self" if parts.peek().is_some() => Res::Module(module),
+            "super" => {
+                module = self.above(module)?;
+                while parts.next_if_eq(&"super").is_some() {
+                    module = self.above(module)?;
+                }
+                Res::Module(module)
+            }
+            "" => match self.crates.get(parts.next()?) {
+                Some(&file) => Res::Module((file, 0)),
+                None => Res::External(path.trim_start_matches(':').to_owned()),
+            },
+            _ => {
+                let last = parts.peek().is_none();
+                let space = if last { space } else { Space::Types };
+                match self.lookup(scope, first, space, depth) {
+                    Found::One(res) => res,
+                    // Every known crate was considered, so this one is external.
+                    Found::Missing if !last => return Some(Res::External(path.to_owned())),
+                    _ => return None,
+                }
+            }
+        };
+        while let Some(name) = parts.next() {
+            let space = if parts.peek().is_none() {
+                space
+            } else {
+                Space::Types
+            };
+            current = self.member(scope, current, name, space, depth)?;
         }
-        Some(&"self") => {
-            parts.next();
-        }
-        _ => {}
+        Some(current)
     }
-    while parts.next_if_eq(&"super").is_some() {
-        module.pop()?;
-    }
-    // Any other first segment is a child module or an external crate. The
-    // latter has no file below the current module.
-    module.extend(parts);
-    let (target, file) = if !module.is_empty() {
-        module_file(files, root, &module)?
-    } else if at_root {
-        let (key, file) = files.get_key_value(path)?;
-        (key.as_str(), file)
-    } else {
-        // A library and a binary in one directory both own this module.
-        let roots = [join(root, "lib.rs"), join(root, "main.rs")];
-        let (key, file) = unique(roots.iter().filter_map(|r| files.get_key_value(r)))?;
-        (key.as_str(), file)
-    };
-    Some((target, file, item))
-}
 
-/// Find the only module-level item, following explicit re-exports. Glob
-/// imports have no facts, and any explicit binding takes precedence over them.
-fn lookup<'a>(
-    files: &'a Files,
-    names: &Names<'a>,
-    path: &str,
-    file: &'a Value,
-    name: &str,
-    depth: usize,
-) -> Option<&'a Value> {
-    if depth > MAX_REEXPORTS {
-        return None;
-    }
-    // Skip variables: `static F: fn() = run;` also mints a variable `run`.
-    let mut declared = names
-        .get(name)
-        .into_iter()
-        .flatten()
-        .copied()
-        .filter(|n| {
-            n["filePath"] == path
-                && n["qualifiedName"] == name
-                && matches!(
-                    n["kind"].as_str(),
-                    Some("function" | "struct" | "enum" | "trait" | "type_alias")
-                )
-        })
-        .peekable();
-    let Some(full) = binding(file, name).ok()? else {
-        return unique(declared);
-    };
-    if declared.peek().is_some() {
-        return None;
-    }
-    let (path, file, item) = target(files, path, full)?;
-    lookup(files, names, path, file, item, depth + 1)
-}
-
-fn called<'a>(
-    files: &'a Files,
-    names: &Names<'a>,
-    path: &str,
-    file: &'a Value,
-    name: &str,
-    line: u64,
-) -> Option<&'a Value> {
-    let pool = names.get(name).map(Vec::as_slice).unwrap_or_default();
-    // The kernel reduces self.name() and a.b.name() to a bare name. Any known
-    // method with this name means the site does not prove a free function.
-    if pool.iter().any(|n| n["kind"] == "method") {
-        return None;
-    }
-    let covers = |node: &Value, line: u64| {
-        node["startLine"].as_u64().is_some_and(|l| l <= line)
-            && node["endLine"].as_u64().is_some_and(|l| l >= line)
-    };
-    let mut scopes: Vec<_> = nodes(file)
-        .filter(|n| matches!(n["kind"].as_str(), Some("function" | "method")) && covers(n, line))
-        .collect();
-    scopes.sort_by_key(|n| Reverse(n["qualifiedName"].as_str().map_or(0, str::len)));
-    for scope in scopes {
-        // Any mention in the signature could be a parameter of that name.
-        if scope["signature"]
-            .as_str()
-            .is_some_and(|s| s.split(|c| !word(c)).any(|token| token == name))
-        {
-            return None;
+    fn member(&self, from: Id, owner: Res, name: &str, space: Space, depth: usize) -> Option<Res> {
+        let ty = match owner {
+            Res::Module(module) => {
+                return match self.within(module, name, space, from, depth + 1) {
+                    Found::One(res) => Some(res),
+                    _ => None,
+                }
+            }
+            Res::External(path) => return Some(Res::External(format!("{path}::{name}"))),
+            Res::Variant(..) => return None,
+            Res::Def(id) => self.declared_type(id)?,
+            Res::Type(ty) => ty,
+        };
+        if let Ty::Own(id, _) = &ty {
+            if let Some(variant) = self.variant(*id, name) {
+                return Some(variant);
+            }
         }
-        let nested = format!("{}::{name}", scope["qualifiedName"].as_str()?);
-        let mut inner = pool
-            .iter()
-            .copied()
-            .filter(|n| {
-                n["kind"] == "function"
-                    && n["filePath"] == path
-                    && n["qualifiedName"] == nested
-                    && n["startLine"].as_u64().is_some_and(|l| covers(scope, l))
-            })
-            .peekable();
-        if inner.peek().is_some() {
-            return unique(inner);
+        if space == Space::Types {
+            return self.associated(&ty, None, name).map(Res::Type);
+        }
+        self.function(&ty, name, from.0)
+            .ok()?
+            .map(|method| Res::Def(method.def))
+    }
+
+    /// Type that a definition names, with its own parameters as arguments.
+    fn declared_type(&self, id: Id) -> Option<Ty> {
+        let def = self.def(id);
+        match text(&def["k"]) {
+            "struct" | "enum" | "trait" => Some(Ty::Own(id, vec![])),
+            "alias" => Some(self.ty((id.0, number(&def["t"])))),
+            _ => None,
         }
     }
-    lookup(files, names, path, file, name, 0).filter(|n| n["kind"] == "function")
-}
 
-pub(super) fn resolve<'a>(
-    files: &'a Files,
-    names: &Names<'a>,
-    path: &str,
-    file: &'a Value,
-    site: &Value,
-) -> Option<Hit<'a>> {
-    let name = site["referenceName"].as_str()?;
-    match site["referenceKind"].as_str()? {
-        "imports" => {
-            if !anchored(import_at(file, site)?, name) {
+    // Types
+
+    fn ty(&self, id: Id) -> Ty {
+        if id.1 == 0 {
+            return Ty::Unknown;
+        }
+        if let Some(known) = self.types.borrow().get(&id) {
+            // None marks a type that is being computed.
+            return known.clone().unwrap_or(Ty::Unknown);
+        }
+        if self.nesting.get() > MAX_NESTING {
+            return Ty::Unknown;
+        }
+        self.types.borrow_mut().insert(id, None);
+        self.nesting.set(self.nesting.get() + 1);
+        let ty = self.compute(id).unwrap_or(Ty::Unknown);
+        self.nesting.set(self.nesting.get() - 1);
+        self.types.borrow_mut().insert(id, Some(ty.clone()));
+        ty
+    }
+
+    /// Type of a receiver. Long call chains are evaluated from their start.
+    fn receiver(&self, (file, mut row): Id) -> Ty {
+        let exprs = &self.files[file].facts["exprs"];
+        let mut chain = vec![row];
+        while !self.types.borrow().contains_key(&(file, row)) {
+            let entry = &exprs[row];
+            let nested = [
+                "M", "F", "C", "?", "W", "I", "R", "E", "#", "A", "B", "V", "<", "D",
+            ];
+            let next = number(&entry[1]);
+            // Rows only refer to earlier rows.
+            if !nested.contains(&text(&entry[0])) || next >= row {
+                break;
+            }
+            row = next;
+            chain.push(row);
+        }
+        chain
+            .into_iter()
+            .rev()
+            .fold(Ty::Unknown, |_, row| self.ty((file, row)))
+    }
+
+    fn compute(&self, (file, row): Id) -> Option<Ty> {
+        let facts = self.files[file].facts;
+        let row = &facts["exprs"][row];
+        let at = |i: usize| self.ty((file, number(&row[i])));
+        let list = |i: usize| {
+            rows(&row[i])
+                .map(|r| self.ty((file, number(r))))
+                .collect::<Vec<_>>()
+        };
+        Some(match text(&row[0]) {
+            // Path in a type position.
+            "T" => {
+                let res = self.path((file, number(&row[1])), text(&row[2]), Space::Types, 0);
+                self.typed(res?, list(3))?
+            }
+            "X" => Ty::Ext(text(&row[1]).to_owned(), list(2)),
+            "(" => Ty::Tuple(list(1)),
+            "K" => Ty::Fn(list(1), Box::new(at(2))),
+            "+" => {
+                let own: Vec<_> = list(1).into_iter().filter(|t| *t != Ty::Unknown).collect();
+                match <[Ty; 1]>::try_from(own) {
+                    Ok([only]) => only,
+                    Err(own) => Ty::Bounds(own),
+                }
+            }
+            // Path in a value position.
+            "P" => match self.path((file, number(&row[1])), text(&row[2]), Space::Values, 0)? {
+                Res::Def(id) => match text(&self.def(id)["k"]) {
+                    "fn" => self.signature(id, &Binding::default()),
+                    "const" => self.ty((id.0, number(&self.def(id)["t"]))),
+                    _ => Ty::Own(id, vec![]),
+                },
+                Res::Variant(id, _) => Ty::Own(id, vec![]),
+                _ => return None,
+            },
+            // Name behind an explicit type, `<T as Trait>::Name`.
+            "Q" => {
+                let via = (row[3] != 0).then(|| at(3));
+                match self.associated(&at(1), via.as_ref(), text(&row[2])) {
+                    Some(ty) => ty,
+                    None => {
+                        let method = self.qualified(&at(1), via.as_ref(), text(&row[2]), file)?;
+                        self.signature(method.def, &method.binding)
+                    }
+                }
+            }
+            "C" => self.called((file, number(&row[1])), at(2))?,
+            "M" => self.returned(&at(1), text(&row[2]), (&at(3), &at(4)), file)?,
+            "F" => self.field(&at(1), text(&row[2]))?,
+            "V" => {
+                let scope = (file, number(&row[2]));
+                self.payload(at(1), scope, text(&row[3]), text(&row[4]))?
+            }
+            "#" => match self.pointee(at(1)) {
+                Ty::Tuple(types) => types.into_iter().nth(number(&row[2]))?,
+                _ => return None,
+            },
+            "?" => match at(1) {
+                Ty::Ext(name, args) if matches!(name.as_str(), "Option" | "Result") => {
+                    args.into_iter().next()?
+                }
+                _ => return None,
+            },
+            // An async function already has the type of its output.
+            "W" => {
+                let ty = self.pointee(at(1));
+                let bounds = [vec![ty.clone()], self.bounds(&ty)].concat();
+                let output = bounds.into_iter().find_map(|bound| match bound {
+                    Ty::Ext(name, args) if name == "Future" => args.into_iter().next(),
+                    _ => None,
+                });
+                output.unwrap_or(ty)
+            }
+            "I" => match self.pointee(at(1)) {
+                Ty::Ext(name, args) => known::index(&name, args)?,
+                own => self.associated(&own, Some(&Ty::Ext("Index".into(), vec![])), "Output")?,
+            },
+            "R" => match self.pointee(at(1)) {
+                Ty::Ext(name, args) => known::slice(&name, args)?,
+                own => self.associated(&own, Some(&Ty::Ext("Index".into(), vec![])), "Output")?,
+            },
+            // The second `*` reaches the target of a pointer behind `&self`.
+            "D" => match (at(1), number(&row[2])) {
+                (Ty::Ext(name, args), _) if name == "*" => args.into_iter().next()?,
+                (ty, 1) => ty,
+                (ty, _) => self.deref(&ty).unwrap_or(ty),
+            },
+            "<" => known::collected(at(1), at(2)),
+            "E" => self.element(at(1))?,
+            // Parameter `n` of a closure passed to a method or a function.
+            "A" => {
+                let (n, name) = (number(&row[4]), text(&row[2]));
+                let mut receiver = Some(at(1));
+                for _ in 0..MAX_DEPTH {
+                    let ty = receiver?;
+                    if let Some(method) = self.function(&ty, name, file).ok()? {
+                        return self.parameter(&method, number(&row[3]), n);
+                    }
+                    let ty = self.iterated(ty);
+                    if let Ty::Ext(kind, args) = &ty {
+                        if let Some(ty) = known::closure(kind, args, name, n, &at(5)) {
+                            return Some(ty);
+                        }
+                    }
+                    receiver = self.deref(&ty);
+                }
                 return None;
             }
-            let (module, target, item) = target(files, path, name)?;
-            let node = lookup(files, names, module, target, item, 0)?;
-            (node["filePath"] != path).then(|| Hit::imported(node))
+            "B" => {
+                let method = self.callee((file, number(&row[1])))?;
+                self.parameter(&method, number(&row[2]), number(&row[3]))?
+            }
+            "=" => known::fill(at(1), &at(2)),
+            // Branches agree unless one of them is a trait object.
+            "|" => list(1).into_iter().find(|t| *t != Ty::Unknown)?,
+            _ => return None,
+        })
+    }
+
+    fn typed(&self, res: Res, args: Vec<Ty>) -> Option<Ty> {
+        match res {
+            Res::Def(id) if self.def(id)["k"] == "alias" => {
+                let binding = self.arguments(id, &args);
+                Some(binding.apply(self.declared_type(id)?))
+            }
+            Res::Def(id) => match self.declared_type(id)? {
+                Ty::Own(id, _) => Some(Ty::Own(id, args)),
+                ty => Some(ty),
+            },
+            Res::Type(ty) => Some(ty),
+            Res::External(path) => Some(Ty::Ext(known::name(&path), args)),
+            Res::Variant(id, _) => Some(Ty::Own(id, args)),
+            Res::Module(_) => None,
         }
-        "calls" if !name.is_empty() && name.chars().all(word) => {
-            let node = called(files, names, path, file, name, site["line"].as_u64()?)?;
-            // Scope and imports select the target. Ranking supplies the
-            // reference resolver's metadata when it agrees.
-            let candidates: Vec<_> = names
-                .get(name)
-                .into_iter()
-                .flatten()
-                .copied()
-                .filter(|n| reachable(files, path, site, n))
-                .collect();
-            match ranking::choose(path, "rust", site, &candidates) {
-                Some((best, confidence)) if best["id"] == node["id"] => Some(Hit {
-                    node,
-                    strategy: "exact-match",
-                    confidence,
-                }),
-                _ if node["filePath"] != path => Some(Hit::imported(node)),
-                _ => None,
+    }
+
+    /// Bind the generic parameters of a definition to explicit arguments.
+    fn arguments(&self, id: Id, args: &[Ty]) -> Binding {
+        let scope = (id.0, number(&self.def(id)["s"]));
+        let names = rows(&self.scope(scope)["gen"]).map(|g| text(&g[0]).to_owned());
+        Binding(
+            names
+                .zip(args.iter().cloned())
+                .map(|(name, ty)| (scope, name, ty))
+                .collect(),
+        )
+    }
+
+    fn signature(&self, id: Id, binding: &Binding) -> Ty {
+        let def = self.def(id);
+        let row = |r: &Value| binding.apply(self.ty((id.0, number(r))));
+        Ty::Fn(rows(&def["a"]).map(row).collect(), Box::new(row(&def["r"])))
+    }
+
+    fn result(&self, method: &Method) -> Ty {
+        let def = self.def(method.def);
+        method
+            .binding
+            .apply(self.ty((method.def.0, number(&def["r"]))))
+    }
+
+    /// Function that a path row names, if it is one of the project.
+    fn callee(&self, (file, row): Id) -> Option<Method> {
+        let facts = self.files[file].facts;
+        let row = &facts["exprs"][row];
+        let at = |i: usize| self.ty((file, number(&row[i])));
+        match text(&row[0]) {
+            "P" => {
+                let (scope, path) = ((file, number(&row[1])), text(&row[2]));
+                // `Type::name` binds the parameters of the impl.
+                if let Some((owner, name)) = path.rsplit_once("::") {
+                    let owner = self.path(scope, owner, Space::Types, 0);
+                    let owner = match owner {
+                        Some(Res::Def(id)) => self.declared_type(id),
+                        Some(Res::Type(ty)) => Some(ty),
+                        _ => None,
+                    };
+                    if let Some(owner) = owner {
+                        return self.function(&owner, name, file).ok()?;
+                    }
+                }
+                match self.path(scope, path, Space::Values, 0)? {
+                    Res::Def(def) if self.def(def)["k"] == "fn" => Some(Method {
+                        def,
+                        binding: Binding::default(),
+                        foreign: false,
+                        general: false,
+                    }),
+                    _ => None,
+                }
+            }
+            "Q" => {
+                let via = (row[3] != 0).then(|| at(3));
+                self.qualified(&at(1), via.as_ref(), text(&row[2]), file)
+            }
+            _ => None,
+        }
+    }
+
+    /// `Trait::name(value)` means the implementation for the type of `value`.
+    fn invoked(&self, callee: Id, first: Id) -> Option<Method> {
+        let method = self.callee(callee)?;
+        let row = &self.files[callee.0].facts["exprs"][callee.1];
+        let Some((owner, name)) = text(&row[2]).rsplit_once("::").filter(|_| row[0] == "P") else {
+            return Some(method);
+        };
+        match self.path((callee.0, number(&row[1])), owner, Space::Types, 0) {
+            Some(Res::Def(id)) if self.def(id)["k"] == "trait" => {
+                match self.pointee(self.receiver(first)) {
+                    Ty::Unknown => None,
+                    ty => self.qualified(&ty, Some(&Ty::Own(id, vec![])), name, callee.0),
+                }
+            }
+            _ => Some(method),
+        }
+    }
+
+    fn called(&self, callee: Id, first: Ty) -> Option<Ty> {
+        if let Some(method) = self.callee(callee) {
+            return Some(self.result(&method));
+        }
+        let facts = self.files[callee.0].facts;
+        let row = &facts["exprs"][callee.1];
+        let external = match text(&row[0]) {
+            "P" => {
+                let scope = (callee.0, number(&row[1]));
+                match self.path(scope, text(&row[2]), Space::Values, 0) {
+                    Some(Res::External(path)) => known::constructed(&path, vec![], first),
+                    Some(Res::Variant(id, _)) => return Some(Ty::Own(id, vec![])),
+                    Some(Res::Def(id)) if self.def(id)["k"] == "struct" => {
+                        return Some(Ty::Own(id, vec![]))
+                    }
+                    Some(_) => None,
+                    None => {
+                        // A derived constructor has no declaration to find.
+                        let (owner, name) = text(&row[2]).rsplit_once("::")?;
+                        let owner = self.path(scope, owner, Space::Types, 0)?;
+                        return self
+                            .typed(owner, vec![])
+                            .filter(|_| known::makes_self(name));
+                    }
+                }
+            }
+            "Q" => match self.ty((callee.0, number(&row[1]))) {
+                Ty::Ext(kind, args) => {
+                    known::constructed(&format!("std::{kind}::{}", text(&row[2])), args, first)
+                }
+                own => return known::makes_self(text(&row[2])).then_some(own),
+            },
+            _ => None,
+        };
+        external.or_else(|| match self.bounded(self.ty(callee)) {
+            Ty::Fn(_, result) => Some(*result),
+            _ => None,
+        })
+    }
+
+    /// Replace a parameter that is bounded by `Fn(A) -> B` with that type.
+    fn bounded(&self, ty: Ty) -> Ty {
+        let ty = self.pointee(ty);
+        match &ty {
+            Ty::Param(..) => {
+                let mut bounds = self.bounds(&ty).into_iter();
+                bounds.find(|b| matches!(b, Ty::Fn(..))).unwrap_or(ty)
+            }
+            _ => ty,
+        }
+    }
+
+    fn parameter(&self, method: &Method, position: usize, n: usize) -> Option<Ty> {
+        let def = self.def(method.def);
+        let row = number(def["a"].get(position)?);
+        match self.bounded(self.ty((method.def.0, row))) {
+            Ty::Fn(types, _) => Some(method.binding.apply(types.into_iter().nth(n)?)),
+            _ => None,
+        }
+    }
+
+    fn bounds(&self, ty: &Ty) -> Vec<Ty> {
+        match ty {
+            Ty::Param(scope, name) if name == "Self" => {
+                let row = number(&self.scope(*scope)["trait"]);
+                vec![Ty::Own((scope.0, row), vec![])]
+            }
+            Ty::Param(scope, name) => rows(&self.scope(*scope)["gen"])
+                .filter(|g| g[0] == name.as_str())
+                .flat_map(|g| rows(&g[1]))
+                .map(|row| self.ty((scope.0, number(row))))
+                .collect(),
+            Ty::Bounds(types) => types.clone(),
+            _ => vec![],
+        }
+    }
+
+    // Members
+
+    fn impl_type(&self, (file, row): Id) -> Ty {
+        self.ty((file, number(&self.files[file].facts["impls"][row]["t"])))
+    }
+
+    fn impl_trait(&self, (file, row): Id) -> Ty {
+        self.ty((file, number(&self.files[file].facts["impls"][row]["r"])))
+    }
+
+    /// Associated type of an impl, or of the bounds of a parameter.
+    fn associated(&self, ty: &Ty, via: Option<&Ty>, name: &str) -> Option<Ty> {
+        let mut found = Vec::new();
+        for &id in &self.trait_impls {
+            let item = &self.files[id.0].facts["impls"][id.1];
+            let Some(row) = item["as"][name].as_u64() else {
+                continue;
+            };
+            let mut binding = Binding::default();
+            let own = self.impl_type(id);
+            if matches!(own, Ty::Param(..)) || !binding.unify(&own, ty) {
+                continue;
+            }
+            if via.is_some_and(|via| !Binding::default().unify(&self.impl_trait(id), via)) {
+                continue;
+            }
+            let ty = binding.apply(self.ty((id.0, row as usize)));
+            if !found.contains(&ty) {
+                found.push(ty);
             }
         }
-        _ => None,
+        unique(found.into_iter())
+    }
+
+    /// Method of a trait or of one of its supertraits.
+    fn trait_function(&self, id: Id, name: &str, own: &Ty, depth: usize) -> Option<Method> {
+        let def = self.def(id);
+        if def["k"] != "trait" || depth > MAX_DEPTH {
+            return None;
+        }
+        let mut functions = rows(&def["fns"]).map(|f| (id.0, number(f)));
+        if let Some(def) = functions.find(|&f| self.def(f)["n"] == name) {
+            let scope = (id.0, number(&self.def(id)["s"]));
+            return Some(Method {
+                def,
+                binding: Binding(vec![(scope, "Self".into(), own.clone())]),
+                foreign: false,
+                general: false,
+            });
+        }
+        let supers = rows(&def["sup"]).filter_map(|row| match self.ty((id.0, number(row))) {
+            Ty::Own(id, _) => self.trait_function(id, name, own, depth + 1),
+            _ => None,
+        });
+        let mut supers: Vec<_> = supers.collect();
+        supers.dedup_by_key(|m| m.def);
+        unique(supers.into_iter())
+    }
+
+    /// Collect the traits that a scope declares, imports or gets from a glob.
+    fn gather(&self, scope: Id, seen: &mut HashSet<Id>, traits: &mut HashSet<Id>) {
+        if !seen.insert(scope) {
+            return;
+        }
+        let entry = self.scope(scope);
+        let imported = rows(&entry["use"]).filter_map(|u| {
+            match self.path(scope, text(&u[1]), Space::Types, 1)? {
+                Res::Def(id) => Some(id),
+                _ => None,
+            }
+        });
+        let declared = rows(&entry["def"]).map(|d| (scope.0, number(d)));
+        traits.extend(
+            declared
+                .chain(imported)
+                .filter(|&id| self.def(id)["k"] == "trait"),
+        );
+        for glob in rows(&entry["glob"]) {
+            if let Some(Res::Module(module)) = self.path(scope, text(&glob[0]), Space::Types, 1) {
+                self.gather(module, seen, traits);
+            }
+        }
+    }
+
+    /// Associated function of exactly this type that code in a file can name.
+    /// An error means several match.
+    fn function(&self, ty: &Ty, name: &str, from: usize) -> Result<Option<Method>, ()> {
+        let one = |mut list: Vec<Method>| match list.len() {
+            0 => Ok(None),
+            1 => Ok(list.pop()),
+            _ => Err(()),
+        };
+        if matches!(ty, Ty::Unknown) {
+            return Ok(None);
+        }
+        if matches!(ty, Ty::Ext(kind, _) if known::inherent(kind, name)) {
+            return Ok(None);
+        }
+        let (mut inherent, mut implemented, mut blanket) = (vec![], vec![], vec![]);
+        for &(id, def) in self.functions.get(name).into_iter().flatten() {
+            let item = &self.files[id.0].facts["impls"][id.1];
+            let own = self.impl_type(id);
+            let mut binding = Binding::default();
+            if !binding.unify(&own, ty) {
+                continue;
+            }
+            let foreign = match self.impl_trait(id) {
+                Ty::Own(id, _) if !self.traits[from].contains(&id) => continue,
+                Ty::Own(..) => false,
+                _ => item["r"] != 0,
+            };
+            let general = matches!(own, Ty::Param(..));
+            if general && !self.satisfies(&own, ty) {
+                continue;
+            }
+            let method = Method {
+                def,
+                binding,
+                foreign,
+                general,
+            };
+            if item["r"] == 0 {
+                inherent.push(method);
+            } else if general {
+                blanket.push(method);
+            } else {
+                implemented.push(method);
+            }
+        }
+        if !inherent.is_empty() {
+            return one(inherent);
+        }
+        if let Ty::Own(id, _) = ty {
+            if let Some(method) = self.trait_function(*id, name, ty, 0) {
+                return Ok(Some(method));
+            }
+        }
+        if matches!(ty, Ty::Param(..) | Ty::Bounds(_)) {
+            let mut found = Vec::<Method>::new();
+            for bound in self.bounds(ty) {
+                if let Ty::Own(id, _) = bound {
+                    if let Some(method) = self.trait_function(id, name, ty, 0) {
+                        if found.iter().all(|m| m.def != method.def) {
+                            found.push(method);
+                        }
+                    }
+                }
+            }
+            if !found.is_empty() {
+                return one(found);
+            }
+        }
+        if !implemented.is_empty() {
+            return one(implemented);
+        }
+        // Default methods of the traits that this type implements.
+        for &(id, def) in self.declared.get(name).into_iter().flatten() {
+            if self.def(def)["body"] != true || !self.traits[from].contains(&id) {
+                continue;
+            }
+            let own = self.trait_impls.iter().filter_map(|&item| {
+                let own = self.impl_type(item);
+                let applies = matches!(self.impl_trait(item), Ty::Own(own, _) if own == id)
+                    && Binding::default().unify(&own, ty)
+                    && (!matches!(own, Ty::Param(..)) || self.satisfies(&own, ty));
+                applies.then_some(matches!(own, Ty::Param(..)))
+            });
+            if let Some(general) = own.min() {
+                let scope = (id.0, number(&self.def(id)["s"]));
+                let binding = Binding(vec![(scope, "Self".into(), ty.clone())]);
+                let list = if general {
+                    &mut blanket
+                } else {
+                    &mut implemented
+                };
+                list.push(Method {
+                    def,
+                    binding,
+                    foreign: false,
+                    general,
+                });
+            }
+        }
+        one(if implemented.is_empty() {
+            blanket
+        } else {
+            implemented
+        })
+    }
+
+    /// Whether a type can stand for the parameter of a blanket impl. Traits of
+    /// other crates are assumed to be implemented.
+    fn satisfies(&self, parameter: &Ty, ty: &Ty) -> bool {
+        self.bounds(parameter).into_iter().all(|bound| match bound {
+            Ty::Own(id, _) => self.implements(ty, id, 0),
+            _ => true,
+        })
+    }
+
+    fn implements(&self, ty: &Ty, id: Id, depth: usize) -> bool {
+        let inherits = |bound: &Ty| {
+            matches!(bound, Ty::Own(own, _) if *own == id || depth < MAX_DEPTH
+            && rows(&self.def(*own)["sup"]).any(|row| {
+                let parent = self.ty((own.0, number(row)));
+                matches!(parent, Ty::Own(..)) && self.implements(&parent, id, depth + 1)
+            }))
+        };
+        inherits(ty)
+            || self.bounds(ty).iter().any(inherits)
+            || self.trait_impls.iter().any(|&item| {
+                let own = self.impl_type(item);
+                !matches!(own, Ty::Param(..))
+                    && matches!(self.impl_trait(item), Ty::Own(own, _) if own == id)
+                    && Binding::default().unify(&own, ty)
+            })
+    }
+
+    fn qualified(&self, ty: &Ty, via: Option<&Ty>, name: &str, from: usize) -> Option<Method> {
+        let Some(via) = via else {
+            return self.function(ty, name, from).ok()?;
+        };
+        let matches = self
+            .functions
+            .get(name)
+            .into_iter()
+            .flatten()
+            .filter_map(|&(id, def)| {
+                let mut binding = Binding::default();
+                let own = self.impl_type(id);
+                let found = !matches!(ty, Ty::Unknown | Ty::Param(..))
+                    && binding.unify(&own, ty)
+                    && Binding::default().unify(&self.impl_trait(id), via);
+                found.then_some(Method {
+                    def,
+                    binding,
+                    foreign: false,
+                    general: false,
+                })
+            });
+        let matches: Vec<_> = matches.collect();
+        match (matches.is_empty(), via) {
+            (false, _) => unique(matches.into_iter()),
+            (true, Ty::Own(id, _)) => self.trait_function(*id, name, ty, 0),
+            _ => None,
+        }
+    }
+
+    /// Target of `*value` for smart pointers and `Deref` impls.
+    fn deref(&self, ty: &Ty) -> Option<Ty> {
+        match ty {
+            Ty::Ext(name, args) if known::pointer(name) => args.first().cloned(),
+            Ty::Own(..) => self.associated(ty, Some(&Ty::Ext("Deref".into(), vec![])), "Target"),
+            _ => None,
+        }
+    }
+
+    fn pointee(&self, mut ty: Ty) -> Ty {
+        while let Ty::Ext(name, args) = &mut ty {
+            if !known::pointer(name) || args.is_empty() {
+                break;
+            }
+            ty = args.swap_remove(0);
+        }
+        ty
+    }
+
+    fn method(&self, receiver: &Ty, name: &str, from: usize) -> Option<Method> {
+        let mut ty = receiver.clone();
+        let mut general = None;
+        for step in 0..8 {
+            if let Some(method) = self.function(&ty, name, from).ok()? {
+                let pointer = matches!(&ty, Ty::Ext(name, _) if known::pointer(name));
+                if self.def(method.def)["self"] != true {
+                    return None;
+                }
+                if !(method.general && pointer) {
+                    // Box and friends implement most foreign traits themselves.
+                    return (step == 0 || !method.foreign).then_some(method);
+                }
+                // The target of a pointer usually has the method that is meant.
+                general.get_or_insert(method);
+            }
+            if let Ty::Ext(kind, args) = &ty {
+                if known::method(kind, args, name, &Ty::Unknown, &Ty::Unknown).is_some() {
+                    return None;
+                }
+            }
+            match self.deref(&ty) {
+                Some(target) => ty = target,
+                None => break,
+            }
+        }
+        general
+    }
+
+    /// View a project type that implements Iterator as one.
+    fn iterated(&self, ty: Ty) -> Ty {
+        let iterator = Ty::Ext("Iterator".into(), vec![]);
+        match &ty {
+            Ty::Own(..) => match self.associated(&ty, Some(&iterator), "Item") {
+                Some(item) => Ty::Ext("Iterator".into(), vec![item]),
+                None => ty,
+            },
+            Ty::Param(..) | Ty::Bounds(_) => {
+                let mut bounds = self.bounds(&ty).into_iter();
+                bounds.find(|b| matches!(b, Ty::Ext(..))).unwrap_or(ty)
+            }
+            _ => ty,
+        }
+    }
+
+    fn returned(&self, receiver: &Ty, name: &str, args: (&Ty, &Ty), from: usize) -> Option<Ty> {
+        if let Some(method) = self.method(receiver, name, from) {
+            return Some(self.result(&method));
+        }
+        let (first, turbofish) = args;
+        let mut ty = receiver.clone();
+        for _ in 0..8 {
+            // A project method that is ambiguous or not callable has no type.
+            if self.function(&ty, name, from).ok()?.is_some() {
+                return None;
+            }
+            ty = self.iterated(ty);
+            match &ty {
+                Ty::Ext(kind, args) => {
+                    if let Some(result) = known::method(kind, args, name, first, turbofish) {
+                        return Some(result);
+                    }
+                }
+                Ty::Own(..) | Ty::Param(..) if matches!(name, "clone" | "to_owned") => {
+                    return Some(ty)
+                }
+                _ => {}
+            }
+            ty = self.deref(&ty)?;
+        }
+        None
+    }
+
+    fn field(&self, owner: &Ty, name: &str) -> Option<Ty> {
+        let mut ty = owner.clone();
+        for _ in 0..8 {
+            match &ty {
+                Ty::Own(id, args) => {
+                    if let Some(row) = self.def(*id)["f"][name].as_u64() {
+                        let field = self.ty((id.0, row as usize));
+                        return Some(self.arguments(*id, args).apply(field));
+                    }
+                }
+                Ty::Tuple(types) => return types.get(name.parse::<usize>().ok()?).cloned(),
+                _ => {}
+            }
+            ty = self.deref(&ty)?;
+        }
+        None
+    }
+
+    /// Type of a field that a pattern such as `Some(x)` or `Kind::A { x }` binds.
+    fn payload(&self, value: Ty, scope: Id, path: &str, field: &str) -> Option<Ty> {
+        let value = self.pointee(value);
+        let res = self
+            .path(scope, path, Space::Values, 0)
+            .or_else(|| self.path(scope, path, Space::Types, 0))?;
+        let (id, fields) = match res {
+            Res::External(path) => {
+                let Ty::Ext(kind, args) = value else {
+                    return None;
+                };
+                return known::payload(&kind, args, path.rsplit("::").next()?);
+            }
+            Res::Variant(id, name) => (id, &self.def(id)["v"][name.as_str()]["f"]),
+            res => match self.typed(res, vec![])? {
+                Ty::Own(id, _) => (id, &self.def(id)["f"]),
+                _ => return None,
+            },
+        };
+        let args = match value {
+            Ty::Own(own, args) if own == id => args,
+            _ => vec![],
+        };
+        let field = self.ty((id.0, fields[field].as_u64()? as usize));
+        Some(self.arguments(id, &args).apply(field))
+    }
+
+    fn element(&self, ty: Ty) -> Option<Ty> {
+        let ty = self.iterated(self.pointee(ty));
+        match ty {
+            Ty::Ext(name, args) => known::element(&name, args),
+            own => self.associated(&own, None, "Item"),
+        }
+    }
+
+    // Sites
+
+    fn node(&self, file: usize, line: &Value, name: &str) -> Option<&'a Value> {
+        let key = (line[0].as_u64()?, line[1].as_u64()?, name);
+        self.files[file].nodes.get(&key).copied()
+    }
+
+    fn definition(&self, id: Id) -> Option<&'a Value> {
+        let def = self.def(id);
+        let node = self.node(id.0, &def["l"], text(&def["n"]));
+        node.filter(|_| !self.twins.contains(&id))
+    }
+
+    fn denoted(&self, res: Res) -> Option<&'a Value> {
+        match res {
+            Res::Def(id) | Res::Type(Ty::Own(id, _)) => self.definition(id),
+            Res::Variant(id, _) if self.twins.contains(&id) => None,
+            Res::Variant(id, name) => {
+                self.node(id.0, &self.def(id)["v"][name.as_str()]["l"], &name)
+            }
+            _ => None,
+        }
+    }
+
+    /// Declaration that a site names.
+    fn target(&self, file: usize, row: usize) -> Option<&'a Value> {
+        let facts = self.files[file].facts;
+        let entry = &facts["exprs"][row];
+        let scope = (file, number(&entry[1]));
+        let path = |space| {
+            let path = text(&entry[2]);
+            // `Self::Item` has no node of its own, whatever type it stands for.
+            self.path(scope, path, space, 0)
+                .filter(|res| path == "Self" || !matches!(res, Res::Type(_)))
+        };
+        match text(&entry[0]) {
+            "T" => self.denoted(path(Space::Types)?),
+            "P" => self.denoted(path(Space::Values)?),
+            "C" => {
+                let callee = (file, number(&entry[1]));
+                match self.invoked(callee, (file, number(&entry[2]))) {
+                    Some(method) => self.definition(method.def),
+                    // A constructor, or a trait function of an unknown type.
+                    None if self.callee(callee).is_none() => self.target(file, callee.1),
+                    None => None,
+                }
+            }
+            // An import can bind a type and a value of one name.
+            "U" => {
+                let found =
+                    [Space::Types, Space::Values].map(|s| path(s).and_then(|r| self.denoted(r)));
+                match found {
+                    [Some(a), Some(b)] if a["id"] != b["id"] => None,
+                    [a, b] => a.or(b),
+                }
+            }
+            "Q" => self.definition(self.callee((file, row))?.def),
+            "M" => {
+                let (row, name) = (number(&entry[1]), text(&entry[2]));
+                // References are transparent. If a trait is also implemented for
+                // `&T`, a pattern or closure parameter can mean either method. For
+                // `&mut T` this also depends on how the method takes `self`.
+                let op = text(&facts["exprs"][row][0]);
+                let declared = !matches!(op, "A" | "B" | "E" | "V" | "#");
+                let method = self.method(&self.receiver((file, row)), name, file)?;
+                let place = &facts["exprs"][row];
+                let written = ["T", "X", "+"].contains(&text(&place[0]));
+                let exclusive = rows(place).last().is_some_and(|mark| mark == true);
+                let direct = self.def(method.def)["mut"] == true || written && !exclusive;
+                let unclear = |id: Id| {
+                    let mutable = self.files[id.0].facts["impls"][id.1]["mut"].as_bool();
+                    mutable.is_some_and(|mutable| if mutable { !direct } else { !declared })
+                };
+                let traits = self.declared.get(name).into_iter().flatten().map(|t| t.0);
+                let traits: Vec<_> = traits.collect();
+                let of_trait = |id: Id| matches!(self.impl_trait(id), Ty::Own(own, _) if traits.contains(&own));
+                if self
+                    .functions
+                    .get(name)
+                    .into_iter()
+                    .flatten()
+                    .any(|f| unclear(f.0))
+                    || !traits.is_empty()
+                        && self
+                            .trait_impls
+                            .iter()
+                            .any(|&id| unclear(id) && of_trait(id))
+                {
+                    return None;
+                }
+                self.definition(method.def)
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn resolve(
+        &self,
+        files: &'a Files,
+        names: &Names<'a>,
+        path: &str,
+        site: &Value,
+    ) -> Option<Hit<'a>> {
+        let node = self.target(*self.paths.get(path)?, site["rust"].as_u64()? as usize)?;
+        let kind = node["kind"].as_str()?;
+        let name = site["referenceName"].as_str()?;
+        let fits = match site["referenceKind"].as_str()? {
+            "function_ref" => matches!(kind, "function" | "method"),
+            "calls" => kind != "variable",
+            _ => true,
+        };
+        if !fits {
+            return None;
+        }
+        if site["referenceKind"] == "imports" {
+            return Some(Hit::imported(node));
+        }
+        if site["referenceKind"] == "function_ref" {
+            return Some(Hit {
+                node,
+                strategy: "function-ref",
+                confidence: 0.95,
+            });
+        }
+        if name.contains("::") {
+            return Some(Hit::qualified(node));
+        }
+        if kind == "method" {
+            return Some(Hit {
+                node,
+                strategy: "instance-method",
+                confidence: 0.9,
+            });
+        }
+        // Scope and imports select the target. Ranking supplies the reference
+        // resolver's metadata when it agrees.
+        let pool = names.get(name).into_iter().flatten().copied();
+        let candidates: Vec<_> = pool.filter(|n| reachable(files, path, site, n)).collect();
+        Some(match ranking::choose(path, "rust", site, &candidates) {
+            Some((best, confidence)) if best["id"] == node["id"] => Hit {
+                node,
+                strategy: "exact-match",
+                confidence,
+            },
+            _ if node["filePath"] != path => Hit::imported(node),
+            _ => Hit {
+                node,
+                strategy: "exact-match",
+                confidence: 0.9,
+            },
+        })
+    }
+}
+
+impl Binding {
+    /// Match an impl type against a concrete one. Unknown parts always match.
+    fn unify(&mut self, own: &Ty, ty: &Ty) -> bool {
+        let all = |binding: &mut Self, own: &[Ty], ty: &[Ty]| {
+            own.iter().zip(ty).all(|(own, ty)| binding.unify(own, ty))
+        };
+        match (own, ty) {
+            (Ty::Param(scope, name), _) => {
+                self.0.push((*scope, name.clone(), ty.clone()));
+                true
+            }
+            (Ty::Unknown, _) => false,
+            (_, Ty::Unknown | Ty::Param(..)) => !self.0.is_empty() || matches!(ty, Ty::Unknown),
+            (Ty::Own(a, own), Ty::Own(b, ty)) => a == b && all(self, own, ty),
+            (Ty::Ext(a, own), Ty::Ext(b, ty)) => a == b && all(self, own, ty),
+            (Ty::Tuple(own), Ty::Tuple(ty)) => own.len() == ty.len() && all(self, own, ty),
+            _ => own == ty,
+        }
+    }
+
+    /// Parameters of a callee mean nothing to its caller unless they are bound.
+    fn apply(&self, ty: Ty) -> Ty {
+        let all = |types: Vec<Ty>| types.into_iter().map(|t| self.apply(t)).collect();
+        match ty {
+            Ty::Param(scope, name) => {
+                let mut bound = self.0.iter().filter(|(s, n, _)| *s == scope && *n == name);
+                bound.next().map_or(Ty::Unknown, |(_, _, ty)| ty.clone())
+            }
+            Ty::Own(id, args) => Ty::Own(id, all(args)),
+            Ty::Ext(name, args) => Ty::Ext(name, all(args)),
+            Ty::Tuple(types) => Ty::Tuple(all(types)),
+            Ty::Fn(types, result) => Ty::Fn(all(types), Box::new(self.apply(*result))),
+            Ty::Bounds(types) => Ty::Bounds(all(types)),
+            Ty::Unknown => ty,
+        }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    const USE: &str = "use crate::math::twice;";
-
-    fn node(path: &str, kind: &str, qualified: &str, start: u64, end: u64) -> Value {
-        json!({"id":format!("{path}:{qualified}:{start}"), "kind":kind, "language":"rust",
-               "name":qualified.rsplit("::").next(), "qualifiedName":qualified,
-               "filePath":path, "startLine":start, "endLine":end,
-               "startColumn":0, "endColumn":1})
-    }
-
-    fn function(path: &str, name: &str) -> Value {
-        node(path, "function", name, 10, 12)
-    }
-
-    fn file(nodes: Vec<Value>) -> Value {
-        json!({"nodes":nodes, "unresolvedReferences":[]})
-    }
-
-    /// Add a `use` node and one reference per (full path, text at its position).
-    fn add_use(file: &mut Value, line: u64, column: u64, text: &str, paths: &[(&str, &str)]) {
-        let place = |at: usize| {
-            let before = &text[..at];
-            let row = before.matches('\n').count() as u64;
-            let start = before.rfind('\n').map_or(0, |n| n + 1);
-            let units = before[start..].encode_utf16().count() as u64;
-            (line + row, if row == 0 { column + units } else { units })
-        };
-        let (end_line, end_column) = place(text.len());
-        file["nodes"].as_array_mut().unwrap().push(json!({
-            "id":format!("use:{line}:{column}"), "kind":"import", "name":"crate",
-            "qualifiedName":"crate", "signature":text, "startLine":line, "startColumn":column,
-            "endLine":end_line, "endColumn":end_column
-        }));
-        let references = file["unresolvedReferences"].as_array_mut().unwrap();
-        references.push(json!({"referenceKind":"imports", "referenceName":"crate",
-                               "line":line, "column":column}));
-        for (full, written) in paths {
-            let (line, column) = place(text.find(written).unwrap());
-            references.push(json!({"referenceKind":"imports", "referenceName":full,
-                                   "line":line, "column":column}));
-        }
-    }
-
-    fn with_use(text: &str, paths: &[(&str, &str)]) -> Value {
-        let mut result = file(vec![]);
-        add_use(&mut result, 1, 0, text, paths);
-        result
-    }
-
-    fn simple_use(full: &str) -> Value {
-        with_use(&format!("use {full};"), &[(full, full)])
-    }
-
-    fn project(entries: Vec<(&str, Value)>) -> Files {
-        entries
-            .into_iter()
-            .map(|(path, file)| (path.to_owned(), file))
-            .collect()
-    }
-
-    fn index(files: &Files) -> Names<'_> {
-        let mut names = Names::new();
-        for node in files.values().flat_map(nodes) {
-            if node["kind"] != "import" {
-                let name = node["name"].as_str().unwrap();
-                names.entry(name).or_default().push(node);
-            }
-        }
-        names
-    }
-
-    fn at(files: &Files, path: &str, site: &Value) -> Option<Value> {
-        resolve(files, &index(files), path, &files[path], site)
-            .map(|hit| json!([hit.node["id"], hit.strategy, hit.confidence]))
-    }
-
-    fn call(files: &Files, path: &str, name: &str, line: u64) -> Option<Value> {
-        let site = json!({"fromNodeId":"caller", "referenceKind":"calls",
-                          "referenceName":name, "line":line, "column":4});
-        at(files, path, &site)
-    }
-
-    /// Outcomes of every import reference in a file, in order.
-    fn imports(files: &Files, path: &str) -> Vec<Option<Value>> {
-        files[path]["unresolvedReferences"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|site| at(files, path, site))
-            .collect()
-    }
-
-    #[test]
-    fn explicit_use_links_the_import_and_the_call() {
-        let mut files = project(vec![
-            (
-                "src/lib.rs",
-                with_use(USE, &[("crate::math::twice", "crate::math")]),
-            ),
-            ("src/math.rs", file(vec![function("src/math.rs", "twice")])),
-        ]);
-        let id = "src/math.rs:twice:10";
-        assert_eq!(
-            call(&files, "src/lib.rs", "twice", 4),
-            Some(json!([id, "exact-match", 0.9]))
-        );
-        let linked = Some(json!([id, "import", 0.9]));
-        assert_eq!(imports(&files, "src/lib.rs"), [None, linked]);
-        // An unrelated declaration must not take over a missing module.
-        let math = files.remove("src/math.rs").unwrap();
-        files.insert("src/other.rs".into(), math);
-        assert_eq!(call(&files, "src/lib.rs", "twice", 4), None);
-        assert_eq!(imports(&files, "src/lib.rs"), [None, None]);
-    }
-
-    #[test]
-    fn use_selects_the_module_over_name_ranking() {
-        let files = project(vec![
-            ("lib.rs", simple_use("crate::math::twice")),
-            ("alpha.rs", file(vec![function("alpha.rs", "twice")])),
-            ("math.rs", file(vec![function("math.rs", "twice")])),
-        ]);
-        assert_eq!(
-            call(&files, "lib.rs", "twice", 4),
-            Some(json!(["math.rs:twice:10", "import", 0.9]))
-        );
-        // Without a binding, two or even one candidate elsewhere prove nothing.
-        assert_eq!(call(&files, "alpha.rs", "missing", 4), None);
-        let unbound = project(vec![
-            ("lib.rs", file(vec![])),
-            ("math.rs", file(vec![function("math.rs", "twice")])),
-        ]);
-        assert_eq!(call(&unbound, "lib.rs", "twice", 4), None);
-    }
-
-    #[test]
-    fn local_calls_need_one_free_function() {
-        let base = vec![function("lib.rs", "twice")];
-        let files = project(vec![("lib.rs", file(base.clone()))]);
-        assert_eq!(
-            call(&files, "lib.rs", "twice", 20),
-            Some(json!(["lib.rs:twice:10", "exact-match", 0.9]))
-        );
-        for name in ["x.twice", "math::twice", "twice::<u8>", "missing", ""] {
-            assert_eq!(call(&files, "lib.rs", name, 20), None, "{name}");
-        }
-        for (kind, qualified, resolves) in [
-            ("function", "twice", false),
-            ("method", "Number::twice", false),
-            ("variable", "twice", true),
-        ] {
-            let mut nodes = base.clone();
-            nodes.push(node("lib.rs", kind, qualified, 30, 31));
-            let files = project(vec![("lib.rs", file(nodes))]);
-            assert_eq!(
-                call(&files, "lib.rs", "twice", 20).is_some(),
-                resolves,
-                "{kind}"
-            );
-        }
-        // self.twice() can name a method implemented in another file.
-        let files = project(vec![
-            ("lib.rs", file(base)),
-            (
-                "number.rs",
-                file(vec![node("number.rs", "method", "Number::twice", 1, 2)]),
-            ),
-        ]);
-        assert_eq!(call(&files, "lib.rs", "twice", 20), None);
-    }
-
-    #[test]
-    fn nested_functions_and_parameters_shadow_the_module() {
-        let mut outer = node("lib.rs", "function", "outer", 20, 30);
-        outer["signature"] = "(value: u8) -> u8".into();
-        let nested = node("lib.rs", "function", "outer::twice", 21, 22);
-        let mut files = project(vec![(
-            "lib.rs",
-            file(vec![function("lib.rs", "twice"), outer, nested]),
-        )]);
-        let id = |files: &Files, line| call(files, "lib.rs", "twice", line).map(|v| v[0].clone());
-        assert_eq!(id(&files, 25), Some(json!("lib.rs:outer::twice:21")));
-        assert_eq!(id(&files, 40), Some(json!("lib.rs:twice:10")));
-        files.get_mut("lib.rs").unwrap()["nodes"][1]["signature"] =
-            "(twice: fn(u8) -> u8) -> u8".into();
-        assert_eq!(id(&files, 25), None);
-        assert_eq!(id(&files, 40), Some(json!("lib.rs:twice:10")));
-    }
-
-    #[test]
-    fn use_lists_bind_aliases_by_position() {
-        let text = "pub use crate::{\n    /* é */ math::{twice as double, half},\n};";
-        let paths = [
-            ("crate::math::twice", "twice"),
-            ("crate::math::half", "half"),
-        ];
-        let files = project(vec![
-            ("lib.rs", with_use(text, &paths)),
-            (
-                "math.rs",
-                file(vec![
-                    function("math.rs", "twice"),
-                    function("math.rs", "half"),
-                ]),
-            ),
-        ]);
-        assert_eq!(
-            call(&files, "lib.rs", "double", 8),
-            Some(json!(["math.rs:twice:10", "import", 0.9]))
-        );
-        assert_eq!(
-            call(&files, "lib.rs", "half", 8),
-            Some(json!(["math.rs:half:10", "exact-match", 0.9]))
-        );
-        assert_eq!(call(&files, "lib.rs", "twice", 8), None);
-        assert!(imports(&files, "lib.rs")[1..].iter().all(Option::is_some));
-    }
-
-    #[test]
-    fn competing_or_unreadable_bindings_are_ambiguous() {
-        let first = [("crate::math::twice", "crate::math")];
-        let run = |second: &str, paths: &[(&str, &str)], column: u64| {
-            let mut root = with_use(USE, &first);
-            add_use(&mut root, 3, column, second, paths);
-            let files = project(vec![
-                ("lib.rs", root),
-                ("alt.rs", file(vec![function("alt.rs", "twice")])),
-                ("math.rs", file(vec![function("math.rs", "twice")])),
-            ]);
-            call(&files, "lib.rs", "twice", 8).is_some()
-        };
-        assert!(run(USE, &first, 4));
-        assert!(!run(
-            "use crate::alt::twice;",
-            &[("crate::alt::twice", "crate::alt")],
-            0
-        ));
-        assert!(!run(
-            "use super::math::twice;",
-            &[("super::math::twice", "super")],
-            4
-        ));
-        assert!(!run(
-            "use crate::alt::{r#fn};",
-            &[("crate::alt::r#fn", "r#fn")],
-            0
-        ));
-        // A declaration and an import of one name imply an inline module.
-        let mut root = with_use(USE, &first);
-        root["nodes"]
-            .as_array_mut()
-            .unwrap()
-            .push(function("lib.rs", "twice"));
-        let files = project(vec![
-            ("lib.rs", root),
-            ("math.rs", file(vec![function("math.rs", "twice")])),
-        ]);
-        assert_eq!(call(&files, "lib.rs", "twice", 8), None);
-    }
-
-    #[test]
-    fn module_paths_follow_the_file_tree() {
-        let files = project(
-            [
-                "a/src/lib.rs",
-                "a/src/math.rs",
-                "a/src/net/mod.rs",
-                "a/src/net/tcp.rs",
-                "a/src/dup.rs",
-                "a/src/dup/mod.rs",
-                "a/src/bin/tool.rs",
-                "b/src/lib.rs",
-                "b/src/main.rs",
-                "b/src/math.rs",
-                "loose.rs",
-            ]
-            .into_iter()
-            .map(|path| (path, Value::Null))
-            .collect(),
-        );
-        for (path, full, expected) in [
-            ("a/src/lib.rs", "crate::math::f", Some("a/src/math.rs")),
-            ("a/src/lib.rs", "math::f", Some("a/src/math.rs")),
-            (
-                "a/src/lib.rs",
-                "self::net::tcp::f",
-                Some("a/src/net/tcp.rs"),
-            ),
-            ("a/src/net/tcp.rs", "crate::math::f", Some("a/src/math.rs")),
-            ("a/src/net/tcp.rs", "super::f", Some("a/src/net/mod.rs")),
-            (
-                "a/src/net/tcp.rs",
-                "super::super::math::f",
-                Some("a/src/math.rs"),
-            ),
-            ("a/src/net/mod.rs", "tcp::f", Some("a/src/net/tcp.rs")),
-            ("a/src/math.rs", "crate::f", Some("a/src/lib.rs")),
-            ("b/src/main.rs", "crate::f", Some("b/src/main.rs")),
-            ("b/src/math.rs", "crate::f", None),
-            ("a/src/lib.rs", "super::f", None),
-            ("a/src/lib.rs", "crate::dup::f", None),
-            ("a/src/lib.rs", "serde::f", None),
-            ("a/src/lib.rs", "::math::f", None),
-            ("a/src/lib.rs", "crate::math::Kind::f", None),
-            ("a/src/math.rs", "net::f", None),
-            ("a/src/bin/tool.rs", "crate::math::f", None),
-            ("loose.rs", "crate::math::f", None),
-        ] {
-            assert_eq!(
-                target(&files, path, full).map(|(found, _, _)| found),
-                expected,
-                "{path} {full}"
-            );
-        }
-    }
-
-    #[test]
-    fn explicit_reexports_are_followed_and_cycles_stop() {
-        let mut files = project(vec![
-            ("lib.rs", simple_use("crate::math::twice")),
-            ("math.rs", simple_use("crate::ops::twice")),
-            ("ops.rs", file(vec![function("ops.rs", "twice")])),
-        ]);
-        let expected = Some(json!(["ops.rs:twice:10", "import", 0.9]));
-        assert!(call(&files, "lib.rs", "twice", 8).is_some());
-        assert_eq!(imports(&files, "lib.rs")[1], expected);
-        files.insert("ops.rs".into(), simple_use("crate::math::twice"));
-        assert_eq!(call(&files, "lib.rs", "twice", 8), None);
-    }
-
-    #[test]
-    fn only_functions_are_call_targets() {
-        let files = project(vec![
-            ("lib.rs", simple_use("crate::shape::Circle")),
-            (
-                "shape.rs",
-                file(vec![node("shape.rs", "struct", "Circle", 1, 3)]),
-            ),
-        ]);
-        assert!(imports(&files, "lib.rs")[1].is_some());
-        assert_eq!(call(&files, "lib.rs", "Circle", 8), None);
-        let mut site = json!({"referenceKind":"function_ref", "referenceName":"Circle",
-                              "line":8, "column":4});
-        assert_eq!(at(&files, "lib.rs", &site), None);
-        site["referenceKind"] = "instantiates".into();
-        assert_eq!(at(&files, "lib.rs", &site), None);
-    }
-}
+mod tests;

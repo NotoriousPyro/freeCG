@@ -1,0 +1,53 @@
+{
+ "oracle": "rust-analyzer scip with rust-src, indexes of rust/ and codegraph-kernel/",
+ "commit": "176dd07",
+ "native_before": {
+  "calls": {"sites": 29659, "expected": 7558, "confirmed": 1915, "missed": 5643, "wrong": 6, "precision": 99.69, "recall": 25.34},
+  "extends": {"sites": 2, "expected": 0, "precision": null, "recall": null},
+  "function_ref": {"sites": 476, "expected": 122, "missed": 122, "precision": null, "recall": 0.0},
+  "implements": {"sites": 19, "expected": 11, "missed": 11, "precision": null, "recall": 0.0},
+  "imports": {"sites": 1990, "expected": 699, "confirmed": 369, "missed": 330, "precision": 100.0, "recall": 52.79},
+  "instantiates": {"sites": 664, "expected": 664, "missed": 664, "precision": null, "recall": 0.0},
+  "references": {"sites": 3760, "expected": 1079, "missed": 1079, "precision": null, "recall": 0.0},
+  "total": {"sites": 36570, "expected": 10133, "confirmed": 2284, "missed": 7849, "wrong": 6, "precision": 99.74, "recall": 22.54}
+ },
+ "native_after": {
+  "calls": {"sites": 29659, "expected": 7558, "confirmed": 7550, "unjudged": 26, "missed": 8, "precision": 100.0, "recall": 99.89},
+  "extends": {"sites": 2, "expected": 0, "precision": null, "recall": null},
+  "function_ref": {"sites": 476, "expected": 122, "confirmed": 122, "precision": 100.0, "recall": 100.0},
+  "implements": {"sites": 19, "expected": 11, "confirmed": 11, "precision": 100.0, "recall": 100.0},
+  "imports": {"sites": 1990, "expected": 699, "confirmed": 699, "unjudged": 5, "precision": 100.0, "recall": 100.0},
+  "instantiates": {"sites": 664, "expected": 664, "confirmed": 664, "precision": 100.0, "recall": 100.0},
+  "references": {"sites": 3760, "expected": 1079, "confirmed": 1079, "precision": 100.0, "recall": 100.0},
+  "total": {"sites": 36570, "expected": 10133, "confirmed": 10125, "unjudged": 31, "missed": 8, "precision": 100.0, "recall": 99.92}
+ },
+ "reference": {
+  "calls": {"sites": 29659, "expected": 7558, "confirmed": 6950, "unjudged": 65, "wrong": 4821, "missed": 608, "precision": 59.04, "recall": 91.96},
+  "extends": {"sites": 2, "expected": 0, "wrong": 1, "precision": 0.0, "recall": null},
+  "function_ref": {"sites": 476, "expected": 122, "wrong": 329, "confirmed": 121, "missed": 1, "precision": 26.89, "recall": 99.18},
+  "implements": {"sites": 19, "expected": 11, "wrong": 10, "missed": 10, "confirmed": 1, "precision": 9.09, "recall": 9.09},
+  "imports": {"sites": 1990, "expected": 699, "missed": 482, "confirmed": 217, "wrong": 21, "precision": 91.18, "recall": 31.04},
+  "instantiates": {"sites": 664, "expected": 664, "confirmed": 305, "wrong": 335, "missed": 359, "precision": 47.66, "recall": 45.93},
+  "references": {"sites": 3760, "expected": 1079, "confirmed": 871, "wrong": 1747, "missed": 208, "precision": 33.27, "recall": 80.72},
+  "total": {"sites": 36570, "expected": 10133, "missed": 1668, "confirmed": 8465, "wrong": 7264, "unjudged": 65, "precision": 53.82, "recall": 83.54}
+ },
+ "crates": {
+  "tuned": {
+   "names": "ignore globset regex-automata tokio-postgres serde_json hashbrown walkdir r2d2 tree-sitter",
+   "before": {"sites": 24455, "expected": 9208, "confirmed": 862, "missed": 8346, "wrong": 12, "unjudged": 115, "precision": 98.63, "recall": 9.36},
+   "after": {"sites": 24452, "expected": 9205, "unjudged": 1074, "confirmed": 8827, "missed": 378, "wrong": 5, "precision": 99.94, "recall": 95.89}
+  },
+  "held_out_1": {
+   "names": "aho-corasick bstr crossbeam-utils indexmap notify regex-syntax semver slab socket2 tinyvec tokio-util unicode-normalization",
+   "before": {"sites": 28139, "expected": 11998, "missed": 10396, "confirmed": 1602, "wrong": 18, "unjudged": 18, "precision": 98.89, "recall": 13.35},
+   "first_run": {"precision": 99.38, "recall": 86.76},
+   "after": {"sites": 28138, "expected": 11997, "confirmed": 11235, "missed": 762, "unjudged": 247, "wrong": 11, "precision": 99.9, "recall": 93.65}
+  },
+  "held_out_2": {
+   "names": "base64 bytes fallible-iterator hashlink log memchr rand regex rusqlite smallvec unicode-bidi postgres-types proc-macro2 percent-encoding bumpalo parking_lot_core",
+   "before": {"sites": 28296, "expected": 11070, "confirmed": 1360, "missed": 9710, "unjudged": 32, "wrong": 1, "precision": 99.93, "recall": 12.29},
+   "first_run": {"precision": 94.15, "recall": 91.7},
+   "after": {"sites": 28296, "expected": 11070, "unjudged": 766, "confirmed": 10155, "missed": 915, "wrong": 17, "precision": 99.83, "recall": 91.73}
+  }
+ }
+}

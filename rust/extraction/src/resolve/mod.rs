@@ -266,6 +266,7 @@ pub(crate) use pascal::annotate as annotate_pascal;
 mod nix_options;
 mod python;
 mod rustlang;
+pub(crate) use rustlang::annotate as annotate_rust;
 mod server;
 mod solidity;
 mod terraform;
@@ -799,6 +800,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
         .map(cobol::Copybooks::new)
         .unwrap_or_default();
     let nix_index = indexes.contains_key("nix").then(|| nix::Index::new(files));
+    let rust_index = rustlang::Index::new(files);
     let mut parents = factories::Parents::default();
     let empty = Names::new();
     let web = web::Index::new(files, &names, &indexes);
@@ -875,7 +877,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                 Some("csharp") => csharp::resolve(files, local, path, file, site),
                 Some("c" | "cpp") => ccpp::resolve(files, local, path, file, site),
                 Some("java") => java::resolve(files, local, path, file, site),
-                Some("rust") => rustlang::resolve(files, local, path, file, site),
+                Some("rust") => rust_index.resolve(files, local, path, site),
                 Some("python") => python::resolve(files, local, path, file, site),
                 Some("go") => go::resolve(&go_index, path, file, site),
                 Some("luau") => luau(files, path, file, site),
