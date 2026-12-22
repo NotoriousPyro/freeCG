@@ -25,7 +25,9 @@ module.exports = (work, config) => {
         return data;
     };
     const scope = {repository:'native',generation:2};
-    assert.deepEqual(run({op:'list'}),[scope]);
+    const [{published,...listed},...others] = run({op:'list'});
+    assert.deepEqual([listed,others],[scope,[]]);
+    assert.ok(Math.abs(Date.now()-published)<600000);
     run({op:'list'},true,'unknown');
     const search = {...scope,op:'search',query:'target',limit:3};
     const hits = run(search);
