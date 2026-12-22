@@ -1,0 +1,858 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
+package kotlin
+typealias Any = java.lang.Object
+typealias String = java.lang.String
+typealias CharSequence = java.lang.CharSequence
+typealias Number = java.lang.Number
+typealias Int = java.lang.Integer
+typealias Long = java.lang.Long
+typealias Short = java.lang.Short
+typealias Byte = java.lang.Byte
+typealias Char = java.lang.Character
+typealias Float = java.lang.Float
+typealias Double = java.lang.Double
+typealias Boolean = java.lang.Boolean
+typealias Comparable<T> = java.lang.Comparable<T>
+typealias Throwable = java.lang.Throwable
+typealias Exception = java.lang.Exception
+typealias RuntimeException = java.lang.RuntimeException
+typealias Error = java.lang.Error
+typealias AssertionError = java.lang.AssertionError
+typealias IllegalArgumentException = java.lang.IllegalArgumentException
+typealias IllegalStateException = java.lang.IllegalStateException
+typealias IndexOutOfBoundsException = java.lang.IndexOutOfBoundsException
+typealias UnsupportedOperationException = java.lang.UnsupportedOperationException
+typealias NumberFormatException = java.lang.NumberFormatException
+typealias NullPointerException = java.lang.NullPointerException
+typealias ClassCastException = java.lang.ClassCastException
+typealias ArithmeticException = java.lang.ArithmeticException
+typealias NoSuchElementException = java.util.NoSuchElementException
+typealias ConcurrentModificationException = java.util.ConcurrentModificationException
+typealias Enum<E> = java.lang.Enum<E>
+typealias Annotation = java.lang.annotation.Annotation
+typealias AutoCloseable = java.lang.AutoCloseable
+object Unit
+class UInt
+class ULong
+class UByte
+class UShort
+interface Lazy<out T> { val value: T }
+interface Function<out R>
+data class Pair<out A, out B>(val first: A, val second: B)
+data class Triple<out A, out B, out C>(val first: A, val second: B, val third: C)
+class Result<out T> { val isSuccess: Boolean
+  val isFailure: Boolean
+  fun getOrNull(): T?
+  fun exceptionOrNull(): Throwable?
+  companion object { fun <T> success(value: T): Result<T>
+    fun <T> failure(exception: Throwable): Result<T> } }
+class KotlinVersion
+class NotImplementedError : Error()
+class DeepRecursiveFunction<T, R>
+annotation class Suppress(vararg val names: String)
+annotation class Deprecated(val message: String)
+annotation class OptIn
+annotation class RequiresOptIn
+annotation class PublishedApi
+annotation class DslMarker
+annotation class SinceKotlin(val version: String)
+annotation class ExperimentalStdlibApi
+annotation class ExperimentalUnsignedTypes
+annotation class ReplaceWith(val expression: String)
+fun <A, B> A.to(that: B): Pair<A, B>
+fun <T, R> T.let(block: (T) -> R): R
+fun <T, R> T.run(block: T.() -> R): R
+fun <R> run(block: () -> R): R
+fun <T, R> with(receiver: T, block: T.() -> R): R
+fun <T> T.apply(block: T.() -> Unit): T
+fun <T> T.also(block: (T) -> Unit): T
+fun <T> T.takeIf(predicate: (T) -> Boolean): T?
+fun <T> T.takeUnless(predicate: (T) -> Boolean): T?
+fun repeat(times: Int, action: (Int) -> Unit)
+fun <T> lazy(initializer: () -> T): Lazy<T>
+fun <T> lazy(mode: LazyThreadSafetyMode, initializer: () -> T): Lazy<T>
+fun <T> lazy(lock: Any?, initializer: () -> T): Lazy<T>
+fun <T> lazyOf(value: T): Lazy<T>
+enum class LazyThreadSafetyMode { SYNCHRONIZED, PUBLICATION, NONE }
+fun <T : Any> requireNotNull(value: T?): T
+fun <T : Any> requireNotNull(value: T?, lazyMessage: () -> Any): T
+fun <T : Any> checkNotNull(value: T?): T
+fun <T : Any> checkNotNull(value: T?, lazyMessage: () -> Any): T
+fun require(value: Boolean)
+fun require(value: Boolean, lazyMessage: () -> Any)
+fun check(value: Boolean)
+fun check(value: Boolean, lazyMessage: () -> Any)
+fun assert(value: Boolean)
+fun assert(value: Boolean, lazyMessage: () -> Any)
+fun error(message: Any): Nothing
+fun TODO(): Nothing
+fun TODO(reason: String): Nothing
+fun <R> runCatching(block: () -> R): Result<R>
+fun <T, R> T.runCatching(block: T.() -> R): Result<R>
+fun <T> Result<T>.getOrThrow(): T
+fun <R, T : R> Result<T>.getOrElse(onFailure: (Throwable) -> R): R
+fun <R, T : R> Result<T>.getOrDefault(defaultValue: R): R
+fun <R, T> Result<T>.map(transform: (T) -> R): Result<R>
+fun <R, T> Result<T>.fold(onSuccess: (T) -> R, onFailure: (Throwable) -> R): R
+fun <T> Result<T>.onSuccess(action: (T) -> Unit): Result<T>
+fun <T> Result<T>.onFailure(action: (Throwable) -> Unit): Result<T>
+fun Any?.toString(): String
+fun Any?.hashCode(): Int
+fun <T : AutoCloseable?, R> T.use(block: (T) -> R): R
+fun Throwable.stackTraceToString(): String
+fun Throwable.printStackTrace()
+fun Throwable.addSuppressed(exception: Throwable)
+val Throwable.stackTrace: Array<StackTraceElement>
+val CharSequence.length: Int
+val Enum<*>.name: String
+val Enum<*>.ordinal: Int
+val Char.code: Int
+fun <T> arrayOf(vararg elements: T): Array<T>
+fun <T> emptyArray(): Array<T>
+fun <T> arrayOfNulls(size: Int): Array<T?>
+fun intArrayOf(vararg elements: Int): IntArray
+fun longArrayOf(vararg elements: Long): LongArray
+fun byteArrayOf(vararg elements: Byte): ByteArray
+fun charArrayOf(vararg elements: Char): CharArray
+fun doubleArrayOf(vararg elements: Double): DoubleArray
+fun floatArrayOf(vararg elements: Float): FloatArray
+fun shortArrayOf(vararg elements: Short): ShortArray
+fun booleanArrayOf(vararg elements: Boolean): BooleanArray
+inline fun <reified T : Enum<T>> enumValues(): Array<T>
+inline fun <reified T : Enum<T>> enumValueOf(name: String): T
+fun Number.toInt(): Int
+fun Number.toLong(): Long
+fun Number.toShort(): Short
+fun Number.toByte(): Byte
+fun Number.toFloat(): Float
+fun Number.toDouble(): Double
+fun Char.toInt(): Int
+fun Number.toChar(): Char
+fun <T : Comparable<T>> T.coerceAtLeast(minimumValue: T): T
+package kotlin.annotation
+annotation class Target
+annotation class Retention
+annotation class Repeatable
+annotation class MustBeDocumented
+enum class AnnotationTarget { CLASS, PROPERTY, FIELD, FUNCTION, TYPE }
+enum class AnnotationRetention { SOURCE, BINARY, RUNTIME }
+package kotlin.jvm
+annotation class JvmStatic
+annotation class JvmField
+annotation class JvmName(val name: String)
+annotation class JvmOverloads
+annotation class JvmSuppressWildcards
+annotation class JvmInline
+annotation class JvmDefault
+annotation class Throws
+annotation class Volatile
+annotation class Synchronized
+annotation class Transient
+val <T : Any> kotlin.reflect.KClass<T>.java: Class<T>
+val <T : Any> kotlin.reflect.KClass<T>.javaObjectType: Class<T>
+val <T> T.javaClass: Class<T>
+val <T : Any> Class<T>.kotlin: kotlin.reflect.KClass<T>
+package kotlin.reflect
+interface KClass<T : Any> : KClassifier { val simpleName: String?
+  val qualifiedName: String?
+  fun isInstance(value: Any?): Boolean }
+interface KCallable<out R> { val name: String
+  val returnType: KType }
+interface KProperty<out V> : KCallable<V>
+interface KFunction<out R> : KCallable<R>
+interface KType { val classifier: KClassifier?
+  val arguments: List<KTypeProjection>
+  val isMarkedNullable: Boolean }
+interface KClassifier
+interface KTypeParameter : KClassifier { val name: String
+  val upperBounds: List<KType> }
+data class KTypeProjection(val variance: KVariance?, val type: KType?) {
+  companion object { val STAR: KTypeProjection
+    fun invariant(type: KType): KTypeProjection } }
+enum class KVariance { INVARIANT, IN, OUT }
+inline fun <reified T> typeOf(): KType
+package kotlin.reflect.full
+val KClassifier.starProjectedType: KType
+fun KClassifier.createType(arguments: List<KTypeProjection> = emptyList(), nullable: Boolean = false, annotations: List<Annotation> = emptyList()): KType
+fun KType.withNullability(nullable: Boolean): KType
+fun <T : Any> KClass<T>.createInstance(): T
+package kotlin.properties
+interface ReadOnlyProperty<in T, out V>
+interface ReadWriteProperty<in T, V> : ReadOnlyProperty<T, V>
+object Delegates { fun <T : Any> notNull(): ReadWriteProperty<Any?, T>
+  fun <T> observable(initialValue: T, onChange: (kotlin.reflect.KProperty<*>, T, T) -> Unit): ReadWriteProperty<Any?, T>
+  fun <T> vetoable(initialValue: T, onChange: (kotlin.reflect.KProperty<*>, T, T) -> Boolean): ReadWriteProperty<Any?, T> }
+package kotlin.comparisons
+typealias Comparator<T> = java.util.Comparator<T>
+fun <T> compareBy(selector: (T) -> Comparable<*>?): Comparator<T>
+fun <T> compareBy(vararg selectors: (T) -> Comparable<*>?): Comparator<T>
+fun <T> compareByDescending(selector: (T) -> Comparable<*>?): Comparator<T>
+fun <T> Comparator<T>.thenBy(selector: (T) -> Comparable<*>?): Comparator<T>
+fun <T> Comparator<T>.thenByDescending(selector: (T) -> Comparable<*>?): Comparator<T>
+fun <T : Comparable<T>> naturalOrder(): Comparator<T>
+fun <T : Comparable<T>> reverseOrder(): Comparator<T>
+fun <T : Comparable<T>> maxOf(a: T, b: T): T
+fun <T : Comparable<T>> minOf(a: T, b: T): T
+package kotlin.io
+fun println()
+fun println(message: Any?)
+fun print(message: Any?)
+fun readLine(): String?
+fun <T : java.io.Closeable?, R> T.use(block: (T) -> R): R
+fun java.io.File.resolve(relative: String): java.io.File
+fun java.io.File.resolve(relative: java.io.File): java.io.File
+fun java.io.File.readText(): String
+fun java.io.File.readBytes(): ByteArray
+fun java.io.File.readLines(): List<String>
+fun java.io.File.writeText(text: String)
+fun java.io.File.appendText(text: String)
+fun java.io.File.bufferedReader(): java.io.BufferedReader
+fun java.io.File.bufferedWriter(): java.io.BufferedWriter
+fun java.io.File.printWriter(): java.io.PrintWriter
+fun java.io.File.inputStream(): java.io.FileInputStream
+fun java.io.File.outputStream(): java.io.FileOutputStream
+fun java.io.File.deleteRecursively(): Boolean
+fun java.io.File.walk(): Sequence<java.io.File>
+fun java.io.File.walkTopDown(): Sequence<java.io.File>
+fun java.io.File.relativeTo(base: java.io.File): java.io.File
+fun java.io.InputStream.bufferedReader(): java.io.BufferedReader
+fun java.io.InputStream.readBytes(): ByteArray
+fun java.io.Reader.readText(): String
+fun java.io.Reader.readLines(): List<String>
+fun <T> java.io.Reader.useLines(block: (Sequence<String>) -> T): T
+val java.io.File.extension: String
+val java.io.File.nameWithoutExtension: String
+val java.io.File.invariantSeparatorsPath: String
+package kotlin.concurrent
+fun <T> java.util.concurrent.locks.Lock.withLock(action: () -> T): T
+fun thread(start: Boolean = true, isDaemon: Boolean = false, contextClassLoader: ClassLoader? = null, name: String? = null, priority: Int = -1, block: () -> Unit): Thread
+package kotlin.ranges
+open class IntRange : Iterable<Int> { val first: Int
+  val last: Int }
+fun IntRange.step(step: Int): IntRange
+fun Int.until(to: Int): IntRange
+fun Int.downTo(to: Int): IntRange
+fun <T : Comparable<T>> T.coerceIn(minimumValue: T, maximumValue: T): T
+fun <T : Comparable<T>> T.coerceAtLeast(minimumValue: T): T
+fun <T : Comparable<T>> T.coerceAtMost(maximumValue: T): T
+package kotlin.sequences
+interface Sequence<out T> { operator fun iterator(): Iterator<T> }
+interface SequenceScope<in T> { suspend fun yield(value: T)
+  suspend fun yieldAll(elements: Iterable<T>)
+  suspend fun yieldAll(sequence: Sequence<T>) }
+fun <T> sequence(block: suspend SequenceScope<T>.() -> Unit): Sequence<T>
+fun <T> sequenceOf(vararg elements: T): Sequence<T>
+fun <T> emptySequence(): Sequence<T>
+fun <T : Any> generateSequence(nextFunction: () -> T?): Sequence<T>
+fun <T : Any> generateSequence(seed: T?, nextFunction: (T) -> T?): Sequence<T>
+fun <T : Any> generateSequence(seedFunction: () -> T?, nextFunction: (T) -> T?): Sequence<T>
+fun <T> Sequence<T>.constrainOnce(): Sequence<T>
+fun <T> Sequence<T>.asSequence(): Sequence<T>
+fun <T> Sequence<T>.filter(predicate: (T) -> Boolean): Sequence<T>
+fun <T> Sequence<T>.filterNot(predicate: (T) -> Boolean): Sequence<T>
+fun <T> Sequence<T>.filterIndexed(predicate: (Int, T) -> Boolean): Sequence<T>
+fun <T : Any> Sequence<T?>.filterNotNull(): Sequence<T>
+inline fun <reified R> Sequence<*>.filterIsInstance(): Sequence<R>
+fun <T, R> Sequence<T>.map(transform: (T) -> R): Sequence<R>
+fun <T, R> Sequence<T>.mapIndexed(transform: (Int, T) -> R): Sequence<R>
+fun <T, R : Any> Sequence<T>.mapNotNull(transform: (T) -> R?): Sequence<R>
+fun <T, R> Sequence<T>.flatMap(transform: (T) -> Iterable<R>): Sequence<R>
+fun <T, R> Sequence<T>.flatMap(transform: (T) -> Sequence<R>): Sequence<R>
+fun <T> Sequence<Sequence<T>>.flatten(): Sequence<T>
+fun <T> Sequence<T>.onEach(action: (T) -> Unit): Sequence<T>
+fun <T> Sequence<T>.distinct(): Sequence<T>
+fun <T, K> Sequence<T>.distinctBy(selector: (T) -> K): Sequence<T>
+fun <T> Sequence<T>.take(n: Int): Sequence<T>
+fun <T> Sequence<T>.takeWhile(predicate: (T) -> Boolean): Sequence<T>
+fun <T> Sequence<T>.drop(n: Int): Sequence<T>
+fun <T> Sequence<T>.dropWhile(predicate: (T) -> Boolean): Sequence<T>
+fun <T, R : Comparable<R>> Sequence<T>.sortedBy(selector: (T) -> R?): Sequence<T>
+fun <T : Comparable<T>> Sequence<T>.sorted(): Sequence<T>
+fun <T> Sequence<T>.sortedWith(comparator: java.util.Comparator<in T>): Sequence<T>
+fun <T> Sequence<T>.withIndex(): Sequence<IndexedValue<T>>
+fun <T, R> Sequence<T>.zip(other: Sequence<R>): Sequence<Pair<T, R>>
+fun <T> Sequence<T>.zipWithNext(): Sequence<Pair<T, T>>
+fun <T> Sequence<T>.plus(element: T): Sequence<T>
+fun <T> Sequence<T>.toList(): List<T>
+fun <T> Sequence<T>.toMutableList(): MutableList<T>
+fun <T> Sequence<T>.toSet(): Set<T>
+fun <T> Sequence<T>.toMutableSet(): MutableSet<T>
+fun <T> Sequence<T>.forEach(action: (T) -> Unit)
+fun <T> Sequence<T>.forEachIndexed(action: (Int, T) -> Unit)
+fun <T> Sequence<T>.first(): T
+fun <T> Sequence<T>.first(predicate: (T) -> Boolean): T
+fun <T> Sequence<T>.firstOrNull(): T?
+fun <T> Sequence<T>.firstOrNull(predicate: (T) -> Boolean): T?
+fun <T : Any, R : Any> Sequence<T>.firstNotNullOfOrNull(transform: (T) -> R?): R?
+fun <T> Sequence<T>.find(predicate: (T) -> Boolean): T?
+fun <T> Sequence<T>.last(): T
+fun <T> Sequence<T>.lastOrNull(): T?
+fun <T> Sequence<T>.single(): T
+fun <T> Sequence<T>.single(predicate: (T) -> Boolean): T
+fun <T> Sequence<T>.singleOrNull(): T?
+fun <T> Sequence<T>.any(): Boolean
+fun <T> Sequence<T>.any(predicate: (T) -> Boolean): Boolean
+fun <T> Sequence<T>.all(predicate: (T) -> Boolean): Boolean
+fun <T> Sequence<T>.none(predicate: (T) -> Boolean): Boolean
+fun <T> Sequence<T>.count(): Int
+fun <T> Sequence<T>.count(predicate: (T) -> Boolean): Int
+fun <T, R> Sequence<T>.fold(initial: R, operation: (R, T) -> R): R
+fun <S, T : S> Sequence<T>.reduce(operation: (S, T) -> S): S
+fun <T, K> Sequence<T>.groupBy(keySelector: (T) -> K): Map<K, List<T>>
+fun <T, K> Sequence<T>.associateBy(keySelector: (T) -> K): Map<K, T>
+fun <T, K, V> Sequence<T>.associate(transform: (T) -> Pair<K, V>): Map<K, V>
+fun <K, V> Sequence<Pair<K, V>>.toMap(): Map<K, V>
+fun <T> Sequence<T>.joinToString(separator: CharSequence = "", prefix: CharSequence = "", postfix: CharSequence = "", limit: Int = -1, truncated: CharSequence = "", transform: ((T) -> CharSequence)? = null): String
+package kotlin.text
+typealias StringBuilder = java.lang.StringBuilder
+typealias Appendable = java.lang.Appendable
+typealias CharacterCodingException = java.nio.charset.CharacterCodingException
+class Regex(pattern: String) { constructor(pattern: String, option: RegexOption)
+  val pattern: String
+  fun matches(input: CharSequence): Boolean
+  fun containsMatchIn(input: CharSequence): Boolean
+  fun find(input: CharSequence, startIndex: Int = 0): MatchResult?
+  fun findAll(input: CharSequence, startIndex: Int = 0): Sequence<MatchResult>
+  fun matchEntire(input: CharSequence): MatchResult?
+  fun replace(input: CharSequence, replacement: String): String
+  fun replace(input: CharSequence, transform: (MatchResult) -> CharSequence): String
+  fun split(input: CharSequence, limit: Int = 0): List<String> }
+enum class RegexOption { IGNORE_CASE, MULTILINE }
+interface MatchResult { val value: String
+  val range: kotlin.ranges.IntRange
+  val groups: Collection<MatchGroup?>
+  val groupValues: List<String>
+  val destructured: Destructured
+  fun next(): MatchResult?
+  class Destructured }
+class MatchGroup(val value: String, val range: kotlin.ranges.IntRange)
+object Charsets { val UTF_8: java.nio.charset.Charset
+  val US_ASCII: java.nio.charset.Charset
+  val ISO_8859_1: java.nio.charset.Charset }
+fun buildString(builderAction: StringBuilder.() -> Unit): String
+fun buildString(capacity: Int, builderAction: StringBuilder.() -> Unit): String
+fun StringBuilder.appendLine(value: Any?): StringBuilder
+fun StringBuilder.appendLine(): StringBuilder
+fun String.toRegex(): Regex
+fun String.toRegex(option: RegexOption): Regex
+fun String.trimIndent(): String
+fun String.trimMargin(marginPrefix: String = ""): String
+fun String.format(vararg args: Any?): String
+fun String.lowercase(): String
+fun String.lowercase(locale: java.util.Locale): String
+fun String.uppercase(): String
+fun String.uppercase(locale: java.util.Locale): String
+fun String.toLowerCase(): String
+fun String.toUpperCase(): String
+fun String.capitalize(): String
+fun String.decapitalize(): String
+fun String.replaceFirstChar(transform: (Char) -> CharSequence): String
+fun String.replace(oldValue: String, newValue: String, ignoreCase: Boolean = false): String
+fun String.replace(oldChar: Char, newChar: Char, ignoreCase: Boolean = false): String
+fun CharSequence.replace(regex: Regex, replacement: String): String
+fun CharSequence.replace(regex: Regex, transform: (MatchResult) -> CharSequence): String
+fun String.replaceFirst(oldValue: String, newValue: String, ignoreCase: Boolean = false): String
+fun String.substring(startIndex: Int): String
+fun String.substring(startIndex: Int, endIndex: Int): String
+fun String.substring(range: kotlin.ranges.IntRange): String
+fun String.substringBefore(delimiter: String, missingDelimiterValue: String = ""): String
+fun String.substringBefore(delimiter: Char, missingDelimiterValue: String = ""): String
+fun String.substringBeforeLast(delimiter: String, missingDelimiterValue: String = ""): String
+fun String.substringBeforeLast(delimiter: Char, missingDelimiterValue: String = ""): String
+fun String.substringAfter(delimiter: String, missingDelimiterValue: String = ""): String
+fun String.substringAfter(delimiter: Char, missingDelimiterValue: String = ""): String
+fun String.substringAfterLast(delimiter: String, missingDelimiterValue: String = ""): String
+fun String.substringAfterLast(delimiter: Char, missingDelimiterValue: String = ""): String
+fun String.removePrefix(prefix: CharSequence): String
+fun String.removeSuffix(suffix: CharSequence): String
+fun String.removeSurrounding(delimiter: CharSequence): String
+fun String.padStart(length: Int, padChar: Char = ' '): String
+fun String.padEnd(length: Int, padChar: Char = ' '): String
+fun String.trim(): String
+fun String.trim(predicate: (Char) -> Boolean): String
+fun String.trimStart(): String
+fun String.trimEnd(): String
+fun String.toInt(): Int
+fun String.toInt(radix: Int): Int
+fun String.toIntOrNull(): Int?
+fun String.toLong(): Long
+fun String.toLongOrNull(): Long?
+fun String.toDouble(): Double
+fun String.toDoubleOrNull(): Double?
+fun String.toFloat(): Float
+fun String.toBoolean(): Boolean
+fun String.toByteArray(charset: java.nio.charset.Charset = Charsets.UTF_8): ByteArray
+fun String.toCharArray(): CharArray
+fun String.encodeToByteArray(): ByteArray
+fun ByteArray.decodeToString(): String
+fun ByteArray.toString(charset: java.nio.charset.Charset): String
+fun String.reversed(): String
+fun CharSequence.repeat(n: Int): String
+fun CharSequence.isEmpty(): Boolean
+fun CharSequence.isNotEmpty(): Boolean
+fun CharSequence.isBlank(): Boolean
+fun CharSequence.isNotBlank(): Boolean
+fun CharSequence?.isNullOrEmpty(): Boolean
+fun CharSequence?.isNullOrBlank(): Boolean
+fun <R, C> C.ifEmpty(defaultValue: () -> R): R
+fun <R, C> C.ifBlank(defaultValue: () -> R): R
+fun String?.orEmpty(): String
+fun CharSequence.contains(other: CharSequence, ignoreCase: Boolean = false): Boolean
+fun CharSequence.contains(char: Char, ignoreCase: Boolean = false): Boolean
+fun CharSequence.contains(regex: Regex): Boolean
+fun CharSequence.matches(regex: Regex): Boolean
+fun String.startsWith(prefix: String, ignoreCase: Boolean = false): Boolean
+fun CharSequence.startsWith(char: Char, ignoreCase: Boolean = false): Boolean
+fun String.endsWith(suffix: String, ignoreCase: Boolean = false): Boolean
+fun CharSequence.endsWith(char: Char, ignoreCase: Boolean = false): Boolean
+fun CharSequence.indexOf(char: Char, startIndex: Int = 0, ignoreCase: Boolean = false): Int
+fun CharSequence.indexOf(string: String, startIndex: Int = 0, ignoreCase: Boolean = false): Int
+fun CharSequence.lastIndexOf(char: Char, startIndex: Int = 0, ignoreCase: Boolean = false): Int
+fun CharSequence.lastIndexOf(string: String, startIndex: Int = 0, ignoreCase: Boolean = false): Int
+fun CharSequence.split(vararg delimiters: String, ignoreCase: Boolean = false, limit: Int = 0): List<String>
+fun CharSequence.split(vararg delimiters: Char, ignoreCase: Boolean = false, limit: Int = 0): List<String>
+fun CharSequence.split(regex: Regex, limit: Int = 0): List<String>
+fun CharSequence.lines(): List<String>
+fun CharSequence.lineSequence(): Sequence<String>
+fun CharSequence.toList(): List<Char>
+fun CharSequence.toSet(): Set<Char>
+fun CharSequence.first(): Char
+fun CharSequence.last(): Char
+fun CharSequence.single(): Char
+fun CharSequence.firstOrNull(): Char?
+fun CharSequence.lastOrNull(): Char?
+fun CharSequence.any(predicate: (Char) -> Boolean): Boolean
+fun CharSequence.all(predicate: (Char) -> Boolean): Boolean
+fun CharSequence.none(predicate: (Char) -> Boolean): Boolean
+fun CharSequence.count(predicate: (Char) -> Boolean): Int
+fun CharSequence.forEach(action: (Char) -> Unit)
+fun CharSequence.forEachIndexed(action: (Int, Char) -> Unit)
+fun <R> CharSequence.map(transform: (Char) -> R): List<R>
+fun String.filter(predicate: (Char) -> Boolean): String
+fun String.filterNot(predicate: (Char) -> Boolean): String
+fun String.take(n: Int): String
+fun String.takeLast(n: Int): String
+fun String.takeWhile(predicate: (Char) -> Boolean): String
+fun String.drop(n: Int): String
+fun String.dropLast(n: Int): String
+fun String.dropWhile(predicate: (Char) -> Boolean): String
+fun String.equals(other: String?, ignoreCase: Boolean = false): Boolean
+fun String.compareTo(other: String, ignoreCase: Boolean = false): Int
+fun CharSequence.get(index: Int): Char
+fun Char.isDigit(): Boolean
+fun Char.isLetter(): Boolean
+fun Char.isLetterOrDigit(): Boolean
+fun Char.isWhitespace(): Boolean
+fun Char.isUpperCase(): Boolean
+fun Char.isLowerCase(): Boolean
+fun Char.uppercase(): String
+fun Char.lowercase(): String
+fun Char.uppercaseChar(): Char
+fun Char.lowercaseChar(): Char
+fun Int.toString(radix: Int): String
+val CharSequence.indices: kotlin.ranges.IntRange
+val CharSequence.lastIndex: Int
+package kotlin.collections
+typealias Iterable<T> = java.lang.Iterable<T>
+typealias MutableIterable<T> = java.lang.Iterable<T>
+typealias Iterator<T> = java.util.Iterator<T>
+typealias MutableIterator<T> = java.util.Iterator<T>
+typealias ListIterator<T> = java.util.ListIterator<T>
+typealias Collection<E> = java.util.Collection<E>
+typealias MutableCollection<E> = java.util.Collection<E>
+typealias List<E> = java.util.List<E>
+typealias MutableList<E> = java.util.List<E>
+typealias Set<E> = java.util.Set<E>
+typealias MutableSet<E> = java.util.Set<E>
+typealias Map<K, V> = java.util.Map<K, V>
+typealias MutableMap<K, V> = java.util.Map<K, V>
+typealias ArrayList<E> = java.util.ArrayList<E>
+typealias HashMap<K, V> = java.util.HashMap<K, V>
+typealias LinkedHashMap<K, V> = java.util.LinkedHashMap<K, V>
+typealias HashSet<E> = java.util.HashSet<E>
+typealias LinkedHashSet<E> = java.util.LinkedHashSet<E>
+class ArrayDeque<E> : MutableList<E> { constructor()
+  fun first(): E
+  fun last(): E
+  fun firstOrNull(): E?
+  fun lastOrNull(): E?
+  fun addFirst(element: E)
+  fun addLast(element: E)
+  fun removeFirst(): E
+  fun removeLast(): E
+  fun removeFirstOrNull(): E?
+  fun removeLastOrNull(): E? }
+abstract class AbstractList<E> : List<E>
+abstract class AbstractMutableList<E> : MutableList<E>
+abstract class AbstractMap<K, V> : Map<K, V>
+data class IndexedValue<out T>(val index: Int, val value: T)
+interface Grouping<T, K>
+val Collection<*>.size: Int
+val Map<*, *>.size: Int
+val <K, V> Map<K, V>.keys: Set<K>
+val <K, V> Map<K, V>.values: Collection<V>
+val <K, V> Map<K, V>.entries: Set<Map.Entry<K, V>>
+val <K> Map.Entry<K, *>.key: K
+val <V> Map.Entry<*, V>.value: V
+val Collection<*>.indices: kotlin.ranges.IntRange
+val <T> Array<T>.indices: kotlin.ranges.IntRange
+val List<*>.lastIndex: Int
+val <T> Array<T>.lastIndex: Int
+fun <T> listOf(vararg elements: T): List<T>
+fun <T> listOf(): List<T>
+fun <T : Any> listOfNotNull(vararg elements: T?): List<T>
+fun <T> mutableListOf(vararg elements: T): MutableList<T>
+fun <T> arrayListOf(vararg elements: T): ArrayList<T>
+fun <T> emptyList(): List<T>
+fun <T> List(size: Int, init: (Int) -> T): List<T>
+fun <T> MutableList(size: Int, init: (Int) -> T): MutableList<T>
+fun <T> setOf(vararg elements: T): Set<T>
+fun <T> mutableSetOf(vararg elements: T): MutableSet<T>
+fun <T> linkedSetOf(vararg elements: T): LinkedHashSet<T>
+fun <T> hashSetOf(vararg elements: T): HashSet<T>
+fun <T> sortedSetOf(vararg elements: T): java.util.TreeSet<T>
+fun <T> emptySet(): Set<T>
+fun <K, V> mapOf(vararg pairs: Pair<K, V>): Map<K, V>
+fun <K, V> mutableMapOf(vararg pairs: Pair<K, V>): MutableMap<K, V>
+fun <K, V> linkedMapOf(vararg pairs: Pair<K, V>): LinkedHashMap<K, V>
+fun <K, V> hashMapOf(vararg pairs: Pair<K, V>): HashMap<K, V>
+fun <K, V> sortedMapOf(vararg pairs: Pair<K, V>): java.util.SortedMap<K, V>
+fun <K, V> emptyMap(): Map<K, V>
+fun <E> buildList(builderAction: MutableList<E>.() -> Unit): List<E>
+fun <E> buildList(capacity: Int, builderAction: MutableList<E>.() -> Unit): List<E>
+fun <E> buildSet(builderAction: MutableSet<E>.() -> Unit): Set<E>
+fun <K, V> buildMap(builderAction: MutableMap<K, V>.() -> Unit): Map<K, V>
+fun <T> Iterable<T>.asSequence(): Sequence<T>
+fun <K, V> Map<K, V>.asSequence(): Sequence<Map.Entry<K, V>>
+fun <T> Array<T>.asSequence(): Sequence<T>
+fun <T> Iterable<T>.asIterable(): Iterable<T>
+fun <T> Iterator<T>.asSequence(): Sequence<T>
+fun <T> Iterable<T>.filter(predicate: (T) -> Boolean): List<T>
+fun <K, V> Map<K, V>.filter(predicate: (Map.Entry<K, V>) -> Boolean): Map<K, V>
+fun <T> Array<T>.filter(predicate: (T) -> Boolean): List<T>
+fun <T> Iterable<T>.filterNot(predicate: (T) -> Boolean): List<T>
+fun <K, V> Map<K, V>.filterNot(predicate: (Map.Entry<K, V>) -> Boolean): Map<K, V>
+fun <T> Iterable<T>.filterIndexed(predicate: (Int, T) -> Boolean): List<T>
+fun <T : Any> Iterable<T?>.filterNotNull(): List<T>
+inline fun <reified R> Iterable<*>.filterIsInstance(): List<R>
+fun <R> Iterable<*>.filterIsInstance(klass: Class<R>): List<R>
+fun <T, C : MutableCollection<T>> Iterable<T>.filterTo(destination: C, predicate: (T) -> Boolean): C
+fun <K, V> Map<K, V>.filterKeys(predicate: (K) -> Boolean): Map<K, V>
+fun <K, V> Map<K, V>.filterValues(predicate: (V) -> Boolean): Map<K, V>
+fun <T, R> Iterable<T>.map(transform: (T) -> R): List<R>
+fun <T, R> Array<T>.map(transform: (T) -> R): List<R>
+fun <K, V, R> Map<K, V>.map(transform: (Map.Entry<K, V>) -> R): List<R>
+fun <T, R> Iterable<T>.mapIndexed(transform: (Int, T) -> R): List<R>
+fun <T, R> Array<T>.mapIndexed(transform: (Int, T) -> R): List<R>
+fun <T, R : Any> Iterable<T>.mapNotNull(transform: (T) -> R?): List<R>
+fun <T, R : Any> Array<T>.mapNotNull(transform: (T) -> R?): List<R>
+fun <K, V, R : Any> Map<K, V>.mapNotNull(transform: (Map.Entry<K, V>) -> R?): List<R>
+fun <T, R, C : MutableCollection<R>> Iterable<T>.mapTo(destination: C, transform: (T) -> R): C
+fun <T, R, C : MutableCollection<R>> Array<T>.mapTo(destination: C, transform: (T) -> R): C
+fun <K, V, R> Map<K, V>.mapValues(transform: (Map.Entry<K, V>) -> R): Map<K, R>
+fun <K, V, R> Map<K, V>.mapKeys(transform: (Map.Entry<K, V>) -> R): Map<R, V>
+fun <T, R> Iterable<T>.flatMap(transform: (T) -> Iterable<R>): List<R>
+fun <T, R> Array<T>.flatMap(transform: (T) -> Iterable<R>): List<R>
+fun <K, V, R> Map<K, V>.flatMap(transform: (Map.Entry<K, V>) -> Iterable<R>): List<R>
+fun <T> Iterable<Iterable<T>>.flatten(): List<T>
+fun <T> Iterable<T>.forEach(action: (T) -> Unit)
+fun <T> Array<T>.forEach(action: (T) -> Unit)
+fun <K, V> Map<K, V>.forEach(action: (Map.Entry<K, V>) -> Unit)
+fun <T> Iterator<T>.forEach(operation: (T) -> Unit)
+fun <T> Iterable<T>.forEachIndexed(action: (Int, T) -> Unit)
+fun <T> Array<T>.forEachIndexed(action: (Int, T) -> Unit)
+fun <T, C : Iterable<T>> C.onEach(action: (T) -> Unit): C
+fun <T> Iterable<T>.first(): T
+fun <T> Array<T>.first(): T
+fun <T> Iterable<T>.first(predicate: (T) -> Boolean): T
+fun <T> Array<T>.first(predicate: (T) -> Boolean): T
+fun <T> Iterable<T>.firstOrNull(): T?
+fun <T> Array<T>.firstOrNull(): T?
+fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T?
+fun <T> Array<T>.firstOrNull(predicate: (T) -> Boolean): T?
+fun <T, R : Any> Iterable<T>.firstNotNullOfOrNull(transform: (T) -> R?): R?
+fun <T> Iterable<T>.find(predicate: (T) -> Boolean): T?
+fun <T> Array<T>.find(predicate: (T) -> Boolean): T?
+fun <T> Iterable<T>.findLast(predicate: (T) -> Boolean): T?
+fun <T> Iterable<T>.last(): T
+fun <T> Array<T>.last(): T
+fun <T> Iterable<T>.last(predicate: (T) -> Boolean): T
+fun <T> Iterable<T>.lastOrNull(): T?
+fun <T> Iterable<T>.lastOrNull(predicate: (T) -> Boolean): T?
+fun <T> Iterable<T>.single(): T
+fun <T> Array<T>.single(): T
+fun <T> Iterable<T>.single(predicate: (T) -> Boolean): T
+fun <T> Array<T>.single(predicate: (T) -> Boolean): T
+fun <T> Iterable<T>.singleOrNull(): T?
+fun <T> Iterable<T>.singleOrNull(predicate: (T) -> Boolean): T?
+fun <T> List<T>.getOrNull(index: Int): T?
+fun <T> Array<T>.getOrNull(index: Int): T?
+fun <T> List<T>.getOrElse(index: Int, defaultValue: (Int) -> T): T
+fun <K, V> Map<K, V>.getOrElse(key: K, defaultValue: () -> V): V
+fun <K, V> Map<K, V>.getValue(key: K): V
+fun <K, V> MutableMap<K, V>.getOrPut(key: K, defaultValue: () -> V): V
+fun <T> Iterable<T>.elementAt(index: Int): T
+fun <T> Iterable<T>.any(): Boolean
+fun <T> Iterable<T>.any(predicate: (T) -> Boolean): Boolean
+fun <T> Array<T>.any(predicate: (T) -> Boolean): Boolean
+fun <K, V> Map<K, V>.any(predicate: (Map.Entry<K, V>) -> Boolean): Boolean
+fun <T> Iterable<T>.all(predicate: (T) -> Boolean): Boolean
+fun <T> Array<T>.all(predicate: (T) -> Boolean): Boolean
+fun <K, V> Map<K, V>.all(predicate: (Map.Entry<K, V>) -> Boolean): Boolean
+fun <T> Iterable<T>.none(): Boolean
+fun <T> Iterable<T>.none(predicate: (T) -> Boolean): Boolean
+fun <T> Array<T>.none(predicate: (T) -> Boolean): Boolean
+fun <T> Iterable<T>.count(): Int
+fun <T> Iterable<T>.count(predicate: (T) -> Boolean): Int
+fun <T> Iterable<T>.contains(element: T): Boolean
+fun <T> Array<T>.contains(element: T): Boolean
+fun <T> Iterable<T>.indexOfFirst(predicate: (T) -> Boolean): Int
+fun <T> Iterable<T>.indexOfLast(predicate: (T) -> Boolean): Int
+fun <T> Array<T>.indexOf(element: T): Int
+fun <T, R> Iterable<T>.fold(initial: R, operation: (R, T) -> R): R
+fun <T, R> Array<T>.fold(initial: R, operation: (R, T) -> R): R
+fun <T, R> Iterable<T>.foldIndexed(initial: R, operation: (Int, R, T) -> R): R
+fun <S, T : S> Iterable<T>.reduce(operation: (S, T) -> S): S
+fun <T> Iterable<T>.sumOf(selector: (T) -> Int): Int
+fun <T> Iterable<T>.sumBy(selector: (T) -> Int): Int
+fun <T, R : Comparable<R>> Iterable<T>.maxOf(selector: (T) -> R): R
+fun <T, R : Comparable<R>> Iterable<T>.minOf(selector: (T) -> R): R
+fun <T, R : Comparable<R>> Iterable<T>.maxBy(selector: (T) -> R): T
+fun <T, R : Comparable<R>> Iterable<T>.minBy(selector: (T) -> R): T
+fun <T, R : Comparable<R>> Iterable<T>.maxByOrNull(selector: (T) -> R): T?
+fun <T, R : Comparable<R>> Iterable<T>.minByOrNull(selector: (T) -> R): T?
+fun <T : Comparable<T>> Iterable<T>.maxOrNull(): T?
+fun <T : Comparable<T>> Iterable<T>.minOrNull(): T?
+fun <T, K> Iterable<T>.groupBy(keySelector: (T) -> K): Map<K, List<T>>
+fun <T, K, V> Iterable<T>.groupBy(keySelector: (T) -> K, valueTransform: (T) -> V): Map<K, List<V>>
+fun <T, K> Iterable<T>.associateBy(keySelector: (T) -> K): Map<K, T>
+fun <T, K, V> Iterable<T>.associateBy(keySelector: (T) -> K, valueTransform: (T) -> V): Map<K, V>
+fun <K, V> Iterable<K>.associateWith(valueSelector: (K) -> V): Map<K, V>
+fun <T, K, V> Iterable<T>.associate(transform: (T) -> Pair<K, V>): Map<K, V>
+fun <T> Iterable<T>.partition(predicate: (T) -> Boolean): Pair<List<T>, List<T>>
+fun <T> Iterable<T>.chunked(size: Int): List<List<T>>
+fun <T> Iterable<T>.windowed(size: Int, step: Int = 1, partialWindows: Boolean = false): List<List<T>>
+fun <T, R> Iterable<T>.zip(other: Iterable<R>): List<Pair<T, R>>
+fun <T, R, V> Iterable<T>.zip(other: Iterable<R>, transform: (T, R) -> V): List<V>
+fun <T> Iterable<T>.zipWithNext(): List<Pair<T, T>>
+fun <T, R> Iterable<T>.zipWithNext(transform: (T, T) -> R): List<R>
+fun <T, R> Iterable<Pair<T, R>>.unzip(): Pair<List<T>, List<R>>
+fun <T> Iterable<T>.withIndex(): Iterable<IndexedValue<T>>
+fun <T> Array<T>.withIndex(): Iterable<IndexedValue<T>>
+fun <T> Iterable<T>.distinct(): List<T>
+fun <T, K> Iterable<T>.distinctBy(selector: (T) -> K): List<T>
+fun <T> Iterable<T>.take(n: Int): List<T>
+fun <T> Iterable<T>.takeWhile(predicate: (T) -> Boolean): List<T>
+fun <T> List<T>.takeLast(n: Int): List<T>
+fun <T> List<T>.takeLastWhile(predicate: (T) -> Boolean): List<T>
+fun <T> Iterable<T>.drop(n: Int): List<T>
+fun <T> Array<T>.drop(n: Int): List<T>
+fun <T> Iterable<T>.dropWhile(predicate: (T) -> Boolean): List<T>
+fun <T> List<T>.dropLast(n: Int): List<T>
+fun <T> List<T>.dropLastWhile(predicate: (T) -> Boolean): List<T>
+fun <T> List<T>.slice(indices: kotlin.ranges.IntRange): List<T>
+fun <T> Iterable<T>.reversed(): List<T>
+fun <T> List<T>.asReversed(): List<T>
+fun <T> Array<T>.reversed(): List<T>
+fun <T : Comparable<T>> Iterable<T>.sorted(): List<T>
+fun <T : Comparable<T>> Array<T>.sorted(): List<T>
+fun <T : Comparable<T>> Iterable<T>.sortedDescending(): List<T>
+fun <T, R : Comparable<R>> Iterable<T>.sortedBy(selector: (T) -> R?): List<T>
+fun <T, R : Comparable<R>> Array<T>.sortedBy(selector: (T) -> R?): List<T>
+fun <T, R : Comparable<R>> Iterable<T>.sortedByDescending(selector: (T) -> R?): List<T>
+fun <T> Iterable<T>.sortedWith(comparator: java.util.Comparator<in T>): List<T>
+fun <T> Iterable<T>.shuffled(): List<T>
+fun <K : Comparable<K>, V> Map<K, V>.toSortedMap(): java.util.SortedMap<K, V>
+fun <T : Comparable<T>> Iterable<T>.toSortedSet(): java.util.SortedSet<T>
+fun <T> Iterable<T>.toList(): List<T>
+fun <T> Array<T>.toList(): List<T>
+fun <K, V> Map<K, V>.toList(): List<Pair<K, V>>
+fun <T> Array<T>.asList(): List<T>
+fun <T> Iterable<T>.toMutableList(): MutableList<T>
+fun <T> Array<T>.toMutableList(): MutableList<T>
+fun <T> Iterable<T>.toSet(): Set<T>
+fun <T> Array<T>.toSet(): Set<T>
+fun <T> Iterable<T>.toMutableSet(): MutableSet<T>
+fun <T> Iterable<T>.toHashSet(): HashSet<T>
+fun <T> Collection<T>.toTypedArray(): Array<T>
+fun Collection<Int>.toIntArray(): IntArray
+fun Collection<Byte>.toByteArray(): ByteArray
+fun <K, V> Iterable<Pair<K, V>>.toMap(): Map<K, V>
+fun <K, V> Array<Pair<K, V>>.toMap(): Map<K, V>
+fun <K, V> Map<K, V>.toMap(): Map<K, V>
+fun <K, V> Map<K, V>.toMutableMap(): MutableMap<K, V>
+fun <T, C : MutableCollection<T>> Iterable<T>.toCollection(destination: C): C
+fun <T> Collection<T>.isEmpty(): Boolean
+fun <T> Array<T>.isEmpty(): Boolean
+fun <T> Collection<T>.isNotEmpty(): Boolean
+fun <T> Array<T>.isNotEmpty(): Boolean
+fun <K, V> Map<K, V>.isNotEmpty(): Boolean
+fun <T> Collection<T>?.isNullOrEmpty(): Boolean
+fun <T> Collection<T>?.orEmpty(): Collection<T>
+fun <T> List<T>?.orEmpty(): List<T>
+fun <T> Set<T>?.orEmpty(): Set<T>
+fun <K, V> Map<K, V>?.orEmpty(): Map<K, V>
+fun <C, R> C.ifEmpty(defaultValue: () -> R): C
+fun <T> Collection<T>.plus(element: T): List<T>
+fun <T> Collection<T>.plus(elements: Iterable<T>): List<T>
+fun <T> Set<T>.plus(element: T): Set<T>
+fun <T> Set<T>.plus(elements: Iterable<T>): Set<T>
+fun <K, V> Map<K, V>.plus(pair: Pair<K, V>): Map<K, V>
+fun <K, V> Map<K, V>.plus(map: Map<K, V>): Map<K, V>
+fun <T> Iterable<T>.minus(element: T): List<T>
+fun <T> Iterable<T>.minus(elements: Iterable<T>): List<T>
+fun <T> Set<T>.minus(element: T): Set<T>
+fun <T> Iterable<T>.union(other: Iterable<T>): Set<T>
+fun <T> Iterable<T>.intersect(other: Iterable<T>): Set<T>
+fun <T> Iterable<T>.subtract(other: Iterable<T>): Set<T>
+fun <T> MutableCollection<T>.addAll(elements: Array<T>): Boolean
+fun <T> MutableCollection<T>.addAll(elements: Iterable<T>): Boolean
+fun <T> MutableIterable<T>.removeAll(predicate: (T) -> Boolean): Boolean
+fun <T> MutableIterable<T>.retainAll(predicate: (T) -> Boolean): Boolean
+fun <T> MutableList<T>.removeFirst(): T
+fun <T> MutableList<T>.removeLast(): T
+fun <T> MutableList<T>.removeAt(index: Int): T
+fun <T, R : Comparable<R>> MutableList<T>.sortBy(selector: (T) -> R?)
+fun <T : Comparable<T>> MutableList<T>.sort()
+fun <T> MutableList<T>.sortWith(comparator: java.util.Comparator<in T>)
+fun <K, V> MutableMap<K, V>.set(key: K, value: V)
+fun <T> MutableList<T>.set(index: Int, element: T): T
+fun <T> Array<T>.copyOf(): Array<T>
+fun <T> Array<T>.copyOfRange(fromIndex: Int, toIndex: Int): Array<T>
+fun <T> Array<T>.contentEquals(other: Array<T>): Boolean
+fun <T> Array<T>.contentToString(): String
+fun <T> Array<T>.contentHashCode(): Int
+fun <T> Iterable<T>.joinToString(separator: CharSequence = "", prefix: CharSequence = "", postfix: CharSequence = "", limit: Int = -1, truncated: CharSequence = "", transform: ((T) -> CharSequence)? = null): String
+fun <T> Array<T>.joinToString(separator: CharSequence = "", prefix: CharSequence = "", postfix: CharSequence = "", limit: Int = -1, truncated: CharSequence = "", transform: ((T) -> CharSequence)? = null): String
+fun <T, A : java.lang.Appendable> Iterable<T>.joinTo(buffer: A, separator: CharSequence = "", prefix: CharSequence = "", postfix: CharSequence = "", limit: Int = -1, truncated: CharSequence = "", transform: ((T) -> CharSequence)? = null): A
+fun <T> Array<T>.asIterable(): Iterable<T>
+package kotlin.coroutines
+interface CoroutineContext {
+    interface Key<E>
+    interface Element : CoroutineContext { val key: Key<*> }
+    operator fun <E : Element> get(key: Key<E>): E?
+    fun <R> fold(initial: R, operation: (R, Element) -> R): R
+    operator fun plus(context: CoroutineContext): CoroutineContext
+    fun minusKey(key: Key<*>): CoroutineContext
+}
+interface Continuation<T> { val context: CoroutineContext; fun resumeWith(result: Result<T>) }
+object EmptyCoroutineContext : CoroutineContext
+fun <T> Continuation<T>.resume(value: T)
+fun <T> Continuation<T>.resumeWithException(exception: Throwable)
+suspend fun <T> suspendCoroutine(block: (Continuation<T>) -> Unit): T
+package kotlinx.coroutines
+typealias CancellationException = java.util.concurrent.CancellationException
+interface CoroutineScope { val coroutineContext: kotlin.coroutines.CoroutineContext }
+object GlobalScope : CoroutineScope
+class TimeoutCancellationException : java.util.concurrent.CancellationException()
+enum class CoroutineStart { DEFAULT, LAZY, ATOMIC, UNDISPATCHED }
+class CoroutineName(val name: String) : kotlin.coroutines.CoroutineContext.Element
+abstract class CoroutineDispatcher : kotlin.coroutines.CoroutineContext.Element
+object Dispatchers { val Default: CoroutineDispatcher; val Main: CoroutineDispatcher; val IO: CoroutineDispatcher; val Unconfined: CoroutineDispatcher }
+interface DisposableHandle { fun dispose() }
+interface Job : kotlin.coroutines.CoroutineContext.Element {
+    val parent: Job?
+    val isActive: Boolean
+    val isCompleted: Boolean
+    val isCancelled: Boolean
+    val children: Sequence<Job>
+    fun start(): Boolean
+    fun cancel(cause: java.util.concurrent.CancellationException? = null)
+    fun getCancellationException(): java.util.concurrent.CancellationException
+    suspend fun join()
+    fun invokeOnCompletion(handler: (Throwable?) -> Unit): DisposableHandle
+}
+interface CompletableJob : Job { fun complete(): Boolean; fun completeExceptionally(exception: Throwable): Boolean }
+interface Deferred<T> : Job { suspend fun await(): T; fun getCompleted(): T; fun getCompletionExceptionOrNull(): Throwable? }
+interface CompletableDeferred<T> : Deferred<T> { fun complete(value: T): Boolean; fun completeExceptionally(exception: Throwable): Boolean }
+interface CancellableContinuation<T> : kotlin.coroutines.Continuation<T> {
+    val isActive: Boolean
+    val isCompleted: Boolean
+    val isCancelled: Boolean
+    fun cancel(cause: Throwable? = null): Boolean
+    fun invokeOnCancellation(handler: (Throwable?) -> Unit)
+}
+fun Job(parent: Job? = null): CompletableJob
+fun SupervisorJob(parent: Job? = null): CompletableJob
+fun <T> CompletableDeferred(parent: Job? = null): CompletableDeferred<T>
+fun <T> CompletableDeferred(value: T): CompletableDeferred<T>
+fun CoroutineScope(context: kotlin.coroutines.CoroutineContext): CoroutineScope
+fun MainScope(): CoroutineScope
+fun CoroutineScope.launch(context: kotlin.coroutines.CoroutineContext = TODO(), start: CoroutineStart = TODO(), block: suspend CoroutineScope.() -> Unit): Job
+fun <T> CoroutineScope.async(context: kotlin.coroutines.CoroutineContext = TODO(), start: CoroutineStart = TODO(), block: suspend CoroutineScope.() -> T): Deferred<T>
+fun CoroutineScope.cancel(cause: java.util.concurrent.CancellationException? = null)
+fun CoroutineScope.cancel(message: String, cause: Throwable? = null)
+fun CoroutineScope.ensureActive()
+suspend fun <T> withContext(context: kotlin.coroutines.CoroutineContext, block: suspend CoroutineScope.() -> T): T
+suspend fun <T> withTimeout(timeMillis: Long, block: suspend CoroutineScope.() -> T): T
+suspend fun <T> withTimeoutOrNull(timeMillis: Long, block: suspend CoroutineScope.() -> T): T?
+suspend fun <R> coroutineScope(block: suspend CoroutineScope.() -> R): R
+suspend fun <R> supervisorScope(block: suspend CoroutineScope.() -> R): R
+fun <T> runBlocking(context: kotlin.coroutines.CoroutineContext = TODO(), block: suspend CoroutineScope.() -> T): T
+suspend fun <T> suspendCancellableCoroutine(block: (CancellableContinuation<T>) -> Unit): T
+suspend fun delay(timeMillis: Long)
+suspend fun yield()
+suspend fun <T> awaitAll(vararg deferreds: Deferred<T>): List<T>
+suspend fun <T> Collection<Deferred<T>>.awaitAll(): List<T>
+suspend fun joinAll(vararg jobs: Job)
+suspend fun Collection<Job>.joinAll()
+package kotlinx.coroutines.sync
+interface Mutex { val isLocked: Boolean; fun tryLock(owner: Any? = null): Boolean; suspend fun lock(owner: Any? = null); fun unlock(owner: Any? = null) }
+fun Mutex(locked: Boolean = false): Mutex
+suspend fun <T> Mutex.withLock(owner: Any? = null, action: () -> T): T
+package kotlinx.coroutines.flow
+interface FlowCollector<T> { suspend fun emit(value: T) }
+interface Flow<T> { suspend fun collect(collector: FlowCollector<T>) }
+interface SharedFlow<T> : Flow<T> { val replayCache: List<T> }
+interface StateFlow<T> : SharedFlow<T> { val value: T }
+interface MutableSharedFlow<T> : SharedFlow<T>, FlowCollector<T> { fun tryEmit(value: T): Boolean }
+interface MutableStateFlow<T> : StateFlow<T>, MutableSharedFlow<T> { var value: T; fun compareAndSet(expect: T, update: T): Boolean }
+fun <T> MutableStateFlow(value: T): MutableStateFlow<T>
+fun <T> flow(block: suspend FlowCollector<T>.() -> Unit): Flow<T>
+fun <T> flowOf(vararg elements: T): Flow<T>
+fun <T> flowOf(value: T): Flow<T>
+fun <T> emptyFlow(): Flow<T>
+fun <T> Iterable<T>.asFlow(): Flow<T>
+fun <T> Sequence<T>.asFlow(): Flow<T>
+suspend fun <T> Flow<T>.collect(action: suspend (T) -> Unit)
+suspend fun <T> Flow<T>.toList(): List<T>
+suspend fun <T> Flow<T>.toSet(): Set<T>
+suspend fun <T> Flow<T>.first(): T
+suspend fun <T> Flow<T>.first(predicate: suspend (T) -> Boolean): T
+suspend fun <T> Flow<T>.firstOrNull(): T?
+suspend fun <T> Flow<T>.firstOrNull(predicate: suspend (T) -> Boolean): T?
+suspend fun <T> Flow<T>.single(): T
+suspend fun <T> Flow<T>.count(): Int
+suspend fun <T> Flow<T>.count(predicate: suspend (T) -> Boolean): Int
+suspend fun <T> Flow<T>.any(predicate: suspend (T) -> Boolean): Boolean
+suspend fun <T> Flow<T>.all(predicate: suspend (T) -> Boolean): Boolean
+suspend fun <T, R> Flow<T>.fold(initial: R, operation: suspend (R, T) -> R): R
+fun <T, R> Flow<T>.map(transform: suspend (T) -> R): Flow<R>
+fun <T, R> Flow<T>.mapNotNull(transform: suspend (T) -> R?): Flow<R>
+fun <T, R> Flow<T>.transform(transform: suspend FlowCollector<R>.(T) -> Unit): Flow<R>
+fun <T> Flow<T>.filter(predicate: suspend (T) -> Boolean): Flow<T>
+fun <T> Flow<T>.filterNotNull(): Flow<T>
+fun <T> Flow<T>.onEach(action: suspend (T) -> Unit): Flow<T>
+fun <T> Flow<T>.onStart(action: suspend FlowCollector<T>.() -> Unit): Flow<T>
+fun <T> Flow<T>.onCompletion(action: suspend FlowCollector<T>.(Throwable?) -> Unit): Flow<T>
+fun <T> Flow<T>.catch(action: suspend FlowCollector<T>.(Throwable) -> Unit): Flow<T>
+fun <T> Flow<T>.take(count: Int): Flow<T>
+fun <T> Flow<T>.drop(count: Int): Flow<T>
+fun <T> Flow<T>.distinctUntilChanged(): Flow<T>
+fun <T> Flow<T>.flowOn(context: kotlin.coroutines.CoroutineContext): Flow<T>
+fun <T> Flow<T>.launchIn(scope: kotlinx.coroutines.CoroutineScope): kotlinx.coroutines.Job
+package kotlinx.coroutines.test
+class TestScope : kotlinx.coroutines.CoroutineScope { val testScheduler: TestCoroutineScheduler; val currentTime: Long }
+class TestCoroutineScheduler { val currentTime: Long; fun advanceUntilIdle(); fun advanceTimeBy(delayTimeMillis: Long); fun runCurrent() }
+abstract class TestDispatcher : kotlinx.coroutines.CoroutineDispatcher()
+fun runTest(context: kotlin.coroutines.CoroutineContext = TODO(), timeout: Any = TODO(), testBody: suspend TestScope.() -> Unit)
+fun StandardTestDispatcher(scheduler: TestCoroutineScheduler? = null, name: String? = null): TestDispatcher
+fun UnconfinedTestDispatcher(scheduler: TestCoroutineScheduler? = null, name: String? = null): TestDispatcher
+fun TestScope.advanceTimeBy(delayTimeMillis: Long)
+fun TestScope.advanceUntilIdle()
+fun TestScope.runCurrent()

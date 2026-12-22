@@ -1,0 +1,323 @@
+{
+ "sites": "One per kind, position, name and source. Expected are those that the compiler binds to a node of the graph.",
+ "compilers": {
+  "java": "javac Tree API",
+  "kotlin": "Kotlin compiler (KotlinOracle.kt)",
+  "scala": "scalac with SemanticDB"
+ },
+ "stages": "before: parent commit. blind: first run on a project that was not used for tuning. after: this commit. reference: TypeScript build.",
+ "notes": [
+  "picocli: CommandLine.java is over the size limit of extraction.",
+  "okhttp blind: judged again with a corrected oracle, same binary. The first oracle gave 31494 confirmed, 159 wrong, 811 missed.",
+  "scala: main sources; tests only of scopt and paiges core; what did not compile alone is left out."
+ ],
+ "projects": {
+  "gson": {
+   "language": "java",
+   "commit": "e44a74aa314719656369f5f6773fe0d358f8a8cd",
+   "before": {"expected": 14044, "confirmed": 2841, "wrong": 0, "missed": 11203, "unjudged": 0, "precision": 100.0, "recall": 20.23},
+   "after": {"expected": 14000, "confirmed": 13997, "wrong": 0, "missed": 3, "unjudged": 0, "precision": 100.0, "recall": 99.98},
+   "afterKinds": {
+    "calls": {"expected": 7937, "confirmed": 7934, "wrong": 0, "missed": 3, "unjudged": 0, "precision": 100.0, "recall": 99.96},
+    "decorates": {"expected": 79, "confirmed": 79, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "extends": {"expected": 397, "confirmed": 397, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"expected": 4, "confirmed": 4, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "implements": {"expected": 85, "confirmed": 85, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "imports": {"expected": 945, "confirmed": 945, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "instantiates": {"expected": 2468, "confirmed": 2468, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "references": {"expected": 2085, "confirmed": 2085, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0}
+   },
+   "reference": {"expected": 14000, "confirmed": 11449, "wrong": 2303, "missed": 2551, "unjudged": 4, "precision": 83.25, "recall": 81.78}
+  },
+  "commons-lang": {
+   "language": "java",
+   "commit": "e5d236f2635b92a973b16da754bef559446bf6e0",
+   "before": {"expected": 51953, "confirmed": 6011, "wrong": 9, "missed": 45942, "unjudged": 0, "precision": 99.85, "recall": 11.57},
+   "after": {"expected": 51869, "confirmed": 51828, "wrong": 3, "missed": 41, "unjudged": 0, "precision": 99.99, "recall": 99.92},
+   "afterKinds": {
+    "calls": {"expected": 40480, "confirmed": 40460, "wrong": 3, "missed": 20, "unjudged": 0, "precision": 99.99, "recall": 99.95},
+    "decorates": {"expected": 49, "confirmed": 49, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "extends": {"expected": 761, "confirmed": 761, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"expected": 402, "confirmed": 381, "wrong": 0, "missed": 21, "unjudged": 0, "precision": 100.0, "recall": 94.78},
+    "implements": {"expected": 100, "confirmed": 100, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "imports": {"expected": 790, "confirmed": 790, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "instantiates": {"expected": 3355, "confirmed": 3355, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "references": {"expected": 5932, "confirmed": 5932, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0}
+   },
+   "reference": {"expected": 51869, "confirmed": 34405, "wrong": 21251, "missed": 17464, "unjudged": 15, "precision": 61.82, "recall": 66.33}
+  },
+  "jsoup": {
+   "language": "java",
+   "commit": "d90d57521d931db7bf7ee464a4c0a1a9293db088",
+   "before": {"expected": 25186, "confirmed": 3198, "wrong": 12, "missed": 21988, "unjudged": 0, "precision": 99.63, "recall": 12.7},
+   "after": {"expected": 25030, "confirmed": 24993, "wrong": 0, "missed": 37, "unjudged": 0, "precision": 100.0, "recall": 99.85},
+   "afterKinds": {
+    "calls": {"expected": 19689, "confirmed": 19652, "wrong": 0, "missed": 37, "unjudged": 0, "precision": 100.0, "recall": 99.81},
+    "decorates": {"expected": 12, "confirmed": 12, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "extends": {"expected": 146, "confirmed": 146, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"expected": 28, "confirmed": 28, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "implements": {"expected": 15, "confirmed": 15, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "imports": {"expected": 936, "confirmed": 936, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "instantiates": {"expected": 1247, "confirmed": 1247, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "references": {"expected": 2957, "confirmed": 2957, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0}
+   },
+   "reference": {"expected": 25030, "confirmed": 17992, "wrong": 6123, "missed": 7038, "unjudged": 47, "precision": 74.61, "recall": 71.88}
+  },
+  "commons-collections": {
+   "language": "java",
+   "commit": "6222b1249370c1d808dd2729cd6c50732d6f0b5c",
+   "before": {"expected": 26045, "confirmed": 6125, "wrong": 20, "missed": 19920, "unjudged": 0, "precision": 99.67, "recall": 23.52},
+   "blind": {"expected": 26045, "confirmed": 25617, "wrong": 5, "missed": 428, "unjudged": 0, "precision": 99.98, "recall": 98.36},
+   "after": {"expected": 26045, "confirmed": 26031, "wrong": 0, "missed": 14, "unjudged": 0, "precision": 100.0, "recall": 99.95},
+   "afterKinds": {
+    "calls": {"expected": 18968, "confirmed": 18954, "wrong": 0, "missed": 14, "unjudged": 0, "precision": 100.0, "recall": 99.93},
+    "extends": {"expected": 646, "confirmed": 646, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"expected": 70, "confirmed": 70, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "implements": {"expected": 218, "confirmed": 218, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "imports": {"expected": 1159, "confirmed": 1159, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "instantiates": {"expected": 1900, "confirmed": 1900, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "references": {"expected": 3084, "confirmed": 3084, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0}
+   },
+   "reference": {"expected": 26045, "confirmed": 17500, "wrong": 11350, "missed": 8545, "unjudged": 2, "precision": 60.66, "recall": 67.19}
+  },
+  "joda-time": {
+   "language": "java",
+   "commit": "21de5266d166b555a0cef56343c9c18cfa5c7a01",
+   "before": {"expected": 61645, "confirmed": 8402, "wrong": 65, "missed": 53243, "unjudged": 0, "precision": 99.23, "recall": 13.63},
+   "blind": {"expected": 61513, "confirmed": 61471, "wrong": 3, "missed": 42, "unjudged": 0, "precision": 100.0, "recall": 99.93},
+   "after": {"expected": 61513, "confirmed": 61471, "wrong": 3, "missed": 42, "unjudged": 0, "precision": 100.0, "recall": 99.93},
+   "afterKinds": {
+    "calls": {"expected": 46002, "confirmed": 45960, "wrong": 3, "missed": 42, "unjudged": 0, "precision": 99.99, "recall": 99.91},
+    "extends": {"expected": 256, "confirmed": 256, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "implements": {"expected": 113, "confirmed": 113, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "imports": {"expected": 1285, "confirmed": 1285, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "instantiates": {"expected": 8035, "confirmed": 8035, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "references": {"expected": 5822, "confirmed": 5822, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0}
+   },
+   "reference": {"expected": 61513, "confirmed": 48458, "wrong": 6493, "missed": 13055, "unjudged": 0, "precision": 88.18, "recall": 78.78}
+  },
+  "hikari": {
+   "language": "java",
+   "commit": "a4d93f4f85517f90e632b795486d7102e933d7ff",
+   "before": {"expected": 3196, "confirmed": 694, "wrong": 0, "missed": 2502, "unjudged": 0, "precision": 100.0, "recall": 21.71},
+   "blind": {"expected": 3196, "confirmed": 3189, "wrong": 0, "missed": 7, "unjudged": 0, "precision": 100.0, "recall": 99.78},
+   "after": {"expected": 3196, "confirmed": 3189, "wrong": 0, "missed": 7, "unjudged": 0, "precision": 100.0, "recall": 99.78},
+   "afterKinds": {
+    "calls": {"expected": 2285, "confirmed": 2278, "wrong": 0, "missed": 7, "unjudged": 0, "precision": 100.0, "recall": 99.69},
+    "extends": {"expected": 20, "confirmed": 20, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"expected": 12, "confirmed": 12, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "implements": {"expected": 25, "confirmed": 25, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "imports": {"expected": 338, "confirmed": 338, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "instantiates": {"expected": 291, "confirmed": 291, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "references": {"expected": 225, "confirmed": 225, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0}
+   },
+   "reference": {"expected": 3196, "confirmed": 3077, "wrong": 1275, "missed": 119, "unjudged": 29, "precision": 70.7, "recall": 96.28}
+  },
+  "javapoet": {
+   "language": "java",
+   "commit": "b9017a9503b76e11b4ad4c1a9f050e2d29112cb0",
+   "before": {"expected": 4680, "confirmed": 384, "wrong": 0, "missed": 4296, "unjudged": 0, "precision": 100.0, "recall": 8.21},
+   "blind": {"expected": 4518, "confirmed": 4435, "wrong": 0, "missed": 83, "unjudged": 0, "precision": 100.0, "recall": 98.16},
+   "after": {"expected": 4518, "confirmed": 4513, "wrong": 0, "missed": 5, "unjudged": 0, "precision": 100.0, "recall": 99.89},
+   "afterKinds": {
+    "calls": {"expected": 3703, "confirmed": 3698, "wrong": 0, "missed": 5, "unjudged": 0, "precision": 100.0, "recall": 99.86},
+    "decorates": {"expected": 1, "confirmed": 1, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "extends": {"expected": 8, "confirmed": 8, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"expected": 5, "confirmed": 5, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "implements": {"expected": 1, "confirmed": 1, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "imports": {"expected": 35, "confirmed": 35, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "instantiates": {"expected": 105, "confirmed": 105, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "references": {"expected": 660, "confirmed": 660, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0}
+   },
+   "reference": {"expected": 4518, "confirmed": 2638, "wrong": 1355, "missed": 1880, "unjudged": 23, "precision": 66.07, "recall": 58.39}
+  },
+  "commons-csv": {
+   "language": "java",
+   "commit": "67bc619ae41e1ebf9dcb9fe087e7dc1b43f745f3",
+   "before": {"expected": 6613, "confirmed": 815, "wrong": 0, "missed": 5798, "unjudged": 0, "precision": 100.0, "recall": 12.32},
+   "blind": {"expected": 6611, "confirmed": 6440, "wrong": 3, "missed": 171, "unjudged": 0, "precision": 99.95, "recall": 97.41},
+   "after": {"expected": 6611, "confirmed": 6443, "wrong": 0, "missed": 168, "unjudged": 0, "precision": 100.0, "recall": 97.46},
+   "afterKinds": {
+    "calls": {"expected": 5240, "confirmed": 5073, "wrong": 0, "missed": 167, "unjudged": 0, "precision": 100.0, "recall": 96.81},
+    "extends": {"expected": 5, "confirmed": 5, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"expected": 3, "confirmed": 2, "wrong": 0, "missed": 1, "unjudged": 0, "precision": 100.0, "recall": 66.67},
+    "imports": {"expected": 122, "confirmed": 122, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "instantiates": {"expected": 336, "confirmed": 336, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "references": {"expected": 905, "confirmed": 905, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0}
+   },
+   "reference": {"expected": 6611, "confirmed": 4411, "wrong": 1321, "missed": 2200, "unjudged": 4, "precision": 76.95, "recall": 66.72}
+  },
+  "picocli": {
+   "language": "java",
+   "commit": "10509c0af89aa3254ca14ba90d9b3b7168e57994",
+   "before": {"expected": 4370, "confirmed": 1803, "wrong": 3, "missed": 2567, "unjudged": 0, "precision": 99.83, "recall": 41.26},
+   "blind": {"expected": 4370, "confirmed": 4259, "wrong": 0, "missed": 111, "unjudged": 0, "precision": 100.0, "recall": 97.46},
+   "after": {"expected": 4370, "confirmed": 4259, "wrong": 0, "missed": 111, "unjudged": 0, "precision": 100.0, "recall": 97.46},
+   "afterKinds": {
+    "calls": {"expected": 1461, "confirmed": 1350, "wrong": 0, "missed": 111, "unjudged": 0, "precision": 100.0, "recall": 92.4},
+    "extends": {"expected": 54, "confirmed": 54, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "implements": {"expected": 4, "confirmed": 4, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "imports": {"expected": 41, "confirmed": 41, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "instantiates": {"expected": 2365, "confirmed": 2365, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "references": {"expected": 445, "confirmed": 445, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0}
+   },
+   "reference": {"expected": 4370, "confirmed": 3281, "wrong": 9115, "missed": 1089, "unjudged": 85, "precision": 26.47, "recall": 75.08}
+  },
+  "kotlinpoet": {
+   "language": "kotlin",
+   "commit": "17d9d39a4699fe75c92e4bc91054f605ac601e3d",
+   "before": {"expected": 10290, "confirmed": 107, "wrong": 9, "missed": 10183, "unjudged": 0, "precision": 92.24, "recall": 1.04},
+   "after": {"expected": 9977, "confirmed": 9932, "wrong": 5, "missed": 45, "unjudged": 19, "precision": 99.95, "recall": 99.55},
+   "afterKinds": {
+    "calls": {"expected": 9499, "confirmed": 9456, "wrong": 5, "missed": 43, "unjudged": 15, "precision": 99.95, "recall": 99.55},
+    "decorates": {"expected": 20, "confirmed": 20, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "extends": {"expected": 8, "confirmed": 8, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"expected": 12, "confirmed": 10, "wrong": 0, "missed": 2, "unjudged": 0, "precision": 100.0, "recall": 83.33},
+    "imports": {"expected": 102, "confirmed": 102, "wrong": 0, "missed": 0, "unjudged": 1, "precision": 100.0, "recall": 100.0},
+    "references": {"expected": 336, "confirmed": 336, "wrong": 0, "missed": 0, "unjudged": 3, "precision": 100.0, "recall": 100.0}
+   },
+   "reference": {"expected": 9977, "confirmed": 1920, "wrong": 2284, "missed": 8057, "unjudged": 136, "precision": 45.67, "recall": 19.24}
+  },
+  "moshi": {
+   "language": "kotlin",
+   "commit": "fda59acd68a0fc884c16f659fcaa899d67d3e7ec",
+   "before": {"expected": 1876, "confirmed": 64, "wrong": 0, "missed": 1812, "unjudged": 0, "precision": 100.0, "recall": 3.41},
+   "blind": {"expected": 1868, "confirmed": 1707, "wrong": 5, "missed": 161, "unjudged": 0, "precision": 99.71, "recall": 91.38},
+   "after": {"expected": 1868, "confirmed": 1801, "wrong": 0, "missed": 67, "unjudged": 0, "precision": 100.0, "recall": 96.41},
+   "afterKinds": {
+    "calls": {"expected": 1527, "confirmed": 1461, "wrong": 0, "missed": 66, "unjudged": 0, "precision": 100.0, "recall": 95.68},
+    "decorates": {"expected": 13, "confirmed": 13, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "extends": {"expected": 30, "confirmed": 30, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"expected": 2, "confirmed": 1, "wrong": 0, "missed": 1, "unjudged": 0, "precision": 100.0, "recall": 50.0},
+    "imports": {"expected": 168, "confirmed": 168, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "references": {"expected": 128, "confirmed": 128, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0}
+   },
+   "reference": {"expected": 1868, "confirmed": 1227, "wrong": 576, "missed": 641, "unjudged": 12, "precision": 68.05, "recall": 65.69}
+  },
+  "kotlin-result": {
+   "language": "kotlin",
+   "commit": "aed7438b2bd92adc704b5022e64cddf263e38800",
+   "before": {"expected": 2036, "confirmed": 865, "wrong": 0, "missed": 1171, "unjudged": 0, "precision": 100.0, "recall": 42.49},
+   "blind": {"expected": 1964, "confirmed": 1706, "wrong": 2, "missed": 258, "unjudged": 137, "precision": 99.88, "recall": 86.86},
+   "after": {"expected": 1958, "confirmed": 1931, "wrong": 2, "missed": 27, "unjudged": 137, "precision": 99.9, "recall": 98.62},
+   "afterKinds": {
+    "calls": {"expected": 1868, "confirmed": 1841, "wrong": 2, "missed": 27, "unjudged": 0, "precision": 99.89, "recall": 98.55},
+    "extends": {"expected": 20, "confirmed": 20, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"expected": 17, "confirmed": 17, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "imports": {"expected": 53, "confirmed": 53, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0}
+   },
+   "reference": {"expected": 1958, "confirmed": 1709, "wrong": 107, "missed": 249, "unjudged": 137, "precision": 94.11, "recall": 87.28}
+  },
+  "okhttp": {
+   "language": "kotlin",
+   "commit": "37b339f254b5309628deb5f66f1da5b6461bcfbe",
+   "before": {"expected": 33421, "confirmed": 193, "wrong": 5, "missed": 33228, "unjudged": 1, "precision": 97.47, "recall": 0.58},
+   "blind": {"expected": 32852, "confirmed": 32031, "wrong": 53, "missed": 821, "unjudged": 67, "precision": 99.83, "recall": 97.5},
+   "after": {"expected": 32845, "confirmed": 32482, "wrong": 26, "missed": 363, "unjudged": 71, "precision": 99.92, "recall": 98.89},
+   "afterKinds": {
+    "calls": {"expected": 29113, "confirmed": 28760, "wrong": 26, "missed": 353, "unjudged": 17, "precision": 99.91, "recall": 98.79},
+    "decorates": {"expected": 46, "confirmed": 46, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "extends": {"expected": 202, "confirmed": 202, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"expected": 4, "confirmed": 4, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "imports": {"expected": 2036, "confirmed": 2034, "wrong": 0, "missed": 2, "unjudged": 0, "precision": 100.0, "recall": 99.9},
+    "references": {"expected": 1444, "confirmed": 1436, "wrong": 0, "missed": 8, "unjudged": 54, "precision": 100.0, "recall": 99.45}
+   },
+   "reference": {"expected": 32845, "confirmed": 17449, "wrong": 10195, "missed": 15396, "unjudged": 180, "precision": 63.12, "recall": 53.13}
+  },
+  "detekt": {
+   "language": "kotlin",
+   "commit": "ba9a8ac639612dd05deb1179ae877c67c629402e",
+   "before": {"expected": 22777, "confirmed": 416, "wrong": 0, "missed": 22361, "unjudged": 0, "precision": 100.0, "recall": 1.83},
+   "blind": {"expected": 22698, "confirmed": 20893, "wrong": 7, "missed": 1805, "unjudged": 47, "precision": 99.97, "recall": 92.05},
+   "after": {"expected": 22698, "confirmed": 20920, "wrong": 7, "missed": 1778, "unjudged": 47, "precision": 99.97, "recall": 92.17},
+   "afterKinds": {
+    "calls": {"expected": 16688, "confirmed": 14913, "wrong": 7, "missed": 1775, "unjudged": 33, "precision": 99.95, "recall": 89.36},
+    "decorates": {"expected": 126, "confirmed": 126, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "extends": {"expected": 744, "confirmed": 744, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"expected": 130, "confirmed": 127, "wrong": 0, "missed": 3, "unjudged": 0, "precision": 100.0, "recall": 97.69},
+    "imports": {"expected": 4391, "confirmed": 4391, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "references": {"expected": 619, "confirmed": 619, "wrong": 0, "missed": 0, "unjudged": 14, "precision": 100.0, "recall": 100.0}
+   },
+   "reference": {"expected": 22698, "confirmed": 19199, "wrong": 13855, "missed": 3499, "unjudged": 123, "precision": 58.08, "recall": 84.58}
+  },
+  "parser-comb": {
+   "language": "scala",
+   "commit": "c76c27e9578f6383d59ff781e43c565b537c4b8c",
+   "before": {"expected": 1104, "confirmed": 90, "wrong": 6, "missed": 1014, "unjudged": 8, "precision": 93.75, "recall": 8.15},
+   "after": {"expected": 1100, "confirmed": 1098, "wrong": 0, "missed": 2, "unjudged": 2, "precision": 100.0, "recall": 99.82},
+   "afterKinds": {
+    "calls": {"expected": 475, "confirmed": 475, "wrong": 0, "missed": 0, "unjudged": 2, "precision": 100.0, "recall": 100.0},
+    "extends": {"expected": 86, "confirmed": 84, "wrong": 0, "missed": 2, "unjudged": 0, "precision": 100.0, "recall": 97.67},
+    "function_ref": {"expected": 24, "confirmed": 24, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "imports": {"expected": 31, "confirmed": 31, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "instantiates": {"expected": 120, "confirmed": 120, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "references": {"expected": 364, "confirmed": 364, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0}
+   },
+   "reference": {"expected": 1100, "confirmed": 693, "wrong": 367, "missed": 407, "unjudged": 13, "precision": 65.38, "recall": 63.0}
+  },
+  "scala-xml": {
+   "language": "scala",
+   "commit": "dbbfd0f3188913da0e978bcfbb5a45957acf50b4",
+   "before": {"expected": 2410, "confirmed": 388, "wrong": 28, "missed": 2022, "unjudged": 21, "precision": 93.27, "recall": 16.1},
+   "after": {"expected": 2408, "confirmed": 2184, "wrong": 1, "missed": 224, "unjudged": 31, "precision": 99.95, "recall": 90.7},
+   "afterKinds": {
+    "calls": {"expected": 1357, "confirmed": 1214, "wrong": 1, "missed": 143, "unjudged": 28, "precision": 99.92, "recall": 89.46},
+    "extends": {"expected": 112, "confirmed": 108, "wrong": 0, "missed": 4, "unjudged": 0, "precision": 100.0, "recall": 96.43},
+    "function_ref": {"expected": 68, "confirmed": 59, "wrong": 0, "missed": 9, "unjudged": 2, "precision": 100.0, "recall": 86.76},
+    "imports": {"expected": 42, "confirmed": 41, "wrong": 0, "missed": 1, "unjudged": 0, "precision": 100.0, "recall": 97.62},
+    "instantiates": {"expected": 107, "confirmed": 102, "wrong": 0, "missed": 5, "unjudged": 0, "precision": 100.0, "recall": 95.33},
+    "references": {"expected": 722, "confirmed": 660, "wrong": 0, "missed": 62, "unjudged": 1, "precision": 100.0, "recall": 91.41}
+   },
+   "reference": {"expected": 2408, "confirmed": 1494, "wrong": 1200, "missed": 914, "unjudged": 74, "precision": 55.46, "recall": 62.04}
+  },
+  "scopt": {
+   "language": "scala",
+   "commit": "1a5d8e24e72864edca0e095dd35d029cd4b3635d",
+   "before": {"expected": 1419, "confirmed": 370, "wrong": 8, "missed": 1049, "unjudged": 1, "precision": 97.88, "recall": 26.07},
+   "blind": {"expected": 1415, "confirmed": 1390, "wrong": 0, "missed": 25, "unjudged": 8, "precision": 100.0, "recall": 98.23},
+   "after": {"expected": 1415, "confirmed": 1393, "wrong": 0, "missed": 22, "unjudged": 8, "precision": 100.0, "recall": 98.45},
+   "afterKinds": {
+    "calls": {"expected": 1029, "confirmed": 1013, "wrong": 0, "missed": 16, "unjudged": 8, "precision": 100.0, "recall": 98.45},
+    "extends": {"expected": 26, "confirmed": 25, "wrong": 0, "missed": 1, "unjudged": 0, "precision": 100.0, "recall": 96.15},
+    "function_ref": {"expected": 5, "confirmed": 5, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "imports": {"expected": 25, "confirmed": 20, "wrong": 0, "missed": 5, "unjudged": 0, "precision": 100.0, "recall": 80.0},
+    "instantiates": {"expected": 42, "confirmed": 42, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "references": {"expected": 288, "confirmed": 288, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0}
+   },
+   "reference": {"expected": 1415, "confirmed": 772, "wrong": 564, "missed": 643, "unjudged": 13, "precision": 57.78, "recall": 54.56}
+  },
+  "paiges": {
+   "language": "scala",
+   "commit": "da2ffe05cd2011de884b874cc96b94f9f9484637",
+   "before": {"expected": 749, "confirmed": 73, "wrong": 1, "missed": 676, "unjudged": 8, "precision": 98.65, "recall": 9.75},
+   "blind": {"expected": 735, "confirmed": 723, "wrong": 0, "missed": 12, "unjudged": 14, "precision": 100.0, "recall": 98.37},
+   "after": {"expected": 735, "confirmed": 723, "wrong": 0, "missed": 12, "unjudged": 14, "precision": 100.0, "recall": 98.37},
+   "afterKinds": {
+    "calls": {"expected": 431, "confirmed": 426, "wrong": 0, "missed": 5, "unjudged": 14, "precision": 100.0, "recall": 98.84},
+    "extends": {"expected": 27, "confirmed": 27, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"expected": 12, "confirmed": 6, "wrong": 0, "missed": 6, "unjudged": 0, "precision": 100.0, "recall": 50.0},
+    "imports": {"expected": 25, "confirmed": 24, "wrong": 0, "missed": 1, "unjudged": 0, "precision": 100.0, "recall": 96.0},
+    "instantiates": {"expected": 4, "confirmed": 4, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "references": {"expected": 236, "confirmed": 236, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0}
+   },
+   "reference": {"expected": 735, "confirmed": 563, "wrong": 186, "missed": 172, "unjudged": 14, "precision": 75.17, "recall": 76.6}
+  },
+  "os-lib": {
+   "language": "scala",
+   "commit": "8871ab0bda9bbcc4edbef9b1a402eb4c47ef9398",
+   "before": {"expected": 798, "confirmed": 36, "wrong": 11, "missed": 762, "unjudged": 10, "precision": 76.6, "recall": 4.51},
+   "blind": {"expected": 796, "confirmed": 740, "wrong": 3, "missed": 56, "unjudged": 8, "precision": 99.6, "recall": 92.96},
+   "after": {"expected": 796, "confirmed": 785, "wrong": 2, "missed": 11, "unjudged": 8, "precision": 99.75, "recall": 98.62},
+   "afterKinds": {
+    "calls": {"expected": 269, "confirmed": 262, "wrong": 0, "missed": 7, "unjudged": 8, "precision": 100.0, "recall": 97.4},
+    "decorates": {"expected": 5, "confirmed": 5, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "extends": {"expected": 67, "confirmed": 63, "wrong": 0, "missed": 4, "unjudged": 0, "precision": 100.0, "recall": 94.03},
+    "function_ref": {"expected": 5, "confirmed": 5, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "imports": {"expected": 4, "confirmed": 4, "wrong": 2, "missed": 0, "unjudged": 0, "precision": 66.67, "recall": 100.0},
+    "instantiates": {"expected": 36, "confirmed": 36, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0},
+    "references": {"expected": 410, "confirmed": 410, "wrong": 0, "missed": 0, "unjudged": 0, "precision": 100.0, "recall": 100.0}
+   },
+   "reference": {"expected": 796, "confirmed": 374, "wrong": 486, "missed": 422, "unjudged": 12, "precision": 43.49, "recall": 46.98}
+  }
+ }
+}

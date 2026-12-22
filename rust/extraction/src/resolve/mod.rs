@@ -354,6 +354,9 @@ pub(crate) use erlang_behaviour::annotate_erlang;
 mod factories;
 mod go;
 mod java;
+mod kotlin;
+mod scala;
+pub(crate) use java::annotate as annotate_jvm;
 mod lexical;
 mod nix;
 mod vbnet;
@@ -378,7 +381,6 @@ mod server;
 mod solidity;
 mod swift;
 mod terraform;
-mod typed;
 pub use factories::annotate_factories;
 pub(crate) use go::annotate as annotate_go;
 pub(crate) use python::annotate as annotate_python;
@@ -1069,6 +1071,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
     let csharp_index = csharp::index(files);
     let dart_index = dart::index(files);
     let swift_index = swift::index(files);
+    let jvm_index = java::Index::new(files);
     let mut shapes = Shapes::new(&names, files);
     let empty = Names::new();
     let web = web::Index::new(files, &names, &indexes);
@@ -1139,21 +1142,18 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                 Some("terraform") => terraform_index.resolve(path, site),
                 Some("csharp") => csharp_index.resolve(files, local, path, site),
                 Some("c" | "cpp") => cc_index.resolve(files, local, path, site),
-                Some("java") => java::resolve(files, local, path, file, site),
+                Some("java" | "kotlin" | "scala") => jvm_index.resolve(local, path, site),
                 Some("rust") => rust_index.resolve(files, local, path, site),
                 Some("python") => python_index.resolve(files, local, path, site),
                 Some("go") => go_index.resolve(path, site),
                 Some("luau") => luau(files, path, file, site),
                 Some("dart") => dart_index.resolve(files, local, path, site),
                 Some("swift") => swift_index.resolve(files, local, path, site),
-                Some("kotlin") => typed::resolve(files, local, path, file, site),
                 Some("php") => php_index.resolve(files, local, path, site),
                 Some("ruby") => ruby_index.resolve(files, local, path, site),
                 Some("lua") => luau(files, path, file, site)
                     .or_else(|| lexical::resolve(local, path, file, site)),
-                Some("r" | "scala" | "astro" | "vue" | "svelte") => {
-                    lexical::resolve(local, path, file, site)
-                }
+                Some("r" | "astro" | "vue" | "svelte") => lexical::resolve(local, path, file, site),
                 _ => None,
             };
             // The reference counts candidates before filtering by language.

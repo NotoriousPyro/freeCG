@@ -63,6 +63,9 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 | Python | pyright | **99.99%** | **99.5%** | 77.2% | 71.4% |
 | C | clang | **99.98%** | **97.8%** | 93.8% | 74.9% |
 | C++ | clang | **99.9%** | **97.9%** | 77.4% | 57.1% |
+| Java | javac | **99.99%** | **99.8%** | 70.3% | 72.6% |
+| Kotlin | Kotlin compiler | **99.9%** | **96.7%** | 60.6% | 59.9% |
+| Scala | Scala compiler | **99.95%** | **95.8%** | 58.2% | 60.4% |
 | C# | Roslyn | **99.8%** | **85.0%** | 67.8% | 56.3% |
 | Dart | Dart analyzer | **99.96%** | **98.6%** | 71.2% | 87.2% |
 | Swift | Swift compiler | **99.9%** | **98.2%** | 65.9% | 61.4% |
@@ -70,7 +73,7 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 | PHP | PHPStan | **100%** | **99.8%** | 93.6% | 84.1% |
 | Ruby | calls seen while its tests run | **99.98%** | **87.8%** | 83.9% | 58.8% |
 
-"Correct" is the share of links that the judge confirms. "Found" is the share of the judge's links that are present. TypeScript and Rust were measured on this repository, Go and Python on 12 projects each, C# on 9, and the rest on 2 to 6 projects per language. More than half of what C# misses is in one project, Polly, which keeps its imports in build files that freeCG does not read. We fixed mistakes found on many of these projects, so results on other code vary: on public TypeScript projects freeCG found 86% to 97%, and on unseen Rust crates its first runs were 94% to 99% correct. [Raw results](baseline) and [method](rust/extraction/README.md).
+"Correct" is the share of links that the judge confirms. "Found" is the share of the judge's links that are present. TypeScript and Rust were measured on this repository, Go and Python on 12 projects each, C# and Java on 9, and the rest on 2 to 6 projects per language. More than half of what C# misses is in one project, Polly, which keeps its imports in build files that freeCG does not read. We fixed mistakes found on many of these projects, so results on other code vary: on public TypeScript projects freeCG found 86% to 97%, and on unseen Rust crates its first runs were 94% to 99% correct. [Raw results](baseline) and [method](rust/extraction/README.md).
 
 **Answers are quick.** The same 108 questions about this repository, on one Windows machine:
 
@@ -130,7 +133,7 @@ Storage and graph traversal sit behind [one interface](rust/contracts), so a new
 
 ## What it does not do yet
 
-- **Other languages.** 41 languages are indexed. Java, Kotlin, Scala and VB.NET still link mostly by name and miss many calls through objects. Work on them is under way.
+- **Other languages.** 41 languages are indexed. VB.NET still links mostly by name and has not been measured. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository stays unlinked.
 - **Very large repositories.** Indexing VS Code (21,743 files) takes about four minutes and 12 GB of memory. That is too much.
 
 [The progress tracker](PROGRESS.md) has the current state, including results that went against us.

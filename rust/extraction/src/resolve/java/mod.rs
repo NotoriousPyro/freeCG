@@ -5,356 +5,428 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Java method calls and constructors: the enclosing class's own methods,
-//! `new X()` and `X.method()` static calls.
+//! References in Java, Kotlin and Scala, resolved as a compiler does.
 //!
-//! Sites carry no argument types, so an overloaded target stays unresolved
-//! (the reference matcher in src/resolution/name-matcher.ts picks one). Types
-//! come from the caller's file, a single-type import, or the same package in
-//! the same directory. Inherited members, variable receivers, static imports
-//! and wildcard imports are not followed.
+//! `annotate` stores the scopes, types, members and expressions of a file next to
+//! its nodes (`facts`), read from the syntax tree by one reader per language. The
+//! `Index` joins the files of a snapshot with tables of the JDK and the standard
+//! libraries. These give types to expressions like `list.stream().map(..)`, so that
+//! a call of a project method after them is found. They never are a target.
+//!
+//! `index` finds types, supertypes and members, `calls` infers types and picks
+//! overloads. What stays ambiguous, or depends on a type that is not declared in
+//! the snapshot, is unresolved.
 
-use super::{identifier, nodes, unique, Files, Hit, Names};
+mod calls;
+pub(super) mod facts;
+mod index;
+mod reader;
+#[cfg(test)]
+pub(crate) mod tests;
+
+use super::{nodes, Files, Hit, Names};
+use facts::{Builder, Facts, Member, Op, Parameter};
+pub(crate) use index::Index;
+use index::{Den, File, Found, Ty};
 use serde_json::Value;
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::rc::Rc;
+use std::sync::OnceLock;
 
-/// Matches `AMBIGUOUS_NAME_CEILING` in src/resolution/name-matcher.ts.
-const CEILING: usize = 500;
+/// Signatures of public JDK types, one section for each package. Written by
+/// baseline/jvm-audit/Jdk.java.
+const JDK: &str = include_str!("jdk.txt");
 
-fn is_type(node: &Value) -> bool {
-    matches!(node["kind"].as_str(), Some("class" | "enum" | "interface"))
-}
-
-fn parent(qualified: &str) -> Option<&str> {
-    qualified.rsplit_once("::").map(|(parent, _)| parent)
-}
-
-fn directory(path: &str) -> &str {
-    path.rsplit_once('/').map_or("", |(directory, _)| directory)
-}
-
-/// The only method with this qualified name. `Err` means overloaded.
-fn method<'a>(file: &'a Value, owner: &str, name: &str) -> Result<Option<&'a Value>, ()> {
-    let qualified = format!("{owner}::{name}");
-    let mut found =
-        nodes(file).filter(|n| n["kind"] == "method" && n["qualifiedName"] == qualified.as_str());
-    let first = found.next();
-    if found.next().is_some() {
-        return Err(());
+pub(crate) fn annotate(file: &mut Value, language: &str, source: &str) {
+    if let Some(builder) = reading(language, source) {
+        builder.finish(file);
     }
-    Ok(first)
 }
 
-/// The type a simple name denotes at `source`, and whether an import named it.
-fn type_named<'a>(
-    names: &Names<'a>,
-    path: &str,
-    file: &'a Value,
-    source: &str,
-    name: &str,
-) -> Option<(&'a Value, bool)> {
-    let package = nodes(file)
-        .find(|n| n["kind"] == "namespace")
-        .and_then(|n| n["name"].as_str());
-    let qualified = package.map_or_else(|| name.to_owned(), |p| format!("{p}::{name}"));
+fn reading<'s>(language: &str, source: &'s str) -> Option<Builder<'s>> {
+    let read = match language {
+        "java" => reader::read,
+        "kotlin" => super::kotlin::read,
+        "scala" => super::scala::read,
+        _ => return None,
+    };
+    facts::read(language, source, read)
+}
 
-    let mut local = nodes(file).filter(|n| is_type(n) && n["name"] == name);
-    if let Some(found) = local.next() {
-        if local.next().is_some() {
-            return None;
+fn library() -> &'static [(&'static str, Facts)] {
+    static LIBRARY: OnceLock<Vec<(&'static str, Facts)>> = OnceLock::new();
+    LIBRARY.get_or_init(|| {
+        let sources = [
+            ("java", JDK),
+            ("kotlin", super::kotlin::LIBRARY),
+            ("scala", super::scala::LIBRARY),
+        ];
+        let mut files = Vec::new();
+        for (language, source) in sources {
+            let packages = source
+                .lines()
+                .filter_map(|line| line.strip_prefix("package "));
+            let packages: Vec<_> = packages.map(|name| name.trim_end_matches(';')).collect();
+            for section in source.split("package ").skip(1) {
+                let source = format!("package {section}");
+                let Some(mut builder) = reading(language, &source) else {
+                    continue;
+                };
+                let imports = packages.iter().map(|p| facts::Import {
+                    path: (*p).to_owned(),
+                    ..facts::Import::default()
+                });
+                if language != "scala" {
+                    builder.facts.scopes[0].imports.extend(imports);
+                }
+                files.push((language, builder.facts));
+            }
         }
-        // A nested type is visible only inside the type that declares it.
-        let visible = found["qualifiedName"] == qualified.as_str()
-            || parent(found["qualifiedName"].as_str()?).is_some_and(|owner| {
-                source
-                    .strip_prefix(owner)
-                    .is_some_and(|rest| rest.is_empty() || rest.starts_with("::"))
+        files
+    })
+}
+
+impl<'a> Index<'a> {
+    pub(crate) fn new(files: &'a Files) -> Self {
+        let mut index = Self::default();
+        let mut own = files.iter().filter(|(_, f)| !f["jvm"].is_null()).peekable();
+        if own.peek().is_none() {
+            return index;
+        }
+        for (language, facts) in library() {
+            index.add(File {
+                path: "",
+                language,
+                library: true,
+                facts: Cow::Borrowed(facts),
+                nodes: HashMap::new(),
             });
-        return visible.then_some((found, false));
-    }
-
-    let pool = names.get(name).map_or(&[][..], Vec::as_slice);
-    if pool.len() > CEILING {
-        return None;
-    }
-    let types = pool.iter().copied().filter(|n| is_type(n));
-
-    let mut imports = nodes(file).filter(|n| {
-        n["kind"] == "import"
-            && n["name"]
-                .as_str()
-                .is_some_and(|i| i.rsplit('.').next() == Some(name))
-            && n["signature"]
-                .as_str()
-                .is_some_and(|s| !s.contains('*') && !s.starts_with("import static "))
-    });
-    if let Some(import) = imports.next() {
-        if imports.next().is_some() {
-            return None;
         }
-        // An import of a type outside the repository must not fall back.
-        let (from, symbol) = import["name"].as_str()?.rsplit_once('.')?;
-        let target = format!("{from}::{symbol}");
-        return unique(types.filter(|n| n["qualifiedName"] == target.as_str())).map(|n| (n, true));
+        for (path, file) in own {
+            let mut known = HashMap::new();
+            for node in
+                nodes(file).filter(|n| !matches!(n["kind"].as_str(), Some("import" | "file")))
+            {
+                if let (Some(line), Some(column), Some(name)) = (
+                    node["startLine"].as_u64(),
+                    node["startColumn"].as_u64(),
+                    node["name"].as_str(),
+                ) {
+                    let name = name.trim_matches('`');
+                    known.entry(((line, column), name)).or_insert(node);
+                }
+            }
+            let language = nodes(file).find(|n| n["kind"] == "file");
+            let language = language.and_then(|n| n["language"].as_str());
+            index.add(File {
+                path,
+                language: language.unwrap_or("java"),
+                library: false,
+                facts: Cow::Owned(Facts::decode(&file["jvm"])),
+                nodes: known,
+            });
+            index.generated(file);
+        }
+        index.settle();
+        index
     }
 
-    unique(types.filter(|n| {
-        n["qualifiedName"] == qualified.as_str()
-            && n["filePath"]
-                .as_str()
-                .is_some_and(|other| directory(other) == directory(path))
-    }))
-    .map(|n| (n, false))
+    /// Methods that extraction derives from Lombok annotations.
+    fn generated(&mut self, file: &'a Value) {
+        let number = self.files.len() - 1;
+        let lombok = |n: &&Value| {
+            let marks = n["decorators"].as_array();
+            marks.is_some_and(|m| m.iter().any(|m| m == "lombok"))
+        };
+        let mut owners = HashMap::new();
+        for node in nodes(file).filter(lombok) {
+            if owners.is_empty() {
+                let types = 0..self.files[number].facts.types.len();
+                owners.extend(types.map(|t| (self.full_name((number, t)), t)));
+            }
+            let (Some(name), Some(qualified)) =
+                (node["name"].as_str(), node["qualifiedName"].as_str())
+            else {
+                continue;
+            };
+            let owner = qualified
+                .rsplit_once("::")
+                .map(|(o, _)| o.replace("::", "."));
+            let Some(&owner) = owner.and_then(|o| owners.get(&o)) else {
+                continue;
+            };
+            let place = (
+                node["startLine"].as_u64().unwrap_or_default(),
+                node["startColumn"].as_u64().unwrap_or_default(),
+            );
+            let facts = self.files[number].facts.to_mut();
+            let class = &facts.types[owner];
+            let fields = class.members.iter().map(|&m| &facts.members[m]);
+            let field = fields
+                .into_iter()
+                .find(|m| m.kind == "field" && m.place == place);
+            let ty = field.map_or(0, |f| f.result);
+            let setter = name.starts_with("set") && field.is_some();
+            let parameter = Parameter {
+                ty,
+                ..Parameter::default()
+            };
+            let member = Member {
+                name: name.to_owned(),
+                kind: "method".into(),
+                place,
+                scope: class.scope,
+                parameters: Vec::from_iter(setter.then_some(parameter)),
+                result: if setter { 0 } else { ty },
+                marks: Vec::from_iter((node["isStatic"] == true).then(|| "static".to_owned())),
+                ..Member::default()
+            };
+            let at = facts.members.len();
+            facts.members.push(member);
+            facts.types[owner].members.push(at);
+            self.owners.insert((number, at), (number, owner));
+        }
+    }
+
+    fn class_node(&self, ty: &Ty) -> Option<&'a Value> {
+        let Ty::Own(id, _) = ty else {
+            return None;
+        };
+        let class = self.class(*id);
+        let nodes = &self.files[id.0].nodes;
+        nodes
+            .get(&(class.place, class.name.trim_end_matches('$')))
+            .copied()
+    }
+
+    fn member_node(&self, found: &Found) -> Option<&'a Value> {
+        let member = self.member(found.member);
+        // The `apply` that the compiler makes for a case class stands for it.
+        if member.is("made") {
+            let types = &self.files[found.member.0].facts.types;
+            let class = types.iter().position(|t| t.scope == member.scope)?;
+            return self.class_node(&Ty::Own((found.member.0, class), vec![]));
+        }
+        if member.kind == "new" {
+            return self.class_node(&Ty::Own(found.owner?, vec![]));
+        }
+        let nodes = &self.files[found.member.0].nodes;
+        nodes.get(&(member.place, member.name.as_str())).copied()
+    }
+
+    pub(crate) fn resolve(&self, names: &Names<'a>, path: &str, site: &Value) -> Option<Hit<'a>> {
+        let row = site["jvm"].as_u64()? as usize;
+        let file = *self.numbers.get(path)?;
+        let id = (file, row);
+        let entry = self.row(id);
+        let full = site["referenceName"].as_str()?;
+        let hit = |node, strategy, confidence| Hit {
+            node,
+            strategy,
+            confidence,
+        };
+        // Whether an import of this file names what is used here.
+        let imported = |scope: usize, name: &str| {
+            let imports = self.visible_imports((file, scope));
+            imports.iter().any(|(_, _, i)| i.name == name)
+        };
+        let class = |ty: &Ty, scope: usize| {
+            let node = self.class_node(ty)?;
+            let name = full.split(['.', '<', '[']).next().unwrap_or(full);
+            Some(if imported(scope, name) {
+                Hit::imported(node)
+            } else {
+                exact(names, path, node)
+            })
+        };
+        match site["referenceKind"].as_str()? {
+            "imports" if self.language(file) == "scala" => {
+                let rows = [row].into_iter().chain(entry.at[1..].iter().copied());
+                let mut rows =
+                    rows.map(|row| (file, entry.at[0], self.row((file, row)).name.as_str()));
+                rows.find_map(|(file, scope, path)| self.imported((file, scope), path))
+            }
+            "imports" => match self.path(file, &entry.name) {
+                Den::Type(_) if self.alias(file, &entry.name).is_some() => {
+                    let alias = self.alias(file, &entry.name)?;
+                    self.class_node(&Ty::Own(alias, vec![])).map(Hit::imported)
+                }
+                Den::Type(ty) if entry.at[0] == 0 => self.class_node(&ty).map(Hit::imported),
+                found => {
+                    let (owner, name) = entry.name.rsplit_once('.').unwrap_or(("", &entry.name));
+                    // Kotlin functions and properties outside of classes.
+                    if let (Den::Nothing, Some(first)) = (&found, self.global(file, owner, name)) {
+                        return self.member_node(&first).map(Hit::imported);
+                    }
+                    let Den::Type(owner) = self.path(file, owner) else {
+                        return None;
+                    };
+                    let mut members = self.members(&owner, name, "method").0;
+                    members.extend(self.members(&owner, name, "field").0);
+                    // The import names all overloads. The first one stands for them.
+                    let first = members.iter().min_by_key(|f| (f.owner, f.member));
+                    match (first, found) {
+                        (Some(first), _) => self.member_node(first),
+                        (_, Den::Type(ty)) => self.class_node(&ty),
+                        _ => None,
+                    }
+                    .map(Hit::imported)
+                }
+            },
+            "function_ref" => match &self.referent(id)[..] {
+                [only] => Some(hit(self.member_node(only)?, "function-ref", 0.9)),
+                _ => None,
+            },
+            _ => match entry.op {
+                Op::Type if self.language(file) == "scala" => class(
+                    &self.written(id).unwrap_or_else(|| self.ty(id)),
+                    entry.at[0],
+                ),
+                Op::Member => {
+                    let found = self.held(&self.ty((file, entry.at[0])), &entry.name)?;
+                    class(&Ty::Own(found, vec![]), 0)
+                }
+                Op::Type => class(&self.ty(id), entry.at[0]),
+                Op::Name | Op::Field | Op::Captured => match self.den(id) {
+                    Den::Type(ty) => class(&ty, entry.at[usize::from(entry.op == Op::Field)]),
+                    // A constant whose name looks like a type.
+                    Den::Value(_) if entry.op == Op::Name => {
+                        let node = self.member_node(&self.variable(id)?)?;
+                        Some(exact(names, path, node))
+                    }
+                    _ => None,
+                },
+                Op::New if self.language(file) == "scala" => {
+                    let ty = (file, entry.at[1]);
+                    let named = matches!(self.row(ty).op, Op::Type);
+                    let own = named.then(|| self.written(ty)).flatten();
+                    class(&own.unwrap_or_else(|| self.created(ty)), entry.at[0])
+                }
+                Op::New => class(&self.created((file, entry.at[1])), entry.at[0]),
+                Op::Call | Op::Apply => {
+                    let mut chosen = self.choice(id);
+                    let library = |f: &Found| self.files[f.member.0].library;
+                    if self.language(file) == "scala" && chosen.iter().all(library) {
+                        // `items(0)` calls `items` and then `apply` of a library.
+                        let own = match entry.op {
+                            Op::Call => self.mentioned(id, (file, entry.at[0])),
+                            _ => vec![],
+                        };
+                        let bare = |f: &&Found| self.member(f.member).is("bare");
+                        if let (Some(found), true) =
+                            (own.iter().find(bare), own.len() == 1 || !chosen.is_empty())
+                        {
+                            chosen = Rc::new(vec![found.clone()]);
+                        }
+                    }
+                    let [only] = &chosen[..] else {
+                        // `Interface { .. }` in Kotlin.
+                        let ty = self.converted(id).filter(|_| chosen.is_empty())?;
+                        return class(&ty, entry.at[0]);
+                    };
+                    let node = self.member_node(only)?;
+                    if entry.op == Op::Apply {
+                        return Some(hit(node, "instance-method", 0.9));
+                    }
+                    if !full.contains('.') {
+                        return Some(if imported(entry.at[0], full) {
+                            Hit::imported(node)
+                        } else {
+                            exact(names, path, node)
+                        });
+                    }
+                    let receiver = (file, entry.at[1]);
+                    let owner = self.row(receiver);
+                    Some(match self.den(receiver) {
+                        Den::Type(_) if imported(entry.at[0], &owner.name) => Hit::imported(node),
+                        Den::Type(_) => hit(node, "qualified-name", 0.85),
+                        _ => hit(node, "instance-method", 0.9),
+                    })
+                }
+                _ => None,
+            },
+        }
+    }
 }
 
-/// `helper()`: the innermost enclosing type that declares exactly one.
-fn local_call<'a>(file: &'a Value, site: &Value, name: &str) -> Option<&'a Value> {
-    let id = site["fromNodeId"].as_str()?;
-    let source = nodes(file).find(|n| n["id"] == id)?;
-    let mut scope = source["qualifiedName"].as_str()?;
-    if !is_type(source) {
-        scope = parent(scope)?;
+impl<'a> Index<'a> {
+    /// Class, object or member that an import in Scala names.
+    fn imported(&self, scope: (usize, usize), path: &str) -> Option<Hit<'a>> {
+        let file = scope.0;
+        let relative = self.relative(scope, path);
+        let path = relative.as_deref().unwrap_or(path);
+        if let Some(path) = path.strip_suffix("._") {
+            if let Den::Type(ty) = self.reach(scope, &self.objective(file, path)) {
+                return self.class_node(&ty).map(Hit::imported);
+            }
+        }
+        let path = path.strip_suffix("._").unwrap_or(path);
+        if let Some(alias) = self.alias(file, path) {
+            return self.class_node(&Ty::Own(alias, vec![])).map(Hit::imported);
+        }
+        for path in [path.to_owned(), format!("{path}$")] {
+            if let Den::Type(ty) = self.reach(scope, &path) {
+                return self.class_node(&ty).map(Hit::imported);
+            }
+        }
+        let (owner, name) = path.rsplit_once('.')?;
+        if let Some(found) = self.global(file, owner, name) {
+            return self.member_node(&found).map(Hit::imported);
+        }
+        let ty = match self.reach(scope, &self.objective(file, owner)) {
+            Den::Type(ty) | Den::Value(ty) => ty,
+            _ => return None,
+        };
+        if let Ty::Own(id, _) = &ty {
+            if let Some(found) = self.nested_type(*id, name) {
+                return self.class_node(&Ty::Own(found, vec![])).map(Hit::imported);
+            }
+        }
+        let mut found = self.members(&ty, name, "method").0;
+        found.extend(self.members(&ty, name, "field").0);
+        let first = found.iter().min_by_key(|f| (f.owner, f.member))?;
+        self.member_node(first).map(Hit::imported)
     }
-    loop {
-        let owner = unique(nodes(file).filter(|n| is_type(n) && n["qualifiedName"] == scope))?;
-        let inherits = file["unresolvedReferences"].as_array()?.iter().any(|r| {
-            r["fromNodeId"] == owner["id"]
-                && matches!(r["referenceKind"].as_str(), Some("extends" | "implements"))
-        });
-        if let Some(found) = method(file, scope, name).ok()? {
-            // The kernel writes `super.f()` as `f()`, which is not recursion.
-            let object_method = matches!(
-                name,
-                "toString" | "equals" | "hashCode" | "clone" | "finalize"
-            );
-            return (found["id"] != id || !(inherits || object_method)).then_some(found);
+
+    /// Type that a name in Scala stands for, where an alias is given itself.
+    fn written(&self, id: (usize, usize)) -> Option<Ty> {
+        let row = self.row(id);
+        let scope = (id.0, row.at[0]);
+        let Some((owner, name)) = row.name.rsplit_once('.') else {
+            return Some(self.meant(scope, &row.name));
+        };
+        let mut found = Den::Nothing;
+        for (at, part) in owner.split('.').enumerate() {
+            found = match at {
+                0 => self.lookup(scope, None, part),
+                _ => self.select(found, scope, part),
+            };
         }
-        // An inherited member would hide one declared further out.
-        if inherits {
-            return None;
+        match found {
+            Den::Type(ty) | Den::Value(ty) => self.held(&ty, name).map(|t| Ty::Own(t, vec![])),
+            Den::Package(package) => {
+                let alias = self.alias(id.0, &format!("{package}.{name}"))?;
+                Some(Ty::Own(alias, vec![]))
+            }
+            _ => None,
         }
-        scope = parent(scope)?;
     }
 }
 
 /// Reference confidence for an exact-name match within the caller's directory.
-fn exact<'a>(names: &Names<'a>, path: &str, node: &'a Value, name: &str) -> Option<Hit<'a>> {
-    let count = names.get(name)?.len();
-    if count > CEILING {
-        return None;
-    }
-    let confidence = if count == 1 {
+fn exact<'a>(names: &Names<'a>, path: &str, node: &'a Value) -> Hit<'a> {
+    let name = node["name"].as_str().unwrap_or_default();
+    let confidence = if names.get(name).map_or(0, Vec::len) == 1 {
         0.9
-    } else if directory(path).contains('/') {
+    } else if path.matches('/').count() > 1 {
         0.7
     } else {
         0.4
     };
-    Some(Hit {
+    Hit {
         node,
         strategy: "exact-match",
         confidence,
-    })
-}
-
-pub(super) fn resolve<'a>(
-    files: &'a Files,
-    names: &Names<'a>,
-    path: &str,
-    file: &'a Value,
-    site: &Value,
-) -> Option<Hit<'a>> {
-    let name = site["referenceName"].as_str()?;
-    let id = site["fromNodeId"].as_str()?;
-    let source = || {
-        nodes(file)
-            .find(|n| n["id"] == id)
-            .and_then(|n| n["qualifiedName"].as_str())
-    };
-    match site["referenceKind"].as_str()? {
-        "instantiates" if identifier(name) => {
-            let (node, imported) = type_named(names, path, file, source()?, name)?;
-            if node["kind"] == "enum" {
-                None
-            } else if imported {
-                Some(Hit::imported(node))
-            } else {
-                exact(names, path, node, name)
-            }
-        }
-        "calls" if identifier(name) => exact(names, path, local_call(file, site, name)?, name),
-        "calls" => {
-            let (receiver, member) = name.split_once('.')?;
-            // Lowercase receivers are variables by convention, and a field
-            // hides a type of the same name.
-            if !identifier(receiver)
-                || !identifier(member)
-                || !receiver.starts_with(char::is_uppercase)
-                || nodes(file).any(|n| {
-                    n["name"] == receiver
-                        && matches!(n["kind"].as_str(), Some("field" | "constant" | "variable"))
-                })
-            {
-                return None;
-            }
-            let (owner, imported) = type_named(names, path, file, source()?, receiver)?;
-            let target = files.get(owner["filePath"].as_str()?)?;
-            let node = method(target, owner["qualifiedName"].as_str()?, member).ok()??;
-            if node["isStatic"] != true {
-                return None;
-            }
-            Some(if imported {
-                Hit::imported(node)
-            } else {
-                Hit {
-                    node,
-                    strategy: "qualified-name",
-                    confidence: 0.85,
-                }
-            })
-        }
-        _ => None,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn node(path: &str, kind: &str, qualified: &str) -> Value {
-        let name = qualified.rsplit("::").next().unwrap();
-        json!({"id":format!("{path}#{qualified}"), "kind":kind, "name":name,
-               "qualifiedName":qualified, "filePath":path, "language":"java",
-               "isStatic":true})
-    }
-
-    fn file(path: &str, declarations: &[(&str, &str)]) -> (String, Value) {
-        let nodes: Vec<_> = declarations
-            .iter()
-            .map(|(kind, qualified)| node(path, kind, qualified))
-            .collect();
-        (
-            path.into(),
-            json!({"nodes":nodes, "unresolvedReferences":[]}),
-        )
-    }
-
-    fn runner() -> (String, Value) {
-        file(
-            "Runner.java",
-            &[
-                ("class", "Runner"),
-                ("method", "Runner::run"),
-                ("method", "Runner::helper"),
-            ],
-        )
-    }
-
-    fn math_box() -> (String, Value) {
-        file(
-            "MathBox.java",
-            &[
-                ("class", "MathBox"),
-                ("method", "MathBox::MathBox"),
-                ("method", "MathBox::twice"),
-            ],
-        )
-    }
-
-    fn target(files: &Files, kind: &str, name: &str) -> Option<(String, f64)> {
-        let mut names = Names::new();
-        for n in files.values().flat_map(nodes) {
-            if n["kind"] != "import" {
-                names
-                    .entry(n["name"].as_str().unwrap())
-                    .or_default()
-                    .push(n);
-            }
-        }
-        let site = json!({"fromNodeId":"Runner.java#Runner::run",
-                          "referenceKind":kind, "referenceName":name});
-        resolve(files, &names, "Runner.java", &files["Runner.java"], &site)
-            .map(|h| (h.node["id"].as_str().unwrap().to_owned(), h.confidence))
-    }
-
-    fn push(files: &mut Files, path: &str, key: &str, value: Value) {
-        files.get_mut(path).unwrap()[key]
-            .as_array_mut()
-            .unwrap()
-            .push(value);
-    }
-
-    #[test]
-    fn local_method_constructor_and_cross_file_static_call() {
-        let files = Files::from([runner(), math_box()]);
-        assert_eq!(
-            target(&files, "calls", "helper"),
-            Some(("Runner.java#Runner::helper".into(), 0.9))
-        );
-        assert_eq!(
-            target(&files, "instantiates", "MathBox"),
-            Some(("MathBox.java#MathBox".into(), 0.4))
-        );
-        assert_eq!(
-            target(&files, "calls", "MathBox.twice"),
-            Some(("MathBox.java#MathBox::twice".into(), 0.85))
-        );
-        assert_eq!(target(&files, "calls", "twice"), None);
-        assert_eq!(target(&files, "calls", "box.twice"), None);
-    }
-
-    #[test]
-    fn overloads_and_instance_methods_are_declined() {
-        let mut files = Files::from([runner(), math_box()]);
-        for (path, qualified) in [
-            ("Runner.java", "Runner::helper"),
-            ("MathBox.java", "MathBox::twice"),
-        ] {
-            push(&mut files, path, "nodes", node(path, "method", qualified));
-        }
-        assert_eq!(target(&files, "calls", "helper"), None);
-        assert_eq!(target(&files, "calls", "MathBox.twice"), None);
-        files.extend([math_box()]);
-        files.get_mut("MathBox.java").unwrap()["nodes"][2]["isStatic"] = false.into();
-        assert_eq!(target(&files, "calls", "MathBox.twice"), None);
-    }
-
-    #[test]
-    fn package_directory_and_imports_bound_the_type() {
-        let other = file(
-            "lib/MathBox.java",
-            &[("class", "p::MathBox"), ("method", "p::MathBox::twice")],
-        );
-        let mut files = Files::from([runner(), other]);
-        assert_eq!(target(&files, "calls", "MathBox.twice"), None);
-        push(
-            &mut files,
-            "Runner.java",
-            "nodes",
-            json!({"kind":"import","name":"p.MathBox","signature":"import p.MathBox;"}),
-        );
-        assert_eq!(
-            target(&files, "calls", "MathBox.twice"),
-            Some(("lib/MathBox.java#p::MathBox::twice".into(), 0.9))
-        );
-        // The import names a different package, so the neighbor is hidden.
-        files.remove("lib/MathBox.java");
-        files.extend([math_box()]);
-        assert_eq!(target(&files, "calls", "MathBox.twice"), None);
-    }
-
-    #[test]
-    fn inherited_members_block_outer_and_super_calls() {
-        let mut files = Files::from([runner()]);
-        push(
-            &mut files,
-            "Runner.java",
-            "unresolvedReferences",
-            json!({"fromNodeId":"Runner.java#Runner","referenceKind":"extends",
-                   "referenceName":"Base"}),
-        );
-        assert_eq!(target(&files, "calls", "run"), None);
-        assert!(target(&files, "calls", "helper").is_some());
-        assert_eq!(target(&files, "calls", "missing"), None);
     }
 }

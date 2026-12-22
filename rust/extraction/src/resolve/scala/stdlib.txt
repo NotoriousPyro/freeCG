@@ -1,0 +1,450 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
+package scala
+class Any { def ==(o: Any): Boolean; def !=(o: Any): Boolean; def equals(o: Any): Boolean; def hashCode(): Int; def toString(): String; def ##: Int }
+type AnyRef = java.lang.Object
+class AnyVal extends Any
+class Unit
+type Int = java.lang.Integer
+type Long = java.lang.Long
+type Short = java.lang.Short
+type Byte = java.lang.Byte
+type Char = java.lang.Character
+type Float = java.lang.Float
+type Double = java.lang.Double
+type Boolean = java.lang.Boolean
+type Throwable = java.lang.Throwable
+type Exception = java.lang.Exception
+type Error = java.lang.Error
+type RuntimeException = java.lang.RuntimeException
+type NullPointerException = java.lang.NullPointerException
+type ClassCastException = java.lang.ClassCastException
+type IndexOutOfBoundsException = java.lang.IndexOutOfBoundsException
+type ArrayIndexOutOfBoundsException = java.lang.ArrayIndexOutOfBoundsException
+type StringIndexOutOfBoundsException = java.lang.StringIndexOutOfBoundsException
+type UnsupportedOperationException = java.lang.UnsupportedOperationException
+type IllegalArgumentException = java.lang.IllegalArgumentException
+type NoSuchElementException = java.util.NoSuchElementException
+type NumberFormatException = java.lang.NumberFormatException
+type InterruptedException = java.lang.InterruptedException
+type Iterable[A] = scala.collection.Iterable[A]
+type IterableOnce[A] = scala.collection.IterableOnce[A]
+type TraversableOnce[A] = scala.collection.IterableOnce[A]
+type Traversable[A] = scala.collection.Iterable[A]
+type Iterator[A] = scala.collection.Iterator[A]
+type BufferedIterator[A] = scala.collection.BufferedIterator[A]
+type Seq[A] = scala.collection.immutable.Seq[A]
+type IndexedSeq[A] = scala.collection.immutable.IndexedSeq[A]
+type List[A] = scala.collection.immutable.List[A]
+type Vector[A] = scala.collection.immutable.Vector[A]
+type Stream[A] = scala.collection.immutable.LazyList[A]
+type LazyList[A] = scala.collection.immutable.LazyList[A]
+type Range = scala.collection.immutable.Range
+type StringBuilder = scala.collection.mutable.StringBuilder
+type Either[A, B] = scala.util.Either[A, B]
+type Left[A, B] = scala.util.Left[A, B]
+type Right[A, B] = scala.util.Right[A, B]
+type BigInt = scala.math.BigInt
+type BigDecimal = scala.math.BigDecimal
+type Ordering[A] = scala.math.Ordering[A]
+type Ordered[A] = scala.math.Ordered[A]
+type Numeric[A] = scala.math.Numeric[A]
+object Seq extends scala.collection.Factory { def apply[A](elems: A*): scala.collection.immutable.Seq[A]; def empty[A]: scala.collection.immutable.Seq[A]; def newBuilder[A]: scala.collection.mutable.Builder[A, scala.collection.immutable.Seq[A]]; def fill[A](n: Int)(elem: => A): scala.collection.immutable.Seq[A]; def tabulate[A](n: Int)(f: Int => A): scala.collection.immutable.Seq[A]; def from[A](it: scala.collection.IterableOnce[A]): scala.collection.immutable.Seq[A] }
+object IndexedSeq extends scala.collection.Factory { def apply[A](elems: A*): scala.collection.immutable.IndexedSeq[A]; def empty[A]: scala.collection.immutable.IndexedSeq[A]; def newBuilder[A]: scala.collection.mutable.Builder[A, scala.collection.immutable.IndexedSeq[A]] }
+object Iterable extends scala.collection.Factory { def apply[A](elems: A*): scala.collection.Iterable[A]; def empty[A]: scala.collection.Iterable[A] }
+object List extends scala.collection.Factory { def apply[A](elems: A*): scala.collection.immutable.List[A]; def empty[A]: scala.collection.immutable.List[A]; def newBuilder[A]: scala.collection.mutable.Builder[A, scala.collection.immutable.List[A]]; def fill[A](n: Int)(elem: => A): scala.collection.immutable.List[A]; def tabulate[A](n: Int)(f: Int => A): scala.collection.immutable.List[A]; def range(a: Int, b: Int): scala.collection.immutable.List[Int]; def from[A](it: scala.collection.IterableOnce[A]): scala.collection.immutable.List[A] }
+object Vector extends scala.collection.Factory { def apply[A](elems: A*): scala.collection.immutable.Vector[A]; def empty[A]: scala.collection.immutable.Vector[A]; def newBuilder[A]: scala.collection.mutable.Builder[A, scala.collection.immutable.Vector[A]]; def fill[A](n: Int)(elem: => A): scala.collection.immutable.Vector[A]; def tabulate[A](n: Int)(f: Int => A): scala.collection.immutable.Vector[A] }
+object Stream { def apply[A](elems: A*): scala.collection.immutable.LazyList[A]; def empty[A]: scala.collection.immutable.LazyList[A]; def continually[A](elem: => A): scala.collection.immutable.LazyList[A]; def from(start: Int): scala.collection.immutable.LazyList[Int] }
+object LazyList { def apply[A](elems: A*): scala.collection.immutable.LazyList[A]; def empty[A]: scala.collection.immutable.LazyList[A]; def continually[A](elem: => A): scala.collection.immutable.LazyList[A]; def from(start: Int): scala.collection.immutable.LazyList[Int] }
+object Iterator { def apply[A](elems: A*): scala.collection.Iterator[A]; def empty[A]: scala.collection.Iterator[A]; def single[A](a: A): scala.collection.Iterator[A]; def continually[A](elem: => A): scala.collection.Iterator[A]; def fill[A](n: Int)(elem: => A): scala.collection.Iterator[A]; def iterate[A](start: A)(f: A => A): scala.collection.Iterator[A]; def range(a: Int, b: Int): scala.collection.Iterator[Int]; def from(a: Int): scala.collection.Iterator[Int] }
+object Nil extends scala.collection.immutable.List[Nothing]
+object :: { def apply[A](head: A, tail: scala.collection.immutable.List[A]): scala.collection.immutable.List[A] }
+object Array { def apply[A](elems: A*): Array[A]; def empty[A]: Array[A]; def fill[A](n: Int)(elem: => A): Array[A]; def ofDim[A](n: Int): Array[A]; def tabulate[A](n: Int)(f: Int => A): Array[A]; def copy(src: AnyRef, srcPos: Int, dest: AnyRef, destPos: Int, length: Int): Unit; def concat[A](xss: Array[A]*): Array[A] }
+object Range { def apply(a: Int, b: Int): scala.collection.immutable.Range; def inclusive(a: Int, b: Int): scala.collection.immutable.Range }
+object BigInt { def apply(x: Any): scala.math.BigInt; def apply(x: Any, y: Int): scala.math.BigInt }
+object BigDecimal { def apply(x: Any): scala.math.BigDecimal }
+object StringBuilder { def newBuilder: scala.collection.mutable.StringBuilder }
+object Left { def apply[A, B](value: A): scala.util.Left[A, B] }
+object Right { def apply[A, B](value: B): scala.util.Right[A, B] }
+object Int { val MaxValue: Int; val MinValue: Int }
+object Long { val MaxValue: Long; val MinValue: Long }
+object Short { val MaxValue: Short; val MinValue: Short }
+object Byte { val MaxValue: Byte; val MinValue: Byte }
+object Char { val MaxValue: Char; val MinValue: Char }
+object Double { val MaxValue: Double; val MinValue: Double; val NaN: Double; val PositiveInfinity: Double; val NegativeInfinity: Double }
+object Float { val MaxValue: Float; val MinValue: Float; val NaN: Float }
+trait Product { def productArity: Int; def productElement(n: Int): Any; def productIterator: scala.collection.Iterator[Any]; def productPrefix: String }
+trait Serializable
+trait Equals { def canEqual(that: Any): Boolean }
+trait Function0[R] { def apply(): R }
+trait Function1[T, R] { def apply(v: T): R; def compose[A](g: A => T): A => R = ???; def andThen[A](g: R => A): T => A = ??? }
+trait Function2[A, B, R] { def apply(a: A, b: B): R; def curried: A => B => R = ???; def tupled: ((A, B)) => R = ??? }
+trait Function3[A, B, C, R] { def apply(a: A, b: B, c: C): R; def curried: A => B => C => R = ???; def tupled: ((A, B, C)) => R = ??? }
+trait Function4[A, B, C, D, R] { def apply(a: A, b: B, c: C, d: D): R; def tupled: ((A, B, C, D)) => R = ??? }
+trait PartialFunction[A, B] extends Function1[A, B] { def isDefinedAt(x: A): Boolean = ???; def orElse[C](that: PartialFunction[A, C]): PartialFunction[A, C] = ???; def lift: A => Option[B] = ???; def applyOrElse[C](x: A, default: A => C): C = ???; def runWith[U](action: B => U): A => Boolean = ??? }
+object PartialFunction { def empty[A, B]: PartialFunction[A, B]; def condOpt[A, B](x: A)(pf: PartialFunction[A, B]): Option[B]; def cond[A](x: A)(pf: PartialFunction[A, Boolean]): Boolean }
+object Function { def const[A, B](x: A)(y: B): A; def tupled[A, B, C](f: (A, B) => C): ((A, B)) => C; def untupled[A, B, C](f: ((A, B)) => C): (A, B) => C; def unlift[A, B](f: A => Option[B]): PartialFunction[A, B] }
+case class Tuple1[A](_1: A) extends Product
+case class Tuple2[A, B](_1: A, _2: B) extends Product { def swap: (B, A) }
+case class Tuple3[A, B, C](_1: A, _2: B, _3: C) extends Product
+case class Tuple4[A, B, C, D](_1: A, _2: B, _3: C, _4: D) extends Product
+case class Tuple5[A, B, C, D, E](_1: A, _2: B, _3: C, _4: D, _5: E) extends Product
+case class Tuple6[A, B, C, D, E, F](_1: A, _2: B, _3: C, _4: D, _5: E, _6: F) extends Product
+case class Tuple7[A, B, C, D, E, F, G](_1: A, _2: B, _3: C, _4: D, _5: E, _6: F, _7: G) extends Product
+abstract class Option[A] extends scala.collection.IterableOnce[A] {
+  def isEmpty: Boolean
+  def isDefined: Boolean
+  def nonEmpty: Boolean
+  def get: A
+  def getOrElse[B >: A](default: => B): A
+  def orNull: A
+  def map[B](f: A => B): Option[B]
+  def fold[B](ifEmpty: => B)(f: A => B): B
+  def flatMap[B](f: A => Option[B]): Option[B]
+  def flatten[B]: B
+  def filter(p: A => Boolean): Option[A]
+  def filterNot(p: A => Boolean): Option[A]
+  def withFilter(p: A => Boolean): Option[A]
+  def contains(elem: Any): Boolean
+  def exists(p: A => Boolean): Boolean
+  def forall(p: A => Boolean): Boolean
+  def foreach[U](f: A => U): Unit
+  def collect[B](pf: PartialFunction[A, B]): Option[B]
+  def orElse[B >: A](alternative: => Option[B]): Option[A]
+  def zip[B](that: Option[B]): Option[(A, B)]
+  def toList: List[A]
+  def toSeq: Seq[A]
+  def toSet[B >: A]: Set[A]
+  def size: Int
+  def toRight[X](left: => X): Either[X, A]
+  def toLeft[X](right: => X): Either[A, X]
+}
+object Option { def apply[A](x: A): Option[A]; def empty[A]: Option[A]; def when[A](cond: Boolean)(a: => A): Option[A] }
+case class Some[A](value: A) extends Option[A]
+object None extends Option[Nothing]
+class MatchError(obj: Any) extends java.lang.RuntimeException
+class NotImplementedError(msg: String) extends java.lang.Error
+class Symbol { def name: String }
+object Symbol { def apply(name: String): Symbol }
+class StringContext(parts: String*) { def s(args: Any*): String; def raw(args: Any*): String }
+object Console { def println(x: Any): Unit; def println(): Unit; def print(x: Any): Unit; val out: java.io.PrintStream; val err: java.io.PrintStream; def withOut[T](out: java.io.OutputStream)(thunk: => T): T; def withErr[T](err: java.io.OutputStream)(thunk: => T): T }
+object Predef {
+  type String = java.lang.String
+  type Class[T] = java.lang.Class[T]
+  type Map[A, B] = scala.collection.immutable.Map[A, B]
+  type Set[A] = scala.collection.immutable.Set[A]
+  type Function[A, B] = Function1[A, B]
+  val Map: scala.collection.immutable.Map.type
+  val Set: scala.collection.immutable.Set.type
+  def classOf[T]: Class[T]
+  def identity[A](x: A): A
+  def implicitly[T](implicit e: T): T
+  def locally[T](x: T): T
+  def assert(assertion: Boolean): Unit
+  def assert(assertion: Boolean, message: => Any): Unit
+  def assume(assumption: Boolean): Unit
+  def assume(assumption: Boolean, message: => Any): Unit
+  def require(requirement: Boolean): Unit
+  def require(requirement: Boolean, message: => Any): Unit
+  def print(x: Any): Unit
+  def println(): Unit
+  def println(x: Any): Unit
+  def printf(text: String, xs: Any*): Unit
+  def ??? : Nothing
+}
+package scala.util
+abstract class Either[A, B] { def fold[C](fa: A => C, fb: B => C): C; def swap: Either[B, A]; def isLeft: Boolean; def isRight: Boolean; def map[C](f: B => C): Either[A, C]; def flatMap[A1 >: A, C](f: B => Either[A1, C]): Either[A, C]; def getOrElse[C >: B](or: => C): B; def toOption: Option[B]; def left: LeftProjection[A, B]; def right: Either[A, B]; def foreach[U](f: B => U): Unit; def exists(p: B => Boolean): Boolean; def forall(p: B => Boolean): Boolean; def orElse[C](or: => C): Either[A, B]; def toSeq: Seq[B]; def merge: A; def filterOrElse(p: B => Boolean, zero: => A): Either[A, B]; def toTry: Try[B]; def contains(elem: Any): Boolean }
+class LeftProjection[A, B] { def get: A; def map[C](f: A => C): Either[C, B]; def foreach[U](f: A => U): Unit; def toOption: Option[A]; def getOrElse[C](or: => C): A; def flatMap[C](f: A => Either[C, B]): Either[C, B]; def exists(p: A => Boolean): Boolean }
+case class Left[A, B](value: A) extends Either[A, B]
+case class Right[A, B](value: B) extends Either[A, B]
+abstract class Try[T] { def isFailure: Boolean; def isSuccess: Boolean; def get: T; def getOrElse[U >: T](default: => U): T; def orElse[U >: T](default: => Try[U]): Try[T]; def map[U](f: T => U): Try[U]; def flatMap[U](f: T => Try[U]): Try[U]; def foreach[U](f: T => U): Unit; def filter(p: T => Boolean): Try[T]; def toOption: Option[T]; def toEither: Either[Throwable, T]; def recover[U >: T](pf: PartialFunction[Throwable, U]): Try[T]; def recoverWith[U >: T](pf: PartialFunction[Throwable, Try[U]]): Try[T]; def failed: Try[Throwable]; def fold[U](fa: Throwable => U, fb: T => U): U; def transform[U](s: T => Try[U], f: Throwable => Try[U]): Try[U] }
+object Try { def apply[T](r: => T): Try[T] }
+case class Success[T](value: T) extends Try[T]
+case class Failure[T](exception: Throwable) extends Try[T]
+class Random { def nextInt(): Int; def nextInt(n: Int): Int; def nextDouble(): Double; def nextBoolean(): Boolean; def nextLong(): Long; def nextString(n: Int): String }
+object Random extends Random
+object Properties { def isWin: Boolean; def javaVersion: String; def versionNumberString: String; def lineSeparator: String; def propOrNull(name: String): String; def propOrElse(name: String, alt: => String): String; def envOrElse(name: String, alt: => String): String }
+class DynamicVariable[T](init: T) { def value: T; def withValue[S](newval: T)(thunk: => S): S }
+package scala.util.control
+object NonFatal { def apply(t: Throwable): Boolean; def unapply(t: Throwable): Option[Throwable] }
+trait NoStackTrace extends java.lang.Throwable
+class Breaks { def breakable(op: => Unit): Unit; def break(): Nothing }
+object Breaks extends Breaks
+package scala.util.matching
+class Regex(regex: String) { def findAllIn(source: CharSequence): scala.collection.Iterator[String]; def findFirstIn(source: CharSequence): Option[String]; def findFirstMatchIn(source: CharSequence): Option[Match]; def findPrefixOf(source: CharSequence): Option[String]; def findPrefixMatchOf(source: CharSequence): Option[Match]; def findAllMatchIn(source: CharSequence): scala.collection.Iterator[Match]; def replaceAllIn(target: CharSequence, replacement: String): String; def replaceAllIn(target: CharSequence, replacer: Match => String): String; def replaceFirstIn(target: CharSequence, replacement: String): String; def matches(source: CharSequence): Boolean; def split(s: CharSequence): Array[String]; val pattern: java.util.regex.Pattern }
+class Match { def group(i: Int): String; def group(id: String): String; def start: Int; def end: Int; def start(i: Int): Int; def end(i: Int): Int; def matched: String; def before: CharSequence; def after: CharSequence; def groupCount: Int; def subgroups: List[String]; def source: CharSequence }
+package scala.math
+class BigInt extends java.lang.Number { def +(o: BigInt): BigInt; def -(o: BigInt): BigInt; def *(o: BigInt): BigInt; def /(o: BigInt): BigInt; def %(o: BigInt): BigInt; def toInt: Int; def toLong: Long; def toString(radix: Int): String; def pow(e: Int): BigInt; def signum: Int; def abs: BigInt; def bitLength: Int; def isValidInt: Boolean; def isValidLong: Boolean; def bigInteger: java.math.BigInteger; def toDouble: Double; def compare(o: BigInt): Int }
+class BigDecimal extends java.lang.Number { def +(o: BigDecimal): BigDecimal; def -(o: BigDecimal): BigDecimal; def *(o: BigDecimal): BigDecimal; def /(o: BigDecimal): BigDecimal; def toInt: Int; def toLong: Long; def toDouble: Double; def bigDecimal: java.math.BigDecimal; def toBigInt: BigInt; def compare(o: BigDecimal): Int }
+trait Ordering[T] extends java.util.Comparator[T] { def compare(x: T, y: T): Int; def lt(x: T, y: T): Boolean = ???; def gt(x: T, y: T): Boolean = ???; def lteq(x: T, y: T): Boolean = ???; def gteq(x: T, y: T): Boolean = ???; def equiv(x: T, y: T): Boolean = ???; def max(x: T, y: T): T = ???; def min(x: T, y: T): T = ???; def reverse: Ordering[T] = ???; def on[U](f: U => T): Ordering[U] = ??? }
+object Ordering { def apply[T](implicit ord: Ordering[T]): Ordering[T]; def by[T, S](f: T => S)(implicit ord: Ordering[S]): Ordering[T]; def fromLessThan[T](cmp: (T, T) => Boolean): Ordering[T] }
+trait Ordered[A] extends java.lang.Comparable[A] { def compare(that: A): Int; def <(that: A): Boolean = ???; def >(that: A): Boolean = ???; def <=(that: A): Boolean = ???; def >=(that: A): Boolean = ???; def compareTo(that: A): Int = ??? }
+trait Numeric[T] extends Ordering[T] { def plus(x: T, y: T): T; def minus(x: T, y: T): T; def times(x: T, y: T): T; def negate(x: T): T; def fromInt(x: Int): T; def toInt(x: T): Int; def toLong(x: T): Long; def toDouble(x: T): Double; def zero: T; def one: T }
+package scala.collection
+trait Factory
+trait IterableOnce[A] { def iterator: Iterator[A]; def knownSize: Int }
+trait Operations[A, C] extends IterableOnce[A] {
+  def filter(p: A => Boolean): C
+  def filterNot(p: A => Boolean): C
+  def withFilter(p: A => Boolean): C
+  def take(n: Int): C
+  def drop(n: Int): C
+  def takeWhile(p: A => Boolean): C
+  def dropWhile(p: A => Boolean): C
+  def slice(from: Int, until: Int): C
+  def span(p: A => Boolean): (C, C)
+  def partition(p: A => Boolean): (C, C)
+  def splitAt(n: Int): (C, C)
+  def foreach[U](f: A => U): Unit
+  def isEmpty: Boolean
+  def nonEmpty: Boolean
+  def size: Int
+  def exists(p: A => Boolean): Boolean
+  def forall(p: A => Boolean): Boolean
+  def count(p: A => Boolean): Int
+  def find(p: A => Boolean): Option[A]
+  def foldLeft[B](z: B)(op: (B, A) => B): B
+  def foldRight[B](z: B)(op: (A, B) => B): B
+  def fold[B](z: B)(op: (B, B) => B): B
+  def /:[B](z: B)(op: (B, A) => B): B
+  def :\[B](z: B)(op: (A, B) => B): B
+  def aggregate[B](z: => B)(seqop: (B, A) => B, combop: (B, B) => B): B
+  def reduce[B >: A](op: (B, B) => B): A
+  def reduceLeft[B >: A](op: (B, A) => B): A
+  def reduceRight[B >: A](op: (A, B) => B): A
+  def reduceOption[B >: A](op: (B, B) => B): Option[A]
+  def reduceLeftOption[B >: A](op: (B, A) => B): Option[A]
+  def collectFirst[B](pf: PartialFunction[A, B]): Option[B]
+  def sum: A
+  def product: A
+  def min: A
+  def max: A
+  def maxBy[B](f: A => B): A
+  def minBy[B](f: A => B): A
+  def maxOption: Option[A]
+  def minOption: Option[A]
+  def mkString: String
+  def mkString(sep: String): String
+  def mkString(start: String, sep: String, end: String): String
+  def addString(b: scala.collection.mutable.StringBuilder, sep: String): scala.collection.mutable.StringBuilder
+  def copyToArray(xs: Array[A]): Int
+  def copyToArray(xs: Array[A], start: Int): Int
+  def copyToArray(xs: Array[A], start: Int, len: Int): Int
+  def toList: scala.collection.immutable.List[A]
+  def toVector: scala.collection.immutable.Vector[A]
+  def toSeq: scala.collection.immutable.Seq[A]
+  def toIndexedSeq: scala.collection.immutable.IndexedSeq[A]
+  def toSet[B >: A]: scala.collection.immutable.Set[A]
+  def toArray[B >: A]: Array[A]
+  def toBuffer[B >: A]: scala.collection.mutable.Buffer[A]
+  def toStream: scala.collection.immutable.LazyList[A]
+  def toMap[K, V]: scala.collection.immutable.Map[K, V]
+  def toIterator: Iterator[A]
+}
+trait Iterable[A] extends Operations[A, Iterable[A]] {
+  def map[B](f: A => B): Iterable[B]
+  def flatMap[B](f: A => IterableOnce[B]): Iterable[B]
+  def collect[B](pf: PartialFunction[A, B]): Iterable[B]
+  def flatten[B]: Iterable[B]
+  def zip[B](that: IterableOnce[B]): Iterable[(A, B)]
+  def zipWithIndex: Iterable[(A, Int)]
+  def ++[B >: A](that: IterableOnce[B]): Iterable[A]
+  def concat[B >: A](that: IterableOnce[B]): Iterable[A]
+  def scanLeft[B](z: B)(op: (B, A) => B): Iterable[B]
+  def groupBy[K](f: A => K): scala.collection.immutable.Map[K, Iterable[A]]
+  def grouped(size: Int): Iterator[Iterable[A]]
+  def sliding(size: Int): Iterator[Iterable[A]]
+  def sliding(size: Int, step: Int): Iterator[Iterable[A]]
+  def head: A
+  def headOption: Option[A]
+  def last: A
+  def lastOption: Option[A]
+  def tail: Iterable[A]
+  def init: Iterable[A]
+  def takeRight(n: Int): Iterable[A]
+  def dropRight(n: Int): Iterable[A]
+  def view: Iterable[A]
+  def unzip[X, Y]: (Iterable[X], Iterable[Y])
+  def toIterable: Iterable[A]
+  def tails: Iterator[Iterable[A]]
+  def inits: Iterator[Iterable[A]]
+  def sizeCompare(n: Int): Int
+}
+object Iterable { def apply[A](elems: A*): Iterable[A]; def empty[A]: Iterable[A] }
+trait Iterator[A] extends Operations[A, Iterator[A]] {
+  def hasNext: Boolean
+  def next(): A
+  def map[B](f: A => B): Iterator[B]
+  def flatMap[B](f: A => IterableOnce[B]): Iterator[B]
+  def collect[B](pf: PartialFunction[A, B]): Iterator[B]
+  def flatten[B]: Iterator[B]
+  def zip[B](that: IterableOnce[B]): Iterator[(A, B)]
+  def zipWithIndex: Iterator[(A, Int)]
+  def ++[B >: A](that: => IterableOnce[B]): Iterator[A]
+  def buffered: BufferedIterator[A]
+  def grouped(size: Int): Iterator[scala.collection.immutable.Seq[A]]
+  def sliding(size: Int): Iterator[scala.collection.immutable.Seq[A]]
+  def scanLeft[B](z: B)(op: (B, A) => B): Iterator[B]
+  def duplicate: (Iterator[A], Iterator[A])
+  def length: Int
+  def indexWhere(p: A => Boolean): Int
+}
+trait BufferedIterator[A] extends Iterator[A] { def head: A; def headOption: Option[A] }
+trait SeqLike[A, C] extends Iterable[A] with PartialFunction[Int, A] {
+  def apply(i: Int): A
+  def length: Int
+  def reverse: C
+  def reverseIterator: Iterator[A]
+  def sorted: C
+  def sortBy[B](f: A => B): C
+  def sortWith(lt: (A, A) => Boolean): C
+  def distinct: C
+  def distinctBy[B](f: A => B): C
+  def contains(elem: Any): Boolean
+  def indexOf(elem: Any): Int
+  def indexOf(elem: Any, from: Int): Int
+  def lastIndexOf(elem: Any): Int
+  def indexWhere(p: A => Boolean): Int
+  def indexWhere(p: A => Boolean, from: Int): Int
+  def lastIndexWhere(p: A => Boolean): Int
+  def indices: scala.collection.immutable.Range
+  def startsWith(that: IterableOnce[A]): Boolean
+  def endsWith(that: Iterable[A]): Boolean
+  def isDefinedAt(i: Int): Boolean
+  def sameElements(that: IterableOnce[A]): Boolean
+  def lengthCompare(n: Int): Int
+  def filter(p: A => Boolean): C
+  def filterNot(p: A => Boolean): C
+  def withFilter(p: A => Boolean): C
+  def take(n: Int): C
+  def drop(n: Int): C
+  def takeWhile(p: A => Boolean): C
+  def dropWhile(p: A => Boolean): C
+  def takeRight(n: Int): C
+  def dropRight(n: Int): C
+  def slice(from: Int, until: Int): C
+  def span(p: A => Boolean): (C, C)
+  def partition(p: A => Boolean): (C, C)
+  def splitAt(n: Int): (C, C)
+  def tail: C
+  def init: C
+  def padTo(n: Int, elem: A): C
+  def updated(i: Int, elem: A): C
+  def patch(from: Int, other: IterableOnce[A], replaced: Int): C
+  def grouped(size: Int): Iterator[C]
+  def sliding(size: Int): Iterator[C]
+  def sliding(size: Int, step: Int): Iterator[C]
+  def groupBy[K](f: A => K): scala.collection.immutable.Map[K, C]
+  def +:[B >: A](elem: B): C
+  def :+[B >: A](elem: B): C
+  def ++[B >: A](that: IterableOnce[B]): C
+  def ++:[B >: A](that: IterableOnce[B]): C
+  def concat[B >: A](that: IterableOnce[B]): C
+  def :::(that: C): C
+  def diff(that: Seq[A]): C
+  def intersect(that: Seq[A]): C
+  def permutations: Iterator[C]
+  def combinations(n: Int): Iterator[C]
+  def tails: Iterator[C]
+}
+trait Seq[A] extends SeqLike[A, Seq[A]] { def map[B](f: A => B): Seq[B]; def flatMap[B](f: A => IterableOnce[B]): Seq[B]; def collect[B](pf: PartialFunction[A, B]): Seq[B]; def flatten[B]: Seq[B]; def zip[B](that: IterableOnce[B]): Seq[(A, B)]; def zipWithIndex: Seq[(A, Int)] }
+object Seq { def apply[A](elems: A*): Seq[A]; def empty[A]: Seq[A] }
+trait IndexedSeq[A] extends Seq[A]
+trait LinearSeq[A] extends Seq[A]
+trait Set[A] extends Iterable[A] with Function1[A, Boolean] { def apply(elem: A): Boolean; def contains(elem: A): Boolean; def subsetOf(that: Set[A]): Boolean; def +(elem: A): Set[A]; def -(elem: A): Set[A]; def &(that: Set[A]): Set[A]; def |(that: Set[A]): Set[A]; def union(that: Set[A]): Set[A]; def intersect(that: Set[A]): Set[A]; def diff(that: Set[A]): Set[A] }
+trait Map[K, V] extends Iterable[(K, V)] with PartialFunction[K, V] { def apply(key: K): V; def get(key: K): Option[V]; def getOrElse[W >: V](key: K, default: => W): V; def contains(key: K): Boolean; def keys: Iterable[K]; def values: Iterable[V]; def keySet: Set[K]; def keysIterator: Iterator[K]; def valuesIterator: Iterator[V]; def isDefinedAt(key: K): Boolean }
+object Map { def apply[K, V](elems: (K, V)*): Map[K, V]; def empty[K, V]: Map[K, V] }
+object Set { def apply[A](elems: A*): Set[A]; def empty[A]: Set[A] }
+class ArrayOps[A] extends SeqLike[A, Array[A]] { def map[B](f: A => B): Array[B]; def flatMap[B](f: A => IterableOnce[B]): Array[B]; def collect[B](pf: PartialFunction[A, B]): Array[B]; def zip[B](that: IterableOnce[B]): Array[(A, B)]; def zipWithIndex: Array[(A, Int)]; def update(i: Int, x: A): Unit; def flatten[B]: Array[B] }
+class StringOps extends SeqLike[Char, String] { def stripMargin: String; def stripMargin(c: Char): String; def stripPrefix(prefix: String): String; def stripSuffix(suffix: String): String; def stripLineEnd: String; def toInt: Int; def toLong: Long; def toDouble: Double; def toFloat: Float; def toShort: Short; def toByte: Byte; def toBoolean: Boolean; def toIntOption: Option[Int]; def toLongOption: Option[Long]; def toDoubleOption: Option[Double]; def format(args: Any*): String; def formatted(f: String): String; def r: scala.util.matching.Regex; def lines: Iterator[String]; def linesIterator: Iterator[String]; def linesWithSeparators: Iterator[String]; def capitalize: String; def *(n: Int): String; def split(c: Char): Array[String]; def split(c: Array[Char]): Array[String]; def compare(that: String): Int; def map[B](f: Char => B): String; def flatMap[B](f: Char => String): String }
+class RichInt { def to(end: Int): scala.collection.immutable.Range; def until(end: Int): scala.collection.immutable.Range; def max(o: Int): Int; def min(o: Int): Int; def abs: Int; def toInt: Int; def toLong: Long; def toDouble: Double; def toFloat: Float; def toChar: Char; def toByte: Byte; def toShort: Short; def toHexString: String; def toBinaryString: String; def toOctalString: String; def compare(o: Int): Int; def signum: Int; def isDigit: Boolean; def isLetter: Boolean; def isLetterOrDigit: Boolean; def isWhitespace: Boolean; def isUpper: Boolean; def isLower: Boolean; def toUpper: Char; def toLower: Char; def asDigit: Int; def isControl: Boolean; def isNaN: Boolean; def isInfinity: Boolean; def round: Long; def floor: Double; def ceil: Double }
+package scala.collection.immutable
+trait Iterable[A] extends scala.collection.Iterable[A]
+trait Seq[A] extends scala.collection.Seq[A] with scala.collection.SeqLike[A, Seq[A]] { def map[B](f: A => B): Seq[B]; def flatMap[B](f: A => scala.collection.IterableOnce[B]): Seq[B]; def collect[B](pf: PartialFunction[A, B]): Seq[B]; def flatten[B]: Seq[B]; def zip[B](that: scala.collection.IterableOnce[B]): Seq[(A, B)]; def zipWithIndex: Seq[(A, Int)] }
+object Seq { def apply[A](elems: A*): Seq[A]; def empty[A]: Seq[A] }
+trait IndexedSeq[A] extends Seq[A] with scala.collection.IndexedSeq[A] with scala.collection.SeqLike[A, IndexedSeq[A]] { def map[B](f: A => B): IndexedSeq[B]; def flatMap[B](f: A => scala.collection.IterableOnce[B]): IndexedSeq[B]; def zipWithIndex: IndexedSeq[(A, Int)] }
+abstract class List[A] extends Seq[A] with scala.collection.SeqLike[A, List[A]] { def ::(elem: A): List[A]; def :::(that: List[A]): List[A]; def reverse_:::(that: List[A]): List[A]; def map[B](f: A => B): List[B]; def flatMap[B](f: A => scala.collection.IterableOnce[B]): List[B]; def collect[B](pf: PartialFunction[A, B]): List[B]; def flatten[B]: List[B]; def zip[B](that: scala.collection.IterableOnce[B]): List[(A, B)]; def zipWithIndex: List[(A, Int)]; def unzip[X, Y]: (List[X], List[Y]); def scanLeft[B](z: B)(op: (B, A) => B): List[B] }
+case class ::[A](head: A, next: List[A]) extends List[A]
+object Nil extends List[Nothing]
+object List { def apply[A](elems: A*): List[A]; def empty[A]: List[A] }
+class Vector[A] extends IndexedSeq[A] with scala.collection.SeqLike[A, Vector[A]] { def map[B](f: A => B): Vector[B]; def flatMap[B](f: A => scala.collection.IterableOnce[B]): Vector[B]; def collect[B](pf: PartialFunction[A, B]): Vector[B]; def flatten[B]: Vector[B]; def zip[B](that: scala.collection.IterableOnce[B]): Vector[(A, B)]; def zipWithIndex: Vector[(A, Int)] }
+object Vector { def apply[A](elems: A*): Vector[A]; def empty[A]: Vector[A] }
+class LazyList[A] extends Seq[A] with scala.collection.SeqLike[A, LazyList[A]] { def map[B](f: A => B): LazyList[B]; def flatMap[B](f: A => scala.collection.IterableOnce[B]): LazyList[B]; def #::[B >: A](elem: => B): LazyList[A]; def force: LazyList[A] }
+class Range extends IndexedSeq[Int] { def by(step: Int): Range; def start: Int; def end: Int; def step: Int }
+trait Set[A] extends scala.collection.Set[A] { def map[B](f: A => B): Set[B]; def flatMap[B](f: A => scala.collection.IterableOnce[B]): Set[B]; def filter(p: A => Boolean): Set[A]; def filterNot(p: A => Boolean): Set[A]; def +(elem: A): Set[A]; def -(elem: A): Set[A]; def ++(that: scala.collection.IterableOnce[A]): Set[A]; def --(that: scala.collection.IterableOnce[A]): Set[A]; def collect[B](pf: PartialFunction[A, B]): Set[B]; def &(that: scala.collection.Set[A]): Set[A]; def |(that: scala.collection.Set[A]): Set[A]; def union(that: scala.collection.Set[A]): Set[A]; def intersect(that: scala.collection.Set[A]): Set[A]; def diff(that: scala.collection.Set[A]): Set[A]; def incl(elem: A): Set[A] }
+object Set { def apply[A](elems: A*): Set[A]; def empty[A]: Set[A]; def newBuilder[A]: scala.collection.mutable.Builder[A, Set[A]] }
+trait Map[K, V] extends scala.collection.Map[K, V] { def map[A, B](f: ((K, V)) => (A, B)): Map[A, B]; def +[W >: V](kv: (K, W)): Map[K, V]; def -(key: K): Map[K, V]; def ++[W >: V](that: scala.collection.IterableOnce[(K, W)]): Map[K, V]; def --(keys: scala.collection.IterableOnce[K]): Map[K, V]; def updated[W >: V](key: K, value: W): Map[K, V]; def removed(key: K): Map[K, V]; def filter(p: ((K, V)) => Boolean): Map[K, V]; def filterNot(p: ((K, V)) => Boolean): Map[K, V]; def mapValues[W](f: V => W): Map[K, W]; def filterKeys(p: K => Boolean): Map[K, V]; def withDefaultValue(d: V): Map[K, V]; def withDefault(d: K => V): Map[K, V]; def keySet: Set[K]; def transform[W](f: (K, V) => W): Map[K, W] }
+object Map { def apply[K, V](elems: (K, V)*): Map[K, V]; def empty[K, V]: Map[K, V]; def newBuilder[K, V]: scala.collection.mutable.Builder[(K, V), Map[K, V]] }
+class HashMap[K, V] extends Map[K, V]
+object HashMap { def apply[K, V](elems: (K, V)*): HashMap[K, V]; def empty[K, V]: HashMap[K, V] }
+class ListMap[K, V] extends Map[K, V]
+object ListMap { def apply[K, V](elems: (K, V)*): ListMap[K, V]; def empty[K, V]: ListMap[K, V] }
+trait SortedMap[K, V] extends Map[K, V]
+class TreeMap[K, V] extends SortedMap[K, V]
+object TreeMap { def apply[K, V](elems: (K, V)*): TreeMap[K, V]; def empty[K, V]: TreeMap[K, V] }
+object SortedMap { def apply[K, V](elems: (K, V)*): SortedMap[K, V]; def empty[K, V]: SortedMap[K, V] }
+trait SortedSet[A] extends Set[A]
+object SortedSet { def apply[A](elems: A*): SortedSet[A]; def empty[A]: SortedSet[A] }
+abstract class BitSet extends SortedSet[Int] { def +(elem: Int): BitSet; def -(elem: Int): BitSet; def |(o: BitSet): BitSet; def &(o: BitSet): BitSet; def ++(xs: scala.collection.IterableOnce[Int]): BitSet; def filter(p: Int => Boolean): BitSet }
+object BitSet { def apply(elems: Int*): BitSet; def empty: BitSet }
+class HashSet[A] extends Set[A]
+object HashSet { def apply[A](elems: A*): HashSet[A]; def empty[A]: HashSet[A] }
+class TreeSet[A] extends SortedSet[A]
+object TreeSet { def apply[A](elems: A*): TreeSet[A]; def empty[A]: TreeSet[A] }
+class Queue[A] extends Seq[A] { def enqueue(elem: A): Queue[A]; def dequeue: (A, Queue[A]) }
+package scala.collection.mutable
+trait Growable[A] { def +=(elem: A): this.type; def ++=(xs: scala.collection.IterableOnce[A]): this.type; def addOne(elem: A): this.type; def addAll(xs: scala.collection.IterableOnce[A]): this.type; def clear(): Unit }
+trait Builder[A, To] extends Growable[A] { def result(): To; def sizeHint(size: Int): Unit }
+trait Iterable[A] extends scala.collection.Iterable[A]
+trait Seq[A] extends scala.collection.Seq[A] { def update(i: Int, elem: A): Unit }
+trait Buffer[A] extends Seq[A] with Growable[A] { def append(elem: A): this.type; def appendAll(xs: scala.collection.IterableOnce[A]): this.type; def prepend(elem: A): this.type; def insert(i: Int, elem: A): Unit; def remove(i: Int): A; def remove(i: Int, n: Int): Unit; def -=(elem: A): this.type; def +=:(elem: A): this.type; def trimEnd(n: Int): Unit; def trimStart(n: Int): Unit }
+class ArrayBuffer[A] extends Buffer[A]
+object ArrayBuffer { def apply[A](elems: A*): ArrayBuffer[A]; def empty[A]: ArrayBuffer[A] }
+class ListBuffer[A] extends Buffer[A] with Builder[A, scala.collection.immutable.List[A]]
+object ListBuffer { def apply[A](elems: A*): ListBuffer[A]; def empty[A]: ListBuffer[A] }
+object Buffer { def apply[A](elems: A*): Buffer[A]; def empty[A]: Buffer[A] }
+class StringBuilder extends java.lang.CharSequence with Growable[Char] with scala.collection.SeqLike[Char, StringBuilder] { def append(x: Any): StringBuilder; def result(): String; def setLength(n: Int): Unit; def insert(i: Int, x: Any): StringBuilder; def deleteCharAt(i: Int): StringBuilder; def charAt(i: Int): Char; def length: Int; def toString(): String }
+class Stack[A] extends Seq[A] { def push(elem: A): this.type; def pop(): A; def top: A; def clear(): Unit }
+object Stack { def apply[A](elems: A*): Stack[A]; def empty[A]: Stack[A] }
+class Queue[A] extends Buffer[A] { def enqueue(elem: A): this.type; def dequeue(): A; def front: A }
+object Queue { def apply[A](elems: A*): Queue[A]; def empty[A]: Queue[A] }
+trait Map[K, V] extends scala.collection.Map[K, V] with Growable[(K, V)] { def update(key: K, value: V): Unit; def put(key: K, value: V): Option[V]; def remove(key: K): Option[V]; def getOrElseUpdate(key: K, op: => V): V; def -=(key: K): this.type; def toMap: scala.collection.immutable.Map[K, V] }
+object Map { def apply[K, V](elems: (K, V)*): Map[K, V]; def empty[K, V]: Map[K, V] }
+class HashMap[K, V] extends Map[K, V]
+object HashMap { def apply[K, V](elems: (K, V)*): HashMap[K, V]; def empty[K, V]: HashMap[K, V] }
+class LinkedHashMap[K, V] extends Map[K, V]
+object LinkedHashMap { def apply[K, V](elems: (K, V)*): LinkedHashMap[K, V]; def empty[K, V]: LinkedHashMap[K, V] }
+class WeakHashMap[K, V] extends Map[K, V]
+trait Set[A] extends scala.collection.Set[A] with Growable[A] { def add(elem: A): Boolean; def remove(elem: A): Boolean; def -=(elem: A): this.type }
+object Set { def apply[A](elems: A*): Set[A]; def empty[A]: Set[A] }
+class HashSet[A] extends Set[A]
+object HashSet { def apply[A](elems: A*): HashSet[A]; def empty[A]: HashSet[A] }
+class LinkedHashSet[A] extends Set[A]
+object LinkedHashSet { def apply[A](elems: A*): LinkedHashSet[A]; def empty[A]: LinkedHashSet[A] }
+class BitSet extends Set[Int]
+object BitSet { def apply(elems: Int*): BitSet; def empty: BitSet }
+class ArrayDeque[A] extends Buffer[A] { def removeHead(): A; def removeLast(): A }
+object ArrayDeque { def apply[A](elems: A*): ArrayDeque[A]; def empty[A]: ArrayDeque[A] }
+class TreeMap[K, V] extends Map[K, V]
+class PriorityQueue[A] extends scala.collection.Iterable[A] with Growable[A] { def enqueue(elems: A*): Unit; def dequeue(): A }
+class ArraySeq[A] extends Seq[A]
+package scala.io
+abstract class Source extends scala.collection.Iterator[Char] { def getLines(): scala.collection.Iterator[String]; def close(): Unit }
+object Source { def fromString(s: String): Source; def fromFile(name: String): Source; def fromFile(name: String, enc: String): Source; def fromInputStream(is: java.io.InputStream): Source; def fromInputStream(is: java.io.InputStream, enc: String): Source; def fromURL(s: String): Source; def fromIterable(it: scala.collection.Iterable[Char]): Source }
+package scala.concurrent
+trait Awaitable[T]
+trait ExecutionContext { def execute(r: Runnable): Unit }
+object ExecutionContext { def global: ExecutionContext; def fromExecutor(e: java.util.concurrent.Executor): ExecutionContext }
+trait Future[T] extends Awaitable[T] { def map[S](f: T => S): Future[S]; def flatMap[S](f: T => Future[S]): Future[S]; def filter(p: T => Boolean): Future[T]; def withFilter(p: T => Boolean): Future[T]; def foreach[U](f: T => U): Unit; def onComplete[U](f: scala.util.Try[T] => U): Unit; def recover[U >: T](pf: PartialFunction[Throwable, U]): Future[U]; def recoverWith[U >: T](pf: PartialFunction[Throwable, Future[U]]): Future[U]; def transform[S](f: scala.util.Try[T] => scala.util.Try[S]): Future[S]; def zip[U](that: Future[U]): Future[(T, U)]; def value: Option[scala.util.Try[T]]; def isCompleted: Boolean }
+object Future { def apply[T](body: => T): Future[T]; def successful[T](result: T): Future[T]; def failed[T](e: Throwable): Future[T]; def sequence[A](in: Seq[Future[A]]): Future[Seq[A]]; def unit: Future[Unit] }
+trait Promise[T] { def future: Future[T]; def success(value: T): this.type; def failure(e: Throwable): this.type; def complete(result: scala.util.Try[T]): this.type; def trySuccess(value: T): Boolean; def tryFailure(e: Throwable): Boolean; def isCompleted: Boolean }
+object Promise { def apply[T](): Promise[T] }
+object Await { def result[T](awaitable: Awaitable[T], atMost: scala.concurrent.duration.Duration): T; def ready[T](awaitable: Awaitable[T], atMost: scala.concurrent.duration.Duration): awaitable.type }
+package scala.concurrent.duration
+abstract class Duration { def toMillis: Long; def toSeconds: Long; def toNanos: Long }
+object Duration { def Inf: Duration; def apply(s: String): Duration }
+class FiniteDuration extends Duration
