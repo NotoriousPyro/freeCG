@@ -55,7 +55,7 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --component clippy
       - run: rustup default stable
       # Keeps the compiled dependencies, for one compiler version and one lock file.
-      # Our own crates are always built. Only main writes the cache, so pull requests
+      # Our own crates are always built. Only main and manual runs write it, so pull requests
       # cannot fill it or change what main uses. The release workflow has no cache.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
