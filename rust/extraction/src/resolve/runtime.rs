@@ -16,7 +16,7 @@
 //! `Checkout::run_time_names` in `freecg-overlay` does this for a view with edits.
 
 use super::uses::Uses;
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use tree_sitter::Node;
 
 pub const NAME: &str = "(run-time name)";

@@ -12,8 +12,9 @@
 //! column of each use in it. A use without a certain target is dropped, not kept as an
 //! unresolved reference. A graph has one such edge per source, target and line.
 
-use super::{nodes, Hit};
-use serde_json::{json, Value};
+use super::{nodes, Hit, Link};
+use crate::files::FastSet;
+use crate::value::{json, Value};
 use std::collections::{HashMap, HashSet};
 
 type Place = (u64, u64);
@@ -125,9 +126,13 @@ pub(super) fn is_use(site: &Value) -> bool {
 }
 
 /// Source, target and line of an edge.
-pub(super) fn place(edge: &Value) -> Option<(String, String, u64)> {
-    let text = |key: &str| edge[key].as_str().map(str::to_owned);
-    Some((text("source")?, text("target")?, edge["line"].as_u64()?))
+pub(super) fn place(edge: &Link) -> Option<(Value, Value, u64)> {
+    let text = |id: &Value| id.is_string().then(|| id.clone());
+    Some((
+        text(&edge.source)?,
+        text(&edge.target)?,
+        edge.line.as_u64()?,
+    ))
 }
 
 /// Edges of one site of `file["uses"]`, except where one from the same source to the same
@@ -135,10 +140,11 @@ pub(super) fn place(edge: &Value) -> Option<(String, String, u64)> {
 pub(super) fn edges(
     site: &Value,
     hit: Hit<'_>,
-    seen: &mut HashSet<(String, String, u64)>,
-    out: &mut Vec<Value>,
+    seen: &mut FastSet<(Value, Value, u64)>,
+    out: &mut Vec<Link>,
 ) {
-    let (Some(target), Some(kind)) = (hit.node["id"].as_str(), hit.node["kind"].as_str()) else {
+    let target = &hit.node["id"];
+    let Some(kind) = hit.node["kind"].as_str().filter(|_| target.is_string()) else {
         return;
     };
     let called = matches!(kind, "function" | "method");
@@ -157,11 +163,13 @@ pub(super) fn edges(
         _ if called || is_type => "references",
         _ => return,
     };
-    let mut source = "";
+    let kind = Value::from(kind);
+    let metadata = json!({"confidence": hit.confidence, "resolvedBy": hit.strategy});
+    let mut source = &Value::Null;
     let mut line = None;
     for part in site["at"].as_array().into_iter().flatten() {
-        if let Some(id) = part.as_str() {
-            source = id;
+        if part.is_string() {
+            source = part;
             continue;
         }
         let Some(number) = part.as_u64() else {
@@ -171,11 +179,16 @@ pub(super) fn edges(
             line = Some(number);
             continue;
         };
-        if seen.insert((source.to_owned(), target.to_owned(), row)) {
-            out.push(json!({
-                "source": source, "target": target, "kind": kind, "line": row, "column": number,
-                "metadata": {"confidence": hit.confidence, "resolvedBy": hit.strategy}
-            }));
+        if seen.insert((source.clone(), target.clone(), row)) {
+            out.push(Link {
+                source: source.clone(),
+                target: target.clone(),
+                kind: kind.clone(),
+                line: row.into(),
+                column: number.into(),
+                metadata: metadata.clone(),
+                provenance: Value::Null,
+            });
         }
     }
 }

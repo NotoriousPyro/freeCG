@@ -22,7 +22,7 @@ mod rust;
 mod strip;
 mod swift;
 
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use sha2::{Digest, Sha256};
 
 /// Compile once. JavaScript's `\w` and `\b` are ASCII only.
@@ -111,7 +111,7 @@ struct Found {
     seen: std::collections::BTreeSet<String>,
     sites: Vec<Value>,
     frameworks: std::collections::BTreeSet<&'static str>,
-    hints: serde_json::Map<String, Value>,
+    hints: crate::value::Map,
 }
 
 /// The parts of a synthetic node that differ between frameworks.

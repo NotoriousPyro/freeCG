@@ -4,6 +4,9 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 mod cache;
 mod dashboard;
 mod mcp;
@@ -136,7 +139,7 @@ fn local(
     let snap = work.catalog.snapshot();
     if matches!(command, "index" | "status") {
         return Ok(
-            json!({"nodes":snap.ids.len(),"baseParsed":work.base_parsed,"overlayParsed":snap.parsed,"changed":snap.changed,"degraded":snap.degraded,"project":{"file":work.project.source,"warnings":work.project.warnings},"volatile":snap.volatile,"reused":snap.reused}),
+            json!({"nodes":snap.ids(&cancel).map_err(|e| format!("{e:?}"))?.len(),"baseParsed":work.base_parsed,"overlayParsed":snap.parsed,"changed":snap.changed,"degraded":snap.degraded,"project":{"file":work.project.source,"warnings":work.project.warnings},"volatile":snap.volatile,"reused":snap.reused}),
         );
     }
     if command == "search" {
@@ -151,8 +154,15 @@ fn local(
             .map_err(|e| format!("query: {e:?}"))?;
         return Ok(json!({ "nodes": nodes }));
     }
-    query::run(snap.reader(), &snap.ids, command, argument, limit, &cancel)
-        .map_err(|e| format!("query: {e:?}"))
+    query::run(
+        snap.reader(),
+        &snap.ids(&cancel).map_err(|e| format!("{e:?}"))?,
+        command,
+        argument,
+        limit,
+        &cancel,
+    )
+    .map_err(|e| format!("query: {e:?}"))
 }
 
 /// Query a fetched graph without the server, optionally under private edits.
@@ -191,8 +201,15 @@ fn offline(
     .and_then(|c| c.with_extractor(Extractor::Recovering))
     .map_err(|e| format!("checkout: {e:?}"))?;
     let snap = checkout.sync(&cancel).map_err(|e| format!("sync: {e:?}"))?;
-    query::run(snap.reader(), &snap.ids, command, argument, limit, &cancel)
-        .map_err(|e| format!("query: {e:?}"))
+    query::run(
+        snap.reader(),
+        &snap.ids(&cancel).map_err(|e| format!("{e:?}"))?,
+        command,
+        argument,
+        limit,
+        &cancel,
+    )
+    .map_err(|e| format!("query: {e:?}"))
 }
 
 fn run() -> Result<Value, String> {

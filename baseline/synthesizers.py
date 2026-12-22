@@ -10,8 +10,8 @@ python baseline/synthesizers.py REFERENCE/dist/bin/codegraph.js [names] [--write
 
 Each baseline/synthesizers/NAME.txt holds one project. `=== PATH` starts a file and
 `=== edit PATH` its later content. The native engine indexes the project, the
-uncommitted edit, the committed edit and the rollback with one cache. The reference
-indexes each state from nothing. Edges must agree in direction, kind, line,
+uncommitted edit, the committed edit and the rollback with one cache, and each commit
+with a cache of its own. The reference indexes each state from nothing. Edges must agree in direction, kind, line,
 provenance and metadata. NAME.txt ends with `=== differences`: one
 `missing|extra PHASE SYNTHESIZER SOURCE -> TARGET: REASON` line per accepted
 difference. An unlisted or outdated difference fails.
@@ -107,7 +107,12 @@ def compare(path, cli):
             assert set(status["degraded"]) <= {"vim/cmds.h", "zend/rc.c", "ios/Geo.m"}, status
             if phase == "rollback":
                 assert status["baseParsed"] == 0, status
-            [graph] = sorted(cache.rglob("baseline.sqlite"), key=lambda p: p.stat().st_mtime)[-1:]
+            # A small commit is a difference to the first one, so only a new cache has
+            # a complete graph of it. The difference is compared with it below.
+            whole = root / ("cache-" + phase)
+            whole.mkdir()
+            run(root, env, exe, "index", "--cache", whole, "--repo", repo)
+            [graph] = whole.rglob("baseline.sqlite")
             native[phase], names = edges(graph)
             db = sqlite3.connect(graph.as_uri() + "?mode=ro", uri=True)
             ids = [r[0] for r in db.execute("SELECT DISTINCT source FROM edges WHERE metadata LIKE '%synthesizedBy%' AND kind='calls'")]

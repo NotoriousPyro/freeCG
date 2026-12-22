@@ -11,7 +11,7 @@
 //! At least two segments must match, a path declared in several files gets no
 //! edge, and submodule-internal `options` blocks are quarantined.
 use super::{nodes, Files};
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 
 /// A sentinel no real segment can spell.
@@ -215,7 +215,7 @@ mod tests {
                             "language":"nix","filePath":path,"startLine":start,"endLine":end})
                     })
                     .collect();
-                ((*path).into(), json!({ "nodes": nodes }))
+                ((*path).to_owned(), json!({ "nodes": nodes }))
             })
             .collect()
     }

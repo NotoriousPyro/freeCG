@@ -6,10 +6,10 @@
 
 //! Time native extraction with and without checkout-only syntax evidence.
 //! The resolve mode also times resolution of the complete file set.
+use freecg_extraction::files::Files;
 use freecg_extraction::local::Extractor;
-use serde_json::{json, Value};
+use freecg_extraction::value::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
 use std::time::Instant;
 
@@ -37,7 +37,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .collect();
     let mut links = None;
-    let mut files = BTreeMap::new();
+    let mut files = Files::new();
     if link {
         for ((file, _), result) in cases.iter().zip(results.drain(..)) {
             files.insert(file.clone(), result?);

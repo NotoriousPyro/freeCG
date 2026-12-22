@@ -11,8 +11,8 @@
 //! deferred with an explicit error. Lines and columns match JavaScript: lines
 //! split on `\n` only, columns count UTF-16 code units.
 
+use crate::value::{json, Value};
 use regex::Regex;
-use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::sync::LazyLock;
 

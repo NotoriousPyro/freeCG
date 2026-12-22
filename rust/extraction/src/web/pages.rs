@@ -7,8 +7,8 @@
 
 //! File-based routes of Next.js, Nuxt, SvelteKit and Astro.
 use super::{id, node, Place, Text};
+use crate::value::Value;
 use regex::Regex;
-use serde_json::Value;
 use std::sync::LazyLock;
 
 static DEFAULT: LazyLock<Regex> =

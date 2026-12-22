@@ -11,7 +11,7 @@
 //! package, path, taken from the workspace).
 
 use super::{directory, join, rows, text, Files};
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::HashMap;
 
 pub(super) fn is_manifest(path: &str) -> bool {

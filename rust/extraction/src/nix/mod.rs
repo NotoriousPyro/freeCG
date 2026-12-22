@@ -15,7 +15,7 @@
 //! Only functions open a scope. Attribute sets do not, so their members belong
 //! to the enclosing function or to the file.
 
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use sha2::{Digest, Sha256};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tree_sitter::Node;

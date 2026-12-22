@@ -7,7 +7,7 @@
 
 //! Rails route files.
 use super::{re, units, Found, Source, Spec};
-use serde_json::json;
+use crate::value::json;
 
 const ACTIONS: [(&str, &str, &str); 7] = [
     ("index", "GET", ""),

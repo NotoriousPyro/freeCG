@@ -14,7 +14,7 @@
 //! overloads that the known argument types do not separate.
 
 use super::super::{nodes, ranking, reachable, Files, Hit, Names};
-use serde_json::Value;
+use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};

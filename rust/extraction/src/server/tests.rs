@@ -6,7 +6,7 @@
 
 use super::strip::{comments, Style};
 use crate::local::Extractor;
-use serde_json::Value;
+use crate::value::Value;
 
 fn extract(path: &str, language: &str, source: &str) -> Value {
     Extractor::Native

@@ -22,7 +22,7 @@
 
 use super::super::dynamic::table::{child, children, Table};
 use super::super::{nodes, runtime};
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use tree_sitter::Node;
 

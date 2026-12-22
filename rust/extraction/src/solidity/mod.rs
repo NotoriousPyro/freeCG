@@ -15,7 +15,7 @@
 //! Calls are collected from function bodies and function headers only. The
 //! reference does not visit initializers or base constructor arguments.
 
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use sha2::{Digest, Sha256};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tree_sitter::Node;
@@ -614,7 +614,7 @@ mod tests {
             .iter()
             .map(|n| match &n[key] {
                 Value::Null => "-".to_string(),
-                Value::String(text) => text.clone(),
+                Value::Text(text) => text.as_str().to_owned(),
                 other => other.to_string(),
             })
             .collect();

@@ -8,7 +8,7 @@
 //! Parts shared by the resolvers of C and C++, Objective-C, PHP and Ruby.
 
 use super::Hit;
-use serde_json::Value;
+use crate::value::Value;
 
 pub(super) mod table;
 #[cfg(test)]

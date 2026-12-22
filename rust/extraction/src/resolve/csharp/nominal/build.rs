@@ -23,7 +23,7 @@
 //! names becomes one of `file["uses"]`.
 
 use crate::resolve::uses::Uses;
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 

@@ -7,7 +7,7 @@
 
 //! COBOL program and paragraph calls, and COPY / EXEC SQL INCLUDE members.
 use super::{ranking, Hit, Names};
-use serde_json::Value;
+use crate::value::Value;
 use std::{collections::BTreeMap, path::Path};
 
 #[derive(Default)]
@@ -16,7 +16,11 @@ pub(super) struct Copybooks<'a>(BTreeMap<String, Vec<&'a Value>>);
 impl<'a> Copybooks<'a> {
     pub(super) fn new(names: &Names<'a>) -> Self {
         let mut index = Self::default();
-        for node in names.values().flatten().filter(|n| n["kind"] == "file") {
+        let copies = names.values().flatten().copied();
+        let mut copies: Vec<_> = copies.filter(|n| n["kind"] == "file").collect();
+        // Equal ranks keep the order of the spelling.
+        copies.sort_by_key(|n| n["name"].as_str());
+        for node in copies {
             let Some(path) = node["filePath"].as_str() else {
                 continue;
             };
@@ -75,16 +79,17 @@ impl<'a> Copybooks<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use crate::value::json;
     #[test]
     fn copy_prefers_copybooks_then_the_same_directory() {
         let program = json!({"kind":"file","filePath":"app/item.cbl"});
         let other = json!({"kind":"file","filePath":"lib/item.cpy"});
         let local = json!({"kind":"file","filePath":"app/ITEM.CPY"});
-        let mut files = Names::from([("item.cbl", vec![&program]), ("item.cpy", vec![&other])]);
+        let mut files =
+            Names::from_iter([("item.cbl", vec![&program]), ("item.cpy", vec![&other])]);
         let index = Copybooks::new(&files);
         assert_eq!(index.member("app/main.cbl", "ITEM").unwrap().node, &other);
-        files.insert("ITEM.CPY", vec![&local]);
+        files.slot("ITEM.CPY").push(&local);
         let index = Copybooks::new(&files);
         assert_eq!(index.member("app/main.cbl", "Item").unwrap().node, &local);
         assert!(index.member("app/main.cbl", "other").is_none());

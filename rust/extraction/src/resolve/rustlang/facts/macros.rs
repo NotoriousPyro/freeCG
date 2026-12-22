@@ -12,7 +12,7 @@
 //! all places stay as they are.
 
 use super::{child, children, Facts};
-use serde_json::json;
+use crate::value::json;
 use tree_sitter::{Node, Point, Range, Tree};
 
 /// Macros whose tokens are not code of this place.

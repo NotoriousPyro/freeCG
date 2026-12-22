@@ -1,0 +1,328 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
+//! The decoded files of one snapshot, in path order. Snapshots share the files
+//! that are equal in both, so an edit costs one new file and a list of pointers.
+use crate::{resolve::Outline, value::Value};
+use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
+use std::sync::{Arc, OnceLock};
+
+/// A fast hash for the short-lived maps of one resolution. Its keys come from the
+/// indexed files, whose owner gains nothing by slowing down their own index.
+#[derive(Clone, Copy, Default)]
+pub struct Fast(u64);
+
+impl Fast {
+    fn add(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
+impl Hasher for Fast {
+    fn write(&mut self, bytes: &[u8]) {
+        let (words, rest) = bytes.as_chunks::<8>();
+        for word in words {
+            self.add(u64::from_le_bytes(*word));
+        }
+        if !rest.is_empty() {
+            let mut last = [0; 8];
+            last[..rest.len()].copy_from_slice(rest);
+            self.add(u64::from_le_bytes(last));
+        }
+    }
+    fn write_u8(&mut self, n: u8) {
+        self.add(n.into());
+    }
+    fn write_u32(&mut self, n: u32) {
+        self.add(n.into());
+    }
+    fn write_u64(&mut self, n: u64) {
+        self.add(n);
+    }
+    fn write_usize(&mut self, n: usize) {
+        self.add(n as u64);
+    }
+    fn finish(&self) -> u64 {
+        // The table uses the low bits, which a multiplication mixes least.
+        self.0 ^ (self.0 >> 32)
+    }
+}
+
+pub type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<Fast>>;
+pub type FastSet<K> = std::collections::HashSet<K, BuildHasherDefault<Fast>>;
+
+/// One decoded file, with lookups that are made when they are first needed.
+pub struct Doc {
+    value: Value,
+    outline: OnceLock<Outline>,
+}
+
+impl From<Value> for Doc {
+    fn from(value: Value) -> Self {
+        Self {
+            value,
+            outline: OnceLock::new(),
+        }
+    }
+}
+
+impl Doc {
+    pub fn value(&self) -> &Value {
+        &self.value
+    }
+
+    pub(crate) fn outline(&self) -> &Outline {
+        self.outline.get_or_init(|| Outline::new(&self.value))
+    }
+}
+
+/// A file is found by its path or by the address of its value.
+#[derive(Clone, Default)]
+pub struct Files {
+    list: Vec<(Arc<str>, Arc<Doc>)>,
+    by: FastMap<Arc<str>, usize>,
+    values: FastMap<usize, usize>,
+}
+
+fn address(value: &Value) -> usize {
+    std::ptr::from_ref(value).addr()
+}
+
+impl Files {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn len(&self) -> usize {
+        self.list.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.list.is_empty()
+    }
+
+    pub fn position(&self, path: &str) -> Option<usize> {
+        self.by.get(path).copied()
+    }
+
+    /// The path and content at a position in path order.
+    pub fn at(&self, position: usize) -> (&str, &Value) {
+        let (path, doc) = &self.list[position];
+        (path, &doc.value)
+    }
+
+    pub fn shared(&self, path: &str) -> Option<&Arc<Doc>> {
+        Some(&self.list[self.position(path)?].1)
+    }
+
+    pub fn get(&self, path: &str) -> Option<&Value> {
+        self.shared(path).map(|doc| &doc.value)
+    }
+
+    pub(crate) fn doc(&self, position: usize) -> &Doc {
+        &self.list[position].1
+    }
+
+    /// Lookups within a file of this snapshot.
+    pub(crate) fn outline(&self, file: &Value) -> &Outline {
+        self.doc(self.values[&address(file)]).outline()
+    }
+
+    pub fn get_mut(&mut self, path: &str) -> Option<&mut Value> {
+        let at = self.position(path)?;
+        let old = &mut self.list[at].1;
+        self.values.remove(&address(&old.value));
+        if Arc::get_mut(old).is_none() {
+            *old = Arc::new(old.value.clone().into());
+        }
+        let doc = Arc::get_mut(old)?;
+        doc.outline = OnceLock::new();
+        self.values.insert(address(&doc.value), at);
+        Some(&mut doc.value)
+    }
+
+    pub fn contains_key(&self, path: &str) -> bool {
+        self.by.contains_key(path)
+    }
+
+    pub fn get_key_value(&self, path: &str) -> Option<(&str, &Value)> {
+        Some(self.at(self.position(path)?))
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &Value)> + Clone {
+        self.list.iter().map(|(p, doc)| (&**p, &doc.value))
+    }
+
+    /// Files from a path onwards.
+    pub fn starting(&self, path: &str) -> impl Iterator<Item = (&str, &Value)> {
+        let start = self.list.partition_point(|(p, _)| **p < *path);
+        self.list[start..].iter().map(|(p, doc)| (&**p, &doc.value))
+    }
+
+    pub fn keys(&self) -> impl Iterator<Item = &str> + Clone {
+        self.iter().map(|(p, _)| p)
+    }
+
+    pub fn values(&self) -> impl Iterator<Item = &Value> + Clone {
+        self.iter().map(|(_, f)| f)
+    }
+
+    pub fn insert(&mut self, path: String, file: Value) {
+        self.change([(path, Some(Arc::new(file.into())))]);
+    }
+
+    pub fn remove(&mut self, path: &str) {
+        self.change([(path.to_owned(), None)]);
+    }
+
+    /// Replace, add or remove files.
+    pub fn change(&mut self, changes: impl IntoIterator<Item = (String, Option<Arc<Doc>>)>) {
+        let mut moved = false;
+        for (path, file) in changes {
+            match (self.position(&path), file) {
+                (Some(at), Some(file)) => {
+                    self.values.remove(&address(&self.list[at].1.value));
+                    self.values.insert(address(&file.value), at);
+                    self.list[at].1 = file;
+                }
+                (None, Some(file)) => {
+                    let path: Arc<str> = path.into();
+                    self.by.insert(path.clone(), self.list.len());
+                    self.list.push((path, file));
+                    moved = true;
+                }
+                (Some(at), None) => {
+                    self.by.remove(&*path);
+                    self.list.swap_remove(at);
+                    if let Some((path, _)) = self.list.get(at) {
+                        self.by.insert(path.clone(), at);
+                    }
+                    moved = true;
+                }
+                (None, None) => {}
+            }
+        }
+        if moved {
+            self.list.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+            self.by.clear();
+            let places = self.list.iter().enumerate();
+            self.by.extend(places.map(|(i, (p, _))| (p.clone(), i)));
+            self.values.clear();
+            let places = self.list.iter().enumerate();
+            self.values
+                .extend(places.map(|(i, (_, doc))| (address(&doc.value), i)));
+        }
+    }
+}
+
+impl<P: Into<String>> FromIterator<(P, Value)> for Files {
+    fn from_iter<I: IntoIterator<Item = (P, Value)>>(files: I) -> Self {
+        files
+            .into_iter()
+            .map(|(p, f)| (p, Arc::new(Doc::from(f))))
+            .collect()
+    }
+}
+
+impl<P: Into<String>> FromIterator<(P, Arc<Doc>)> for Files {
+    fn from_iter<I: IntoIterator<Item = (P, Arc<Doc>)>>(files: I) -> Self {
+        let mut out = Self::new();
+        out.change(files.into_iter().map(|(p, f)| (p.into(), Some(f))));
+        out
+    }
+}
+
+impl Extend<(String, Value)> for Files {
+    fn extend<I: IntoIterator<Item = (String, Value)>>(&mut self, files: I) {
+        self.change(
+            files
+                .into_iter()
+                .map(|(p, f)| (p, Some(Arc::new(f.into())))),
+        );
+    }
+}
+
+impl<const N: usize> From<[(String, Value); N]> for Files {
+    fn from(files: [(String, Value); N]) -> Self {
+        files.into_iter().collect()
+    }
+}
+
+impl std::ops::Index<&str> for Files {
+    type Output = Value;
+    fn index(&self, path: &str) -> &Value {
+        self.get(path).expect("an indexed file")
+    }
+}
+
+impl IntoIterator for Files {
+    type Item = (String, Value);
+    type IntoIter = Box<dyn Iterator<Item = Self::Item>>;
+    fn into_iter(self) -> Self::IntoIter {
+        let own = |(p, doc): (Arc<str>, Arc<Doc>)| (p.to_string(), doc.value.clone());
+        Box::new(self.list.into_iter().map(own))
+    }
+}
+
+impl<'f> IntoIterator for &'f Files {
+    type Item = (&'f str, &'f Value);
+    type IntoIter = Box<dyn Iterator<Item = Self::Item> + 'f>;
+    fn into_iter(self) -> Self::IntoIter {
+        Box::new(self.iter())
+    }
+}
+
+impl serde::Serialize for Files {
+    fn serialize<S: serde::Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
+        out.collect_map(self.iter())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Files {
+    fn deserialize<D: serde::Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        let files = std::collections::BTreeMap::<String, Value>::deserialize(input)?;
+        Ok(files.into_iter().collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changes_keep_path_order_and_share_the_rest() {
+        let mut files: Files = ["b", "a", "d", "c"]
+            .map(|p| (p, Value::from(p)))
+            .into_iter()
+            .collect();
+        let before = files.clone();
+        files.change([
+            ("a".into(), None),
+            ("e".into(), Some(Arc::new(Value::from("e").into()))),
+            ("c".into(), Some(Arc::new(Value::from("new").into()))),
+            ("0".into(), Some(Arc::new(Value::from("0").into()))),
+            ("gone".into(), None),
+        ]);
+        let all: Vec<_> = files
+            .iter()
+            .map(|(p, f)| (p, f.as_str().unwrap()))
+            .collect();
+        assert_eq!(
+            all,
+            [("0", "0"), ("b", "b"), ("c", "new"), ("d", "d"), ("e", "e")]
+        );
+        assert!(files
+            .iter()
+            .enumerate()
+            .all(|(i, (p, _))| files.position(p) == Some(i)));
+        assert!(Arc::ptr_eq(
+            files.shared("d").unwrap(),
+            before.shared("d").unwrap()
+        ));
+        assert_eq!(before.keys().collect::<Vec<_>>(), ["a", "b", "c", "d"]);
+    }
+}

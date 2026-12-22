@@ -8,13 +8,13 @@
 //! Every step needs a declaration in the snapshot. A value without one, or
 //! alternatives that disagree, leave the call unresolved.
 use super::super::{
-    factories::{self, Parents},
+    factories::{self, Overrides},
     forward::{self, Want},
-    identifier, imported,
+    identifier, indexed,
     modules::Modules,
-    named_binding, nodes, quoted, unique, Imported, Names,
+    quoted, unique, Files, Imported, Names,
 };
-use serde_json::Value;
+use crate::value::Value;
 use std::collections::HashMap;
 
 const MAX_DEPTH: usize = 40;
@@ -71,17 +71,34 @@ pub(in super::super) struct Target<'a> {
     pub narrowable: bool,
 }
 
-pub(in super::super) struct Shapes<'n, 'a> {
-    names: &'n Names<'a>,
-    files: &'a Modules<'a>,
-    pub parents: Parents<'a>,
-    ambient: HashMap<&'a str, Option<(&'a Value, u64, u64)>>,
-    targets: HashMap<(*const Value, &'a str), Option<Target<'a>>>,
-    lookups: HashMap<(*const Value, String), Option<Val<'a>>>,
+/// `declare module` blocks with their lines, `None` for a repeated name.
+pub(in super::super) type Ambient<'a> = HashMap<&'a str, Option<(&'a Value, u64, u64)>>;
+
+pub(in super::super) fn ambient(files: &Files) -> Ambient<'_> {
+    let mut ambient = HashMap::new();
+    for file in files.values() {
+        for block in file["ambient"].as_array().into_iter().flatten() {
+            if let (Some(name), Some(start), Some(end)) =
+                (block[0].as_str(), block[1].as_u64(), block[2].as_u64())
+            {
+                ambient
+                    .entry(name)
+                    .and_modify(|v| *v = None)
+                    .or_insert(Some((file, start, end)));
+            }
+        }
+    }
+    ambient
 }
 
-fn file_node(file: &Value) -> Option<&Value> {
-    nodes(file).find(|n| n["kind"] == "file")
+pub(in super::super) struct Shapes<'n, 'a> {
+    names: &'n Names<'a>,
+    files: &'n Modules<'a>,
+    pub overrides: Overrides<'a>,
+    pub words: super::Words<'a>,
+    ambient: &'n Ambient<'a>,
+    targets: HashMap<(*const Value, &'a str), Option<Target<'a>>>,
+    lookups: HashMap<(*const Value, String), Option<Val<'a>>>,
 }
 
 /// Split at a separator outside brackets, quotes and arrows.
@@ -137,28 +154,20 @@ fn after_brackets(text: &str) -> Option<&str> {
 }
 
 impl<'n, 'a> Shapes<'n, 'a> {
-    pub fn new(names: &'n Names<'a>, files: &'a Modules<'a>) -> Self {
-        let mut ambient = HashMap::new();
-        for file in files.values() {
-            for block in file["ambient"].as_array().into_iter().flatten() {
-                if let (Some(name), Some(start), Some(end)) =
-                    (block[0].as_str(), block[1].as_u64(), block[2].as_u64())
-                {
-                    ambient
-                        .entry(name)
-                        .and_modify(|v| *v = None)
-                        .or_insert(Some((file, start, end)));
-                }
-            }
-        }
+    pub fn new(names: &'n Names<'a>, files: &'n Modules<'a>, ambient: &'n Ambient<'a>) -> Self {
         Self {
             names,
             files,
-            parents: Parents::default(),
+            overrides: Overrides::default(),
+            words: super::Words::default(),
             ambient,
             targets: HashMap::new(),
             lookups: HashMap::new(),
         }
+    }
+
+    fn file_node(&self, file: &'a Value) -> Option<&'a Value> {
+        self.files.outline(file).file(file)
     }
 
     pub fn target(&mut self, file: &'a Value, shape: &'a str) -> Option<Target<'a>> {
@@ -181,12 +190,12 @@ impl<'n, 'a> Shapes<'n, 'a> {
         result
     }
 
-    fn lang(file: &'a Value) -> Option<&'a str> {
-        file_node(file)?["language"].as_str()
+    fn lang(&self, file: &'a Value) -> Option<&'a str> {
+        self.file_node(file)?["language"].as_str()
     }
 
     fn module(&self, file: &'a Value, spec: &str) -> Option<&'a Value> {
-        let node = file_node(file)?;
+        let node = self.file_node(file)?;
         let path = node["filePath"].as_str()?;
         // TypeScript can also load a CommonJS file at run time.
         self.files
@@ -201,15 +210,13 @@ impl<'n, 'a> Shapes<'n, 'a> {
     /// Declarations in one file by qualified name.
     fn within(&self, file: &'a Value, qualified: &str) -> Vec<&'a Value> {
         let name = qualified.rsplit("::").next().unwrap_or(qualified);
-        let Some(path) = file_node(file).map(|n| &n["filePath"]) else {
+        let outline = self.files.outline(file);
+        let Some(path) = outline.file(file).map(|n| &n["filePath"]) else {
             return Vec::new();
         };
-        self.names
-            .get(name)
-            .into_iter()
-            .flatten()
-            .copied()
-            .filter(|n| n["qualifiedName"] == qualified && n["filePath"] == *path)
+        outline
+            .named(file, qualified)
+            .filter(|n| indexed(n) && n["name"] == name && n["filePath"] == *path)
             .collect()
     }
 
@@ -249,12 +256,8 @@ impl<'n, 'a> Shapes<'n, 'a> {
     }
 
     fn find(&mut self, file: &'a Value, name: &str, want: Want) -> Option<Val<'a>> {
-        let import = unique(
-            nodes(file)
-                .filter(|n| n["kind"] == "import")
-                .filter_map(|n| imported(n, name).map(|found| (n, found))),
-        );
-        let Some((import, binding)) = import else {
+        let import = unique(self.files.outline(file).bound(file, name));
+        let Some((import, original, mode)) = import else {
             let local = self.within(file, name);
             if local.is_empty() && !file["spaces"][name].is_null() {
                 return Some(Val::Space(file, name.to_owned()));
@@ -262,6 +265,7 @@ impl<'n, 'a> Shapes<'n, 'a> {
             return self.node(forward::pick(file, local.into_iter(), want)?);
         };
         let spec = import["name"].as_str()?;
+        let binding = Imported::new(original, mode);
         // As in the compiler, a declared module comes before a file for it.
         if self.ambient.contains_key(spec) {
             let Imported::Named(original) = binding else {
@@ -294,16 +298,14 @@ impl<'n, 'a> Shapes<'n, 'a> {
 
     /// Whether a constant can have a written type, which decides its members
     /// instead of the initializer.
-    fn annotated(file: &Value, node: &Value) -> bool {
-        file["unresolvedReferences"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .any(|r| r["referenceKind"] == "references" && r["line"] == node["startLine"])
+    fn annotated(&self, file: &'a Value, node: &Value) -> bool {
+        node["startLine"]
+            .as_u64()
+            .is_some_and(|line| self.files.outline(file).refers(line))
     }
 
     fn exported(&self, module: &'a Value, name: &'a str, want: Want) -> Option<Val<'a>> {
-        let language = Self::lang(module)?;
+        let language = self.lang(module)?;
         let Some((_, node)) = forward::find(self.files, module, name, language, want) else {
             let (file, name) = forward::space(self.files, module, name, language)?;
             return Some(Val::Space(file, name.to_owned()));
@@ -332,10 +334,8 @@ impl<'n, 'a> Shapes<'n, 'a> {
                 let name = shape[1].as_str()?;
                 let found = self.named(file, name)?;
                 // A type-only import has no value to call or construct.
-                let erased = nodes(file)
-                    .filter(|n| n["kind"] == "import")
-                    .filter_map(|n| named_binding(n, name))
-                    .any(|(_, mode)| mode.type_only());
+                let mut bound = self.files.outline(file).bound(file, name);
+                let erased = bound.any(|(.., mode)| mode.type_only());
                 (!erased).then_some(found)
             }
             "y" => self.typed(file, shape[1].as_str()?),
@@ -344,7 +344,7 @@ impl<'n, 'a> Shapes<'n, 'a> {
                 let name = shape[2].as_str()?;
                 match self.named(file, shape[1].as_str()?)? {
                     Val::Module(module) => {
-                        let language = Self::lang(module)?;
+                        let language = self.lang(module)?;
                         let found = forward::find(self.files, module, name, language, Want::Type)?;
                         self.node(found.1)
                     }
@@ -415,11 +415,11 @@ impl<'n, 'a> Shapes<'n, 'a> {
 
     fn parent(&mut self, (file, class): Place<'a>) -> Option<Place<'a>> {
         let name = unique(
-            self.parents
-                .of(file, class["qualifiedName"].as_str()?)
-                .into_iter(),
+            self.files
+                .outline(file)
+                .parents(file, class["qualifiedName"].as_str()?),
         )?;
-        let (owner, name) = factories::class(self.files, file, name, Self::lang(file)?)?;
+        let (owner, name) = factories::class(self.files, file, name, self.lang(file)?)?;
         let node = unique(
             self.within(owner, name)
                 .into_iter()
@@ -448,7 +448,7 @@ impl<'n, 'a> Shapes<'n, 'a> {
             }
             "method" => self.returned(file, node, depth + 1),
             "constant" | "variable" => {
-                if Self::annotated(file, node) {
+                if self.annotated(file, node) {
                     return None;
                 }
                 let class = signature?.strip_prefix("= new ")?.split('(').next()?.trim();
@@ -486,7 +486,7 @@ impl<'n, 'a> Shapes<'n, 'a> {
                 return None;
             }
             if matches!(node["kind"].as_str(), Some("constant" | "variable")) {
-                if Self::annotated(file, node) {
+                if self.annotated(file, node) {
                     return None;
                 }
                 // Functions of an object literal are nodes inside its lines.
@@ -515,7 +515,7 @@ impl<'n, 'a> Shapes<'n, 'a> {
             },
             Val::Class(class) => self.inherited(class, name, true),
             Val::Module(module) => {
-                let language = Self::lang(module)?;
+                let language = self.lang(module)?;
                 let found = forward::lookup(self.files, module, name, language);
                 self.node(found?.1)
             }
@@ -578,7 +578,8 @@ impl<'n, 'a> Shapes<'n, 'a> {
             }
         }
         let mut inherited = None;
-        for parent in self.parents.of(file, qualified) {
+        let parents: Vec<_> = self.files.outline(file).parents(file, qualified).collect();
+        for parent in parents {
             let found = match self.typed(file, parent)? {
                 Val::Class(class) => self.member(Val::Instance(class), name, depth + 1),
                 Val::Item(place) if place.1["kind"] == "interface" => {
@@ -791,14 +792,14 @@ impl<'n, 'a> Shapes<'n, 'a> {
 
     fn declares(&self, file: &'a Value, name: &str) -> bool {
         !self.within(file, name).is_empty()
-            || nodes(file).any(|n| n["kind"] == "import" && imported(n, name).is_some())
+            || self.files.outline(file).bound(file, name).next().is_some()
     }
 
     fn instance(&mut self, file: &'a Value, text: &str, depth: usize) -> Option<Val<'a>> {
         let found = match text.split_once('.') {
             Some((module, name)) if identifier(name) => match self.named(file, module)? {
                 Val::Module(module) => {
-                    let (_, node) = forward::lookup(self.files, module, name, Self::lang(module)?)?;
+                    let (_, node) = forward::lookup(self.files, module, name, self.lang(module)?)?;
                     self.node(node)?
                 }
                 _ => return None,
@@ -915,6 +916,7 @@ export default Graph;";
         )
     }
 
+    use super::super::super::nodes;
     #[test]
     fn default_barrel_and_dynamic_imports_reach_one_class() {
         let hit = ["src/index.ts:Graph::close:5"];

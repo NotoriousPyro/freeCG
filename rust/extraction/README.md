@@ -796,3 +796,9 @@ Private memory rose from 63,696,896 to 63,959,040 bytes and peak working
 set rose from 67,203,072 to 67,483,648 bytes. The normalized raw digest
 matched across all runs. The two hint digests were individually stable
 and distinct as expected. This measures extraction only.
+
+### Threads and memory
+
+`value::Value` stores decoded files instead of `serde_json::Value`: 16 bytes a value, short strings inline, equal strings and key lists of a file shared. The cached text is unchanged.
+
+`resolve::links` runs on several threads. Files of a language without memory between sites run in small groups. A resolver that remembers types runs on one thread, because its limits can make a result depend on what it already knew. Rust is the exception. It records whether an evaluation met itself or a limit. Sites in a cycle are resolved again in order, and any limit repeats the whole language on one thread. A new resolver with a memo belongs in `Engine` unless it gives the same guarantee.

@@ -111,7 +111,7 @@ fn owner(path: &str) -> String {
 type Imports<'a> = BTreeMap<&'a str, Vec<(usize, &'a str)>>;
 
 struct Search<'i, 'a> {
-    index: &'i Index<'a>,
+    index: &'i Index<'i, 'a>,
     /// The package that an import of a directory reaches.
     directories: BTreeMap<&'a str, usize>,
     imports: Imports<'a>,
@@ -241,7 +241,7 @@ impl Search<'_, '_> {
     }
 }
 
-impl<'a> Index<'a> {
+impl<'a> Index<'_, 'a> {
     /// Resolve the imports of every file.
     pub(super) fn import(&mut self, packages: &BTreeMap<(&'a str, &'a str), usize>) {
         let mut code = vec![false; self.packages.len()];

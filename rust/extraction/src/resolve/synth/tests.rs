@@ -4,11 +4,9 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
+use crate::files::Files;
 use crate::local::Extractor;
-use serde_json::{json, Value};
-use std::collections::BTreeMap;
-
-type Files = BTreeMap<String, Value>;
+use crate::value::{json, Value};
 
 fn snapshot(sources: &[(&str, &str, &str)]) -> Files {
     let extract = |&(path, language, text): &(&str, &str, &str)| {
@@ -171,7 +169,10 @@ fn platform(nodes: Vec<Value>) -> Files {
 }
 
 fn across(files: &Files, resolved: &[Value]) -> Vec<String> {
-    let mut found: Vec<_> = super::edges(files, resolved)
+    let resolved = resolved.iter().cloned().map(Into::into).collect();
+    let mut parts = vec![Vec::new(); files.len()];
+    parts.push(resolved);
+    let mut found: Vec<_> = super::edges(files, &super::Ids::new(files), &parts)
         .iter()
         .map(|e| {
             let part = |v: &Value| v.as_str().unwrap().to_owned();
@@ -247,11 +248,12 @@ fn an_edit_and_its_rollback_leave_no_history() {
     let mut files = snapshot(&[("on.ts", "typescript", on), ("pay.ts", "typescript", pay)]);
     let before = linked(&files);
     assert_eq!(before.len(), 1);
-    let old = files.insert(
+    let old = files["pay.ts"].clone();
+    files.insert(
         "pay.ts".into(),
         json!({"nodes":[], "edges":[], "unresolvedReferences":[]}),
     );
     assert!(linked(&files).is_empty());
-    files.insert("pay.ts".into(), old.unwrap());
+    files.insert("pay.ts".into(), old);
     assert_eq!(linked(&files), before);
 }

@@ -6,7 +6,7 @@
 
 //! Python views, followed through the module's own import statements.
 use super::{nodes, text, unique, Context, Found};
-use serde_json::Value;
+use crate::value::Value;
 
 const DEPTH: usize = 8;
 
@@ -92,7 +92,6 @@ impl<'a> Context<'a> {
             [format!("{stem}/__init__.py"), format!("{stem}.py")]
                 .iter()
                 .find_map(|p| self.files.get_key_value(p.trim_start_matches('/')))
-                .map(|(k, v)| (k.as_str(), v))
         }))
     }
 

@@ -10,7 +10,7 @@
 //! cross-file namespace, but the reference ranks every declaration first and
 //! then rejects a foreign winner, so a miss never retries within the file.
 use super::{nodes, ranking, Files, Hit};
-use serde_json::Value;
+use crate::value::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct Index<'a> {
@@ -142,7 +142,7 @@ fn import<'a>(files: &'a Files, path: &str, spec: &str) -> Option<Hit<'a>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use crate::value::json;
 
     fn file(path: &str, decls: &[(&str, &str)]) -> (String, Value) {
         let name = path.rsplit('/').next().unwrap();

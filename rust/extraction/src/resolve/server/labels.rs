@@ -8,9 +8,9 @@
 //! The strategy and confidence the reference records. Its framework resolvers
 //! rank a name by suffix, kind and conventional directory before exact-name
 //! matching, and the higher confidence wins. Ties go to the framework.
-use super::super::{nodes, ranking, reachable, Files};
+use super::super::{nodes, ranking, reachable, Files, Names};
 use super::text;
-use serde_json::Value;
+use crate::value::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 struct Rule {
@@ -365,7 +365,7 @@ pub(super) struct Labels<'a> {
     files: &'a Files,
     active: BTreeSet<&'a str>,
     /// Declarations by name, in the reference's lookup order.
-    names: BTreeMap<&'a str, Vec<&'a Value>>,
+    names: Names<'a>,
     selectors: BTreeMap<String, Vec<&'a Value>>,
 }
 
@@ -381,22 +381,15 @@ impl<'a> Labels<'a> {
         if files.keys().any(|p| p.ends_with(".go")) {
             active.insert("go");
         }
-        let mut names: BTreeMap<&str, Vec<&Value>> = BTreeMap::new();
-        for node in files.values().flat_map(nodes) {
-            if let Some(name) = node["name"].as_str().filter(|_| node["kind"] != "import") {
-                names.entry(name).or_default().push(node);
-            }
-        }
-        for pool in names.values_mut().filter(|p| p.len() > 1) {
-            pool.sort_by_cached_key(|n| {
-                (
-                    text(n, "filePath"),
-                    n["startLine"].as_u64(),
-                    text(n, "kind"),
-                    text(n, "id"),
-                )
-            });
-        }
+        let mut names = Names::of(files, |n| n["kind"] != "import");
+        names.sort_by_key(|n| {
+            (
+                text(n, "filePath"),
+                n["startLine"].as_u64(),
+                text(n, "kind"),
+                text(n, "id"),
+            )
+        });
         // Bridging needs callers on the Swift side.
         let swift = files.keys().any(|p| p.ends_with(".swift"));
         let objc = files
@@ -428,6 +421,15 @@ impl<'a> Labels<'a> {
 
     pub(super) fn pool(&self, name: &str) -> &[&'a Value] {
         self.names.get(name).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether a framework rule can choose a target for a name.
+    pub(super) fn ruled(&self, language: &str, name: &str) -> bool {
+        FRAMEWORKS.iter().any(|(framework, languages, rules)| {
+            languages.contains(&language)
+                && rules.iter().any(|rule| rule.accepts(name))
+                && self.active(framework)
+        })
     }
 
     fn framework(&self, language: &str, name: &str, pool: &[&'a Value]) -> Option<Verdict<'a>> {

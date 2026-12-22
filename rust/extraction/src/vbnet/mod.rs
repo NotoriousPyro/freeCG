@@ -23,8 +23,8 @@
 //! - `F(1)` can be a call or an indexed read, and both count as a call.
 //! - Comments keep their `'` markers in docstrings.
 
+use crate::value::{json, Value};
 use regex::Regex;
-use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::sync::LazyLock;
@@ -692,7 +692,7 @@ mod tests {
             .iter()
             .map(|n| match &n[key] {
                 Value::Null => "-".to_string(),
-                Value::String(text) => text.clone(),
+                Value::Text(text) => text.as_str().to_owned(),
                 other => other.to_string(),
             })
             .collect();

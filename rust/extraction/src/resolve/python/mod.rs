@@ -17,7 +17,7 @@
 //! metadata here, when it agrees.
 
 use super::{identifier, nodes, ranking, reachable, unique, Files, Hit, Names};
-use serde_json::Value;
+use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
@@ -1112,7 +1112,7 @@ impl<'a> Index<'a> {
                 .as_object()
                 .into_iter()
                 .flatten()
-                .map(|(name, row)| (name.clone(), value(row)))
+                .map(|(name, row)| (name.to_owned(), value(row)))
                 .collect(),
             open: row[4] == true,
         }

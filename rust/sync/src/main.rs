@@ -42,7 +42,7 @@ fn run() -> Result<()> {
             let state = local.sync(&cancel).map_err(|e| format!("overlay {e:?}"))?;
             let nodes = state
                 .reader()
-                .nodes(&state.ids, &cancel)
+                .nodes(&state.ids(&cancel).map_err(|_| "ids")?, &cancel)
                 .map_err(|_| "nodes")?;
             println!(
                 "{}",

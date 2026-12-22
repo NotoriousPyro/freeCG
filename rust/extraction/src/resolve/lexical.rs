@@ -7,7 +7,7 @@
 
 //! Same-file lexical calls in component scripts, R and Lua.
 use super::{identifier, nodes, unique, Hit, Names};
-use serde_json::Value;
+use crate::value::Value;
 
 pub(super) fn resolve<'a>(
     names: &Names<'a>,
@@ -117,22 +117,25 @@ fn resolve_scoped<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use crate::value::json;
 
     #[test]
     fn cf_script_calls_respect_shadowing_and_ambiguity() {
         let target = json!({"filePath":"brush.cfs","qualifiedName":"paint","language":"cfscript","kind":"function"});
         let mut file = json!({"nodes":[{"id":"a","qualifiedName":"run","signature":"run(x)"}]});
         let site = json!({"fromNodeId":"a","referenceName":"paint","referenceKind":"calls"});
-        let same = Names::new();
-        let other = Names::from([("paint", vec![&target])]);
+        let same = Names::default();
+        let other = Names::from_iter([("paint", vec![&target])]);
         let resolve = |names: &Names<'_>, file: &Value| {
             resolve_cf(&same, names, "view.cfm", file, &site).map(|h| h.confidence)
         };
         assert_eq!(resolve(&other, &file), Some(0.5));
         let duplicate = json!({"filePath":"other.cfs","qualifiedName":"paint","kind":"function"});
         assert_eq!(
-            resolve(&Names::from([("paint", vec![&target, &duplicate])]), &file),
+            resolve(
+                &Names::from_iter([("paint", vec![&target, &duplicate])]),
+                &file
+            ),
             None
         );
         file["nodes"][0]["signature"] = json!("run(paint)");
@@ -145,7 +148,7 @@ mod tests {
         let mut file = json!({"nodes":[{"id":"a","qualifiedName":"run","signature":"run(x)"}]});
         let mut site =
             json!({"fromNodeId":"a","referenceName":"f","referenceKind":"calls","line":2});
-        let names = Names::from([("f", vec![&target])]);
+        let names = Names::from_iter([("f", vec![&target])]);
         assert!(resolve(&names, "a.lua", &file, &site).is_none());
         site["line"] = json!(4);
         assert!(resolve(&names, "a.lua", &file, &site).is_some());

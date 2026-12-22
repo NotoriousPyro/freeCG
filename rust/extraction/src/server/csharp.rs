@@ -7,7 +7,7 @@
 
 //! ASP.NET attribute routes and minimal APIs.
 use super::{join, prefix, re, units, Found, Source};
-use serde_json::json;
+use crate::value::json;
 
 pub(super) fn extract(src: &Source<'_>, out: &mut Found) {
     let text = src.text.as_str();

@@ -10,9 +10,9 @@
 //! name alone. Here the declaring file must be proven by an import, a lexical
 //! declaration or a registered module name, and the name only rates the link.
 
-use super::{forward, modules::Modules, nodes, ranking, unique, Hit, Names};
+use super::{forward, modules::Modules, nodes, ranking, unique, Hit, Link, Names};
+use crate::value::Value;
 use crate::web::text::{statement, Import};
-use serde_json::Value;
 use std::collections::BTreeMap;
 
 fn component_file(language: &str) -> bool {
@@ -61,30 +61,27 @@ fn middleware(name: &str) -> bool {
         || name.ends_with("middleware")
 }
 
-pub(super) struct Index<'a> {
-    files: &'a Modules<'a>,
-    names: &'a Names<'a>,
-    indexes: &'a BTreeMap<&'a str, Names<'a>>,
+pub(super) struct Index<'s, 'a> {
+    files: &'s Modules<'a>,
+    names: &'s Names<'a>,
+    indexes: &'s BTreeMap<&'a str, Names<'a>>,
     /// Import bindings of the files whose sites are resolved here.
     imports: BTreeMap<&'a str, BTreeMap<String, Import>>,
     /// Files that implement a native module, by its JavaScript name.
     native: BTreeMap<&'a str, Vec<(&'a str, &'a Value)>>,
 }
 
-impl<'a> Index<'a> {
+impl<'s, 'a> Index<'s, 'a> {
     pub fn new(
-        files: &'a Modules<'a>,
-        names: &'a Names<'a>,
-        indexes: &'a BTreeMap<&'a str, Names<'a>>,
+        files: &'s Modules<'a>,
+        names: &'s Names<'a>,
+        indexes: &'s BTreeMap<&'a str, Names<'a>>,
     ) -> Self {
         let mut native: BTreeMap<_, Vec<_>> = BTreeMap::new();
         for (path, file) in files.all() {
             let exports = &file["nativeExports"];
             if let Some(module) = exports["module"].as_str() {
-                native
-                    .entry(module)
-                    .or_default()
-                    .push((path.as_str(), file));
+                native.entry(module).or_default().push((path, file));
             }
         }
         let mut imports = BTreeMap::new();
@@ -105,7 +102,7 @@ impl<'a> Index<'a> {
                 for signature in statements().filter_map(|n| n["signature"].as_str()) {
                     statement(signature, &mut bindings);
                 }
-                imports.insert(path.as_str(), bindings);
+                imports.insert(path, bindings);
             }
         }
         Self {
@@ -227,7 +224,7 @@ impl<'a> Index<'a> {
                         .iter()
                         .find_map(|e| e["alias"].as_str().filter(|n| *n == name))
                 })
-                .or_else(|| self.names.get_key_value(name).map(|(k, _)| *k))?;
+                .or_else(|| self.names.get_key_value(name).map(|(k, _)| k))?;
             let dialect = if script(language) {
                 language
             } else {
@@ -277,7 +274,7 @@ impl<'a> Index<'a> {
 
     pub fn resolve(
         &self,
-        edges: &[Value],
+        edges: &[Link],
         path: &str,
         language: Option<&str>,
         file: &'a Value,
@@ -303,7 +300,7 @@ impl<'a> Index<'a> {
     }
 
     /// The handler or component of a route.
-    fn route(&self, edges: &[Value], path: &str, file: &'a Value, site: &Value) -> Option<Hit<'a>> {
+    fn route(&self, edges: &[Link], path: &str, file: &'a Value, site: &Value) -> Option<Hit<'a>> {
         let web = &site["web"];
         let name = site["referenceName"].as_str()?;
         let language = site["language"].as_str()?;
@@ -551,6 +548,7 @@ impl<'a> Index<'a> {
         let mut prefixes = BTreeMap::new();
         let modules = || {
             self.files
+                .all()
                 .iter()
                 .filter(|(_, f)| f["nestModules"].is_object())
         };

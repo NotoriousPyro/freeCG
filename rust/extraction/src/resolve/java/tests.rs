@@ -5,7 +5,7 @@
 // https://opensource.org/licenses/MIT.
 
 use crate::local::Extractor;
-use serde_json::Value;
+use crate::{files::Files, value::Value};
 use std::collections::BTreeMap;
 
 /// Resolve sources. Gives `line kind name > file:line` for each edge from the first
@@ -20,7 +20,7 @@ pub(crate) fn resolved(sources: &[(&str, &str)]) -> Vec<String> {
         let file = Extractor::Recovering.extract_for_resolution(path, language(path), source);
         ((*path).to_owned(), file.unwrap())
     };
-    let files: BTreeMap<_, _> = sources.iter().map(extract).collect();
+    let files: Files = sources.iter().map(extract).collect();
     let result = crate::resolve::resolve(&files);
     let nodes = files.values().flat_map(|f| f["nodes"].as_array().unwrap());
     let nodes: BTreeMap<_, _> = nodes.map(|n| (n["id"].as_str().unwrap(), n)).collect();

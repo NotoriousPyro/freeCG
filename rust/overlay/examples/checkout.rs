@@ -15,7 +15,7 @@ fn compare(s: &Snapshot, path: &Path) {
     let fresh = SqliteReader::open(path, reader.view().clone()).unwrap();
     let mut ids = fresh.ids(&cancel).unwrap();
     ids.sort();
-    assert_eq!(s.ids, ids);
+    assert_eq!(s.ids(&cancel).unwrap(), ids);
     ids.extend([
         "missing".to_owned(),
         "file:old.ts".to_owned(),
@@ -110,8 +110,14 @@ fn main() {
             let changed = workspace.sync(&cancel).unwrap();
             assert_eq!(changed.parsed, 1);
             assert_ne!(changed.reader().view(), snapshot.reader().view());
-            assert!(changed.ids.contains(&"file:extra.ts".to_owned()));
-            assert!(!snapshot.ids.contains(&"file:extra.ts".to_owned()));
+            assert!(changed
+                .ids(&cancel)
+                .unwrap()
+                .contains(&"file:extra.ts".to_owned()));
+            assert!(!snapshot
+                .ids(&cancel)
+                .unwrap()
+                .contains(&"file:extra.ts".to_owned()));
             std::fs::remove_file(extra).unwrap();
             let restored = workspace.sync(&cancel).unwrap();
             assert_eq!(restored.parsed, 0);

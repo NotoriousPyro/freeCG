@@ -11,7 +11,7 @@
 //! ported: the reference's pre-filter leaves it almost nothing to match.
 
 use super::{file_path_hit, nodes, ranking, reachable, Files, Hit, Names};
-use serde_json::Value;
+use crate::value::Value;
 use std::collections::BTreeMap;
 use tree_sitter::Node;
 
@@ -551,7 +551,7 @@ pub(super) fn resolve<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use crate::value::json;
 
     fn node(path: &str, kind: &str, qualified: &str) -> Value {
         let name = qualified.rsplit("::").next().unwrap();
@@ -568,12 +568,9 @@ mod tests {
     }
 
     fn resolved(files: &Files, site: Value) -> Option<(String, &'static str, f64)> {
-        let mut names = Names::new();
+        let mut names = Names::default();
         for n in files.values().flat_map(nodes) {
-            names
-                .entry(n["name"].as_str().unwrap())
-                .or_default()
-                .push(n);
+            names.slot(n["name"].as_str().unwrap()).push(n);
         }
         let path = "src/Main.pas";
         resolve(files, &names, path, &files[path], &site).map(|h| {

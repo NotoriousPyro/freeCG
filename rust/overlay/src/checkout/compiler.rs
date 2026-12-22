@@ -155,11 +155,7 @@ impl ScipIndex {
         };
         config
     }
-    pub(super) fn bind(
-        &self,
-        files: &mut BTreeMap<String, Value>,
-        cancel: &AtomicBool,
-    ) -> Result<Overlay> {
+    pub(super) fn bind(&self, files: &mut Files, cancel: &AtomicBool) -> Result<Overlay> {
         let docs = wire::decode_many(self.artifacts.iter().map(Vec::as_slice))
             .map_err(|_| Error::Corrupt)?;
         if docs.is_empty() {
@@ -211,9 +207,9 @@ pub(super) fn persist(db: &Connection, overlay: &Overlay, cancel: &AtomicBool) -
     Ok(())
 }
 
-pub(super) fn retain_imports(file: &mut Value) -> Result<()> {
+pub(super) fn retain_imports(file: &mut Facts) -> Result<()> {
     let import =
-        |site: &Value| matches!(site["referenceKind"].as_str(), Some("imports" | "exports"));
+        |site: &Facts| matches!(site["referenceKind"].as_str(), Some("imports" | "exports"));
     file["unresolvedReferences"]
         .as_array_mut()
         .ok_or(Error::Corrupt)?

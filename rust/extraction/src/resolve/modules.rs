@@ -10,11 +10,13 @@
 //! Git has no build output. An entry such as `dist/index.js` therefore means the source
 //! that it is built from, by `outDir` and `rootDir` or by the usual layout.
 
-use super::{list, script_module, Files};
-use serde_json::{json, Map, Value};
-use std::cell::RefCell;
+use super::{list, script_module, Files, Outline};
+use crate::files::{Fast, FastMap};
+use crate::value::{json, Map, Value};
 use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 use std::ops::Deref;
+use std::sync::{PoisonError, RwLock};
 
 const SCRIPT: &str = "typescript";
 /// Directories that hold build output.
@@ -26,6 +28,11 @@ const CONDITIONS: &[&str] = &[
     "source", "types", "typings", "import", "module", "node", "default", "require",
 ];
 const MAX_EXTENDS: usize = 8;
+/// Parts of the known modules, so that threads seldom wait for each other.
+const PARTS: usize = 64;
+
+/// Known modules by directory and name.
+type Found<'a> = FastMap<(String, String), Option<&'a Value>>;
 
 fn folder(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |p| p.0)
@@ -90,27 +97,26 @@ fn relaxed(text: &str) -> Option<Value> {
 
 /// All files that an entry can select, those for the source and for types first.
 fn targets(value: &Value, found: &mut Vec<Value>) {
-    match value {
-        Value::String(_) => found.push(value.clone()),
-        Value::Array(items) => items.iter().for_each(|v| targets(v, found)),
-        Value::Object(items) => {
-            let mut items: Vec<_> = items.iter().collect();
-            items.sort_by_key(|(name, _)| {
-                let known = CONDITIONS.iter().position(|c| c == name);
-                known.unwrap_or(match name.contains("source") {
-                    true => 0,
-                    false => CONDITIONS.len(),
-                })
-            });
-            items.into_iter().for_each(|(_, v)| targets(v, found));
-        }
-        _ => {}
+    if value.is_string() {
+        found.push(value.clone());
+    }
+    list(value).for_each(|v| targets(v, found));
+    if let Some(items) = value.as_object() {
+        let mut items: Vec<_> = items.iter().collect();
+        items.sort_by_key(|(name, _)| {
+            let known = CONDITIONS.iter().position(|c| c == name);
+            known.unwrap_or(match name.contains("source") {
+                true => 0,
+                false => CONDITIONS.len(),
+            })
+        });
+        items.into_iter().for_each(|(_, v)| targets(v, found));
     }
 }
 
 /// `[name, files]` of each entry.
-fn entries(map: &Map<String, Value>) -> Vec<Value> {
-    let entry = |(name, value): (&String, &Value)| {
+fn entries(map: &Map) -> Vec<Value> {
+    let entry = |(name, value): (&str, &Value)| {
         let mut found = Vec::new();
         targets(value, &mut found);
         json!([name, found])
@@ -207,9 +213,8 @@ pub(super) struct Modules<'a> {
     files: &'a Files,
     /// Directory by package name, unless two have the name.
     packages: HashMap<&'a str, Option<&'a str>>,
-    /// Modules that are no relative path, by directory and name.
-    #[allow(clippy::type_complexity)]
-    found: RefCell<HashMap<(String, String), Option<&'a Value>>>,
+    /// Modules that are no relative path. Each depends on the files alone.
+    found: Vec<RwLock<Found<'a>>>,
 }
 
 impl Deref for Modules<'_> {
@@ -233,7 +238,7 @@ impl<'a> Modules<'a> {
         Self {
             files,
             packages,
-            found: RefCell::default(),
+            found: (0..PARTS).map(|_| RwLock::default()).collect(),
         }
     }
 
@@ -246,6 +251,11 @@ impl<'a> Modules<'a> {
         self.files.get(path)
     }
 
+    /// Lookups within a file of this project.
+    pub fn outline(&self, file: &Value) -> &'a Outline {
+        self.files.outline(file)
+    }
+
     /// The file of module `spec` in the file `path`.
     pub fn find(&self, path: &str, spec: &str, language: &str) -> Option<&'a Value> {
         if let Some(found) = script_module(self.files, path, spec, language) {
@@ -256,9 +266,15 @@ impl<'a> Modules<'a> {
         }
         let from = folder(path);
         let key = (from.to_owned(), spec.to_owned());
-        if let Some(found) = self.found.borrow().get(&key) {
+        let mut hash = Fast::default();
+        key.hash(&mut hash);
+        let part = &self.found[(hash.finish() >> 40) as usize % PARTS];
+        // A map is whole even if a thread stopped while it held the lock.
+        let known = part.read().unwrap_or_else(PoisonError::into_inner);
+        if let Some(found) = known.get(&key) {
             return *found;
         }
+        drop(known);
         let found =
             if matches!(spec, "." | "..") || spec.starts_with("./") || spec.starts_with("../") {
                 self.unbuilt(from, spec)
@@ -267,7 +283,9 @@ impl<'a> Modules<'a> {
             } else {
                 self.alias(from, spec).or_else(|| self.package(spec))
             };
-        self.found.borrow_mut().insert(key, found);
+        part.write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(key, found);
         found
     }
 
@@ -354,18 +372,13 @@ impl<'a> Modules<'a> {
     /// Compiler settings in one directory, `tsconfig.json` first.
     fn configs(&self, folder: &str) -> Vec<(&'a str, &'a Value)> {
         let start = join(folder, "tsconfig").unwrap_or_default();
-        let named = self.files.range(start.clone()..);
+        let named = self.files.starting(&start);
         let mut found: Vec<_> = named
             .take_while(|(path, _)| path.starts_with(&start))
             .filter(|(path, _)| path.ends_with(".json") && !path[start.len()..].contains('/'))
-            .map(|(path, file)| (path.as_str(), file))
             .collect();
         let script = join(folder, "jsconfig.json");
-        found.extend(
-            script
-                .and_then(|p| self.files.get_key_value(&p))
-                .map(|(p, f)| (p.as_str(), f)),
-        );
+        found.extend(script.and_then(|p| self.files.get_key_value(&p)));
         found
             .sort_by_key(|(path, _)| !path.ends_with("/tsconfig.json") && *path != "tsconfig.json");
         found
@@ -402,7 +415,7 @@ impl<'a> Modules<'a> {
             .and_then(|b| join(folder(path), b));
         if let Some(paths) = options["paths"].as_object() {
             *known = true;
-            let paths = paths.iter().map(|(k, v)| (k.as_str(), v));
+            let paths = paths.iter();
             if let Some(targets) = matching(paths, spec) {
                 let base = base.as_deref().unwrap_or(folder(path));
                 return targets.iter().find_map(|target| {

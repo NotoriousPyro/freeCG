@@ -15,7 +15,7 @@
 
 use super::text::{closing, get, is, re, split, word, Source};
 use super::{calls, directory, family, id, join, list, single, site, Facts, Model, FUNCTIONS};
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -150,7 +150,7 @@ fn entries(body: &str) -> Vec<&str> {
 }
 
 /// Macros and tables of one piece of preprocessed or raw text.
-fn unit(text: &str) -> serde_json::Map<String, Value> {
+fn unit(text: &str) -> crate::value::Map {
     let mut out = Facts::default();
     let mut budget = TEXT;
     if text.contains("define") {
@@ -775,7 +775,7 @@ pub(super) fn edges(model: &Model, out: &mut Vec<Value>) {
     let files: Vec<_> = model
         .files
         .iter()
-        .map(|(path, file)| (path.as_str(), &file[super::KEY]["c"]))
+        .map(|(path, file)| (path, &file[super::KEY]["c"]))
         .filter(|(_, facts)| facts.is_object())
         .collect();
     let any = |keys: &[&str]| {
@@ -797,7 +797,7 @@ pub(super) fn edges(model: &Model, out: &mut Vec<Value>) {
             .into_iter()
             .flatten()
             .find_map(|p| model.files.get_key_value(&p));
-        exact.map(|(p, _)| p.as_str()).or_else(|| {
+        exact.map(|(p, _)| p).or_else(|| {
             // An include path of the build: accept a unique suffix.
             let suffix = format!("/{}", spec.trim_start_matches("../"));
             let mut found = suffixes

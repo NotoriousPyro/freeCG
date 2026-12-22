@@ -8,7 +8,7 @@
 //! kernel gives each one a shape, which `methods::Shapes` evaluates.
 
 use super::{list, methods::Shapes, modules::Modules, nodes, runtime, uses::Uses, Hit};
-use serde_json::Value;
+use crate::value::Value;
 use std::collections::HashSet;
 
 pub(crate) fn annotate(file: &mut Value, found: Vec<codegraph_kernel::Use>) {
@@ -48,7 +48,7 @@ pub(crate) fn annotate(file: &mut Value, found: Vec<codegraph_kernel::Use>) {
 
 pub(super) fn resolve<'a>(
     shapes: &mut Shapes<'_, 'a>,
-    modules: &'a Modules<'a>,
+    modules: &Modules<'a>,
     file: &'a Value,
     path: &str,
     language: &str,
