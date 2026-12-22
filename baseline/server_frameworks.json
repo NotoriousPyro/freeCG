@@ -1,0 +1,1200 @@
+{
+ "aspnet": {
+  "initial": {
+   "framework": {
+    "nodes": {
+     "reference": 9,
+     "native": 9,
+     "equal": 9
+    },
+    "edges": {
+     "reference": 7,
+     "native": 7,
+     "equal": 5
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 20,
+     "native": 20,
+     "equal": 20
+    },
+    "edges": {
+     "reference": 17,
+     "native": 16,
+     "equal": 16
+    }
+   },
+   "differences": {
+    "-references route GET /carts (Program.cs:5) -> method List (Controllers/ItemsController.cs:7) [5:0 exact-match 0.4]": "MapGet names CartEndpoints.List; the reference takes any controller's List",
+    "-references route POST /api/[controller]/import (Controllers/OrdersController.cs:18) -> method Replace (Controllers/OrdersController.cs:21) [18:0 exact-match 0.9]": "the attribute is on a non-public method; the reference skips it and links the next public one",
+    "+references route GET /carts (Program.cs:5) -> method List (Endpoints/CartEndpoints.cs:5) [5:0 import 0.9]": "MapGet names CartEndpoints.List; the reference takes any controller's List",
+    "+references route POST /api/[controller]/import (Controllers/OrdersController.cs:18) -> method Import (Controllers/OrdersController.cs:18) [18:0 exact-match 0.9]": "the attribute is on a non-public method; the reference skips it and links the next public one"
+   },
+   "changed": [],
+   "ordinaryDifferences": [
+    "-imports file Program.cs (Program.cs:1) -> import Shop.Endpoints (Program.cs:1) [1:0 qualified-name 0.95]"
+   ]
+  },
+  "edits": {
+   "framework": {
+    "nodes": {
+     "reference": 9,
+     "native": 9,
+     "equal": 9
+    },
+    "edges": {
+     "reference": 7,
+     "native": 7,
+     "equal": 5
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 20,
+     "native": 20,
+     "equal": 20
+    },
+    "edges": {
+     "reference": 17,
+     "native": 16,
+     "equal": 16
+    }
+   },
+   "differences": {
+    "-references route GET /carts (Program.cs:5) -> method List (Controllers/OrdersController.cs:9) [5:0 exact-match 0.4]": "MapGet names CartEndpoints.List; the reference takes any controller's List",
+    "-references route POST /api/[controller]/import (Controllers/OrdersController.cs:18) -> method Replace (Controllers/OrdersController.cs:21) [18:0 exact-match 0.9]": "the attribute is on a non-public method; the reference skips it and links the next public one",
+    "+references route GET /carts (Program.cs:5) -> method List (Endpoints/CartEndpoints.cs:5) [5:0 import 0.9]": "MapGet names CartEndpoints.List; the reference takes any controller's List",
+    "+references route POST /api/[controller]/import (Controllers/OrdersController.cs:18) -> method Import (Controllers/OrdersController.cs:18) [18:0 exact-match 0.9]": "the attribute is on a non-public method; the reference skips it and links the next public one"
+   },
+   "changed": [],
+   "ordinaryDifferences": [
+    "-imports file Program.cs (Program.cs:1) -> import Shop.Endpoints (Program.cs:1) [1:0 qualified-name 0.95]"
+   ]
+  },
+  "rollback": {
+   "equalsInitial": true
+  }
+ },
+ "cics": {
+  "initial": {
+   "framework": {
+    "nodes": {
+     "reference": 0,
+     "native": 0,
+     "equal": 0
+    },
+    "edges": {
+     "reference": 2,
+     "native": 2,
+     "equal": 2
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 11,
+     "native": 11,
+     "equal": 11
+    },
+    "edges": {
+     "reference": 9,
+     "native": 9,
+     "equal": 9
+    }
+   },
+   "differences": {},
+   "changed": [],
+   "ordinaryDifferences": []
+  },
+  "edits": {
+   "framework": {
+    "nodes": {
+     "reference": 0,
+     "native": 0,
+     "equal": 0
+    },
+    "edges": {
+     "reference": 1,
+     "native": 1,
+     "equal": 1
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 10,
+     "native": 10,
+     "equal": 10
+    },
+    "edges": {
+     "reference": 8,
+     "native": 8,
+     "equal": 8
+    }
+   },
+   "differences": {},
+   "changed": [],
+   "ordinaryDifferences": []
+  },
+  "rollback": {
+   "equalsInitial": true
+  }
+ },
+ "django": {
+  "initial": {
+   "framework": {
+    "nodes": {
+     "reference": 10,
+     "native": 10,
+     "equal": 10
+    },
+    "edges": {
+     "reference": 7,
+     "native": 8,
+     "equal": 6
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 31,
+     "native": 31,
+     "equal": 31
+    },
+    "edges": {
+     "reference": 38,
+     "native": 28,
+     "equal": 27
+    }
+   },
+   "differences": {
+    "-references route about (blog/urls.py:16) -> route about (blog/urls.py:16) [16:0 exact-match 0.4]": "the reference links the route to itself; the handler is imported from blog.views",
+    "+references route about (blog/urls.py:16) -> function about (blog/views.py:17) [16:0 import 0.9]": "the reference links the route to itself; the handler is imported from blog.views",
+    "+references route old/ (blog/urls.py:14) -> function archive (blog/views.py:13) [14:0 import 0.9]": "the handler is imported under an alias, which the reference does not follow"
+   },
+   "changed": [],
+   "ordinaryDifferences": [
+    "-calls method get (blog/views.py:5) -> method save (blog/models.py:2) [6:15 exact-match 0.9]",
+    "-imports file urls.py (blog/urls.py:1) -> file views.py (blog/views.py:1) [4:14 import 0.9]",
+    "-imports file urls.py (blog/urls.py:1) -> import . (blog/urls.py:4) [4:0 qualified-name 0.95]",
+    "-imports file urls.py (blog/urls.py:1) -> import .views (blog/urls.py:5) [5:0 qualified-name 0.95]",
+    "-imports file urls.py (blog/urls.py:1) -> import django.urls (blog/urls.py:2) [2:0 qualified-name 0.95]",
+    "-imports file urls.py (blog/urls.py:1) -> import rest_framework.routers (blog/urls.py:3) [3:0 qualified-name 0.95]",
+    "-imports file urls.py (shop/urls.py:1) -> import django.urls (shop/urls.py:1) [1:0 qualified-name 0.95]",
+    "-imports file urls.py (site/urls.py:1) -> import django.contrib (site/urls.py:1) [1:0 qualified-name 0.95]",
+    "-imports file urls.py (site/urls.py:1) -> import django.urls (site/urls.py:2) [2:0 qualified-name 0.95]",
+    "-imports file views.py (blog/views.py:1) -> file models.py (blog/models.py:1) [1:0 import 0.9]",
+    "-references file urls.py (blog/urls.py:1) -> class PostViewSet (blog/views.py:9) [8:26 function-ref 0.8]",
+    "+imports file urls.py (blog/urls.py:1) -> function archive (blog/views.py:13) [5:40 import 0.9]"
+   ]
+  },
+  "edits": {
+   "framework": {
+    "nodes": {
+     "reference": 6,
+     "native": 6,
+     "equal": 6
+    },
+    "edges": {
+     "reference": 4,
+     "native": 4,
+     "equal": 2
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 28,
+     "native": 28,
+     "equal": 28
+    },
+    "edges": {
+     "reference": 31,
+     "native": 24,
+     "equal": 22
+    }
+   },
+   "differences": {
+    "-references route archive/ (blog/urls.py:6) -> function archive (blog/views.py:13) [6:0 exact-match 0.4]": "the edit imports the views from shop; the reference still picks blog by name",
+    "-references route posts/ (blog/urls.py:5) -> class PostList (blog/views.py:4) [5:0 exact-match 0.4]": "the edit imports the views from shop; the reference still picks blog by name",
+    "+references route archive/ (blog/urls.py:6) -> function archive (shop/views.py:1) [6:0 import 0.9]": "the edit imports the views from shop; the reference still picks blog by name",
+    "+references route posts/ (blog/urls.py:5) -> class PostList (shop/views.py:5) [5:0 import 0.9]": "the edit imports the views from shop; the reference still picks blog by name"
+   },
+   "changed": [],
+   "ordinaryDifferences": [
+    "-calls method get (blog/views.py:5) -> method save (blog/models.py:2) [6:15 exact-match 0.9]",
+    "-imports file urls.py (blog/urls.py:1) -> class PostList (blog/views.py:4) [2:23 exact-match 0.4]",
+    "-imports file urls.py (blog/urls.py:1) -> file views.py (shop/views.py:1) [2:0 import 0.9]",
+    "-imports file urls.py (blog/urls.py:1) -> function archive (blog/views.py:13) [2:33 exact-match 0.4]",
+    "-imports file urls.py (blog/urls.py:1) -> import django.urls (blog/urls.py:1) [1:0 qualified-name 0.95]",
+    "-imports file urls.py (shop/urls.py:1) -> import django.urls (shop/urls.py:1) [1:0 qualified-name 0.95]",
+    "-imports file urls.py (site/urls.py:1) -> import django.contrib (site/urls.py:1) [1:0 qualified-name 0.95]",
+    "-imports file urls.py (site/urls.py:1) -> import django.urls (site/urls.py:2) [2:0 qualified-name 0.95]",
+    "-imports file views.py (blog/views.py:1) -> file models.py (blog/models.py:1) [1:0 import 0.9]",
+    "+imports file urls.py (blog/urls.py:1) -> class PostList (shop/views.py:5) [2:23 import 0.9]",
+    "+imports file urls.py (blog/urls.py:1) -> function archive (shop/views.py:1) [2:33 import 0.9]"
+   ]
+  },
+  "rollback": {
+   "equalsInitial": true
+  }
+ },
+ "drupal": {
+  "initial": {
+   "framework": {
+    "nodes": {
+     "reference": 4,
+     "native": 4,
+     "equal": 4
+    },
+    "edges": {
+     "reference": 5,
+     "native": 3,
+     "equal": 2
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 20,
+     "native": 20,
+     "equal": 20
+    },
+    "edges": {
+     "reference": 17,
+     "native": 17,
+     "equal": 17
+    }
+   },
+   "differences": {
+    "-references function notes_help (modules/notes/notes.module:6) -> function notes_help (modules/notes/notes.module:6) [6:0 framework 0.75]": "the reference links a hook implementation to itself by its name suffix",
+    "-references function notes_text (modules/notes/notes.module:10) -> function notes_text (modules/notes/notes.module:10) [10:0 framework 0.75]": "the reference links a hook implementation to itself by its name suffix",
+    "-references route /admin/notes (modules/notes/notes.routing.yml:10) -> class SettingsForm (modules/alpha/src/Form/SettingsForm.php:5) [10:0 framework 0.85]": "_form names the notes module's class; the reference picks alpha's by short name",
+    "+references route /admin/notes (modules/notes/notes.routing.yml:10) -> class SettingsForm (modules/notes/src/Form/SettingsForm.php:5) [10:0 framework 0.85]": "_form names the notes module's class; the reference picks alpha's by short name"
+   },
+   "changed": [],
+   "ordinaryDifferences": []
+  },
+  "edits": {
+   "framework": {
+    "nodes": {
+     "reference": 1,
+     "native": 1,
+     "equal": 1
+    },
+    "edges": {
+     "reference": 3,
+     "native": 1,
+     "equal": 1
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 19,
+     "native": 19,
+     "equal": 19
+    },
+    "edges": {
+     "reference": 15,
+     "native": 15,
+     "equal": 15
+    }
+   },
+   "differences": {
+    "-references function notes_help (modules/notes/notes.module:6) -> function notes_help (modules/notes/notes.module:6) [6:0 framework 0.75]": "the reference links a hook implementation to itself by its name suffix",
+    "-references function notes_text (modules/notes/notes.module:10) -> function notes_text (modules/notes/notes.module:10) [10:0 framework 0.75]": "the reference links a hook implementation to itself by its name suffix"
+   },
+   "changed": [],
+   "ordinaryDifferences": []
+  },
+  "rollback": {
+   "equalsInitial": true
+  }
+ },
+ "fastapi": {
+  "initial": {
+   "framework": {
+    "nodes": {
+     "reference": 4,
+     "native": 4,
+     "equal": 4
+    },
+    "edges": {
+     "reference": 4,
+     "native": 4,
+     "equal": 4
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 16,
+     "native": 16,
+     "equal": 16
+    },
+    "edges": {
+     "reference": 14,
+     "native": 13,
+     "equal": 13
+    }
+   },
+   "differences": {},
+   "changed": [],
+   "ordinaryDifferences": [
+    "-decorates function root (routers/items.py:15) -> function audit (deps.py:5) [14:0 exact-match 0.9]"
+   ]
+  },
+  "edits": {
+   "framework": {
+    "nodes": {
+     "reference": 3,
+     "native": 3,
+     "equal": 3
+    },
+    "edges": {
+     "reference": 3,
+     "native": 3,
+     "equal": 3
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 14,
+     "native": 14,
+     "equal": 14
+    },
+    "edges": {
+     "reference": 12,
+     "native": 11,
+     "equal": 11
+    }
+   },
+   "differences": {},
+   "changed": [],
+   "ordinaryDifferences": [
+    "-decorates function root (routers/items.py:15) -> function audit (deps.py:5) [14:0 exact-match 0.9]"
+   ]
+  },
+  "rollback": {
+   "equalsInitial": true
+  }
+ },
+ "flask": {
+  "initial": {
+   "framework": {
+    "nodes": {
+     "reference": 6,
+     "native": 6,
+     "equal": 6
+    },
+    "edges": {
+     "reference": 6,
+     "native": 6,
+     "equal": 6
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 19,
+     "native": 19,
+     "equal": 19
+    },
+    "edges": {
+     "reference": 18,
+     "native": 15,
+     "equal": 15
+    }
+   },
+   "differences": {},
+   "changed": [],
+   "ordinaryDifferences": [
+    "-imports file admin.py (app/admin.py:1) -> file routes.py (app/routes.py:1) [1:0 import 0.9]",
+    "-imports file admin.py (app/admin.py:1) -> variable bp (app/routes.py:4) [1:23 exact-match 0.9]",
+    "-references file api.py (app/api.py:1) -> class Users (app/api.py:6) [11:17 function-ref 0.95]"
+   ]
+  },
+  "edits": {
+   "framework": {
+    "nodes": {
+     "reference": 6,
+     "native": 6,
+     "equal": 6
+    },
+    "edges": {
+     "reference": 6,
+     "native": 6,
+     "equal": 6
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 19,
+     "native": 19,
+     "equal": 19
+    },
+    "edges": {
+     "reference": 18,
+     "native": 15,
+     "equal": 15
+    }
+   },
+   "differences": {},
+   "changed": [],
+   "ordinaryDifferences": [
+    "-imports file admin.py (app/admin.py:1) -> file routes.py (app/routes.py:1) [1:0 import 0.9]",
+    "-imports file admin.py (app/admin.py:1) -> variable bp (app/routes.py:4) [1:23 exact-match 0.9]",
+    "-references file api.py (app/api.py:1) -> class Users (app/api.py:6) [11:17 function-ref 0.95]"
+   ]
+  },
+  "rollback": {
+   "equalsInitial": true
+  }
+ },
+ "go": {
+  "initial": {
+   "framework": {
+    "nodes": {
+     "reference": 9,
+     "native": 8,
+     "equal": 8
+    },
+    "edges": {
+     "reference": 6,
+     "native": 5,
+     "equal": 4
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 27,
+     "native": 27,
+     "equal": 27
+    },
+    "edges": {
+     "reference": 44,
+     "native": 30,
+     "equal": 30
+    }
+   },
+   "differences": {
+    "-node route GET /users (main.go:35)": "cache.Get(\"/users\", &users) is a cache lookup, not a route",
+    "-references route ANY /none (main.go:17) -> function NotFound (handlers/users.go:11) [17:0 exact-match 0.9]": "http.NotFound is the standard library's, not handlers.NotFound",
+    "-references route GET /users (main.go:28) -> method List (handlers/items.go:5) [28:0 exact-match 0.4]": "users is a UserHandler; the reference picks ItemHandler's List",
+    "+references route GET /users (main.go:28) -> method List (handlers/users.go:7) [28:0 import 0.9]": "users is a UserHandler; the reference picks ItemHandler's List"
+   },
+   "changed": [],
+   "ordinaryDifferences": [
+    "-calls function main (main.go:24) -> function New (store/store.go:5) [33:10 import 0.9]",
+    "-calls function main (main.go:24) -> function NewUserHandler (handlers/users.go:5) [26:10 import 0.9]",
+    "-calls function main (main.go:24) -> method Get (store/store.go:9) [35:1 instance-method 0.7]",
+    "-calls function main (main.go:24) -> method Put (store/store.go:7) [34:1 instance-method 0.7]",
+    "-imports file main.go (main.go:1) -> import example.com/app/handlers (main.go:6) [6:1 qualified-name 0.95]",
+    "-imports file main.go (main.go:1) -> import example.com/app/store (main.go:7) [7:1 qualified-name 0.95]",
+    "-imports file main.go (main.go:1) -> import github.com/gin-gonic/gin (main.go:8) [8:1 qualified-name 0.95]",
+    "-instantiates function New (store/store.go:5) -> struct Store (store/store.go:3) [5:28 exact-match 0.9]",
+    "-instantiates function NewUserHandler (handlers/users.go:5) -> struct UserHandler (handlers/users.go:3) [5:45 exact-match 0.9]",
+    "-references function New (store/store.go:5) -> struct Store (store/store.go:3) [5:12 exact-match 0.9]",
+    "-references function NewUserHandler (handlers/users.go:5) -> struct UserHandler (handlers/users.go:3) [5:23 exact-match 0.9]",
+    "-references function main (main.go:24) -> function auth (main.go:38) [29:19 function-ref 0.95]",
+    "-references function main (main.go:24) -> function plain (main.go:22) [34:18 function-ref 0.95]",
+    "-references method routes (main.go:13) -> function plain (main.go:22) [15:28 function-ref 0.95]"
+   ]
+  },
+  "edits": {
+   "framework": {
+    "nodes": {
+     "reference": 1,
+     "native": 1,
+     "equal": 1
+    },
+    "edges": {
+     "reference": 1,
+     "native": 1,
+     "equal": 1
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 20,
+     "native": 20,
+     "equal": 20
+    },
+    "edges": {
+     "reference": 28,
+     "native": 21,
+     "equal": 21
+    }
+   },
+   "differences": {},
+   "changed": [],
+   "ordinaryDifferences": [
+    "-imports file main.go (main.go:1) -> import example.com/app/handlers (main.go:4) [4:1 qualified-name 0.95]",
+    "-imports file main.go (main.go:1) -> import github.com/gin-gonic/gin (main.go:5) [5:1 qualified-name 0.95]",
+    "-instantiates function New (store/store.go:5) -> struct Store (store/store.go:3) [5:28 exact-match 0.9]",
+    "-instantiates function NewUserHandler (handlers/users.go:5) -> struct UserHandler (handlers/users.go:3) [5:45 exact-match 0.9]",
+    "-instantiates function main (main.go:8) -> struct ItemHandler (handlers/items.go:3) [9:11 import 0.9]",
+    "-references function New (store/store.go:5) -> struct Store (store/store.go:3) [5:12 exact-match 0.9]",
+    "-references function NewUserHandler (handlers/users.go:5) -> struct UserHandler (handlers/users.go:3) [5:23 exact-match 0.9]"
+   ]
+  },
+  "rollback": {
+   "equalsInitial": true
+  }
+ },
+ "goframe": {
+  "initial": {
+   "framework": {
+    "nodes": {
+     "reference": 4,
+     "native": 4,
+     "equal": 4
+    },
+    "edges": {
+     "reference": 5,
+     "native": 3,
+     "equal": 3
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 20,
+     "native": 20,
+     "equal": 20
+    },
+    "edges": {
+     "reference": 26,
+     "native": 20,
+     "equal": 20
+    }
+   },
+   "differences": {
+    "-references method Add (addons/demo/controller/dept.go:7) -> struct DeptAddReq (addons/demo/api/system/dept.go:5) [7:56 framework 0.7]": "an ordinary Go type reference found by a PascalCase name rule; not resolved natively, no wrong edge",
+    "-references method Add (internal/controller/dept.go:15) -> struct DeptAddReq (addons/demo/api/system/dept.go:5) [15:65 framework 0.7]": "the reference links the addon's request struct instead of the application's; ordinary Go type references are not framework resolution"
+   },
+   "changed": [],
+   "ordinaryDifferences": [
+    "-imports file dept.go (addons/demo/api/system/dept.go:1) -> import github.com/gogf/gf/v2/frame/g (addons/demo/api/system/dept.go:3) [3:7 qualified-name 0.95]",
+    "-imports file dept.go (api/system/dept.go:1) -> import github.com/gogf/gf/v2/frame/g (api/system/dept.go:3) [3:7 qualified-name 0.95]",
+    "-imports file dept.go (internal/controller/dept.go:1) -> import example.com/app/api/system (internal/controller/dept.go:6) [6:1 qualified-name 0.95]",
+    "-references function helper (internal/controller/dept.go:19) -> struct DeptSearchRes (api/system/dept.go:9) [19:46 exact-match 0.9]",
+    "-references method List (internal/controller/dept.go:11) -> struct DeptSearchReq (api/system/dept.go:5) [11:66 exact-match 0.9]",
+    "-references method List (internal/controller/dept.go:11) -> struct DeptSearchRes (api/system/dept.go:9) [11:94 exact-match 0.9]"
+   ]
+  },
+  "edits": {
+   "framework": {
+    "nodes": {
+     "reference": 4,
+     "native": 4,
+     "equal": 4
+    },
+    "edges": {
+     "reference": 4,
+     "native": 3,
+     "equal": 3
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 18,
+     "native": 18,
+     "equal": 18
+    },
+    "edges": {
+     "reference": 20,
+     "native": 16,
+     "equal": 16
+    }
+   },
+   "differences": {
+    "-references method Add (addons/demo/controller/dept.go:7) -> struct DeptAddReq (addons/demo/api/system/dept.go:5) [7:56 framework 0.7]": "an ordinary Go type reference found by a PascalCase name rule; not resolved natively, no wrong edge"
+   },
+   "changed": [],
+   "ordinaryDifferences": [
+    "-imports file dept.go (addons/demo/api/system/dept.go:1) -> import github.com/gogf/gf/v2/frame/g (addons/demo/api/system/dept.go:3) [3:7 qualified-name 0.95]",
+    "-imports file dept.go (api/system/dept.go:1) -> import github.com/gogf/gf/v2/frame/g (api/system/dept.go:3) [3:7 qualified-name 0.95]",
+    "-imports file dept.go (internal/controller/dept.go:1) -> import example.com/app/api/system (internal/controller/dept.go:6) [6:1 qualified-name 0.95]",
+    "-references method Orphan (internal/controller/dept.go:11) -> struct OrphanReq (api/system/dept.go:18) [11:68 exact-match 0.9]"
+   ]
+  },
+  "rollback": {
+   "equalsInitial": true
+  }
+ },
+ "laravel": {
+  "initial": {
+   "framework": {
+    "nodes": {
+     "reference": 8,
+     "native": 8,
+     "equal": 8
+    },
+    "edges": {
+     "reference": 5,
+     "native": 5,
+     "equal": 4
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 32,
+     "native": 32,
+     "equal": 32
+    },
+    "edges": {
+     "reference": 32,
+     "native": 26,
+     "equal": 26
+    }
+   },
+   "differences": {
+    "-references route GET /reports (routes/web.php:11) -> method index (app/Http/Controllers/ReportController.php:7) [11:0 framework 0.9]": "the use statement imports Admin\\ReportController; the reference picks the other class of that name",
+    "+references route GET /reports (routes/web.php:11) -> method index (app/Http/Controllers/Admin/ReportController.php:7) [11:0 framework 0.9]": "the use statement imports Admin\\ReportController; the reference picks the other class of that name"
+   },
+   "changed": [],
+   "ordinaryDifferences": [
+    "-imports file web.php (routes/web.php:1) -> class HealthController (app/Http/Controllers/HealthController.php:5) [6:0 qualified-name 0.95]",
+    "-imports file web.php (routes/web.php:1) -> class PhotoController (app/Http/Controllers/PhotoController.php:5) [5:0 qualified-name 0.95]",
+    "-imports file web.php (routes/web.php:1) -> class ReportController (app/Http/Controllers/Admin/ReportController.php:5) [4:0 qualified-name 0.95]",
+    "-imports file web.php (routes/web.php:1) -> class UserController (app/Http/Controllers/UserController.php:7) [3:0 qualified-name 0.95]",
+    "-imports namespace App\\Http\\Controllers (app/Http/Controllers/UserController.php:3) -> class User (app/Models/User.php:5) [5:0 qualified-name 0.95]",
+    "-references file web.php (routes/web.php:1) -> method index (app/Http/Controllers/UserController.php:9) [9:45 function-ref 0.9]"
+   ]
+  },
+  "edits": {
+   "framework": {
+    "nodes": {
+     "reference": 1,
+     "native": 1,
+     "equal": 1
+    },
+    "edges": {
+     "reference": 1,
+     "native": 1,
+     "equal": 1
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 29,
+     "native": 29,
+     "equal": 29
+    },
+    "edges": {
+     "reference": 25,
+     "native": 23,
+     "equal": 23
+    }
+   },
+   "differences": {},
+   "changed": [],
+   "ordinaryDifferences": [
+    "-imports file web.php (routes/web.php:1) -> class ReportController (app/Http/Controllers/ReportController.php:5) [3:0 qualified-name 0.95]",
+    "-imports namespace App\\Http\\Controllers (app/Http/Controllers/UserController.php:3) -> class User (app/Models/User.php:5) [5:0 qualified-name 0.95]"
+   ]
+  },
+  "rollback": {
+   "equalsInitial": true
+  }
+ },
+ "play": {
+  "initial": {
+   "framework": {
+    "nodes": {
+     "reference": 4,
+     "native": 4,
+     "equal": 4
+    },
+    "edges": {
+     "reference": 3,
+     "native": 3,
+     "equal": 2
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 10,
+     "native": 10,
+     "equal": 10
+    },
+    "edges": {
+     "reference": 7,
+     "native": 7,
+     "equal": 7
+    }
+   },
+   "differences": {
+    "-references route GET /admin (conf/routes:4) -> method index (app/controllers/Users.scala:4) [4:0 framework 0.9]": "the reference ignores the package controllers.admin in the route file",
+    "+references route GET /admin (conf/routes:4) -> method index (app/controllers/admin/Users.scala:4) [4:0 framework 0.9]": "the reference ignores the package controllers.admin in the route file"
+   },
+   "changed": [],
+   "ordinaryDifferences": []
+  },
+  "edits": {
+   "framework": {
+    "nodes": {
+     "reference": 1,
+     "native": 1,
+     "equal": 1
+    },
+    "edges": {
+     "reference": 1,
+     "native": 1,
+     "equal": 1
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 10,
+     "native": 10,
+     "equal": 10
+    },
+    "edges": {
+     "reference": 7,
+     "native": 7,
+     "equal": 7
+    }
+   },
+   "differences": {},
+   "changed": [],
+   "ordinaryDifferences": []
+  },
+  "rollback": {
+   "equalsInitial": true
+  }
+ },
+ "rails": {
+  "initial": {
+   "framework": {
+    "nodes": {
+     "reference": 23,
+     "native": 17,
+     "equal": 17
+    },
+    "edges": {
+     "reference": 10,
+     "native": 7,
+     "equal": 6
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 33,
+     "native": 33,
+     "equal": 33
+    },
+    "edges": {
+     "reference": 32,
+     "native": 32,
+     "equal": 32
+    }
+   },
+   "differences": {
+    "-node route DELETE /articles/:id (config/routes.rb:10)": "the resource is limited with only: %i[index], which the reference does not read",
+    "-node route GET /articles/:id (config/routes.rb:10)": "the resource is limited with only: %i[index], which the reference does not read",
+    "-node route GET /articles/:id/edit (config/routes.rb:10)": "the resource is limited with only: %i[index], which the reference does not read",
+    "-node route GET /articles/new (config/routes.rb:10)": "the resource is limited with only: %i[index], which the reference does not read",
+    "-node route PATCH /articles/:id (config/routes.rb:10)": "the resource is limited with only: %i[index], which the reference does not read",
+    "-node route POST /articles (config/routes.rb:10)": "the resource is limited with only: %i[index], which the reference does not read",
+    "-references route GET /articles (config/routes.rb:10) -> method index (app/controllers/articles_controller.rb:2) [10:0 framework 0.85]": "the resource is in namespace :admin; the reference picks the top-level controller",
+    "-references route GET /articles/:id (config/routes.rb:10) -> method show (app/controllers/articles_controller.rb:6) [10:0 framework 0.85]": "the resource is limited with only: %i[index], which the reference does not read",
+    "-references route GET /categories (config/routes.rb:6) -> method index (app/controllers/admin/categories_controller.rb:3) [6:0 framework 0.85]": "the top-level route names CategoriesController, which does not exist; the reference picks Admin's",
+    "-references route POST /articles (config/routes.rb:10) -> method create (app/controllers/articles_controller.rb:10) [10:0 framework 0.85]": "the resource is limited with only: %i[index], which the reference does not read",
+    "+references route GET /articles (config/routes.rb:10) -> method index (app/controllers/admin/articles_controller.rb:3) [10:0 framework 0.85]": "the resource is in namespace :admin; the reference picks the top-level controller"
+   },
+   "changed": [],
+   "ordinaryDifferences": []
+  },
+  "edits": {
+   "framework": {
+    "nodes": {
+     "reference": 1,
+     "native": 1,
+     "equal": 1
+    },
+    "edges": {
+     "reference": 1,
+     "native": 1,
+     "equal": 1
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 33,
+     "native": 33,
+     "equal": 33
+    },
+    "edges": {
+     "reference": 32,
+     "native": 32,
+     "equal": 32
+    }
+   },
+   "differences": {},
+   "changed": [],
+   "ordinaryDifferences": []
+  },
+  "rollback": {
+   "equalsInitial": true
+  }
+ },
+ "rust-web": {
+  "initial": {
+   "framework": {
+    "nodes": {
+     "reference": 8,
+     "native": 8,
+     "equal": 8
+    },
+    "edges": {
+     "reference": 9,
+     "native": 8,
+     "equal": 7
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 13,
+     "native": 13,
+     "equal": 13
+    },
+    "edges": {
+     "reference": 14,
+     "native": 11,
+     "equal": 11
+    }
+   },
+   "differences": {
+    "-imports file main.rs (src/main.rs:1) -> file handlers.rs (src/handlers.rs:1) [5:0 framework 0.6]": "a module lookup for ordinary Rust imports, not framework resolution",
+    "-references route GET /users (src/main.rs:9) -> function list_users (src/admin.rs:13) [9:0 exact-match 0.4]": "the handler is handlers::list_users; the reference picks admin's",
+    "+references route GET /users (src/main.rs:9) -> function list_users (src/handlers.rs:1) [9:0 import 0.9]": "the handler is handlers::list_users; the reference picks admin's"
+   },
+   "changed": [],
+   "ordinaryDifferences": [
+    "-references function config (src/admin.rs:6) -> function hello (src/admin.rs:4) [8:40 function-ref 0.95]",
+    "-references function config (src/admin.rs:6) -> function list_users (src/admin.rs:13) [9:63 function-ref 0.95]",
+    "-references function main (src/main.rs:7) -> function health (src/main.rs:15) [11:30 function-ref 0.95]"
+   ]
+  },
+  "edits": {
+   "framework": {
+    "nodes": {
+     "reference": 5,
+     "native": 5,
+     "equal": 5
+    },
+    "edges": {
+     "reference": 6,
+     "native": 4,
+     "equal": 4
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 11,
+     "native": 11,
+     "equal": 11
+    },
+    "edges": {
+     "reference": 10,
+     "native": 9,
+     "equal": 9
+    }
+   },
+   "differences": {
+    "-imports file main.rs (src/main.rs:1) -> file handlers.rs (src/handlers.rs:1) [5:0 framework 0.6]": "a module lookup for ordinary Rust imports, not framework resolution",
+    "-references route GET /admin (src/main.rs:10) -> function list_users (src/handlers.rs:1) [10:0 exact-match 0.9]": "admin::list_users no longer exists after the edit; the reference picks handlers'"
+   },
+   "changed": [],
+   "ordinaryDifferences": [
+    "-references function main (src/main.rs:7) -> function health (src/main.rs:15) [11:30 function-ref 0.95]"
+   ]
+  },
+  "rollback": {
+   "equalsInitial": true
+  }
+ },
+ "spring": {
+  "initial": {
+   "framework": {
+    "nodes": {
+     "reference": 21,
+     "native": 21,
+     "equal": 21
+    },
+    "edges": {
+     "reference": 15,
+     "native": 14,
+     "equal": 13
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 44,
+     "native": 44,
+     "equal": 44
+    },
+    "edges": {
+     "reference": 43,
+     "native": 38,
+     "equal": 38
+    }
+   },
+   "differences": {
+    "-references constant shop.missing (src/main/java/com/shop/CacheProperties.java:9) -> constant shop.missing (src/main/java/com/shop/CacheProperties.java:9) [9:0 exact-match 0.9]": "no config file defines the key; the reference links the placeholder to itself",
+    "-references route PUT /api/orders/hidden (src/main/java/com/shop/order/OrderController.java:34) -> method shown (src/main/java/com/shop/order/OrderController.java:37) [34:0 exact-match 0.9]": "the annotation is on a package-private method; the reference skips it and links the next public one",
+    "+references route PUT /api/orders/hidden (src/main/java/com/shop/order/OrderController.java:34) -> method hidden (src/main/java/com/shop/order/OrderController.java:34) [34:0 exact-match 0.9]": "the annotation is on a package-private method; the reference skips it and links the next public one"
+   },
+   "changed": [],
+   "ordinaryDifferences": [
+    "-calls method list (src/main/java/com/shop/order/OrderController.java:16) -> method all (src/main/java/com/shop/order/OrderService.java:7) [17:34 instance-method 0.9]",
+    "-calls method show (src/main/java/com/shop/item/ItemController.java:11) -> method show (src/main/java/com/shop/item/ItemController.java:11) [12:43 exact-match 0.7]",
+    "-calls method show (src/main/java/com/shop/order/OrderController.java:19) -> method find (src/main/java/com/shop/order/OrderService.java:8) [20:57 instance-method 0.9]",
+    "-references field service (src/main/java/com/shop/order/OrderController.java:9) -> class OrderService (src/main/java/com/shop/order/OrderService.java:5) [9:18 exact-match 0.9]",
+    "-references method OrderController (src/main/java/com/shop/order/OrderController.java:14) -> class OrderService (src/main/java/com/shop/order/OrderService.java:5) [14:27 exact-match 0.9]"
+   ]
+  },
+  "edits": {
+   "framework": {
+    "nodes": {
+     "reference": 17,
+     "native": 17,
+     "equal": 17
+    },
+    "edges": {
+     "reference": 14,
+     "native": 13,
+     "equal": 12
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 42,
+     "native": 42,
+     "equal": 42
+    },
+    "edges": {
+     "reference": 40,
+     "native": 36,
+     "equal": 36
+    }
+   },
+   "differences": {
+    "-references constant shop.missing (src/main/java/com/shop/CacheProperties.java:9) -> constant shop.missing (src/main/java/com/shop/CacheProperties.java:9) [9:0 exact-match 0.9]": "no config file defines the key; the reference links the placeholder to itself",
+    "-references route PUT /api/orders/hidden (src/main/java/com/shop/order/OrderController.java:34) -> method shown (src/main/java/com/shop/order/OrderController.java:37) [34:0 exact-match 0.9]": "the annotation is on a package-private method; the reference skips it and links the next public one",
+    "+references route PUT /api/orders/hidden (src/main/java/com/shop/order/OrderController.java:34) -> method hidden (src/main/java/com/shop/order/OrderController.java:34) [34:0 exact-match 0.9]": "the annotation is on a package-private method; the reference skips it and links the next public one"
+   },
+   "changed": [],
+   "ordinaryDifferences": [
+    "-calls method list (src/main/java/com/shop/order/OrderController.java:16) -> method all (src/main/java/com/shop/order/OrderService.java:7) [17:34 instance-method 0.9]",
+    "-calls method show (src/main/java/com/shop/order/OrderController.java:19) -> method find (src/main/java/com/shop/order/OrderService.java:8) [20:57 instance-method 0.9]",
+    "-references field service (src/main/java/com/shop/order/OrderController.java:9) -> class OrderService (src/main/java/com/shop/order/OrderService.java:5) [9:18 exact-match 0.9]",
+    "-references method OrderController (src/main/java/com/shop/order/OrderController.java:14) -> class OrderService (src/main/java/com/shop/order/OrderService.java:5) [14:27 exact-match 0.9]"
+   ]
+  },
+  "rollback": {
+   "equalsInitial": true
+  }
+ },
+ "swift-objc": {
+  "initial": {
+   "framework": {
+    "nodes": {
+     "reference": 0,
+     "native": 0,
+     "equal": 0
+    },
+    "edges": {
+     "reference": 3,
+     "native": 3,
+     "equal": 3
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 16,
+     "native": 16,
+     "equal": 16
+    },
+    "edges": {
+     "reference": 14,
+     "native": 14,
+     "equal": 14
+    }
+   },
+   "differences": {},
+   "changed": [],
+   "ordinaryDifferences": []
+  },
+  "edits": {
+   "framework": {
+    "nodes": {
+     "reference": 0,
+     "native": 0,
+     "equal": 0
+    },
+    "edges": {
+     "reference": 0,
+     "native": 0,
+     "equal": 0
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 12,
+     "native": 12,
+     "equal": 12
+    },
+    "edges": {
+     "reference": 10,
+     "native": 10,
+     "equal": 10
+    }
+   },
+   "differences": {},
+   "changed": [],
+   "ordinaryDifferences": []
+  },
+  "rollback": {
+   "equalsInitial": true
+  }
+ },
+ "swiftui": {
+  "initial": {
+   "framework": {
+    "nodes": {
+     "reference": 8,
+     "native": 6,
+     "equal": 6
+    },
+    "edges": {
+     "reference": 3,
+     "native": 3,
+     "equal": 3
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 19,
+     "native": 19,
+     "equal": 19
+    },
+    "edges": {
+     "reference": 16,
+     "native": 16,
+     "equal": 16
+    }
+   },
+   "differences": {
+    "-node class* Fader (App/Legacy.swift:11)": "UIViewControllerTransitioningDelegate is a protocol, not a view controller class",
+    "-node component* Shake (App/Views/HomeView.swift:11)": "a ViewModifier is not a View"
+   },
+   "changed": [],
+   "ordinaryDifferences": []
+  },
+  "edits": {
+   "framework": {
+    "nodes": {
+     "reference": 6,
+     "native": 5,
+     "equal": 5
+    },
+    "edges": {
+     "reference": 2,
+     "native": 2,
+     "equal": 2
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 15,
+     "native": 15,
+     "equal": 15
+    },
+    "edges": {
+     "reference": 12,
+     "native": 12,
+     "equal": 12
+    }
+   },
+   "differences": {
+    "-node class* Fader (App/Legacy.swift:11)": "UIViewControllerTransitioningDelegate is a protocol, not a view controller class"
+   },
+   "changed": [],
+   "ordinaryDifferences": []
+  },
+  "rollback": {
+   "equalsInitial": true
+  }
+ },
+ "vapor": {
+  "initial": {
+   "framework": {
+    "nodes": {
+     "reference": 5,
+     "native": 5,
+     "equal": 5
+    },
+    "edges": {
+     "reference": 5,
+     "native": 5,
+     "equal": 4
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 22,
+     "native": 22,
+     "equal": 22
+    },
+    "edges": {
+     "reference": 20,
+     "native": 18,
+     "equal": 18
+    }
+   },
+   "differences": {
+    "-references route GET /users (Sources/App/routes.swift:6) -> method list (Sources/App/Controllers/AdminController.swift:4) [6:0 exact-match 0.7]": "users is declared as UserController; the reference picks AdminController's list",
+    "+references route GET /users (Sources/App/routes.swift:6) -> method list (Sources/App/Controllers/UserController.swift:4) [6:0 import 0.9]": "users is declared as UserController; the reference picks AdminController's list"
+   },
+   "changed": [],
+   "ordinaryDifferences": [
+    "-references function routes (Sources/App/routes.swift:3) -> function health (Sources/App/routes.swift:14) [5:27 function-ref 0.95]",
+    "-references method boot (Sources/App/Controllers/TodoController.swift:4) -> method index (Sources/App/Controllers/TodoController.swift:10) [6:23 function-ref 0.95]"
+   ]
+  },
+  "edits": {
+   "framework": {
+    "nodes": {
+     "reference": 4,
+     "native": 4,
+     "equal": 4
+    },
+    "edges": {
+     "reference": 4,
+     "native": 4,
+     "equal": 3
+    }
+   },
+   "ordinary": {
+    "nodes": {
+     "reference": 21,
+     "native": 21,
+     "equal": 21
+    },
+    "edges": {
+     "reference": 19,
+     "native": 17,
+     "equal": 17
+    }
+   },
+   "differences": {
+    "-references route GET /users (Sources/App/routes.swift:6) -> method list (Sources/App/Controllers/AdminController.swift:4) [6:0 exact-match 0.7]": "users is declared as UserController; the reference picks AdminController's list",
+    "+references route GET /users (Sources/App/routes.swift:6) -> method list (Sources/App/Controllers/UserController.swift:4) [6:0 import 0.9]": "users is declared as UserController; the reference picks AdminController's list"
+   },
+   "changed": [],
+   "ordinaryDifferences": [
+    "-references function routes (Sources/App/routes.swift:3) -> function health (Sources/App/routes.swift:14) [5:27 function-ref 0.95]",
+    "-references method boot (Sources/App/Controllers/TodoController.swift:4) -> method index (Sources/App/Controllers/TodoController.swift:8) [5:33 function-ref 0.95]"
+   ]
+  },
+  "rollback": {
+   "equalsInitial": true
+  }
+ }
+}

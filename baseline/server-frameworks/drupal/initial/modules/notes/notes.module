@@ -1,0 +1,15 @@
+<?php
+
+/**
+ * Implements hook_help().
+ */
+function notes_help($route) {
+  return notes_text();
+}
+
+function notes_text() {
+  return '';
+}
+
+function notes_form_alter(&$form) {
+}

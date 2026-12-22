@@ -72,14 +72,14 @@ After building, run `python -B baseline/polyglot.py` with each switch.
 | `--eight` | Kotlin, Swift, Dart, Ruby, PHP, R, Lua and Scala. Each file calls a helper with the same name. These fixtures cover lexical calls, not complete module or receiver inference. |
 | `--loaders` | A typed lazy import, default alias, static open and instance call. Rename and rollback check the provider and caller together. |
 | `--components` | Vue, Svelte, Astro, MyBatis and plain XML. The Svelte and Astro templates call local functions after an emoji. The Vue reference extracts the function but emits no call site for this interpolation. |
-| `--markup` | Razor markup, Liquid, YAML, Twig and properties. Embedded C# blocks defer. The last three formats track files only. Framework extensions remain pending. |
+| `--markup` | Razor markup, Liquid, YAML, Twig and properties. Embedded C# blocks defer. The last three formats track files only. |
 
 The v16 component pass translates embedded script locations to the source
 file while keeping the original block-relative symbol IDs. The two recorded
 template calls have column 6 in UTF-16 units. See baseline/components.json
 for the five-file edit, restart and rollback comparison. Multiple script
-blocks can produce duplicate IDs. Module resolution and framework-specific
-links remain incomplete.
+blocks can produce duplicate IDs. Module resolution
+remains incomplete.
 
 The markup fixture exposes a cross-language false call. The JSX heuristic
 in src/resolution/callback-synthesizer.ts selects a same-name component
@@ -88,6 +88,20 @@ snippet in this fixture. Fresh TypeScript adds that edge, incremental
 TypeScript drops it on edit and rollback, and Rust consistently omits it.
 The probe verifies the full discrepant row. Server ingestion uses distinct
 tag and snippet names to check strict equality.
+
+### Frameworks
+
+Detection uses the source files, not manifests. A framework named only in a
+manifest activates nothing, and a handler that cannot be proven stays unresolved.
+
+| Command | Coverage |
+|---|---|
+| `python baseline/web_frameworks.py --reference dist/bin/codegraph.js` | JavaScript frameworks, including React, React Native, Vue, Svelte, Express and NestJS. |
+| `python baseline/server_frameworks.py` | Spring, Django, Flask, FastAPI, Rails, Laravel, Drupal, ASP.NET, Go routers, GoFrame, Play, Rust web frameworks, Vapor, SwiftUI/UIKit, CICS and Swift/Objective-C bridging. |
+
+Both edit and roll back each fixture. The server script fails on any framework
+difference without a reason in `baseline/server-frameworks/explained.json`, and
+on any reason that no longer applies.
 
 ## Rust and Java
 

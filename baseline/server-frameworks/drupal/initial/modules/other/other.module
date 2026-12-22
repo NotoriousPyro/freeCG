@@ -1,0 +1,7 @@
+<?php
+
+/**
+ * Implements hook_form_alter().
+ */
+function other_form_alter(&$form) {
+}

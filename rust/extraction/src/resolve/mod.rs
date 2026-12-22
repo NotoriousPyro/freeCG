@@ -266,6 +266,7 @@ pub(crate) use pascal::annotate as annotate_pascal;
 mod nix_options;
 mod python;
 mod rustlang;
+mod server;
 mod solidity;
 mod terraform;
 mod typed;
@@ -750,7 +751,7 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
     for node in files
         .values()
         .flat_map(nodes)
-        .filter(|n| n["kind"] != "import" && !web::synthetic(n))
+        .filter(|n| n["kind"] != "import" && !web::synthetic(n) && !server::twin(n))
     {
         let (Some(lang), Some(name)) = (node["language"].as_str(), node["name"].as_str()) else {
             continue;
@@ -926,6 +927,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
     if nix_index.is_some() {
         result.edges.extend(nix_options::edges(files));
     }
+    server::apply(files, &mut result);
     result
 }
 

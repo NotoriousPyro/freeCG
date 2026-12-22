@@ -1,0 +1,9 @@
+# defaults
+shop:
+  page-size: 50
+  cache:
+    user-token: "a:b"
+    ttl: 5
+spring:
+  datasource:
+    password: secret

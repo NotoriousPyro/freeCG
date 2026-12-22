@@ -1,0 +1,4 @@
+notes.alpha:
+  path: '/alpha'
+  defaults:
+    _form: '\Drupal\alpha\Form\SettingsForm'

@@ -50,7 +50,8 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 | Python | 1,069 | 232 | 18 |
 
 - Most missing TypeScript edges are errors in the reference. 8,322 of them link Vitest's `expect` to a Rust method of that name.
-- Real gaps: Rust type references, qualified calls and `self` methods, calls in TypeScript tests, framework routes and synthesized callback edges. Work on all five is under way, checked against rust-analyzer and the TypeScript compiler.
+- Real gaps: Rust type references, qualified calls and `self` methods, calls in TypeScript tests and synthesized callback edges. Work on all of these is under way, checked against rust-analyzer and the TypeScript compiler.
+- Framework routes are done for the JavaScript and server frameworks listed in [the extraction checks](rust/extraction/README.md#frameworks). The table above predates them.
 
 ### Verified differences
 

@@ -14,6 +14,7 @@ mod objc;
 mod pascal;
 mod razor;
 pub mod resolve;
+mod server;
 mod sfc;
 mod solidity;
 mod terraform;

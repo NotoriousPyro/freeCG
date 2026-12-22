@@ -224,6 +224,10 @@ fn ls_files(root: &Path, cancel: &AtomicBool) -> Result<Vec<u8>> {
 /// Shared classification for committed blobs, dirty files and overlay decoding.
 /// Keep this list aligned with the supported subset of src/extraction/grammars.ts.
 pub fn language(path: &str) -> Option<&'static str> {
+    // Play route files; the reference tracks them as YAML.
+    if path == "conf/routes" || path.ends_with("/conf/routes") || path.ends_with(".routes") {
+        return Some("yaml");
+    }
     match Path::new(path)
         .extension()?
         .to_str()?
