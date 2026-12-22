@@ -15,7 +15,8 @@ use std::sync::{atomic::AtomicBool, Arc, Mutex};
 
 /// Generations kept, most recently used last.
 const KEPT: usize = 4;
-type Kept = Vec<(View, Arc<Layer<PgReader>>)>;
+/// With the time of publication: a restored database can reuse a number.
+type Kept = Vec<(View, i64, Arc<Layer<PgReader>>)>;
 static GRAPHS: Mutex<Kept> = Mutex::new(Vec::new());
 
 /// Whether to use snapshots, and to wait for them.
@@ -40,16 +41,18 @@ pub fn edges(
     };
     let layer = {
         let mut kept = GRAPHS.lock().map_err(|_| Error::Conflict)?;
-        let known = kept.iter().position(|(view, _)| view == reader.view());
+        let known = kept
+            .iter()
+            .position(|(view, at, _)| view == reader.view() && *at == reader.published());
         let entry = match known {
             Some(at) => kept.remove(at),
             None => {
                 let base = Arc::new(reader.clone());
                 let layer = Layer::start(base, None, |r, cancel| r.ids(cancel), wait);
-                (reader.view().clone(), layer)
+                (reader.view().clone(), reader.published(), layer)
             }
         };
-        let layer = entry.1.clone();
+        let layer = entry.2.clone();
         kept.push(entry);
         let extra = kept.len().saturating_sub(KEPT);
         kept.drain(..extra);
@@ -69,6 +72,6 @@ pub fn edges(
 /// What serves this view, for measurements.
 pub fn describe(view: &View) -> String {
     let kept = GRAPHS.lock().ok();
-    let layer = kept.and_then(|kept| Some(kept.iter().find(|(v, _)| v == view)?.1.clone()));
+    let layer = kept.and_then(|kept| Some(kept.iter().rfind(|(v, ..)| v == view)?.2.clone()));
     layer.map_or_else(|| "direct".into(), |layer| layer.usage().to_string())
 }

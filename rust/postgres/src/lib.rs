@@ -22,6 +22,7 @@ pub struct PgReader {
     generation: i64,
     /// Since migration 5 a row can belong to several generations.
     ranges: bool,
+    published: i64,
 }
 
 /// Keeps the cause as well: a PostgreSQL error displays only "db error".
@@ -114,35 +115,39 @@ impl PgStore {
         let generation = i64::try_from(view.generation).map_err(|_| Error::WrongView)?;
         let pool = self.0.clone();
         let mut db = pool.get().map_err(storage)?;
-        let version = db
-            .query_one("SELECT max(version) FROM schema_migrations", &[])
+        // One round trip, because every request of a server starts with it.
+        let row = db
+            .query_one(
+                "SELECT (SELECT max(version) FROM schema_migrations),
+                    (SELECT coalesce(published_at,0) FROM generations
+                     WHERE repository = $1 AND generation = $2 AND state = 'published'
+                       AND generation = freecg_visible($1))",
+                &[&view.repository, &generation],
+            )
             .map_err(storage)?;
-        let ranges = match field::<Option<i32>>(&version, 0)? {
+        let ranges = match field::<Option<i32>>(&row, 0)? {
             Some(1..=4) => false,
             Some(5) => true,
             _ => return Err(Error::Unsupported),
         };
-        let visible = db
-            .query_opt(
-                "SELECT 1 FROM generations
-                 WHERE repository = $1 AND generation = $2 AND state = 'published'
-                   AND generation = freecg_visible($1)",
-                &[&view.repository, &generation],
-            )
-            .map_err(storage)?;
-        if visible.is_none() {
-            return Err(Error::WrongView);
-        }
+        let published = field::<Option<i64>>(&row, 1)?.ok_or(Error::WrongView)?;
         Ok(PgReader {
             pool,
             view,
             generation,
             ranges,
+            published,
         })
     }
 }
 
 impl PgReader {
+    /// When this generation was published, in milliseconds since 1970. After a
+    /// restore of the database another one can have the same number.
+    pub fn published(&self) -> i64 {
+        self.published
+    }
+
     fn pinned(&self, alias: &str) -> String {
         queries::pinned(alias, self.ranges)
     }

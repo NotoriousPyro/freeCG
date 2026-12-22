@@ -40,6 +40,13 @@ keeps the snapshots of its four most recent generations. The request
 served a generation. `node rust/postgres/traversal.cjs CHECKOUT OUT.json`
 compares the three.
 
+Answers to `search`, `nodes` and `edges` are kept in memory for the next equal
+request, up to FREECG_ANSWERS_MB megabytes (64, 0 for none). They cannot be out
+of date: the rows of a publication never change, which the database enforces,
+and every request still checks token, grant and that its generation is the
+visible one. The time of publication is part of the key, because a restored
+database can use a number again. Source files are not kept.
+
 For a trusted local launcher, omit --listen and supply FREECG_PRINCIPAL
 and FREECG_GRANTS. The default stdio mode accepts one inner request.
 --session accepts up to 256. Never let untrusted clients set the process
