@@ -20,6 +20,19 @@
 - An edit, commit, branch switch or restart gives the same graph as a new index. 3,840 random steps and 49 steps of this repository's history were compared.
 - 25 comparisons with the TypeScript reference and the PostgreSQL suite pass. Each accepted difference has a written reason.
 
+### Against Tectum
+
+[Tectum](https://github.com/078sky/tectum) 0.1.0 maps TypeScript, JavaScript and Python for agents and checks design rules, which freeCG does not. Its map has calls and no other links. Scored in 16 of the projects above, for calls in the files that Tectum scans:
+
+| | freeCG | Tectum | CodeGraph | SpannerCG |
+| --- | ---: | ---: | ---: | ---: |
+| Python, correct | 99.9% | 99.9% | 98.5% | 81.2% |
+| Python, calls found | 98.3% | 42.3% | 76.5% | 70.0% |
+| TypeScript, correct | 100.0% | 100.0% | 98.2% | 79.3% |
+| TypeScript, calls found | 83.0% | 68.9% | 72.2% | 65.9% |
+
+Correct covers all links that a tool has, so for Tectum it is about calls alone. Between 0.4% and 8% of its TypeScript calls lead to inner functions that could not be matched, depending on the project. In Hono, Tectum finds as many calls as freeCG (72.8% and 72.7%). Tectum's map of VS Code failed, also with 24 GB of memory. Speed is *pending*. [Scripts](../baseline/tectum).
+
 ## Speed and size
 
 Trial numbers: medians of three runs on TypeORM, single runs on VS Code.
