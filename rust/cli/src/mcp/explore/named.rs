@@ -17,7 +17,7 @@ use super::{
     flow::Flow,
     graph::{callable, Graph, Node, Source},
     seeds::precise,
-    text::{regex, space, spelled},
+    text::{opens_question, regex, single, space, spelled},
     CEILING,
 };
 use freecg_contracts::Direction::{Incoming, Outgoing};
@@ -76,7 +76,11 @@ fn words(query: &str, is_file: impl Fn(&str) -> Option<String>) -> Words {
             }
         }
         let name = part.replace('#', ".");
-        if name.len() >= 3 && symbol.is_match(&name) && !out.names.contains(&name) {
+        if name.len() >= 3
+            && symbol.is_match(&name)
+            && !opens_question(query, &name)
+            && !out.names.contains(&name)
+        {
             // `Type::method` also asks about the type.
             let owner = name
                 .rsplit(['.', ':'])
@@ -176,7 +180,9 @@ fn qualified(g: &Graph, name: &str) -> Outcome<Vec<Node>> {
 /// names of the query: their containers, files and directories.
 fn resolve(g: &Graph, query: &str, words: &Words) -> Outcome<Vec<Found>> {
     let tests = words_about_tests(query);
-    let prose = in_prose(query);
+    // A query of one word means that name, however common the word is.
+    let alone = single(query);
+    let prose = !alone && in_prose(query);
     let mut found: Vec<Found> = Vec::new();
     let names = words.names.iter().map(|n| (n, false));
     for (name, owner) in names.chain(words.owners.iter().map(|n| (n, true))) {
@@ -238,7 +244,7 @@ fn resolve(g: &Graph, query: &str, words: &Words) -> Outcome<Vec<Found>> {
     let many = (found.iter().filter(|f| f.nodes.len() > 1)).flat_map(|f| &f.nodes);
     g.warm(many.take(400).map(|n| n.id.as_str()), Incoming)?;
     for f in &mut found {
-        let sure = precise(&f.name) && (spelled(&f.name) || !prose);
+        let sure = alone || precise(&f.name) && (spelled(&f.name) || !prose);
         let mut scored: Vec<(f64, Node)> = Vec::new();
         for n in f.nodes.drain(..) {
             let inside = container(&n).is_some_and(|c| segments.contains(&c));
@@ -584,7 +590,7 @@ pub fn answer(
         .iter()
         .filter(|f| !f.nodes.is_empty() && !f.weak)
         .count()
-        < 2
+        < if single(query) { 1 } else { 2 }
     {
         return Ok(None);
     }
