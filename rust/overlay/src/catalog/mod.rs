@@ -22,8 +22,10 @@ use std::{
 
 mod explore;
 pub mod rank;
+mod words;
 pub use explore::Infix;
 use rank::units;
+pub use words::Topic;
 
 /// A node with its v1 attributes decoded.
 #[derive(Clone, Debug)]
@@ -152,6 +154,8 @@ pub struct Catalog {
     /// Every name with its lowercase UTF-16 units. Read on the first typo.
     names: OnceLock<Vec<(String, Vec<u16>)>>,
     busiest: OnceLock<Vec<(String, usize)>>,
+    /// Words of the changed files.
+    own_words: OnceLock<words::Words>,
 }
 
 impl Catalog {
@@ -167,6 +171,7 @@ impl Catalog {
             files: Vec::new(),
             names: OnceLock::new(),
             busiest: OnceLock::new(),
+            own_words: OnceLock::new(),
         };
         catalog.files = catalog.list_files()?;
         Ok(catalog)

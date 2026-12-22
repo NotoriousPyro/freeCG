@@ -16,10 +16,16 @@ use super::{
     text::{regex, sort, space},
 };
 use freecg_contracts::Direction::Outgoing;
+use freecg_overlay::catalog::Topic;
 use std::{
     cmp::Ordering,
     collections::{HashMap, HashSet},
 };
+
+/// The most that links add to the score of a file. The topic gives up to 1.
+const LINKS: f64 = 0.3;
+/// A file below this share of the best score is not shown.
+const FLOOR: f64 = 0.45;
 
 pub struct Group {
     pub file: String,
@@ -135,7 +141,13 @@ fn signature_types(g: &Graph, graph: &Subgraph, seeds: &Seeds) -> Outcome<Vec<No
     Ok(out)
 }
 
-pub fn rank(g: &Graph, query: &str, graph: &mut Subgraph, seeds: &Seeds) -> Outcome<Ranked> {
+pub fn rank(
+    g: &Graph,
+    query: &str,
+    topic: Option<&Topic>,
+    graph: &mut Subgraph,
+    seeds: &Seeds,
+) -> Outcome<Ranked> {
     let mut out = Ranked {
         entries: graph.roots.iter().chain(&seeds.all).cloned().collect(),
         ..Ranked::default()
@@ -275,6 +287,29 @@ pub fn rank(g: &Graph, query: &str, graph: &mut Subgraph, seeds: &Seeds) -> Outc
         }
     }
     named.extend(rescued);
+    if let Some(topic) = topic {
+        // The words lead. The links lift files that the best symbols use.
+        let score = |i: &usize| {
+            let file = &out.groups[*i].file;
+            topic.score(file) + weight(file) / most.max(f64::MIN_POSITIVE) * LINKS
+        };
+        // Room is better spent on good files than on more files.
+        let floor = order.iter().map(score).fold(0.0, f64::max) * FLOOR;
+        order.retain(|i| {
+            let file = &out.groups[*i].file;
+            named.contains(file) || seeds.types.contains(file) || score(i) >= floor
+        });
+        order.sort_by(|a, b| {
+            let (x, y) = (&out.groups[*a], &out.groups[*b]);
+            (named.contains(&y.file).cmp(&named.contains(&x.file)))
+                .then_with(|| score(b).total_cmp(&score(a)))
+                .then_with(|| generated(&x.file).cmp(&generated(&y.file)))
+                .then_with(|| y.score.cmp(&x.score))
+                .then_with(|| x.file.cmp(&y.file))
+        });
+        out.order = order;
+        return Ok(out);
+    }
     let agreed =
         |file: &String| hits(file) >= 2 && (entries.contains(file) || out.central.contains(file));
     sort(&mut order, |a, b| {

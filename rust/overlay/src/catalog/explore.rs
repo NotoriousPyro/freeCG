@@ -312,16 +312,10 @@ impl Catalog {
                 rows.collect::<rusqlite::Result<_>>().map_err(storage)?
             }
         };
-        let mask = serde_json::to_string(&changed).map_err(storage)?;
-        let mut counts: HashMap<String, usize> = self.snapshot.base.query(|db| {
-            db.prepare(
-                "SELECT n.file_path,count(*) FROM edges e JOIN nodes n ON e.source=n.id
-                JOIN nodes m ON e.target=m.id WHERE n.file_path=m.file_path
-                AND e.source NOT IN (SELECT value FROM json_each(?)) GROUP BY n.file_path",
-            )?
-            .query_map([mask], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect()
-        })?;
+        let mut counts = self
+            .snapshot
+            .base
+            .query(|db| internal(db, &changed.iter().map(String::as_str).collect()))?;
         for batch in changed.chunks(512) {
             let edges = self.reader().edges(batch, Direction::Outgoing, cancel)?;
             let edges: Vec<_> = edges.into_iter().flatten().collect();
@@ -341,6 +335,38 @@ impl Catalog {
         files.truncate(20);
         Ok(self.busiest.get_or_init(|| files))
     }
+}
+
+/// Edges inside each file, apart from those of some sources. SQLite would look
+/// up both ends of every edge on its own, which is slow in large graphs.
+fn internal(db: &Connection, without: &HashSet<&str>) -> rusqlite::Result<HashMap<String, usize>> {
+    let mut paths: Vec<String> = Vec::new();
+    let mut known: HashMap<String, usize> = HashMap::new();
+    let mut home: HashMap<String, usize> = HashMap::new();
+    let mut stmt = db.prepare("SELECT id,file_path FROM nodes")?;
+    let mut rows = stmt.query([])?;
+    while let Some(r) = rows.next()? {
+        let path = r.get_ref(1)?.as_str()?;
+        let file = known.get(path).copied().unwrap_or_else(|| {
+            known.insert(path.into(), paths.len());
+            paths.push(path.into());
+            paths.len() - 1
+        });
+        home.insert(r.get(0)?, file);
+    }
+    let mut counts = vec![0; paths.len()];
+    let mut stmt = db.prepare("SELECT source,target FROM edges")?;
+    let mut rows = stmt.query([])?;
+    while let Some(r) = rows.next()? {
+        let (source, target) = (r.get_ref(0)?.as_str()?, r.get_ref(1)?.as_str()?);
+        if let (Some(a), Some(b)) = (home.get(source), home.get(target)) {
+            if a == b && !without.contains(source) {
+                counts[*a] += 1;
+            }
+        }
+    }
+    let counted = paths.into_iter().zip(counts);
+    Ok(counted.filter(|(_, count)| *count > 0).collect())
 }
 
 #[cfg(test)]

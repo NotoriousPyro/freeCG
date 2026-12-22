@@ -6,8 +6,10 @@
 // https://opensource.org/licenses/MIT.
 
 //! `explore`: the source that answers a question, in one call. Ported from
-//! handleExplore of src/mcp/tools.ts. The stages follow the reference, so that
-//! an equal graph gives equal text.
+//! handleExplore of src/mcp/tools.ts. A query that lists symbols follows the
+//! reference, so that an equal graph gives equal text. For any other query the
+//! words that a file shares with it lead, see `Catalog::topic`. The questions
+//! of baseline/explore-eval measure that.
 mod blast;
 mod boundaries;
 mod budget;
@@ -142,7 +144,12 @@ fn cut(text: String, most: usize) -> String {
 pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
     let query = text::normalize(string(args, "query")?);
     let g = &Graph::new(catalog, read, cancel);
-    let mut graph = context::relevant(g, &query)?;
+    let topic = match text::lists_symbols(&query) {
+        true => None,
+        false => Some(g.catalog.topic(&query, cancel)?),
+    };
+    let topic = topic.as_ref().filter(|t| !t.files.is_empty());
+    let mut graph = context::relevant(g, &query, topic)?;
     g.phase("context");
     if graph.nodes.len() == 0 {
         return Ok(format!("No relevant code found for \"{query}\""));
@@ -153,11 +160,11 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
     let most = most.map_or(budget.files, |n| n.clamp(1.0, 20.0).ceil() as usize);
 
     let glue = &glue(g, &mut graph)?;
-    let seeds = seeds::seed(g, &query, &mut graph)?;
-    let ranked = &rank::rank(g, &query, &mut graph, &seeds)?;
+    let seeds = seeds::seed(g, &query, topic, &mut graph)?;
+    let ranked = &rank::rank(g, &query, topic, &mut graph, &seeds)?;
     g.phase("rank");
     let graph = &graph;
-    let flow = &flow::build(g, &query)?;
+    let flow = &flow::build(g, &query, topic)?;
     g.phase("flow");
     let files = Files {
         g,
@@ -206,10 +213,16 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
         }
         let source = &*g.source(&group.file)?;
         let left = budget.total.saturating_sub(size + 200);
+        // The best file may take more, since the answer is most likely there.
+        let (whole_most, limit) = match topic {
+            None => (budget.per_file * 3, budget.per_file),
+            Some(_) if shown.is_empty() => (budget.per_file, budget.per_file * 2),
+            Some(_) => (budget.per_file, budget.per_file / 2),
+        };
         let (lines_most, units_most) = if ranked.central.contains(&group.file) {
             (280, left.min(budget.per_file * 3 / 2))
         } else {
-            (220, budget.per_file * 3)
+            (220, whole_most)
         };
         let (section, cost) = if let Some(section) = files.focused(nodes, source)? {
             (section, 120)
@@ -218,7 +231,9 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
             let section = if whole {
                 files.whole(nodes, source)
             } else {
-                let Some((section, more)) = files.parts(&group.file, nodes, source, left)? else {
+                let Some((section, more)) =
+                    files.parts(&group.file, nodes, source, left, limit, topic.is_some())?
+                else {
                     continue;
                 };
                 trimmed |= more;

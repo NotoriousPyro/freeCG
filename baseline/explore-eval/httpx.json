@@ -1,0 +1,109 @@
+{
+ "repository": "httpx",
+ "url": "https://github.com/encode/httpx",
+ "commit": "26d48e0634e6ee9cdc0533996db289ce4b430177",
+ "languages": [
+  "python"
+ ],
+ "split": "held-out",
+ "questions": [
+  {
+   "id": "httpx-01",
+   "style": "how",
+   "question": "how does the client follow redirects and when does it drop the authorization header",
+   "expected": [
+    "httpx/_client.py"
+   ]
+  },
+  {
+   "id": "httpx-02",
+   "style": "how",
+   "question": "how is digest authentication computed from the server challenge",
+   "expected": [
+    "httpx/_auth.py"
+   ]
+  },
+  {
+   "id": "httpx-03",
+   "style": "where",
+   "question": "where are proxy settings taken from environment variables and matched against a url",
+   "expected": [
+    "httpx/_utils.py",
+    "httpx/_client.py"
+   ]
+  },
+  {
+   "id": "httpx-04",
+   "style": "why",
+   "question": "which text encoding is used to decode a response body when the server sends no charset",
+   "expected": [
+    "httpx/_models.py"
+   ],
+   "also": [
+    "httpx/_decoders.py",
+    "httpx/_client.py"
+   ]
+  },
+  {
+   "id": "httpx-05",
+   "style": "how",
+   "question": "how are uploaded files streamed as multipart form data and how is the content length known",
+   "expected": [
+    "httpx/_multipart.py"
+   ],
+   "also": [
+    "httpx/_content.py"
+   ]
+  },
+  {
+   "id": "httpx-06",
+   "style": "bug",
+   "question": "special characters in a url path get escaped twice, where is percent encoding done",
+   "expected": [
+    "httpx/_urlparse.py"
+   ],
+   "also": [
+    "httpx/_urls.py"
+   ]
+  },
+  {
+   "id": "httpx-07",
+   "style": "mixed",
+   "question": "HTTPTransport map_httpcore_exceptions, how do low level network errors become httpx exceptions",
+   "expected": [
+    "httpx/_transports/default.py",
+    "httpx/_exceptions.py"
+   ]
+  },
+  {
+   "id": "httpx-08",
+   "style": "how",
+   "question": "how can I call a wsgi or asgi app directly without opening a socket",
+   "expected": [
+    "httpx/_transports/wsgi.py",
+    "httpx/_transports/asgi.py"
+   ]
+  },
+  {
+   "id": "httpx-09",
+   "style": "names",
+   "question": "GZipDecoder BrotliDecoder MultiDecoder LineDecoder iter_lines",
+   "expected": [
+    "httpx/_decoders.py",
+    "httpx/_models.py"
+   ]
+  },
+  {
+   "id": "httpx-10",
+   "style": "how",
+   "question": "how do connect, read, write and pool timeouts get from the client settings to the transport",
+   "expected": [
+    "httpx/_config.py",
+    "httpx/_client.py"
+   ],
+   "also": [
+    "httpx/_transports/default.py"
+   ]
+  }
+ ]
+}

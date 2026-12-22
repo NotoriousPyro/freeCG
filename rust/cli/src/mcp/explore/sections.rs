@@ -27,6 +27,8 @@ const PADDING: u32 = 3;
 /// A longer method on the path is cut to the lines around its next call.
 const LONG: u32 = 200;
 const WINDOW: u32 = 28;
+/// The least importance of an entry point, a named symbol or its neighbour.
+const KEY: u32 = 3;
 
 pub struct Section {
     /// Text after the path in the heading.
@@ -66,6 +68,7 @@ fn heading(names: &[String], most: usize) -> String {
     }
 }
 
+#[derive(Clone)]
 struct Range {
     start: u32,
     end: u32,
@@ -105,6 +108,35 @@ impl Cluster {
         let first = self.start.saturating_sub(PADDING).max(1);
         numbered(source.cut(first, self.end + PADDING), first)
     }
+}
+
+/// Joining close symbols can join most of a file. Rebuild such a group from the
+/// symbols that matter, without what only surrounds or refers to them.
+fn divide(ranges: &[Range], large: impl Fn(&Cluster) -> bool, gap: u32) -> Vec<Cluster> {
+    let mut out = Vec::new();
+    for c in cluster(ranges.to_vec(), gap) {
+        if c.spine || !large(&c) {
+            out.push(c);
+            continue;
+        }
+        let inside: Vec<&Range> = (ranges.iter())
+            .filter(|r| r.start >= c.start && r.end <= c.end && r.importance >= KEY)
+            .collect();
+        let kept: Vec<Range> = (inside.iter())
+            .filter(|r| {
+                let around = |o: &&&Range| o.start > r.start && o.end <= r.end;
+                let alone = cluster(vec![(**r).clone()], 0).remove(0);
+                !(large(&alone) && inside.iter().any(|o| around(&o)))
+            })
+            .map(|r| (*r).clone())
+            .collect();
+        if kept.is_empty() {
+            out.push(c);
+        } else {
+            out.extend(cluster(kept, 0));
+        }
+    }
+    out
 }
 
 fn cluster(ranges: Vec<Range>, gap: u32) -> Vec<Cluster> {
@@ -354,8 +386,16 @@ impl Files<'_> {
         nodes: &[Node],
         source: &Source,
         left: usize,
+        limit: usize,
+        divided: bool,
     ) -> Outcome<Option<(Section, bool)>> {
-        let clusters = cluster(self.ranges(file, nodes, source)?, self.budget.gap);
+        let budget = limit.min(left);
+        let large = |c: &Cluster| units(&c.text(source)) > budget;
+        let ranges = self.ranges(file, nodes, source)?;
+        let clusters = match divided {
+            true => divide(&ranges, large, self.budget.gap),
+            false => cluster(ranges, self.budget.gap),
+        };
         if clusters.is_empty() {
             return Ok(None);
         }
@@ -369,13 +409,18 @@ impl Files<'_> {
                 .then(b.score.cmp(&a.score))
                 .then(a.span().cmp(&b.span()))
         });
-        let budget = self.budget.per_file.min(left);
         // The call path may take more, since it is the answer.
         let ceiling = (self.budget.per_file * 5 / 2).min(left);
         let mut chosen: HashMap<usize, String> = HashMap::new();
         let mut size = 0;
         for i in order {
-            let text = clusters[i].text(source);
+            let mut text = clusters[i].text(source);
+            if divided && chosen.is_empty() && !clusters[i].spine && units(&text) > limit {
+                // One long symbol. Its start says the most.
+                let kept = tools::prefix(&text, limit);
+                let end = kept.rfind('\n').unwrap_or(kept.len());
+                text.truncate(end);
+            }
             let gap = if chosen.is_empty() { 0 } else { units(GAP) };
             let more = units(&text) + gap;
             let limit = if clusters[i].spine {
@@ -437,6 +482,24 @@ mod tests {
         );
         let spans: Vec<_> = found.iter().map(|c| (c.start, c.end, c.score)).collect();
         assert_eq!(spans, [(1, 13, 3), (30, 31, 1)]);
+    }
+
+    #[test]
+    fn divides_a_large_group_into_its_key_symbols() {
+        let mut ranges = vec![range(1, 90), range(5, 20), range(22, 23), range(40, 60)];
+        for i in [0, 1, 3] {
+            ranges[i].importance = KEY;
+        }
+        let spans = |large: u32| -> Vec<_> {
+            (divide(&ranges, |c| c.span() > large, 7).iter())
+                .map(|c| (c.start, c.end))
+                .collect()
+        };
+        assert_eq!(spans(90), [(1, 90)]);
+        assert_eq!(spans(50), [(5, 20), (40, 60)]);
+        // Without a key symbol the group stays whole.
+        let plain = vec![range(1, 50), range(2, 9)];
+        assert_eq!(divide(&plain, |_| true, 7).len(), 1);
     }
 
     #[test]

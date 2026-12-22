@@ -9,13 +9,29 @@
 use super::{
     super::tools::Outcome,
     graph::{callable, Graph, Node, Subgraph},
-    text::{regex, tokens},
+    text::{regex, spelled, tokens},
 };
 use freecg_contracts::Direction::Incoming;
+use freecg_overlay::catalog::Topic;
 use std::{
     cmp::Reverse,
     collections::{HashMap, HashSet},
 };
+
+/// The least score of a file where an English word can mean a symbol.
+pub const ON_TOPIC: f64 = 0.5;
+
+/// Whether a word is more than an English word.
+pub fn precise(token: &str) -> bool {
+    spelled(token) || token.starts_with(|c: char| c.is_ascii_uppercase())
+}
+
+fn defines(n: &Node) -> bool {
+    matches!(
+        n.kind.as_str(),
+        "class" | "struct" | "interface" | "trait" | "protocol" | "enum" | "type_alias"
+    )
+}
 
 #[derive(Default)]
 pub struct Seeds {
@@ -23,6 +39,8 @@ pub struct Seeds {
     /// Those whose file sorts first, in query order. A minor namesake is a
     /// seed but does not get this rank.
     pub first: Vec<String>,
+    /// Files that define a type which the query names.
+    pub types: HashSet<String>,
 }
 
 fn length(n: &Node) -> u32 {
@@ -56,7 +74,7 @@ fn test_path(path: &str) -> bool {
     .is_match(path)
 }
 
-pub fn seed(g: &Graph, query: &str, graph: &mut Subgraph) -> Outcome<Seeds> {
+pub fn seed(g: &Graph, query: &str, topic: Option<&Topic>, graph: &mut Subgraph) -> Outcome<Seeds> {
     let mut out = Seeds::default();
     let tokens = tokens(query);
     // A type in the query tells which of many overloads is meant.
@@ -75,17 +93,30 @@ pub fn seed(g: &Graph, query: &str, graph: &mut Subgraph) -> Outcome<Seeds> {
         } else {
             g.named(token)?
         };
-        found.retain(|n| callable(&n.kind) && !test_path(&n.file));
-        found.sort_by_key(|n| (Reverse(length(n) > 1), Reverse(length(n))));
+        found.retain(|n| !test_path(&n.file));
+        let shapes: Vec<Node> = found.iter().filter(|n| defines(n)).cloned().collect();
+        found.retain(|n| callable(&n.kind));
+        // Many namesakes would mean nothing.
+        if topic.is_some() && precise(token) && found.is_empty() && shapes.len() <= 3 {
+            for n in shapes {
+                graph.nodes.insert(&n);
+                out.all.insert(n.id.clone());
+                out.types.insert(n.file.clone());
+            }
+        }
+        let on_topic = |n: &Node| topic.is_some_and(|t| t.score(&n.file) >= ON_TOPIC);
+        found.sort_by_key(|n| {
+            let length = length(n);
+            (Reverse(on_topic(n)), Reverse(length > 1), Reverse(length))
+        });
         let camel = regex!("[a-z][A-Z]").is_match(token);
         if found.is_empty() && !qualified && camel {
             found = around(g, token)?;
         }
-        let precise = qualified
-            || camel
-            || token.contains(['_', '$'])
-            || token.starts_with(|c: char| c.is_ascii_uppercase());
-        if !precise && !found.is_empty() {
+        let precise = precise(token) || token.contains('/');
+        if !precise && topic.is_some() {
+            found.retain(on_topic);
+        } else if !precise && !found.is_empty() {
             // A plain English word counts only where the file also defines
             // another word of the query.
             let files: HashSet<&str> = found.iter().map(|n| n.file.as_str()).collect();
@@ -134,7 +165,8 @@ pub fn seed(g: &Graph, query: &str, graph: &mut Subgraph) -> Outcome<Seeds> {
             graph.nodes.insert(n);
             out.all.insert(n.id.clone());
         }
-        for n in first {
+        // The topic orders files better than an English word does.
+        for n in first.into_iter().filter(|_| precise || topic.is_none()) {
             if !out.first.contains(&n.id) {
                 out.first.push(n.id.clone());
             }

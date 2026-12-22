@@ -1,0 +1,112 @@
+{
+ "repository": "gson",
+ "url": "https://github.com/google/gson",
+ "commit": "29e3d1d2cc0ce4175378e511a87f538561625515",
+ "languages": [
+  "java"
+ ],
+ "split": "held-out",
+ "questions": [
+  {
+   "id": "gson-01",
+   "style": "how",
+   "question": "how does gson create an object when the class has no default constructor",
+   "expected": [
+    "gson/src/main/java/com/google/gson/internal/ConstructorConstructor.java",
+    "gson/src/main/java/com/google/gson/internal/UnsafeAllocator.java"
+   ]
+  },
+  {
+   "id": "gson-02",
+   "style": "how",
+   "question": "how are java records read and written with reflection",
+   "expected": [
+    "gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java",
+    "gson/src/main/java/com/google/gson/internal/reflect/ReflectionHelper.java"
+   ]
+  },
+  {
+   "id": "gson-03",
+   "style": "where",
+   "question": "where is the decision made to skip a field, transient modifiers, version annotations and expose",
+   "expected": [
+    "gson/src/main/java/com/google/gson/internal/Excluder.java"
+   ],
+   "also": [
+    "gson/src/main/java/com/google/gson/GsonBuilder.java",
+    "gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java"
+   ]
+  },
+  {
+   "id": "gson-04",
+   "style": "bug",
+   "question": "stack overflow or endless recursion when looking up an adapter for a type that refers to itself, how is that avoided",
+   "expected": [
+    "gson/src/main/java/com/google/gson/Gson.java"
+   ]
+  },
+  {
+   "id": "gson-05",
+   "style": "mixed",
+   "question": "JsonReader lenient parsing of unquoted names and comments, what does strictness change",
+   "expected": [
+    "gson/src/main/java/com/google/gson/stream/JsonReader.java"
+   ],
+   "also": [
+    "gson/src/main/java/com/google/gson/Strictness.java"
+   ]
+  },
+  {
+   "id": "gson-06",
+   "style": "why",
+   "question": "why do numbers in a Map<String, Object> come out as doubles and how can that be changed",
+   "expected": [
+    "gson/src/main/java/com/google/gson/internal/bind/ObjectTypeAdapter.java",
+    "gson/src/main/java/com/google/gson/ToNumberPolicy.java"
+   ],
+   "also": [
+    "gson/src/main/java/com/google/gson/ToNumberStrategy.java",
+    "gson/src/main/java/com/google/gson/GsonBuilder.java"
+   ]
+  },
+  {
+   "id": "gson-07",
+   "style": "names",
+   "question": "LinkedTreeMap findByObject rebalance removeInternal",
+   "expected": [
+    "gson/src/main/java/com/google/gson/internal/LinkedTreeMap.java"
+   ]
+  },
+  {
+   "id": "gson-08",
+   "style": "how",
+   "question": "how does a map with complex keys get serialized as an array of pairs",
+   "expected": [
+    "gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java"
+   ],
+   "also": [
+    "gson/src/main/java/com/google/gson/GsonBuilder.java"
+   ]
+  },
+  {
+   "id": "gson-09",
+   "style": "how",
+   "question": "how to serialize subclasses with a type label so they can be read back polymorphically",
+   "expected": [
+    "extras/src/main/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactory.java"
+   ]
+  },
+  {
+   "id": "gson-10",
+   "style": "bug",
+   "question": "date strings fail to parse on some java versions, where are default date formats chosen",
+   "expected": [
+    "gson/src/main/java/com/google/gson/internal/bind/DefaultDateTypeAdapter.java",
+    "gson/src/main/java/com/google/gson/internal/PreJava9DateFormatProvider.java"
+   ],
+   "also": [
+    "gson/src/main/java/com/google/gson/internal/bind/util/ISO8601Utils.java"
+   ]
+  }
+ ]
+}

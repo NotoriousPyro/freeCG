@@ -1,0 +1,110 @@
+{
+ "repository": "flask",
+ "url": "https://github.com/pallets/flask",
+ "commit": "ab8149664182b662453a563161aa89013c806dc9",
+ "languages": [
+  "python"
+ ],
+ "split": "tuning",
+ "questions": [
+  {
+   "id": "flask-01",
+   "style": "how",
+   "question": "how is the session cookie signed, loaded and saved again at the end of a request",
+   "expected": [
+    "src/flask/sessions.py"
+   ],
+   "also": [
+    "src/flask/app.py",
+    "src/flask/ctx.py"
+   ]
+  },
+  {
+   "id": "flask-02",
+   "style": "how",
+   "question": "how does the flask command find the application to run",
+   "expected": [
+    "src/flask/cli.py"
+   ]
+  },
+  {
+   "id": "flask-03",
+   "style": "where",
+   "question": "which error handler is used when a blueprint and the app both register one for the same exception",
+   "expected": [
+    "src/flask/sansio/app.py"
+   ],
+   "also": [
+    "src/flask/app.py",
+    "src/flask/sansio/scaffold.py",
+    "src/flask/sansio/blueprints.py"
+   ]
+  },
+  {
+   "id": "flask-04",
+   "style": "bug",
+   "question": "getting working outside of request context, how are the contexts pushed and popped",
+   "expected": [
+    "src/flask/ctx.py",
+    "src/flask/globals.py"
+   ],
+   "also": [
+    "src/flask/app.py"
+   ]
+  },
+  {
+   "id": "flask-05",
+   "style": "how",
+   "question": "how can settings be read from environment variables with a prefix",
+   "expected": [
+    "src/flask/config.py"
+   ]
+  },
+  {
+   "id": "flask-06",
+   "style": "how",
+   "question": "how does registering a nested blueprint change its url prefix and endpoint names",
+   "expected": [
+    "src/flask/sansio/blueprints.py"
+   ]
+  },
+  {
+   "id": "flask-07",
+   "style": "why",
+   "question": "why does the template loader look in the blueprint folder as well, and how can I debug which template was picked",
+   "expected": [
+    "src/flask/templating.py"
+   ],
+   "also": [
+    "src/flask/debughelpers.py"
+   ]
+  },
+  {
+   "id": "flask-08",
+   "style": "mixed",
+   "question": "async views, how does ensure_sync run a coroutine",
+   "expected": [
+    "src/flask/app.py"
+   ]
+  },
+  {
+   "id": "flask-09",
+   "style": "names",
+   "question": "TaggedJSONSerializer JSONTag TagTuple untag",
+   "expected": [
+    "src/flask/json/tag.py"
+   ]
+  },
+  {
+   "id": "flask-10",
+   "style": "what",
+   "question": "what happens between the wsgi server calling the app and the response, before and after request functions",
+   "expected": [
+    "src/flask/app.py"
+   ],
+   "also": [
+    "src/flask/ctx.py"
+   ]
+  }
+ ]
+}
