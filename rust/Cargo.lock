@@ -362,6 +362,7 @@ version = "0.1.0"
 dependencies = [
  "base64",
  "freecg-contracts",
+ "freecg-csr",
  "freecg-overlay",
  "freecg-postgres",
  "freecg-sync",

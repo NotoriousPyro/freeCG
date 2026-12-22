@@ -6,9 +6,9 @@
 
 //! Single trusted CI job. No request-supplied filesystem paths or database settings.
 use freecg_contracts::View;
-use freecg_overlay::checkout::{bootstrap, bootstrap_scip, ScipIndex};
+use freecg_overlay::checkout::{self, bootstrap_scip, bootstrap_with, Extractor, ScipIndex};
 use freecg_postgres::import::publish_native;
-use freecg_worktrees::{discover, Status};
+use freecg_worktrees::{discover, inventory::Project, Status};
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -95,10 +95,20 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             )
         }
     };
-    let scope = index
-        .as_ref()
-        .map(ScipIndex::config)
-        .unwrap_or_else(|| json!({"kernel":freecg_contracts::NATIVE_SCOPE}));
+    // The same graph as `freecg index` makes of a clean checkout. Compiler
+    // artifacts need the strict extractor and no project settings.
+    let git = discover(&source.checkout, &serde_json::Value::Null).map_err(|_| "source")?;
+    let (extractor, project) = match index {
+        Some(_) => (Extractor::Native, Project::default()),
+        None => (
+            Extractor::Recovering,
+            Project::committed(&git).map_err(|_| "source")?,
+        ),
+    };
+    let scope = match &index {
+        Some(index) => index.config(),
+        None => checkout::config(&extractor, &project),
+    };
     let authorized = || {
         fs::read(&config).is_ok_and(|now| now == bytes)
             && discover(&source.checkout, &scope).is_ok_and(|git| {
@@ -116,7 +126,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .join(format!("{}-{}.db", job.commit, std::process::id()));
     let (pin, parsed) = match &index {
         Some(index) => bootstrap_scip(&source.cache, &source.checkout, &backup, index, &cancel),
-        None => bootstrap(&source.cache, &source.checkout, &backup, &scope, &cancel),
+        None => bootstrap_with(
+            &source.cache,
+            &source.checkout,
+            &backup,
+            &scope,
+            &cancel,
+            &extractor,
+            &project,
+        ),
     }
     .map_err(|_| "index")?;
     if pin.key.commit != job.commit || !authorized() {
@@ -132,7 +150,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         if git.head != job.commit {
             return Err("wrong revision".into());
         }
-        freecg_worktrees::inventory::committed(&git, &Default::default(), &cancel, |path, raw| {
+        freecg_worktrees::inventory::committed(&git, &project, &cancel, |path, raw| {
             use freecg_contracts::Error;
             use std::io::Write;
             if raw.len() > 131072 {

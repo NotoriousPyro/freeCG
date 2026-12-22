@@ -225,7 +225,7 @@ fn changing_checkout(traversal: &str) {
         assert!(!status.contains("Traversal"), "{status}");
     } else {
         assert!(status.contains("csr, snapshot built in"), "{status}");
-        assert!(status.contains(" 0 from SQLite"), "{status}");
+        assert!(status.contains(" 0 from the store"), "{status}");
         assert!(!status.contains("; 0 reads"), "{status}");
     }
 

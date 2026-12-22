@@ -6,6 +6,7 @@
 
 mod network;
 mod transfer;
+mod traversal;
 use freecg_contracts::{Direction, Reader, Search, View};
 use freecg_postgres::PgStore;
 use freecg_server::policy::{Access, Grant, Limits, Policy, Principal};
@@ -50,6 +51,11 @@ enum Request {
         repository: String,
         generation: u64,
         ids: Vec<String>,
+    },
+    /// Which backend serves edges of this view.
+    Traversal {
+        repository: String,
+        generation: u64,
     },
 }
 
@@ -155,6 +161,18 @@ fn serve(
                     .map(|v| json!({"repository":v.repository,"generation":v.generation}))
                     .collect::<Vec<_>>(),
             )?
+        }
+        Request::Traversal {
+            repository,
+            generation,
+        } => {
+            conn.authorize(repository, Access::Graph)
+                .map_err(|_| "denied")?;
+            let view = View {
+                repository: repository.clone(),
+                generation: *generation,
+            };
+            json!({ "traversal": traversal::describe(&view) }).to_string()
         }
         Request::Source {
             repository,
@@ -265,8 +283,7 @@ fn serve(
                     } else {
                         Direction::Outgoing
                     };
-                    let slots = reader
-                        .bounded_edges(&ids, direction, &cancel, 256)
+                    let slots = traversal::edges(&reader, &ids, direction, &cancel, 256)
                         .map_err(|_| "edges")?;
                     edge_count = Some(slots.iter().map(Vec::len).sum());
                     slots.into_iter().map(|slot|serde_json::Value::Array(

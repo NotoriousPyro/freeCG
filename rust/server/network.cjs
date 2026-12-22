@@ -12,7 +12,7 @@ const path = require("node:path");
 const {createInterface} = require("node:readline");
 
 const digest = value => createHash("sha256").update(value).digest("hex");
-module.exports = async (work, reader, config) => {
+const check = async (work, reader, config, traversal) => {
     const grants=path.join(work,"tcp-grants.json");
     const identities=path.join(work,"tcp-tokens.json");
     const [token,otherToken]=[0,1].map(()=>randomBytes(32).toString("hex"));
@@ -20,7 +20,7 @@ module.exports = async (work, reader, config) => {
     fs.writeFileSync(identities, JSON.stringify({[digest(token)]:"reader",[digest(otherToken)]:"other"}));
     const server=spawn(path.resolve("rust/target/release/freecg-server.exe"),["--listen","0"],{
         windowsHide:true,stdio:["ignore","pipe","inherit"],
-        env:{...process.env,FREECG_GRANTS:grants,FREECG_TOKENS:identities,
+        env:{...process.env,FREECG_TRAVERSAL:traversal,FREECG_GRANTS:grants,FREECG_TOKENS:identities,
             FREECG_DATABASE:"host=127.0.0.1 user=freecg_reader dbname=postgres port="+reader.port+" password="+reader.password}
     });
     const closed=once(server,"close");
@@ -31,7 +31,7 @@ module.exports = async (work, reader, config) => {
         const port=Number(line);
         // Before sync, which rewrites the grants.
         await require("../cli/tests/network/index.cjs")({port,token,otherToken});
-        if(process.argv.includes("--sync")) {
+        if(traversal==="direct"&&process.argv.includes("--sync")) {
             const saved=fs.readFileSync(grants);
             try {await require("../sync/test.cjs")({work,port,token,grants,config});}
             finally {fs.writeFileSync(grants,saved);}
@@ -40,8 +40,8 @@ module.exports = async (work, reader, config) => {
             port,token,otherToken,
             revoke:()=>fs.writeFileSync(identities,JSON.stringify({[digest(otherToken)]:"other"})),
             report:data=>{
-                console.log("PASS authenticated load",JSON.stringify({...data,milliseconds:undefined}));
-                if(process.argv.includes("--network-report")){
+                console.log("PASS authenticated load",traversal,JSON.stringify({...data,milliseconds:undefined}));
+                if(traversal==="direct"&&process.argv.includes("--network-report")){
                     fs.writeFileSync("baseline/network.json",JSON.stringify(data,null,2)+"\n");
                 }
             }
@@ -52,4 +52,8 @@ module.exports = async (work, reader, config) => {
         if (server.exitCode===null) server.kill();
         await closed;
     }
+};
+
+module.exports = async (...args) => {
+    for (const traversal of ["direct","csr","csr-wait"]) await check(...args,traversal);
 };

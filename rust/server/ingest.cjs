@@ -201,5 +201,31 @@ module.exports = async (work,config,client) => {
     }
     assert.deepEqual(fs.readdirSync(bodies).sort(),[...expectedBodies].sort());
     assert.equal((await client.query("SELECT count(*)::int AS n FROM files WHERE repository='project' AND path='private.ts'")).rows[0].n,0);
+    // A file with an error and project settings, as in most real repositories.
+    const imperfect=directory("imperfect");
+    const inside=(...args)=>run(imperfect,"git",...args);
+    inside("init","-q","-b","main");
+    inside("config","user.name","Codex");
+    inside("config","user.email","codex@openai.com");
+    fs.writeFileSync(path.join(imperfect,"good.ts"),"export function good(){}\n");
+    fs.writeFileSync(path.join(imperfect,"bad.ts"),"export function kept(){ good() }\nexport function broken( {\n");
+    fs.writeFileSync(path.join(imperfect,"skipped.ts"),"export function skipped(){}\n");
+    fs.writeFileSync(path.join(imperfect,"freecg.json"),'{"exclude":["skipped.ts"]}');
+    inside("add",".");
+    inside("commit","-qm","imperfect");
+    const commit=inside("rev-parse","HEAD");
+    const approved=fs.readFileSync(sources);
+    fs.writeFileSync(sources,JSON.stringify({imperfect:{checkout:imperfect,cache,scratch,publisher_sha256,commit,expected:0,generation:1}}));
+    publish({repository:"imperfect",token,commit,expected:0,generation:1});
+    const {rows}=await client.query("SELECT path,errors IS NOT NULL AS bad FROM files WHERE repository='imperfect' ORDER BY path");
+    assert.deepEqual(rows,[{path:"bad.ts",bad:true},{path:"good.ts",bad:false}]);
+    assert.equal((await client.query("SELECT count(*)::int AS n FROM nodes WHERE repository='imperfect' AND name='kept'")).rows[0].n,1);
+    // A later version of the extractor must be able to publish the next one.
+    await client.query("ALTER TABLE publication_receipts DISABLE TRIGGER USER");
+    await client.query("UPDATE publication_receipts SET receipt=replace(receipt::text,'local-recovery-source-v','local-recovery-source-v1') WHERE repository='imperfect'");
+    await client.query("ALTER TABLE publication_receipts ENABLE TRIGGER USER");
+    fs.writeFileSync(sources,JSON.stringify({imperfect:{checkout:imperfect,cache,scratch,publisher_sha256,commit,expected:1,generation:2}}));
+    assert.equal(publish({repository:"imperfect",token,commit,expected:1,generation:2}).replay,false);
+    fs.writeFileSync(sources,approved);
     console.log("PASS approved Git ingestion, incremental replay, dirty file isolation and fresh TS parity");
 };

@@ -518,7 +518,7 @@ impl Checkout {
         let name = format!("csr-{}.bin", hash(key(self.base.view())));
         self.csr = Some(Layer::start(
             self.base.clone(),
-            self.root.join(name),
+            Some(self.root.join(name)),
             |base, cancel| base.ids(cancel),
             wait,
         ));
