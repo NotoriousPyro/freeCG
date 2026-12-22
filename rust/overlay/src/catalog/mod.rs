@@ -10,10 +10,12 @@ use serde::Deserialize;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     path::Path,
-    sync::{atomic::AtomicBool, Mutex},
+    sync::{atomic::AtomicBool, Mutex, OnceLock},
 };
 
+mod explore;
 pub mod rank;
+pub use explore::Infix;
 use rank::units;
 
 /// A node with its v1 attributes decoded.
@@ -140,6 +142,9 @@ pub struct Catalog {
     private: Option<Private>,
     projects: HashSet<String>,
     files: Vec<FileInfo>,
+    /// Every name with its lowercase UTF-16 units. Read on the first typo.
+    names: OnceLock<Vec<(String, Vec<u16>)>>,
+    busiest: OnceLock<Vec<(String, usize)>>,
 }
 
 impl Catalog {
@@ -153,6 +158,8 @@ impl Catalog {
             snapshot,
             private,
             files: Vec::new(),
+            names: OnceLock::new(),
+            busiest: OnceLock::new(),
         };
         catalog.files = catalog.list_files()?;
         Ok(catalog)
@@ -377,6 +384,17 @@ impl Catalog {
     }
 
     pub fn search(&self, query: &str, limit: usize, filter: &Filter) -> Result<Vec<(Symbol, f64)>> {
+        self.search_with(query, limit, filter, true)
+    }
+
+    /// `broad` allows the substring and typo scans when no word matches.
+    fn search_with(
+        &self,
+        query: &str,
+        limit: usize,
+        filter: &Filter,
+        broad: bool,
+    ) -> Result<Vec<(Symbol, f64)>> {
         let parsed = rank::parse(query);
         let mut filter = filter.clone();
         filter.kinds.extend(parsed.kinds.iter().cloned());
@@ -399,6 +417,9 @@ impl Catalog {
         } else {
             self.full_text(text, (limit * 5).max(100), &filter)?
         };
+        if rows.is_empty() && !broad && !words(text).is_empty() && !operator(text) {
+            return Ok(rows);
+        }
         if rows.is_empty() && units(text) >= 2 {
             rows = self.rows(
                 &Query {
@@ -445,9 +466,10 @@ impl Catalog {
             }
         }
         let scoring = if text.is_empty() { query } else { text };
+        let paths = rank::Paths::new(scoring, &self.projects);
         for (n, score) in &mut rows {
             *score += rank::kind_bonus(&n.kind)
-                + rank::path_bonus(&n.file, scoring, &self.projects)
+                + paths.score(&n.file)
                 + rank::name_bonus(&n.name, scoring);
         }
         rows.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -465,12 +487,7 @@ impl Catalog {
             .replace("::", " ")
             .replace(['\'', '"', '*', '(', ')', ':', '^'], "")
             .split_whitespace()
-            .filter(|t| {
-                !matches!(
-                    t.to_ascii_uppercase().as_str(),
-                    "AND" | "OR" | "NOT" | "NEAR"
-                )
-            })
+            .filter(|t| !operator(t))
             .map(str::to_owned)
             .collect();
         if terms.is_empty() {
@@ -531,25 +548,36 @@ impl Catalog {
         Ok(rows)
     }
 
+    fn all_names(&self) -> Result<&[(String, Vec<u16>)]> {
+        if let Some(names) = self.names.get() {
+            return Ok(names);
+        }
+        let mut names: Vec<String> = self.each(|db, _| {
+            db.prepare("SELECT DISTINCT name FROM nodes")?
+                .query_map([], |r| r.get(0))?
+                .collect()
+        })?;
+        names.sort();
+        names.dedup();
+        Ok(self.names.get_or_init(|| {
+            names
+                .into_iter()
+                .map(|n| {
+                    let lower = n.to_lowercase().encode_utf16().collect();
+                    (n, lower)
+                })
+                .collect()
+        }))
+    }
+
     fn fuzzy(&self, text: &str, limit: usize, filter: &Filter) -> Result<Vec<(Symbol, f64)>> {
         let wanted: Vec<u16> = text.to_lowercase().encode_utf16().collect();
         let max = if wanted.len() <= 4 { 1 } else { 2 };
-        let read = |db: &Connection| -> rusqlite::Result<Vec<String>> {
-            db.prepare("SELECT DISTINCT name FROM nodes ORDER BY name")?
-                .query_map([], |r| r.get(0))?
-                .collect()
-        };
-        let mut names = self.snapshot.base.query(read)?;
-        if let Some(p) = &self.private {
-            names.extend(read(&*p.db.lock().map_err(storage)?).map_err(storage)?);
-            names.sort();
-            names.dedup();
-        }
-        let mut near: Vec<(usize, String)> = names
-            .into_iter()
-            .filter_map(|name| {
-                let lower: Vec<u16> = name.to_lowercase().encode_utf16().collect();
-                rank::distance(&lower, &wanted, max).map(|d| (d, name))
+        let mut near: Vec<(usize, &str)> = self
+            .all_names()?
+            .iter()
+            .filter_map(|(name, lower)| {
+                rank::distance(lower, &wanted, max).map(|d| (d, name.as_str()))
             })
             .collect();
         near.sort_by_key(|(d, _)| *d);
@@ -563,7 +591,7 @@ impl Catalog {
                     score: "0.0",
                     condition: "n.name=?1",
                     order: "n.rowid",
-                    params: vec![Sql::Text(name)],
+                    params: vec![Sql::Text(name.into())],
                     limit: 5,
                 },
                 filter,
@@ -577,6 +605,13 @@ impl Catalog {
         out.truncate(limit);
         Ok(out)
     }
+}
+
+/// Words that FTS5 reads as operators.
+fn operator(word: &str) -> bool {
+    ["AND", "OR", "NOT", "NEAR"]
+        .iter()
+        .any(|o| word.eq_ignore_ascii_case(o))
 }
 
 fn private(overlay: &OverlayReader<'_>, cancel: &AtomicBool) -> Result<Private> {

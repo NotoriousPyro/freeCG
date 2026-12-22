@@ -1,6 +1,7 @@
 //! MCP over stdio: newline-delimited JSON-RPC 2.0, as in src/mcp/session.ts.
 //! One thread reads so that cancellation and pings work during a long index.
 //! One thread runs requests in order.
+mod explore;
 mod files;
 mod symbols;
 mod tools;

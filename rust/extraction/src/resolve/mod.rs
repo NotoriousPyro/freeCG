@@ -13,6 +13,8 @@ pub struct Resolution {
     pub edges: Vec<Value>,
     /// Original unresolvedReferences grouped by owning file (filePath is optional).
     pub unresolved: BTreeMap<String, Vec<Value>>,
+    /// Names of routes that depend on other files, by node id.
+    pub renames: BTreeMap<String, String>,
 }
 
 fn nodes(file: &Value) -> impl Iterator<Item = &Value> {
@@ -264,6 +266,8 @@ pub(crate) use pascal::annotate as annotate_pascal;
 mod nix_options;
 mod python;
 mod rustlang;
+pub(crate) use rustlang::annotate as annotate_rust;
+mod server;
 mod solidity;
 mod terraform;
 mod typed;
@@ -275,6 +279,7 @@ mod methods;
 pub use forward::annotate_exports;
 mod ranking;
 mod receiver;
+mod web;
 pub use receiver::annotate_receivers;
 fn builtin(name: &str) -> bool {
     matches!(
@@ -326,6 +331,7 @@ fn declaration_index(files: &Files) -> Names<'_> {
     let mut names = Names::new();
     for node in files.values().flat_map(nodes) {
         if node["kind"] == "import"
+            || web::synthetic(node)
             || !matches!(
                 node["language"].as_str(),
                 None | Some("typescript" | "tsx" | "javascript" | "jsx")
@@ -746,7 +752,7 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
     for node in files
         .values()
         .flat_map(nodes)
-        .filter(|n| n["kind"] != "import")
+        .filter(|n| n["kind"] != "import" && !web::synthetic(n) && !server::twin(n))
     {
         let (Some(lang), Some(name)) = (node["language"].as_str(), node["name"].as_str()) else {
             continue;
@@ -794,8 +800,11 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
         .map(cobol::Copybooks::new)
         .unwrap_or_default();
     let nix_index = indexes.contains_key("nix").then(|| nix::Index::new(files));
+    let rust_index = rustlang::Index::new(files);
     let mut parents = factories::Parents::default();
     let empty = Names::new();
+    let web = web::Index::new(files, &names, &indexes);
+    result.renames = web.renames();
     let mut shared_names = std::collections::BTreeSet::new();
     if !indexes.is_empty() || !go_index.0.is_empty() {
         let mut seen = std::collections::BTreeSet::new();
@@ -868,7 +877,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                 Some("csharp") => csharp::resolve(files, local, path, file, site),
                 Some("c" | "cpp") => ccpp::resolve(files, local, path, file, site),
                 Some("java") => java::resolve(files, local, path, file, site),
-                Some("rust") => rustlang::resolve(files, local, path, file, site),
+                Some("rust") => rust_index.resolve(files, local, path, site),
                 Some("python") => python::resolve(files, local, path, file, site),
                 Some("go") => go::resolve(&go_index, path, file, site),
                 Some("luau") => luau(files, path, file, site),
@@ -901,6 +910,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                     }
                 }
             }
+            let hit = web.resolve(&result.edges, path, language, file, site, hit);
             if let Some(edge) = hit.and_then(|h| h.edge(file, site)) {
                 result.edges.push(edge);
             } else {
@@ -919,6 +929,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
     if nix_index.is_some() {
         result.edges.extend(nix_options::edges(files));
     }
+    server::apply(files, &mut result);
     result
 }
 

@@ -14,10 +14,12 @@ mod objc;
 mod pascal;
 mod razor;
 pub mod resolve;
+mod server;
 mod sfc;
 mod solidity;
 mod terraform;
 mod vbnet;
+mod web;
 
 pub fn cfml_language() -> tree_sitter::Language {
     extern "C" {

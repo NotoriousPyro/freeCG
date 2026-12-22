@@ -1,26 +1,26 @@
 {
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
-  "name": "spannercg",
-  "displayName": "SpannerCG",
-  "version": "0.1.19",
-  "description": "Shared code graph on Cloud Spanner: verbatim source, call paths, and blast radius in one call.",
+  "name": "freecg",
+  "displayName": "freeCG",
+  "version": "0.2.0-beta.1",
+  "description": "Local code graph for AI agents: verbatim source, call paths and blast radius in one call. No server or account needed.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "How does a request reach the database in this repository?",
-    "Which repositories are available on our SpannerCG instance?",
-    "Set up SpannerCG to connect to my team's Spanner instance"
+    "What breaks if I change this function?",
+    "Set up freeCG on this machine"
   ],
   "author": {
-    "name": "The SpannerCG Authors",
-    "url": "https://github.com/cloudspannerecosystem/spannercg"
+    "name": "The freeCG Authors",
+    "url": "https://github.com/NotoriousPyro/freeCG"
   },
-  "homepage": "https://github.com/cloudspannerecosystem/spannercg#readme",
-  "repository": "https://github.com/cloudspannerecosystem/spannercg",
+  "homepage": "https://github.com/NotoriousPyro/freeCG#readme",
+  "repository": "https://github.com/NotoriousPyro/freeCG",
   "license": "MIT",
   "keywords": [
-    "spanner",
     "code-graph",
     "code-intelligence",
+    "local-first",
     "mcp"
   ]
 }

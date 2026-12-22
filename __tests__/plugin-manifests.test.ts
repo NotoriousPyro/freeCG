@@ -29,6 +29,14 @@ function readText(relPath: string): string {
   return fs.readFileSync(full, 'utf8');
 }
 
+function pluginFiles(): string[] {
+  const inside = fs
+    .readdirSync(PLUGIN_DIR, { recursive: true, withFileTypes: true })
+    .filter((d) => d.isFile())
+    .map((d) => path.relative(ROOT, path.join(d.parentPath, d.name)));
+  return [...inside, '.claude-plugin/marketplace.json', '.agents/plugins/marketplace.json'];
+}
+
 function parseSkillFrontmatter(raw: string): Record<string, string> {
   const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   expect(match, 'SKILL.md must begin with YAML frontmatter').not.toBeNull();
@@ -49,11 +57,9 @@ function parseSkillFrontmatter(raw: string): Record<string, string> {
 }
 
 describe('agent plugin manifests and assets (plugin/)', () => {
-  const pkg = readJson('package.json');
-  const expectedVersion: string = pkg.version;
-  const expectedPkgRef = `${pkg.name}@${expectedVersion}`;
+  const expectedVersion = readText('rust/cli/Cargo.toml').match(/^version\s*=\s*"([^"]+)"/m)![1];
 
-  it('keeps all plugin manifest versions synchronized with package.json', () => {
+  it('keeps all plugin manifest versions synchronized with the native CLI', () => {
     const manifests = [
       'plugin/plugin.json',
       'plugin/.antigravity-plugin/plugin.json',
@@ -63,27 +69,27 @@ describe('agent plugin manifests and assets (plugin/)', () => {
     ];
     for (const rel of manifests) {
       const data = readJson(rel);
-      expect(data.name, `${rel}: name`).toBe('spannercg');
-      expect(data.version, `${rel}: version must match package.json`).toBe(expectedVersion);
+      expect(data.name, `${rel}: name`).toBe('freecg');
+      expect(data.version, `${rel}: version must match rust/cli/Cargo.toml`).toBe(expectedVersion);
       expect(typeof data.description, `${rel}: description`).toBe('string');
       expect(data.description.length, `${rel}: description length`).toBeGreaterThan(20);
     }
   });
 
-  it('pins npx launches to the exact package.json version across all MCP configs', () => {
+  it('runs the native program in all MCP configs', () => {
     const mcpSpecs: Array<{ file: string; getServer: (d: Record<string, any>) => any; expectType?: string }> = [
-      { file: 'plugin/mcp.json', getServer: (d) => d.mcpServers?.spannercg, expectType: 'stdio' },
-      { file: 'plugin/mcp_config.json', getServer: (d) => d.mcpServers?.spannercg },
-      { file: 'plugin/.claude-plugin/plugin.json', getServer: (d) => d.mcpServers?.spannercg },
-      { file: 'plugin/.codex-plugin/.mcp.json', getServer: (d) => d.mcpServers?.spannercg },
-      { file: 'plugin/gemini-extension.json', getServer: (d) => d.mcpServers?.spannercg },
+      { file: 'plugin/mcp.json', getServer: (d) => d.mcpServers?.freecg, expectType: 'stdio' },
+      { file: 'plugin/mcp_config.json', getServer: (d) => d.mcpServers?.freecg },
+      { file: 'plugin/.claude-plugin/plugin.json', getServer: (d) => d.mcpServers?.freecg },
+      { file: 'plugin/.codex-plugin/.mcp.json', getServer: (d) => d.mcpServers?.freecg },
+      { file: 'plugin/gemini-extension.json', getServer: (d) => d.mcpServers?.freecg },
     ];
 
     for (const { file, getServer, expectType } of mcpSpecs) {
       const server = getServer(readJson(file));
-      expect(server, `${file}: missing mcpServers.spannercg`).toBeDefined();
-      expect(server.command, `${file}: command`).toBe('npx');
-      expect(server.args, `${file}: args`).toEqual(['-y', expectedPkgRef, 'serve', '--mcp']);
+      expect(server, `${file}: missing mcpServers.freecg`).toBeDefined();
+      expect(server.command, `${file}: command`).toBe('freecg');
+      expect(server.args, `${file}: args`).toEqual(['mcp']);
       if (expectType) {
         expect(server.type, `${file}: type`).toBe(expectType);
       }
@@ -118,7 +124,7 @@ describe('agent plugin manifests and assets (plugin/)', () => {
     expect(mcp.$schema).toBe('https://agent-plugins.org/schemas/1.0.0/mcp.schema.json');
     expect(Object.keys(mcp).sort()).toEqual(['$schema', 'mcpServers']);
     const allowedStdioKeys = new Set(['type', 'command', 'args', 'env', 'cwd']);
-    for (const key of Object.keys(mcp.mcpServers.spannercg)) {
+    for (const key of Object.keys(mcp.mcpServers.freecg)) {
       expect(allowedStdioKeys.has(key), `Unexpected stdio key in plugin/mcp.json: ${key}`).toBe(true);
     }
   });
@@ -167,25 +173,25 @@ describe('agent plugin manifests and assets (plugin/)', () => {
     const agyEntries = fs.readdirSync(path.join(PLUGIN_DIR, '.antigravity-plugin'));
     expect(agyEntries).toEqual(['plugin.json']);
 
-    // Antigravity mcp_config.json omits `type` and marks spannercg_explore eager
+    // Antigravity mcp_config.json omits `type` and marks freecg_explore eager
     const agyMcp = readJson('plugin/mcp_config.json');
-    expect(agyMcp.mcpServers.spannercg.type).toBeUndefined();
-    expect(agyMcp.mcpServers.spannercg.tools?.spannercg_explore?.eager).toBe(true);
+    expect(agyMcp.mcpServers.freecg.type).toBeUndefined();
+    expect(agyMcp.mcpServers.freecg.tools?.freecg_explore?.eager).toBe(true);
   });
 
   it('provides valid self-hosted Claude and Codex marketplace catalogs pointing to ./plugin', () => {
     const claudeMp = readJson('.claude-plugin/marketplace.json');
-    expect(claudeMp.name).toBe('spannercg');
+    expect(claudeMp.name).toBe('freecg');
     expect(claudeMp.plugins).toHaveLength(1);
-    expect(claudeMp.plugins[0].name).toBe('spannercg');
+    expect(claudeMp.plugins[0].name).toBe('freecg');
     expect(claudeMp.plugins[0].source).toBe('./plugin');
     // Avoid duplicate version warning when plugin/.claude-plugin/plugin.json declares version
     expect(claudeMp.plugins[0].version).toBeUndefined();
 
     const codexMp = readJson('.agents/plugins/marketplace.json');
-    expect(codexMp.name).toBe('spannercg');
+    expect(codexMp.name).toBe('freecg');
     expect(codexMp.plugins).toHaveLength(1);
-    expect(codexMp.plugins[0].name).toBe('spannercg');
+    expect(codexMp.plugins[0].name).toBe('freecg');
     expect(codexMp.plugins[0].source).toEqual({ source: 'local', path: './plugin' });
     expect(codexMp.plugins[0].policy).toEqual({
       installation: 'AVAILABLE',
@@ -200,7 +206,7 @@ describe('agent plugin manifests and assets (plugin/)', () => {
       .filter((d) => d.isDirectory())
       .map((d) => d.name)
       .sort();
-    expect(skillFolders).toEqual(['spannercg', 'spannercg-setup']);
+    expect(skillFolders).toEqual(['freecg', 'freecg-setup']);
 
     for (const folder of skillFolders) {
       expect(folder).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
@@ -210,21 +216,21 @@ describe('agent plugin manifests and assets (plugin/)', () => {
       expect(fm.description.length).toBeLessThanOrEqual(1024);
     }
 
-    // Setup skill references the pinned package version
-    expect(readText('plugin/skills/spannercg-setup/SKILL.md')).toContain(expectedPkgRef);
+    // The upstream npm package must never be what a freeCG user installs
+    for (const file of pluginFiles()) {
+      expect(readText(file), file).not.toMatch(/@google-cloud|\bnpx\b/);
+    }
 
     // Always-on Antigravity rule & Gemini context file stay conditional and concise
-    for (const ctxFile of ['plugin/rules/AGENTS.md', 'plugin/SPANNERCG.md']) {
+    for (const ctxFile of ['plugin/rules/AGENTS.md', 'plugin/FREECG.md']) {
       const content = readText(ctxFile);
-      expect(content).toContain('spannercg_explore');
-      expect(content).toContain('spannercg.json');
+      expect(content).toContain('freecg_explore');
       expect(content.length).toBeLessThan(1500);
     }
 
     // Pre-install README >= 40 words (Anthropic directory requirement)
     const readmeWords = readText('plugin/README.md').trim().split(/\s+/).length;
     expect(readmeWords).toBeGreaterThanOrEqual(40);
-    expect(readText('plugin/README.md')).toContain(expectedPkgRef);
 
     // plugin/LICENSE matches root LICENSE verbatim
     expect(readText('plugin/LICENSE')).toBe(readText('LICENSE'));

@@ -1,0 +1,449 @@
+//! Source text of one file, whole or in part.
+use super::{
+    super::tools::{self, units, Outcome},
+    budget::Budget,
+    flow::Flow,
+    graph::{callable, inherits, Graph, Node, Source, Subgraph},
+    rank::Ranked,
+    text::space,
+};
+use freecg_contracts::Direction::{Incoming, Outgoing};
+use std::{
+    cmp::Reverse,
+    collections::{HashMap, HashSet},
+};
+
+const GAP: &str = "\n\n... (gap) ...\n\n";
+/// A type with this many implementations makes them interchangeable.
+const MIN_SIBLINGS: usize = 3;
+const PADDING: u32 = 3;
+/// A longer method on the path is cut to the lines around its next call.
+const LONG: u32 = 200;
+const WINDOW: u32 = 28;
+
+pub struct Section {
+    /// Text after the path in the heading.
+    pub heading: String,
+    pub body: String,
+}
+
+pub struct Files<'a> {
+    pub g: &'a Graph<'a>,
+    pub graph: &'a Subgraph,
+    pub ranked: &'a Ranked,
+    pub flow: &'a Flow,
+    /// Callers and callees added next to the entry points.
+    pub glue: &'a HashSet<String>,
+    pub budget: &'a Budget,
+}
+
+fn numbered(text: &str, first: u32) -> String {
+    tools::numbered(&text.split('\n').collect::<Vec<_>>(), first as usize)
+}
+
+fn listed(n: &&Node) -> bool {
+    !matches!(n.kind.as_str(), "import" | "export")
+}
+
+/// Distinct names in order.
+fn distinct(names: impl Iterator<Item = String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    names.filter(|n| seen.insert(n.clone())).collect()
+}
+
+fn heading(names: &[String], most: usize) -> String {
+    let shown = names[..names.len().min(most)].join(", ");
+    match names.len().saturating_sub(most) {
+        0 => shown,
+        n => format!("{shown}, +{n} more"),
+    }
+}
+
+struct Range {
+    start: u32,
+    end: u32,
+    name: String,
+    importance: u32,
+    spine: bool,
+    call: Option<u32>,
+}
+
+struct Cluster {
+    start: u32,
+    end: u32,
+    names: Vec<String>,
+    score: u32,
+    importance: u32,
+    spine: bool,
+    call: Option<u32>,
+}
+
+impl Cluster {
+    fn span(&self) -> u32 {
+        // Broken line numbers can give a negative span. It must not wrap.
+        (self.end + 1).saturating_sub(self.start)
+    }
+
+    fn text(&self, source: &Source) -> String {
+        if let Some(call) = self.call.filter(|_| self.spine && self.span() > LONG) {
+            let first = self.start.max(call.saturating_sub(WINDOW));
+            let window = numbered(source.cut(first, self.end.min(call + WINDOW)), first);
+            let head = (self.start + 4).min(first.saturating_sub(2));
+            if head < self.start {
+                return window;
+            }
+            let head = numbered(source.cut(self.start, head), self.start);
+            return format!("{head}{GAP}{window}");
+        }
+        let first = self.start.saturating_sub(PADDING).max(1);
+        numbered(source.cut(first, self.end + PADDING), first)
+    }
+}
+
+fn cluster(ranges: Vec<Range>, gap: u32) -> Vec<Cluster> {
+    let mut out: Vec<Cluster> = Vec::new();
+    for r in ranges {
+        match out.last_mut().filter(|c| r.start <= c.end + gap) {
+            Some(c) => {
+                c.end = c.end.max(r.end);
+                c.names.push(r.name);
+                c.score += r.importance;
+                c.importance = c.importance.max(r.importance);
+                c.spine |= r.spine;
+                c.call = c.call.or(r.call);
+            }
+            None => out.push(Cluster {
+                start: r.start,
+                end: r.end,
+                names: vec![r.name],
+                score: r.importance,
+                importance: r.importance,
+                spine: r.spine,
+                call: r.call,
+            }),
+        }
+    }
+    out
+}
+
+impl Files<'_> {
+    /// Implementations of one type among many. One of them is enough in full.
+    fn sibling(&self, nodes: &[Node]) -> Outcome<bool> {
+        self.g.warm(nodes.iter().map(|n| n.id.as_str()), Outgoing)?;
+        let mut parents = Vec::new();
+        for n in nodes {
+            let edges = self.g.edges(&n.id, Outgoing)?;
+            parents.extend(
+                edges
+                    .iter()
+                    .filter(|e| inherits(e))
+                    .map(|e| e.target.clone()),
+            );
+        }
+        self.many(parents.iter().map(String::as_str))
+    }
+
+    /// Whether any of these types has several implementations.
+    fn many<'i>(&self, ids: impl Iterator<Item = &'i str> + Clone) -> Outcome<bool> {
+        self.g.warm(ids.clone(), Incoming)?;
+        for id in ids {
+            let edges = self.g.edges(id, Incoming)?;
+            if edges.iter().filter(|e| inherits(e)).count() >= MIN_SIBLINGS {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// Bodies of the methods that matter and signatures of the rest, for a
+    /// file with much redundant code. None when the file has another shape.
+    pub fn focused(&self, nodes: &[Node], source: &Source) -> Outcome<Option<Section>> {
+        let Flow { path, unique, .. } = self.flow;
+        if path.is_empty() {
+            return Ok(None);
+        }
+        let body = |n: &Node| source.cut(n.line, n.detail.end_line);
+        let types = nodes.iter().filter(|n| {
+            matches!(
+                n.kind.as_str(),
+                "class" | "interface" | "struct" | "trait" | "protocol" | "type_alias"
+            )
+        });
+        let family = self.many(types.map(|n| n.id.as_str()))?;
+        let central = if nodes.iter().any(|n| path.contains(&n.id)) {
+            let wanted =
+                |n: &&Node| callable(&n.kind) && (path.contains(&n.id) || unique.contains(&n.id));
+            let size: usize = nodes.iter().filter(wanted).map(|n| units(body(n))).sum();
+            size > self.budget.per_file
+                && nodes.iter().filter(wanted).any(|n| !path.contains(&n.id))
+        } else {
+            let spared = !family && nodes.iter().any(|n| unique.contains(&n.id));
+            !spared && self.sibling(nodes)?
+        };
+        if !central {
+            return Ok(None);
+        }
+
+        let mut symbols: Vec<&Node> = nodes.iter().filter(listed).filter(|n| n.line > 0).collect();
+        symbols.sort_by_key(|n| n.line);
+        let named: HashSet<&String> = self.flow.named.iter().collect();
+        let priority = |n: &Node| match () {
+            _ if !callable(&n.kind) => None,
+            _ if path.contains(&n.id) => Some(0),
+            _ if unique.contains(&n.id) => Some(1),
+            _ if family && named.contains(&n.id) => Some(2),
+            _ => None,
+        };
+        let mut wanted: Vec<(u8, &Node)> = (symbols.iter())
+            .filter(|n| n.detail.end_line >= n.line)
+            .filter_map(|n| Some((priority(n)?, *n)))
+            .collect();
+        wanted.sort_by_key(|(p, _)| *p);
+        let mut full: HashSet<&str> = HashSet::new();
+        let mut size = 0;
+        for (_, n) in wanted {
+            let more = units(body(n));
+            if full.is_empty() || size + more <= self.budget.per_file * 3 / 2 {
+                full.insert(&n.id);
+                size += more;
+            }
+        }
+
+        let mut lines = Vec::new();
+        let (mut covered, mut signatures, mut dropped) = (0, 0, 0);
+        for n in symbols {
+            if n.line <= covered {
+                continue;
+            }
+            if full.contains(n.id.as_str()) {
+                lines.push(numbered(body(n), n.line));
+                covered = n.detail.end_line;
+                continue;
+            }
+            // The first line can be a decorator.
+            let line = (n.line..n.line + 4)
+                .find(|l| source.cut(*l, *l).contains(&n.name))
+                .unwrap_or(n.line);
+            if line <= covered {
+                continue;
+            }
+            if signatures >= 12.max(self.budget.names * 2) {
+                dropped += 1;
+                continue;
+            }
+            let text = source.cut(line, line).trim_matches(space);
+            if !text.is_empty() {
+                lines.push(format!("{line}\t{text}"));
+                signatures += 1;
+            }
+        }
+        if dropped > 0 {
+            lines.push(format!("… +{dropped} more (signatures elided)"));
+        }
+        if lines.is_empty() {
+            return Ok(None);
+        }
+        let mut names = distinct(nodes.iter().filter(listed).map(|n| n.name.clone()));
+        names.truncate(self.budget.names);
+        let tag = if full.is_empty() {
+            "skeleton (signatures only — freecg_explore a name for its full body; do NOT Read)"
+        } else {
+            "focused (the methods you named in full, the rest as signatures — freecg_explore a signature by name for its body; do NOT Read)"
+        };
+        Ok(Some(Section {
+            heading: format!("{} · {tag}", names.join(", ")),
+            body: lines.join("\n"),
+        }))
+    }
+
+    pub fn whole(&self, nodes: &[Node], source: &Source) -> Section {
+        let names = nodes.iter().filter(listed);
+        let names = distinct(names.map(|n| format!("{}({})", n.name, n.kind)));
+        Section {
+            heading: heading(&names, self.budget.names),
+            body: numbered(source.text.trim_end_matches('\n'), 1),
+        }
+    }
+
+    fn ranges(&self, file: &str, nodes: &[Node], source: &Source) -> Outcome<Vec<Range>> {
+        let placed = |n: &Node| n.line > 0 && n.detail.end_line > 0;
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut shown: Vec<Node> = (nodes.iter())
+            .filter(|n| placed(n) && seen.insert(&n.id))
+            .cloned()
+            .collect();
+        // The search can miss a definition that the query names.
+        for id in &self.flow.named {
+            if !seen.contains(id.as_str()) {
+                shown.extend(self.g.node(id)?.filter(|n| n.file == file && placed(n)));
+            }
+        }
+        let named: HashSet<&String> = self.flow.named.iter().collect();
+        let mut ranges: Vec<Range> = shown
+            .iter()
+            .filter(|n| {
+                // A container over most of the file would join everything.
+                let container = matches!(
+                    n.kind.as_str(),
+                    "file"
+                        | "module"
+                        | "class"
+                        | "struct"
+                        | "interface"
+                        | "enum"
+                        | "namespace"
+                        | "protocol"
+                        | "trait"
+                        | "component"
+                );
+                let span = i64::from(n.detail.end_line) - i64::from(n.line) + 1;
+                !(container && span * 2 > source.lines() as i64)
+            })
+            .map(|n| Range {
+                start: n.line,
+                end: n.detail.end_line,
+                name: format!("{}({})", n.name, n.kind),
+                importance: match &n.id {
+                    id if self.ranked.entries.contains(id) => 10,
+                    id if named.contains(id) => 9,
+                    id if self.glue.contains(id) => 6,
+                    id if self.ranked.connected.contains(id) => 3,
+                    _ => 1,
+                },
+                spine: self.flow.path.contains(&n.id),
+                call: self.flow.calls.get(&n.id).copied(),
+            })
+            .collect();
+        // References can sit outside any symbol, for example in a template.
+        let mut lines: HashSet<(u32, String)> = HashSet::new();
+        self.g.warm(nodes.iter().map(|n| n.id.as_str()), Outgoing)?;
+        for n in nodes {
+            for e in self.g.edges(&n.id, Outgoing)?.iter() {
+                let Some(line) = e.line.filter(|l| *l > 0 && e.kind != "contains") else {
+                    continue;
+                };
+                if lines.insert((line, e.target.clone())) {
+                    let name = self.graph.nodes.get(&e.target).map_or(&e.kind, |n| &n.name);
+                    ranges.push(Range {
+                        start: line,
+                        end: line,
+                        name: format!("{name}({})", e.kind),
+                        importance: 2,
+                        spine: false,
+                        call: None,
+                    });
+                }
+            }
+        }
+        ranges.sort_by_key(|r| r.start);
+        Ok(ranges)
+    }
+
+    /// The best groups of nearby symbols that fit. `left` is the rest of the
+    /// total budget. The flag tells whether a group was left out.
+    pub fn parts(
+        &self,
+        file: &str,
+        nodes: &[Node],
+        source: &Source,
+        left: usize,
+    ) -> Outcome<Option<(Section, bool)>> {
+        let clusters = cluster(self.ranges(file, nodes, source)?, self.budget.gap);
+        if clusters.is_empty() {
+            return Ok(None);
+        }
+        let mut order: Vec<usize> = (0..clusters.len()).collect();
+        let density = |c: &Cluster| f64::from(c.score) / f64::from(c.span());
+        order.sort_by(|a, b| {
+            let (a, b) = (&clusters[*a], &clusters[*b]);
+            (b.spine.cmp(&a.spine))
+                .then(b.importance.cmp(&a.importance))
+                .then(density(b).total_cmp(&density(a)))
+                .then(b.score.cmp(&a.score))
+                .then(a.span().cmp(&b.span()))
+        });
+        let budget = self.budget.per_file.min(left);
+        // The call path may take more, since it is the answer.
+        let ceiling = (self.budget.per_file * 5 / 2).min(left);
+        let mut chosen: HashMap<usize, String> = HashMap::new();
+        let mut size = 0;
+        for i in order {
+            let text = clusters[i].text(source);
+            let gap = if chosen.is_empty() { 0 } else { units(GAP) };
+            let more = units(&text) + gap;
+            let limit = if clusters[i].spine {
+                ceiling.max(budget)
+            } else {
+                budget
+            };
+            if chosen.is_empty() || size + more <= limit {
+                chosen.insert(i, text);
+                size += more;
+            }
+        }
+        let mut texts = Vec::new();
+        let mut counts: Vec<(&String, usize)> = Vec::new();
+        let mut at: HashMap<&String, usize> = HashMap::new();
+        for (i, c) in clusters.iter().enumerate() {
+            let Some(text) = chosen.remove(&i) else {
+                continue;
+            };
+            texts.push(text);
+            for name in &c.names {
+                let i = *at.entry(name).or_insert_with(|| {
+                    counts.push((name, 0));
+                    counts.len() - 1
+                });
+                counts[i].1 += 1;
+            }
+        }
+        counts.sort_by_key(|(_, count)| Reverse(*count));
+        let names: Vec<String> = counts.into_iter().map(|(n, _)| n.clone()).collect();
+        let section = Section {
+            heading: heading(&names, self.budget.names),
+            body: texts.join(GAP),
+        };
+        Ok(Some((section, texts.len() < clusters.len())))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn range(start: u32, end: u32) -> Range {
+        Range {
+            start,
+            end,
+            name: format!("n{start}"),
+            importance: 1,
+            spine: false,
+            call: None,
+        }
+    }
+
+    #[test]
+    fn joins_near_symbols() {
+        let found = cluster(
+            vec![range(1, 5), range(3, 4), range(12, 13), range(30, 31)],
+            7,
+        );
+        let spans: Vec<_> = found.iter().map(|c| (c.start, c.end, c.score)).collect();
+        assert_eq!(spans, [(1, 13, 3), (30, 31, 1)]);
+    }
+
+    #[test]
+    fn cuts_a_long_method_to_its_call() {
+        let text: Vec<String> = (1..=400).map(|i| format!("l{i}")).collect();
+        let source = Source::new(text.join("\n"));
+        let mut c = cluster(vec![range(10, 390)], 0).remove(0);
+        assert!(c.text(&source).starts_with("7\tl7\n"));
+        assert!(c.text(&source).ends_with("393\tl393"));
+        (c.spine, c.call) = (true, Some(200));
+        let text = c.text(&source);
+        assert!(text.starts_with("10\tl10\n") && text.contains("14\tl14\n\n... (gap)"));
+        assert!(text.contains("\n172\tl172\n") && text.ends_with("\n228\tl228"));
+        c.call = Some(20);
+        assert!(c.text(&source).starts_with("10\tl10\n") && c.text(&source).ends_with("48\tl48"));
+    }
+}

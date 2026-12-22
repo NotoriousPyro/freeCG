@@ -1,0 +1,6 @@
+# Routes
+GET     /computers        controllers.Application.list(p: Int ?= 0)
+POST    /computers        controllers.Application.save
+GET     /admin            controllers.admin.Users.index
+GET     /assets/*file     controllers.Assets.versioned(path = "/public", file: Asset)
+->      /sub              sub.Routes

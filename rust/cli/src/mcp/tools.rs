@@ -1,6 +1,6 @@
 //! Tool definitions and text output, ported from src/mcp/tools.ts so that both
 //! servers can be compared directly. Only the tool prefix differs.
-use super::{files, symbols};
+use super::{explore, files, symbols};
 use crate::workspace::Workspace;
 use freecg_contracts::{Edge, Error, Node};
 use freecg_overlay::catalog::{Filter, Symbol};
@@ -35,7 +35,16 @@ pub struct Context<'a> {
 
 pub const INSTRUCTIONS: &str = "# freeCG - code intelligence over a local knowledge graph
 
-Use these tools before reading or searching files by hand. They index the current checkout, including uncommitted edits, and refresh before every answer.
+Call `freecg_explore` before you read or search files, for questions and before edits. One call returns current, line-numbered source (`<n>\\t<line>`, safe to edit from) grouped by file, with the call path between the symbols you name, their callers and the tests that reach them. The index covers the current checkout, including uncommitted edits, and refreshes before every answer.
+
+## How to ask
+
+- A question, a bug or an unfamiliar area: pass the question itself, or the symbol and file names that matter.
+- How X reaches Y: name both ends in one query, for example `loginUser createSession`. Do not piece the path together by hand.
+- Before editing a file or symbol: include its name. An overloaded name returns every matching body.
+- More detail: call it again with narrower names. Source it returned counts as read, so do not open or search it again.
+
+## Other tools
 
 - Find a symbol by name: `freecg_search`.
 - Read a symbol with its callers and callees, or a whole file with its dependents: `freecg_node`. The source is current and line-numbered (`<n>\\t<line>`), so treat it as already read.
@@ -45,8 +54,8 @@ Use these tools before reading or searching files by hand. They index the curren
 
 Calls are resolved from syntax, without type checking. Dynamic calls can be missing. `freecg_status` lists files whose syntax errors make results incomplete. Use the compiler and tests to confirm correctness.";
 
-const NAMES: [&str; 7] = [
-    "search", "callers", "callees", "impact", "node", "status", "files",
+const NAMES: [&str; 8] = [
+    "explore", "search", "callers", "callees", "impact", "node", "status", "files",
 ];
 
 pub fn known(name: &str) -> bool {
@@ -72,8 +81,17 @@ pub fn list() -> Vec<Value> {
     };
     vec![
         tool(
+            "explore",
+            "PRIMARY TOOL: call it FIRST for almost any question and before an edit. How does X work, where or what is X, a bug, an unfamiliar area, or the symbols you are about to change. One call returns the current source of the relevant symbols grouped by file, with line numbers, the call path among them and what depends on them. Treat that source as already read. Usually no other call is needed.",
+            json!({
+                "query": text("A question in plain words, or symbol and file names (e.g. \"AuthService loginUser session.ts\"). For a flow, name the symbols at both ends (e.g. \"loginUser createSession\")."),
+                "maxFiles": number("Maximum number of files to show source from (default: 4 to 8 by project size, at most 20)"),
+            }),
+            &["query"],
+        ),
+        tool(
             "search",
-            "Quick symbol search by name. Returns locations only, no code.",
+            "Quick symbol search by name. Returns locations only, no code. Use freecg_explore to read or understand code.",
             json!({
                 "query": text("Symbol name or partial name (e.g. \"auth\", \"signIn\", \"UserService\")"),
                 "kind": {"type": "string", "description": "Filter by node kind",
@@ -151,6 +169,7 @@ pub fn list() -> Vec<Value> {
 pub fn run(work: &Workspace, name: &str, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
     let c = Context { work, cancel };
     match name.trim_start_matches("freecg_") {
+        "explore" => explore::run(&work.catalog, &|path| work.source(path), args, cancel),
         "search" => c.search(args),
         "callers" => c.calls(args, true),
         "callees" => c.calls(args, false),
@@ -163,7 +182,7 @@ pub fn run(work: &Workspace, name: &str, args: &Value, cancel: &AtomicBool) -> O
 }
 
 /// Longest prefix within `max` UTF-16 units.
-fn prefix(text: &str, max: usize) -> &str {
+pub(super) fn prefix(text: &str, max: usize) -> &str {
     let mut used = 0;
     for (i, c) in text.char_indices() {
         used += c.len_utf16();
@@ -174,7 +193,7 @@ fn prefix(text: &str, max: usize) -> &str {
     text
 }
 
-fn units(text: &str) -> usize {
+pub(super) fn units(text: &str) -> usize {
     text.encode_utf16().count()
 }
 
@@ -191,7 +210,7 @@ fn truncate(text: String) -> String {
     format!("{cut}\n\n... (output truncated)")
 }
 
-fn string<'a>(args: &'a Value, name: &str) -> Outcome<&'a str> {
+pub(super) fn string<'a>(args: &'a Value, name: &str) -> Outcome<&'a str> {
     let value = args[name]
         .as_str()
         .filter(|s| !s.is_empty())
@@ -226,7 +245,7 @@ fn at(line: u32) -> String {
     }
 }
 
-fn numbered(lines: &[&str], first: usize) -> String {
+pub(super) fn numbered(lines: &[&str], first: usize) -> String {
     lines
         .iter()
         .enumerate()
@@ -256,7 +275,7 @@ fn relation(e: &Edge) -> Option<String> {
 
 /// How a synthesized edge was wired. A plain arrow would hide that the call is
 /// dynamic.
-fn dynamic(e: &Edge) -> Option<String> {
+pub(super) fn dynamic(e: &Edge) -> Option<String> {
     if e.provenance.as_deref() != Some("heuristic") {
         return None;
     }
@@ -328,7 +347,7 @@ const CONTAINERS: [&str; 8] = [
     "module",
 ];
 
-fn plural(n: usize) -> &'static str {
+pub(super) fn plural(n: usize) -> &'static str {
     if n == 1 {
         ""
     } else {
@@ -337,7 +356,7 @@ fn plural(n: usize) -> &'static str {
 }
 
 /// Their values are often secrets, so only keys are ever shown.
-fn config(language: &str) -> bool {
+pub(super) fn config(language: &str) -> bool {
     matches!(language, "yaml" | "properties")
 }
 
@@ -387,7 +406,7 @@ impl Context<'_> {
         } else {
             ("Callees", "callees")
         };
-        let (nodes, note) = symbols::all(self, symbol)?;
+        let (nodes, note) = symbols::all(&self.work.catalog, symbol)?;
         if nodes.is_empty() {
             return Ok(format!("Symbol \"{symbol}\" not found in the codebase"));
         }
@@ -450,7 +469,7 @@ impl Context<'_> {
         let symbol = string(args, "symbol")?;
         let depth = count(args, "depth", 2, 10);
         let file = args["file"].as_str().filter(|f| !f.is_empty());
-        let (nodes, note) = symbols::all(self, symbol)?;
+        let (nodes, note) = symbols::all(&self.work.catalog, symbol)?;
         if nodes.is_empty() {
             return Ok(format!("Symbol \"{symbol}\" not found in the codebase"));
         }
@@ -563,7 +582,7 @@ impl Context<'_> {
             }
         }
         let symbol = string(args, "symbol")?;
-        let mut found = symbols::definitions(self, symbol)?;
+        let mut found = symbols::definitions(&self.work.catalog, symbol)?;
         if found.is_empty() {
             return Ok(format!("Symbol \"{symbol}\" not found in the codebase"));
         }

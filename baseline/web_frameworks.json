@@ -1,0 +1,642 @@
+{
+ "astro": {
+  "initial": {
+   "nodes": {
+    "reference": 26,
+    "native": 25,
+    "equal": 25,
+    "reference_only": {
+     "the file has no route handler or page": [
+      "node src/pages/helpers.ts:1 route /helpers"
+     ]
+    }
+   },
+   "edges": {
+    "reference": 34,
+    "native": 31,
+    "equal": 31,
+    "reference_only": {
+     "a file does not link to itself for a framework import": [
+      "imports src/pages/index.astro:2 file index.astro -> src/pages/index.astro:2 file index.astro @3:0 framework 1"
+     ],
+     "synthesizers": [
+      "calls src/pages/blog/[...path].astro:1 component [...path] -> src/components/Card.astro:1 component Card @1:None jsx-render ",
+      "calls src/pages/index.astro:1 component index -> src/layouts/Layout.astro:1 component Layout @1:None jsx-render "
+     ]
+    }
+   }
+  },
+  "edits": {
+   "nodes": {
+    "reference": 22,
+    "native": 21,
+    "equal": 21,
+    "reference_only": {
+     "the file has no route handler or page": [
+      "node src/pages/helpers.ts:1 route /helpers"
+     ]
+    }
+   },
+   "edges": {
+    "reference": 21,
+    "native": 19,
+    "equal": 19,
+    "reference_only": {
+     "synthesizers": [
+      "calls src/pages/blog/[...path].astro:1 component [...path] -> src/components/Card.astro:1 component Card @1:None jsx-render ",
+      "calls src/pages/index.astro:1 component index -> src/components/Card.astro:1 component Card @1:None jsx-render "
+     ]
+    }
+   }
+  },
+  "rollback": "equals initial"
+ },
+ "expo-modules": {
+  "initial": {
+   "nodes": {
+    "reference": 25,
+    "native": 24,
+    "equal": 24,
+    "reference_only": {
+     "text in a comment, a string or a template is not code": [
+      "node ios/HapticsModule.swift:9 method commentedOut"
+     ]
+    }
+   },
+   "edges": {
+    "reference": 22,
+    "native": 17,
+    "equal": 17,
+    "reference_only": {
+     "Kotlin and Objective-C import nodes": [
+      "imports android/HapticsModule.kt:1 file HapticsModule.kt -> android/HapticsModule.kt:1 import expo.modules.kotlin.modules.Module @1:0 qualified-name 0.95",
+      "imports android/HapticsModule.kt:1 file HapticsModule.kt -> android/HapticsModule.kt:2 import expo.modules.kotlin.modules.ModuleDefinition @2:0 qualified-name 0.95"
+     ],
+     "Swift calls inside a trailing closure": [
+      "calls ios/HapticsModule.swift:3 method definition -> ios/HapticsModule.swift:11 method run @6:55 exact-match 0.9"
+     ],
+     "synthesizers": [
+      "calls android/HapticsModule.kt:6 method impactNative -> ios/HapticsModule.swift:6 method impactNative @6:None expo-cross-platform ",
+      "calls ios/HapticsModule.swift:6 method impactNative -> android/HapticsModule.kt:6 method impactNative @6:None expo-cross-platform "
+     ]
+    }
+   }
+  },
+  "edits": {
+   "nodes": {
+    "reference": 20,
+    "native": 20,
+    "equal": 20
+   },
+   "edges": {
+    "reference": 18,
+    "native": 16,
+    "equal": 16,
+    "reference_only": {
+     "Kotlin and Objective-C import nodes": [
+      "imports android/HapticsModule.kt:1 file HapticsModule.kt -> android/HapticsModule.kt:1 import expo.modules.kotlin.modules.Module @1:0 qualified-name 0.95",
+      "imports android/HapticsModule.kt:1 file HapticsModule.kt -> android/HapticsModule.kt:2 import expo.modules.kotlin.modules.ModuleDefinition @2:0 qualified-name 0.95"
+     ]
+    }
+   }
+  },
+  "rollback": "equals initial"
+ },
+ "express": {
+  "initial": {
+   "nodes": {
+    "reference": 52,
+    "native": 50,
+    "equal": 50,
+    "reference_only": {
+     "another package owns this router or decorator": [
+      "node src/web/visit.ts:3 route POST /users"
+     ],
+     "text in a comment, a string or a template is not code": [
+      "node src/app.ts:12 route GET /quoted"
+     ]
+    }
+   },
+   "edges": {
+    "reference": 71,
+    "native": 65,
+    "equal": 64,
+    "reference_only": {
+     "TypeScript default and namespace imports": [
+      "calls src/routes/users.ts:1 file users.ts -> src/services/audit.ts:1 function record @12:2 import 0.9",
+      "imports src/app.ts:1 file app.ts -> src/health.ts:1 file health.ts @4:12 import 0.9",
+      "imports src/app.ts:1 file app.ts -> src/routes/users.ts:1 file users.ts @2:7 import 0.9",
+      "imports src/routes/users.ts:1 file users.ts -> src/services/audit.ts:1 file audit.ts @5:12 import 0.9"
+     ],
+     "text in a comment, a string or a template is not code": [
+      "references src/app.ts:12 route GET /quoted -> src/health.ts:1 function ping @12:0 exact-match 0.9"
+     ],
+     "the name alone does not prove a link": [
+      "imports src/web/visit.ts:1 file visit.ts -> src/routes/users.ts:7 constant router @1:9 exact-match 0.9",
+      "references src/routes/users.ts:16 route DELETE /:id -> src/files/remove.ts:1 function remove @16:0 exact-match 0.9"
+     ]
+    },
+    "native_only": {
+     "a default-exported router is the handler": [
+      "references src/app.ts:8 route USE /users -> src/routes/users.ts:7 constant router @8:0 import 0.9"
+     ]
+    }
+   }
+  },
+  "edits": {
+   "nodes": {
+    "reference": 46,
+    "native": 44,
+    "equal": 44,
+    "reference_only": {
+     "another package owns this router or decorator": [
+      "node src/web/visit.ts:3 route POST /users"
+     ],
+     "text in a comment, a string or a template is not code": [
+      "node src/app.ts:12 route GET /quoted"
+     ]
+    }
+   },
+   "edges": {
+    "reference": 50,
+    "native": 48,
+    "equal": 47,
+    "reference_only": {
+     "TypeScript default and namespace imports": [
+      "imports src/app.ts:1 file app.ts -> src/health.ts:1 file health.ts @4:12 import 0.9",
+      "imports src/app.ts:1 file app.ts -> src/routes/users.ts:1 file users.ts @2:7 import 0.9"
+     ],
+     "the name alone does not prove a link": [
+      "imports src/web/visit.ts:1 file visit.ts -> src/routes/users.ts:5 constant router @1:9 exact-match 0.9"
+     ]
+    },
+    "native_only": {
+     "a default-exported router is the handler": [
+      "references src/app.ts:8 route USE /users -> src/routes/users.ts:5 constant router @8:0 import 0.9"
+     ]
+    }
+   }
+  },
+  "rollback": "equals initial"
+ },
+ "fabric": {
+  "initial": {
+   "nodes": {
+    "reference": 36,
+    "native": 35,
+    "equal": 35,
+    "reference_only": {
+     "text in a comment, a string or a template is not code": [
+      "node ios/RCTChartManager.m:6 property commented"
+     ]
+    }
+   },
+   "edges": {
+    "reference": 30,
+    "native": 19,
+    "equal": 19,
+    "reference_only": {
+     "Kotlin and Objective-C import nodes": [
+      "imports ios/RCTChartManager.m:1 file RCTChartManager.m -> ios/RCTChartManager.m:1 import RCTChartManager.h @1:0 qualified-name 0.95",
+      "imports ios/RateView.mm:1 file RateView.mm -> ios/RateView.mm:1 import RateView.h @1:0 qualified-name 0.95"
+     ],
+     "TypeScript default and namespace imports": [
+      "imports src/App.tsx:1 file App.tsx -> src/RateViewNativeComponent.ts:1 file RateViewNativeComponent.ts @2:7 import 0.9"
+     ],
+     "synthesizers": [
+      "calls android/ChartManager.java:2 component Chart -> android/ChartManager.java:2 class ChartManager @None:None fabric-native-impl ",
+      "calls android/RateViewManager.kt:2 component Rate -> android/RateViewManager.kt:2 class RateViewManager @None:None fabric-native-impl ",
+      "calls ios/RCTChartManager.m:2 component Chart -> android/ChartManager.java:2 class ChartManager @None:None fabric-native-impl ",
+      "calls src/App.tsx:3 function App -> src/RateViewNativeComponent.ts:9 component RateView @3:None jsx-render ",
+      "calls src/RateViewNativeComponent.ts:9 component RateView -> android/RateViewManager.kt:2 class RateViewManager @None:None fabric-native-impl ",
+      "calls src/RateViewNativeComponent.ts:9 component RateView -> ios/RateView.mm:2 class RateViewComponentView @None:None fabric-native-impl "
+     ],
+     "the name alone does not prove a link": [
+      "references android/ChartManager.java:3 method setValues -> android/ChartManager.java:2 component Chart @4:24 exact-match 0.9",
+      "references android/ChartManager.java:5 method setTitle -> android/ChartManager.java:2 component Chart @6:23 exact-match 0.9"
+     ]
+    }
+   }
+  },
+  "edits": {
+   "nodes": {
+    "reference": 33,
+    "native": 33,
+    "equal": 33
+   },
+   "edges": {
+    "reference": 27,
+    "native": 19,
+    "equal": 19,
+    "reference_only": {
+     "Kotlin and Objective-C import nodes": [
+      "imports ios/RCTChartManager.m:1 file RCTChartManager.m -> ios/RCTChartManager.m:1 import RCTChartManager.h @1:0 qualified-name 0.95",
+      "imports ios/RateView.mm:1 file RateView.mm -> ios/RateView.mm:1 import RateView.h @1:0 qualified-name 0.95"
+     ],
+     "TypeScript default and namespace imports": [
+      "imports src/App.tsx:1 file App.tsx -> src/RateViewNativeComponent.ts:1 file RateViewNativeComponent.ts @2:7 import 0.9"
+     ],
+     "synthesizers": [
+      "calls android/ChartManager.java:2 component Chart -> android/ChartManager.java:2 class ChartManager @None:None fabric-native-impl ",
+      "calls android/RateViewManager.kt:2 component Rate -> android/RateViewManager.kt:2 class RateViewManager @None:None fabric-native-impl ",
+      "calls ios/RCTChartManager.m:2 component Chart -> android/ChartManager.java:2 class ChartManager @None:None fabric-native-impl "
+     ],
+     "the name alone does not prove a link": [
+      "references android/ChartManager.java:3 method setValues -> android/ChartManager.java:2 component Chart @4:24 exact-match 0.9",
+      "references android/ChartManager.java:5 method setTitle -> android/ChartManager.java:2 component Chart @6:23 exact-match 0.9"
+     ]
+    }
+   }
+  },
+  "rollback": "equals initial"
+ },
+ "nestjs": {
+  "initial": {
+   "nodes": {
+    "reference": 61,
+    "native": 60,
+    "equal": 57,
+    "reference_only": {
+     "another package owns this router or decorator": [
+      "node src/other/http.ts:3 route GET /remote"
+     ],
+     "not wired: RouterModule prefix": [
+      "node src/users/users.controller.ts:10 route GET /admin/users",
+      "node src/users/users.controller.ts:13 route POST /admin/users/new",
+      "node src/users/users.controller.ts:18 route DELETE /admin/users/:id"
+     ]
+    },
+    "native_only": {
+     "not wired: RouterModule prefix": [
+      "node src/users/users.controller.ts:10 route GET /admin/v1/users",
+      "node src/users/users.controller.ts:13 route POST /admin/v1/users/new",
+      "node src/users/users.controller.ts:18 route DELETE /admin/v1/users/:id"
+     ]
+    }
+   },
+   "edges": {
+    "reference": 74,
+    "native": 67,
+    "equal": 64,
+    "reference_only": {
+     "TypeScript decorator imports": [
+      "decorates src/other/http.ts:4 method load -> src/other/decorators.ts:1 function Get @3:2 import 0.9"
+     ],
+     "another package owns this router or decorator": [
+      "references src/other/http.ts:3 route GET /remote -> src/other/http.ts:4 method load @3:0 exact-match 0.9"
+     ],
+     "not wired: RouterModule prefix": [
+      "references src/users/users.controller.ts:10 route GET /admin/users -> src/users/users.controller.ts:11 method findAll @10:0 exact-match 0.7",
+      "references src/users/users.controller.ts:13 route POST /admin/users/new -> src/users/users.controller.ts:16 method create @13:0 exact-match 0.7",
+      "references src/users/users.controller.ts:18 route DELETE /admin/users/:id -> src/users/users.controller.ts:19 method remove @18:0 exact-match 0.9"
+     ],
+     "the name alone does not prove a link": [
+      "calls src/users/users.controller.ts:23 class PingController -> src/other/decorators.ts:1 function Get @24:3 exact-match 0.9",
+      "calls src/users/users.controller.ts:6 class UsersController -> src/other/decorators.ts:1 function Get @10:3 exact-match 0.9",
+      "decorates src/users/users.controller.ts:11 method findAll -> src/other/decorators.ts:1 function Get @10:2 exact-match 0.9",
+      "decorates src/users/users.controller.ts:25 method findAll -> src/other/decorators.ts:1 function Get @24:2 exact-match 0.9",
+      "imports src/users/users.controller.ts:1 file users.controller.ts -> src/other/decorators.ts:1 function Get @1:35 exact-match 0.9"
+     ]
+    },
+    "native_only": {
+     "not wired: RouterModule prefix": [
+      "references src/users/users.controller.ts:10 route GET /admin/v1/users -> src/users/users.controller.ts:11 method findAll @10:0 exact-match 0.7",
+      "references src/users/users.controller.ts:13 route POST /admin/v1/users/new -> src/users/users.controller.ts:16 method create @13:0 exact-match 0.7",
+      "references src/users/users.controller.ts:18 route DELETE /admin/v1/users/:id -> src/users/users.controller.ts:19 method remove @18:0 exact-match 0.9"
+     ]
+    }
+   }
+  },
+  "edits": {
+   "nodes": {
+    "reference": 55,
+    "native": 54,
+    "equal": 52,
+    "reference_only": {
+     "another package owns this router or decorator": [
+      "node src/other/http.ts:3 route GET /remote"
+     ],
+     "not wired: RouterModule prefix": [
+      "node src/users/users.controller.ts:11 route PUT /admin/people/:id",
+      "node src/users/users.controller.ts:8 route GET /admin/people/all"
+     ]
+    },
+    "native_only": {
+     "not wired: RouterModule prefix": [
+      "node src/users/users.controller.ts:11 route PUT /admin/v1/people/:id",
+      "node src/users/users.controller.ts:8 route GET /admin/v1/people/all"
+     ]
+    }
+   },
+   "edges": {
+    "reference": 64,
+    "native": 59,
+    "equal": 57,
+    "reference_only": {
+     "TypeScript decorator imports": [
+      "decorates src/other/http.ts:4 method load -> src/other/decorators.ts:1 function Get @3:2 import 0.9"
+     ],
+     "another package owns this router or decorator": [
+      "references src/other/http.ts:3 route GET /remote -> src/other/http.ts:4 method load @3:0 exact-match 0.9"
+     ],
+     "not wired: RouterModule prefix": [
+      "references src/users/users.controller.ts:11 route PUT /admin/people/:id -> src/users/users.controller.ts:12 method rename @11:0 exact-match 0.9",
+      "references src/users/users.controller.ts:8 route GET /admin/people/all -> src/users/users.controller.ts:9 method findAll @8:0 exact-match 0.7"
+     ],
+     "the name alone does not prove a link": [
+      "calls src/users/users.controller.ts:5 class UsersController -> src/other/decorators.ts:1 function Get @8:3 exact-match 0.9",
+      "decorates src/users/users.controller.ts:9 method findAll -> src/other/decorators.ts:1 function Get @8:2 exact-match 0.9",
+      "imports src/users/users.controller.ts:1 file users.controller.ts -> src/other/decorators.ts:1 function Get @1:21 exact-match 0.9"
+     ]
+    },
+    "native_only": {
+     "not wired: RouterModule prefix": [
+      "references src/users/users.controller.ts:11 route PUT /admin/v1/people/:id -> src/users/users.controller.ts:12 method rename @11:0 exact-match 0.9",
+      "references src/users/users.controller.ts:8 route GET /admin/v1/people/all -> src/users/users.controller.ts:9 method findAll @8:0 exact-match 0.7"
+     ]
+    }
+   }
+  },
+  "rollback": "equals initial"
+ },
+ "react": {
+  "initial": {
+   "nodes": {
+    "reference": 51,
+    "native": 47,
+    "equal": 47,
+    "reference_only": {
+     "each route is read once, from its own tag": [
+      "node src/App.tsx:12 route /home"
+     ],
+     "text in a comment, a string or a template is not code": [
+      "node src/App.tsx:26 route /quoted",
+      "node src/App.tsx:7 route /commented"
+     ],
+     "the file has no route handler or page": [
+      "node web/pages/names.ts:2 route /names"
+     ]
+    }
+   },
+   "edges": {
+    "reference": 49,
+    "native": 38,
+    "equal": 36,
+    "reference_only": {
+     "TypeScript default and namespace imports": [
+      "imports src/App.tsx:1 file App.tsx -> src/views/About.tsx:1 file About.tsx @4:7 import 0.9",
+      "imports src/router.tsx:1 file router.tsx -> src/views/About.tsx:1 file About.tsx @3:7 import 0.9",
+      "references src/router.tsx:1 file router.tsx -> src/views/About.tsx:1 function About @7:31 import 0.9"
+     ],
+     "a route links to its own component": [
+      "references src/App.tsx:14 route /about -> src/views/Home.tsx:1 function Home @14:0 import 0.9",
+      "references src/App.tsx:18 route /session -> src/views/Home.tsx:1 function Home @18:0 import 0.9"
+     ],
+     "each route is read once, from its own tag": [
+      "references src/App.tsx:12 route /home -> src/views/Home.tsx:1 function Home @12:0 import 0.9"
+     ],
+     "synthesizers": [
+      "calls src/App.tsx:8 function App -> src/App.tsx:25 function SessionPanel @8:None jsx-render ",
+      "calls src/App.tsx:8 function App -> src/views/About.tsx:1 function About @8:None jsx-render ",
+      "calls src/App.tsx:8 function App -> src/views/Home.tsx:1 function Home @8:None jsx-render ",
+      "calls src/App.tsx:8 function App -> src/widgets/Nowhere.ts:1 class Nowhere @8:None jsx-render "
+     ],
+     "text in a comment, a string or a template is not code": [
+      "references src/App.tsx:26 route /quoted -> src/views/Home.tsx:1 function Home @26:0 import 0.9",
+      "references src/App.tsx:7 route /commented -> src/views/Home.tsx:1 function Home @7:0 import 0.9"
+     ],
+     "the name alone does not prove a link": [
+      "references src/App.tsx:20 route /missing -> src/widgets/Nowhere.ts:1 class Nowhere @20:0 framework 0.8"
+     ]
+    },
+    "native_only": {
+     "a route links to its own component": [
+      "references src/App.tsx:14 route /about -> src/views/About.tsx:1 function About @14:0 import 0.9",
+      "references src/App.tsx:18 route /session -> src/App.tsx:25 function SessionPanel @18:0 exact-match 0.9"
+     ]
+    }
+   }
+  },
+  "edits": {
+   "nodes": {
+    "reference": 41,
+    "native": 40,
+    "equal": 40,
+    "reference_only": {
+     "the file has no route handler or page": [
+      "node web/pages/names.ts:2 route /names"
+     ]
+    }
+   },
+   "edges": {
+    "reference": 31,
+    "native": 28,
+    "equal": 27,
+    "reference_only": {
+     "TypeScript default and namespace imports": [
+      "imports src/router.tsx:1 file router.tsx -> src/views/About.tsx:1 file About.tsx @3:7 import 0.9",
+      "references src/router.tsx:1 file router.tsx -> src/views/About.tsx:1 function Home @7:31 import 0.9"
+     ],
+     "a route links to its own component": [
+      "references src/router.tsx:7 route /about -> src/views/About.tsx:1 function Home @7:0 import 0.9"
+     ],
+     "synthesizers": [
+      "calls src/App.tsx:5 function App -> src/views/About.tsx:1 function Home @5:None jsx-render "
+     ]
+    },
+    "native_only": {
+     "a route links to its own component": [
+      "references src/router.tsx:7 route /about -> src/views/About.tsx:2 function About @7:0 import 0.9"
+     ]
+    }
+   }
+  },
+  "rollback": "equals initial"
+ },
+ "react-native": {
+  "initial": {
+   "nodes": {
+    "reference": 36,
+    "native": 35,
+    "equal": 35,
+    "reference_only": {
+     "text in a comment, a string or a template is not code": [
+      "node ios/RNThing.m:7 method commentedOut"
+     ]
+    }
+   },
+   "edges": {
+    "reference": 41,
+    "native": 31,
+    "equal": 31,
+    "reference_only": {
+     "Kotlin and Objective-C import nodes": [
+      "imports ios/Clock.mm:1 file Clock.mm -> ios/Clock.mm:1 import Clock.h @1:0 qualified-name 0.95",
+      "imports ios/RNThing.m:1 file RNThing.m -> ios/RNThing.m:1 import RNThing.h @1:0 qualified-name 0.95"
+     ],
+     "TypeScript default and namespace imports": [
+      "imports src/index.ts:1 file index.ts -> src/NativeClock.ts:1 file NativeClock.ts @2:7 import 0.9"
+     ],
+     "synthesizers": [
+      "calls android/Clock.kt:4 method readClock -> ios/Clock.mm:4 method readClock @4:None rn-cross-platform ",
+      "calls android/RNThing.java:4 method pingDevice -> ios/RNThing.m:4 method pingDevice @4:None rn-cross-platform ",
+      "calls android/RNThing.java:5 method currentPosition -> ios/RNThing.m:5 method currentPosition @5:None rn-cross-platform ",
+      "calls ios/Clock.mm:4 method readClock -> android/Clock.kt:4 method readClock @4:None rn-cross-platform ",
+      "calls ios/RNThing.m:4 method pingDevice -> android/RNThing.java:4 method pingDevice @4:None rn-cross-platform ",
+      "calls ios/RNThing.m:5 method currentPosition -> android/RNThing.java:5 method currentPosition @5:None rn-cross-platform "
+     ],
+     "the name alone does not prove a link": [
+      "calls src/index.ts:9 function drop -> ios/RNThing.m:6 method clear @9:32 framework 0.6"
+     ]
+    }
+   }
+  },
+  "edits": {
+   "nodes": {
+    "reference": 27,
+    "native": 27,
+    "equal": 27
+   },
+   "edges": {
+    "reference": 26,
+    "native": 22,
+    "equal": 21,
+    "reference_only": {
+     "Kotlin and Objective-C import nodes": [
+      "imports ios/Clock.mm:1 file Clock.mm -> ios/Clock.mm:1 import Clock.h @1:0 qualified-name 0.95",
+      "imports ios/RNThing.m:1 file RNThing.m -> ios/RNThing.m:1 import RNThing.h @1:0 qualified-name 0.95"
+     ],
+     "a renamed iOS method is the same export": [
+      "calls src/index.ts:3 function locate -> android/RNThing.java:5 method currentPosition @3:34 framework 0.6"
+     ],
+     "synthesizers": [
+      "calls android/RNThing.java:5 method currentPosition -> ios/RNThing.m:4 method currentPosition @5:None rn-cross-platform ",
+      "calls ios/RNThing.m:4 method currentPosition -> android/RNThing.java:5 method currentPosition @4:None rn-cross-platform "
+     ]
+    },
+    "native_only": {
+     "a renamed iOS method is the same export": [
+      "calls src/index.ts:3 function locate -> ios/RNThing.m:4 method currentPosition @3:34 framework 0.6"
+     ]
+    }
+   }
+  },
+  "rollback": "equals initial"
+ },
+ "svelte": {
+  "initial": {
+   "nodes": {
+    "reference": 33,
+    "native": 33,
+    "equal": 33
+   },
+   "edges": {
+    "reference": 51,
+    "native": 47,
+    "equal": 47,
+    "reference_only": {
+     "a file does not link to itself for a framework import": [
+      "imports src/routes/+page.svelte:1 file +page.svelte -> src/routes/+page.svelte:1 file +page.svelte @4:2 framework 1"
+     ],
+     "synthesizers": [
+      "calls src/routes/+page.svelte:1 component +page -> src/lib/Card.svelte:1 component Card @1:None jsx-render ",
+      "calls src/routes/blog/[slug]/+page.svelte:1 component +page -> src/routes/blog/[slug]/Badge.svelte:1 component Badge @1:None jsx-render ",
+      "references src/routes/blog/[slug]/+page.svelte:1 component +page -> src/routes/blog/[slug]/+page.server.ts:2 function load @1:None sveltekit-load "
+     ]
+    }
+   }
+  },
+  "edits": {
+   "nodes": {
+    "reference": 29,
+    "native": 29,
+    "equal": 29
+   },
+   "edges": {
+    "reference": 34,
+    "native": 32,
+    "equal": 32,
+    "reference_only": {
+     "synthesizers": [
+      "calls src/routes/blog/[slug]/+page.svelte:1 component +page -> src/routes/blog/[slug]/Badge.svelte:1 component Badge @1:None jsx-render ",
+      "references src/routes/blog/[slug]/+page.svelte:1 component +page -> src/routes/blog/[slug]/+page.server.ts:2 function load @1:None sveltekit-load "
+     ]
+    }
+   }
+  },
+  "rollback": "equals initial"
+ },
+ "vue": {
+  "initial": {
+   "nodes": {
+    "reference": 33,
+    "native": 31,
+    "equal": 30,
+    "reference_only": {
+     "the file has no route handler or page": [
+      "node app/server/api/users/helpers.ts:1 route /api/users/helpers",
+      "node tools/middleware/logging.py:1 function logging"
+     ],
+     "the root page is / and not /index": [
+      "node app/pages/index.vue:1 route /index"
+     ]
+    },
+    "native_only": {
+     "the root page is / and not /index": [
+      "node app/pages/index.vue:1 route /"
+     ]
+    }
+   },
+   "edges": {
+    "reference": 39,
+    "native": 34,
+    "equal": 34,
+    "reference_only": {
+     "a file does not link to itself for a framework import": [
+      "calls app/pages/index.vue:1 file index.vue -> app/pages/index.vue:1 file index.vue @6:14 framework 1",
+      "imports app/pages/index.vue:1 file index.vue -> app/pages/index.vue:1 file index.vue @4:9 framework 1"
+     ],
+     "synthesizers": [
+      "calls app/components/UserCard.vue:1 component UserCard -> app/components/UserCard.vue:3 function select @1:None vue-handler ",
+      "calls app/pages/index.vue:1 component index -> app/components/BaseButton.vue:1 component BaseButton @1:None jsx-render ",
+      "calls app/pages/index.vue:1 component index -> app/components/UserCard.vue:1 component UserCard @1:None jsx-render "
+     ]
+    }
+   }
+  },
+  "edits": {
+   "nodes": {
+    "reference": 28,
+    "native": 25,
+    "equal": 24,
+    "reference_only": {
+     "the file has no route handler or page": [
+      "node app/middleware/auth.ts:1 function auth",
+      "node app/server/api/users/helpers.ts:1 route /api/users/helpers",
+      "node tools/middleware/logging.py:1 function logging"
+     ],
+     "the root page is / and not /index": [
+      "node app/pages/index.vue:1 route /index"
+     ]
+    },
+    "native_only": {
+     "the root page is / and not /index": [
+      "node app/pages/index.vue:1 route /"
+     ]
+    }
+   },
+   "edges": {
+    "reference": 21,
+    "native": 19,
+    "equal": 19,
+    "reference_only": {
+     "synthesizers": [
+      "calls app/components/UserCard.vue:1 component UserCard -> app/components/UserCard.vue:3 function select @1:None vue-handler ",
+      "calls app/pages/index.vue:1 component index -> app/components/BaseButton.vue:1 component BaseButton @1:None jsx-render "
+     ]
+    }
+   }
+  },
+  "rollback": "equals initial"
+ }
+}

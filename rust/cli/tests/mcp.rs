@@ -110,7 +110,10 @@ fn serves_a_changing_checkout() {
     let hello = mcp.request("initialize", json!({"capabilities": {}}));
     assert_eq!(hello["result"]["serverInfo"]["name"], "freecg");
     mcp.send(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
+    let instructions = hello["result"]["instructions"].as_str().unwrap();
+    assert!(instructions.contains("Call `freecg_explore` before"));
     let tools = mcp.request("tools/list", json!({}));
+    assert_eq!(tools["result"]["tools"][0]["name"], "freecg_explore");
     for tool in tools["result"]["tools"].as_array().unwrap() {
         assert!(tool["name"].as_str().unwrap().starts_with("freecg_"));
         assert_eq!(tool["inputSchema"]["type"], "object", "{tool}");
@@ -136,6 +139,21 @@ fn serves_a_changing_checkout() {
     assert!(mcp.ok("callees", json!({"symbol":"total"})).contains("sum"));
     assert!(mcp.ok("impact", json!({"symbol":"sum"})).contains("total"));
     assert!(mcp.ok("files", json!({})).contains("a.ts"));
+    let answer = mcp.ok("explore", json!({"query":"total sum", "maxFiles": 1}));
+    for part in [
+        "**Exploration: total sum**\n\nFound 2 symbols across 1 file.",
+        "- `sum` (a.ts:1) — 1 caller in `a.ts`",
+        "**`a.ts`** — ",
+        "2\texport function total(){return sum(1);}",
+    ] {
+        assert!(answer.contains(part), "{part}: {answer}");
+    }
+    assert!(mcp.call("explore", json!({"query": ""})).1);
+    // A path is only text to search for. It never opens a file.
+    assert_eq!(
+        mcp.ok("explore", json!({"query":"../../zzqq.txt"})),
+        "No relevant code found for \"../../zzqq.txt\""
+    );
 
     // An unsaved-to-Git edit is visible at once, and only in its own worktree.
     let edited = format!("// moved\n{}", source("1").replace("total", "renamed"));
@@ -148,6 +166,13 @@ fn serves_a_changing_checkout() {
     assert!(mcp
         .ok("node", json!({"symbol":"sum","includeCode":true}))
         .contains("x+1"));
+    let answer = mcp.ok("explore", json!({"query":"sum renamed"}));
+    assert!(
+        answer.contains("1\t// moved\n2\texport function sum") && !answer.contains("total"),
+        "{answer}"
+    );
+    let other = mcp.ok("explore", json!({"query":"sum total","projectPath":linked}));
+    assert!(other.contains("1\texport function sum"), "{other}");
     let other = mcp.ok("callers", json!({"symbol":"sum","projectPath":linked}));
     assert!(
         other.contains("total") && !other.contains("renamed"),

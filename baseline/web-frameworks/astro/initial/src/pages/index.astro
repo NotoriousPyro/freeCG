@@ -1,0 +1,11 @@
+---
+import Layout from '../layouts/Layout.astro';
+import { getCollection } from 'astro:content';
+import { slugify } from '../lib/slug';
+const posts = await getCollection('blog');
+const { title } = Astro.props;
+const id = slugify(title);
+---
+<Layout title={slugify(title)}>
+  <p>{id}</p>
+</Layout>

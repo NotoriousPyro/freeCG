@@ -250,6 +250,7 @@ pub fn extract_file(
 }
 
 pub use buffers::EmitOut;
+pub use langs::grammar_for;
 
 /// Line, UTF-16 column, local receiver, initializer callee, await flag, relative module and nested declaration line.
 pub type FactorySite = (u32, u32, String, String, bool, Option<String>, Option<u32>);

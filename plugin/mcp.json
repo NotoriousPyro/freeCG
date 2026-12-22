@@ -1,14 +1,11 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
   "mcpServers": {
-    "spannercg": {
+    "freecg": {
       "type": "stdio",
-      "command": "npx",
+      "command": "freecg",
       "args": [
-        "-y",
-        "@google-cloud/spannercg@0.1.19",
-        "serve",
-        "--mcp"
+        "mcp"
       ]
     }
   }

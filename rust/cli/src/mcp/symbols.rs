@@ -1,6 +1,6 @@
 //! Symbol lookup, ported from the resolution helpers of src/mcp/tools.ts.
-use super::tools::{Context, Outcome};
-use freecg_overlay::catalog::{Filter, Symbol};
+use super::tools::Outcome;
+use freecg_overlay::catalog::{Catalog, Filter, Symbol};
 use regex::Regex;
 use std::{collections::HashSet, sync::OnceLock};
 
@@ -64,8 +64,8 @@ pub fn matches(n: &Symbol, symbol: &str) -> bool {
 }
 
 /// Search, then retry with the last part of a qualified name.
-fn candidates(c: &Context<'_>, symbol: &str) -> Outcome<Vec<Symbol>> {
-    let find = |q: &str| c.work.catalog.search(q, 50, &Filter::default());
+fn candidates(catalog: &Catalog, symbol: &str) -> Outcome<Vec<Symbol>> {
+    let find = |q: &str| catalog.search(q, 50, &Filter::default());
     let mut rows = find(symbol)?;
     if rows.is_empty() && qualified(symbol) {
         if let Some(tail) = parts(symbol).last().filter(|t| **t != symbol) {
@@ -76,15 +76,15 @@ fn candidates(c: &Context<'_>, symbol: &str) -> Outcome<Vec<Symbol>> {
 }
 
 /// Every definition of a name, for `node`. Empty when nothing matches.
-pub fn definitions(c: &Context<'_>, symbol: &str) -> Outcome<Vec<Symbol>> {
+pub fn definitions(catalog: &Catalog, symbol: &str) -> Outcome<Vec<Symbol>> {
     let mut found = if qualified(symbol) {
-        let mut rows = candidates(c, symbol)?;
+        let mut rows = candidates(catalog, symbol)?;
         rows.retain(|n| matches(n, symbol));
         rows
     } else {
-        let exact = c.work.catalog.named(symbol)?;
+        let exact = catalog.named(symbol)?;
         if exact.is_empty() {
-            let fuzzy = c.work.catalog.search(symbol, 10, &Filter::default())?;
+            let fuzzy = catalog.search(symbol, 10, &Filter::default())?;
             return Ok(fuzzy.into_iter().take(1).map(|(n, _)| n).collect());
         }
         exact
@@ -94,15 +94,15 @@ pub fn definitions(c: &Context<'_>, symbol: &str) -> Outcome<Vec<Symbol>> {
 }
 
 /// Matches to aggregate for callers, callees and impact, with a note.
-pub fn all(c: &Context<'_>, symbol: &str) -> Outcome<(Vec<Symbol>, String)> {
+pub fn all(catalog: &Catalog, symbol: &str) -> Outcome<(Vec<Symbol>, String)> {
     static OPTION: OnceLock<Regex> = OnceLock::new();
     let option =
         OPTION.get_or_init(|| Regex::new(r"^[a-z][\w'-]*(?:\.[\w'-]+)+$").expect("pattern"));
     if option.is_match(symbol) {
         // Nix declares `options.<path>` and writes longer paths below it.
-        let mut hits = c.work.catalog.named(&format!("options.{symbol}"))?;
-        hits.extend(c.work.catalog.named(symbol)?);
-        hits.extend(c.work.catalog.prefixed(&format!("{symbol}."), 12)?);
+        let mut hits = catalog.named(&format!("options.{symbol}"))?;
+        hits.extend(catalog.named(symbol)?);
+        hits.extend(catalog.prefixed(&format!("{symbol}."), 12)?);
         let mut seen = HashSet::new();
         hits.retain(|n| n.detail.language == "nix" && seen.insert(n.id.clone()));
         if !hits.is_empty() {
@@ -110,7 +110,7 @@ pub fn all(c: &Context<'_>, symbol: &str) -> Outcome<(Vec<Symbol>, String)> {
             return Ok((hits, String::new()));
         }
     }
-    let mut rows = candidates(c, symbol)?;
+    let mut rows = candidates(catalog, symbol)?;
     let exact = rows.iter().filter(|n| matches(n, symbol)).count();
     if exact == 0 {
         rows.truncate(1);

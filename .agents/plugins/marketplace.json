@@ -1,11 +1,11 @@
 {
-  "name": "spannercg",
+  "name": "freecg",
   "interface": {
-    "displayName": "SpannerCG"
+    "displayName": "freeCG"
   },
   "plugins": [
     {
-      "name": "spannercg",
+      "name": "freecg",
       "source": {
         "source": "local",
         "path": "./plugin"

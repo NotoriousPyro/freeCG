@@ -82,6 +82,7 @@ fn metadata(value: &Value) -> Option<String> {
         Some("nix-option-path") => &["synthesizedBy", "optionPath", "registeredAt"],
         Some("pascal-form") => &["synthesizedBy", "registeredAt"],
         Some("erlang-behaviour" | "arkui-state") => &["synthesizedBy", "via", "registeredAt"],
+        Some("goframe-route") => &["synthesizedBy", "route", "requestType", "registeredAt"],
         _ => &["confidence", "resolvedBy", "refName", "refKind", "fnRef"],
     };
     if let Some(map) = value.as_object() {
@@ -129,6 +130,11 @@ impl NativeGraph {
         }
 
         let resolution = resolve(files);
+        for (id, name) in &resolution.renames {
+            if let Some(node) = nodes.get_mut(id) {
+                node.name.clone_from(name);
+            }
+        }
         let mut outgoing: BTreeMap<Id, Vec<Edge>> = BTreeMap::new();
         let mut incoming: BTreeMap<Id, Vec<Edge>> = BTreeMap::new();
         let mut seen = HashSet::new();

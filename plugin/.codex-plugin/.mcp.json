@@ -1,21 +1,9 @@
 {
   "mcpServers": {
-    "spannercg": {
-      "command": "npx",
+    "freecg": {
+      "command": "freecg",
       "args": [
-        "-y",
-        "@google-cloud/spannercg@0.1.19",
-        "serve",
-        "--mcp"
-      ],
-      "env_vars": [
-        "GOOGLE_APPLICATION_CREDENTIALS",
-        "SPANNERCG_SPANNER_BACKEND",
-        "SPANNERCG_SPANNER_PROJECT",
-        "SPANNERCG_SPANNER_INSTANCE",
-        "SPANNERCG_SPANNER_ENDPOINT",
-        "SPANNERCG_REGISTRY_DATABASE",
-        "XDG_CONFIG_HOME"
+        "mcp"
       ]
     }
   }

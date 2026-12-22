@@ -1,0 +1,21 @@
+# routes
+notes.list:
+  path: '/notes'
+  defaults:
+    _controller: '\Drupal\notes\Controller\NoteController::list'
+    _title: 'Notes'
+  requirements:
+    _permission: 'access content'
+  methods: [GET, post]
+notes.settings:
+  path: '/admin/notes'
+  defaults:
+    _form: '\Drupal\notes\Form\SettingsForm'
+notes.edit:
+  path: '/notes/{note}/edit'
+  defaults:
+    _entity_form: 'note.edit'
+notes.service:
+  path: '/notes/service'
+  defaults:
+    _controller: '\Drupal\notes\Controller\NoteController:missing'
