@@ -1274,7 +1274,12 @@ impl<'a> Index<'a> {
         if !missing {
             return Found::Open;
         }
-        self.function(file, name)
+        match self.function(file, name) {
+            Found::Missing if inside || own.facts["scopes"][at]["k"] == "block" => {
+                self.in_suite(file, name)
+            }
+            found => found,
+        }
     }
 
     /// All classes that include a module have the same method.
@@ -1361,6 +1366,26 @@ impl<'a> Index<'a> {
                 (Found::Missing, found @ Found::Here(..)) => only = found,
                 (Found::Here(_, a), Found::Here(_, b)) if std::ptr::eq(*a, b) => {}
                 _ => return Found::Open,
+            }
+        }
+        only
+    }
+
+    /// Method of the modules that the configuration of RSpec includes into every test.
+    fn in_suite(&self, from: usize, name: &str) -> Found<'a> {
+        let mut only = Found::Missing;
+        let own = self.files.iter().enumerate();
+        for (file, own) in own.filter(|(file, _)| self.files[from].required.contains(file)) {
+            for row in rows(&own.facts["suite"]) {
+                let Ty::Module(module) = self.ty((file, number(row))) else {
+                    continue;
+                };
+                match (&only, self.method(&module, name, false, 0)) {
+                    (_, Found::Missing) => {}
+                    (Found::Missing, found) => only = found,
+                    (Found::Here(_, a), Found::Here(_, b)) if std::ptr::eq(*a, b) => {}
+                    _ => return Found::Open,
+                }
             }
         }
         only

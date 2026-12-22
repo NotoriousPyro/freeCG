@@ -371,9 +371,9 @@ run(Store.new)
 
 #[test]
 fn lazy_values_and_helpers_of_a_test_suite() {
-    let helper = "RSpec.configure do |config|\n  def capture(stream)\n    yield\n  end\n  alias silence capture\nend\n";
+    let helper = "RSpec.configure do |config|\n  def capture(stream)\n    yield\n  end\n  alias silence capture\n  config.include Helpers\nend\nmodule Helpers\n  def visit(page)\n  end\nend\n";
     let code = "class Shop\n  def open\n  end\nend\n";
-    let spec = "require 'helper'\nrequire 'shop'\ndescribe Shop do\n  let(:shop) { Shop.new }\n  before { @own = Shop.new }\n  it 'runs' do\n    shop.open\n    subject.open\n    described_class.new.open\n    expect([1]).to include(1)\n  end\n  describe 'inside' do\n    def action\n      @own.open\n      capture(:out) { 1 }\n      silence(:out) { 1 }\n    end\n  end\nend\n";
+    let spec = "require 'helper'\nrequire 'shop'\ndescribe Shop do\n  let(:shop) { Shop.new }\n  before { @own = Shop.new }\n  it 'runs' do\n    shop.open\n    subject.open\n    described_class.new.open\n    expect([1]).to include(1)\n  end\n  describe 'inside' do\n    def action\n      @own.open\n      capture(:out) { 1 }\n      silence(:out) { 1 }\n      visit(1)\n    end\n  end\nend\n";
     let files = [
         ("spec/helper.rb", helper),
         ("lib/shop.rb", code),
@@ -392,5 +392,5 @@ fn lazy_values_and_helpers_of_a_test_suite() {
         .collect();
     found.sort();
     found.dedup();
-    assert_eq!(found, [7, 8, 9, 14, 15, 16]);
+    assert_eq!(found, [7, 8, 9, 14, 15, 16, 17]);
 }

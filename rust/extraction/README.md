@@ -181,6 +181,10 @@ then. Known gaps: untyped Ruby parameters and classes built at run time, code in
 inactive `#if` branches, and Objective-C types from headers detected as C. The
 Ruby trace judges only code that the test suites ran, and no imports.
 
+v55 learns Ruby types from the code around: a parameter has the types that
+resolved calls pass, a container those of the values put into it, and a block
+runs in the object that evaluates it. More than eight alternatives are unknown.
+
 ## JavaScript and JSX
 
 The --js replay adds ten states in baseline/js-recovery.json. It compares

@@ -18,6 +18,7 @@
 //! - `calls`: calls with arguments of a known type, `[row, positional, named]`.
 //! - `grow`: values given to an attribute of an object, `[object, name, row]`, and
 //!   `true` if the attribute is a container that gets them.
+//! - `suite`: modules that RSpec includes into every test.
 //!
 //! A method has `l` its place, `t` the row of its result, `k` its named parameters,
 //! `y` rows that it yields, `b` what it does with its block, and `mix` the
@@ -59,6 +60,10 @@ struct Facts<'s> {
     context: usize,
     calls: Vec<Value>,
     grow: Vec<Value>,
+    /// Modules that `config.include` gives to every test, and whether the code is in
+    /// `RSpec.configure`.
+    suite: Vec<usize>,
+    configure: bool,
     owner: Option<Place>,
     /// Constants and `super`: (owner, place, kind, name, row).
     uses: Vec<(Option<Place>, Place, &'static str, String, usize)>,
@@ -154,6 +159,8 @@ pub(crate) fn annotate(file: &mut Value, src: &str) {
         context: 0,
         calls: Vec::new(),
         grow: Vec::new(),
+        suite: Vec::new(),
+        configure: false,
         owner: None,
         uses: Vec::new(),
     };
@@ -238,7 +245,7 @@ impl<'s> Facts<'s> {
             })
         });
         file["ruby"] = json!({"scopes":self.scopes, "types":self.t.rows,
-                              "calls":self.calls, "grow":self.grow});
+                              "calls":self.calls, "grow":self.grow, "suite":self.suite});
     }
 
     fn text(&self, node: Node<'_>) -> &'s str {
@@ -1043,6 +1050,10 @@ impl<'s> Facts<'s> {
             self.calls.push(json!([row, rows, named]));
         }
         self.mixed(node, name, receiver);
+        if self.configure && name == "include" && receiver.is_some() {
+            let modules = rows.iter().filter(|&&row| self.t.rows[row][0] == "C");
+            self.suite.extend(modules);
+        }
         self.blocks(node, name, object, row, &rows);
         let values = match name {
             "<<" | "push" | "append" | "unshift" | "prepend" if object.is_some() => &rows[..],
@@ -1117,7 +1128,11 @@ impl<'s> Facts<'s> {
                     }
                     _ => Vec::new(),
                 };
+                let outer = self.configure;
+                self.configure |=
+                    name == "configure" && receiver.is_some_and(|n| self.text(n) == "RSpec");
                 let result = self.block_of(block, &known, call);
+                self.configure = outer;
                 if matches!(name, "map" | "collect" | "filter_map") && object > NIL {
                     row = self.wrap("A", result);
                 } else if matches!(name, "then" | "yield_self") {
