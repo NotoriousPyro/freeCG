@@ -562,7 +562,10 @@ impl<'n, 'a> Shapes<'n, 'a> {
         let (file, node) = own;
         let qualified = node["qualifiedName"].as_str()?;
         let found = self.within(file, &format!("{qualified}::{name}"));
-        let mut methods = found.into_iter().filter(|n| n["kind"] == "method").peekable();
+        let mut methods = found
+            .into_iter()
+            .filter(|n| n["kind"] == "method")
+            .peekable();
         if methods.peek().is_some() {
             return Some(Val::Bound((file, unique(methods)?), own));
         }

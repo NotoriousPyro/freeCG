@@ -181,4 +181,7 @@ pub(super) fn edges(
 }
 
 #[cfg(test)]
+#[path = "uses/more_tests.rs"]
+mod more_tests;
+#[cfg(test)]
 mod tests;

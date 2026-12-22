@@ -24,11 +24,9 @@ static TAG: LazyLock<Regex> = LazyLock::new(|| {
 });
 static ATTRIBUTE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')"#).expect("static"));
-static TOKEN: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"'[^']*'|\$\([\w.]+\)|==|!=|[!()]|[\w.]+|\S").expect("static")
-});
-static PROPERTY: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"\$\(([\w.]+)\)").expect("static"));
+static TOKEN: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"'[^']*'|\$\([\w.]+\)|==|!=|[!()]|[\w.]+|\S").expect("static"));
+static PROPERTY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\$\(([\w.]+)\)").expect("static"));
 
 const MAX_IMPORTS: usize = 40;
 
@@ -82,7 +80,14 @@ pub(crate) fn annotate(file: &mut Value, path: &str, source: &str) {
             }
             ("ItemGroup", "Using") if closed => {
                 let fixed = text("Static").is_some_and(|s| s.eq_ignore_ascii_case("true"));
-                let row = json!(["using", text("Include"), text("Remove"), fixed, text("Alias"), conditions]);
+                let row = json!([
+                    "using",
+                    text("Include"),
+                    text("Remove"),
+                    fixed,
+                    text("Alias"),
+                    conditions
+                ]);
                 found.push(row);
             }
             _ => {}
@@ -312,8 +317,8 @@ pub(super) fn projects(files: &Files) -> BTreeMap<&str, BTreeSet<Directive<'_>>>
     }
     for (path, file) in own() {
         // A project that builds for several frameworks has a value for each.
-        let several = super::rows(&file["msbuild"])
-            .any(|r| r[0] == "set" && r[1] == "TargetFrameworks");
+        let several =
+            super::rows(&file["msbuild"]).any(|r| r[0] == "set" && r[1] == "TargetFrameworks");
         let mut project = Project {
             files,
             names: &names,
@@ -323,13 +328,14 @@ pub(super) fn projects(files: &Files) -> BTreeMap<&str, BTreeSet<Directive<'_>>>
         };
         let stem = path.rsplit('/').next().unwrap_or(path);
         let stem = stem.trim_end_matches(".csproj").to_owned();
-        project.values.insert("msbuildprojectname".into(), Some(stem));
+        project
+            .values
+            .insert("msbuildprojectname".into(), Some(stem));
         if several {
             project.values.insert("targetframework".into(), None);
         }
-        let above = std::iter::successors(Some(folder(path)), |f| {
-            (!f.is_empty()).then(|| folder(f))
-        });
+        let above =
+            std::iter::successors(Some(folder(path)), |f| (!f.is_empty()).then(|| folder(f)));
         let nearest = |name: &str| {
             let mut paths = above.clone().map(|f| match f {
                 "" => name.to_owned(),
@@ -358,8 +364,7 @@ pub(super) fn of<'p, 'a>(
     projects: &'p BTreeMap<&'a str, BTreeSet<Directive<'a>>>,
     path: &str,
 ) -> impl Iterator<Item = &'p Directive<'a>> {
-    let mut above = std::iter::successors(Some(folder(path)), |f| {
-        (!f.is_empty()).then(|| folder(f))
-    });
+    let mut above =
+        std::iter::successors(Some(folder(path)), |f| (!f.is_empty()).then(|| folder(f)));
     above.find_map(|f| projects.get(f)).into_iter().flatten()
 }

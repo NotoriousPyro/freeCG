@@ -470,9 +470,8 @@ impl<'s> Facts<'s> {
 
     /// Alternatives of a value apart from the variable that it is assigned to.
     fn without(&mut self, row: usize, name: &str) -> usize {
-        let own = |facts: &Self, row: usize| {
-            facts.t.rows[row][0] == "I" && facts.t.rows[row][3] == name
-        };
+        let own =
+            |facts: &Self, row: usize| facts.t.rows[row][0] == "I" && facts.t.rows[row][3] == name;
         if own(self, row) {
             return NIL;
         }

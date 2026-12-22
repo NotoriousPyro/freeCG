@@ -507,13 +507,7 @@ impl<'a> Index<'a> {
     }
 
     /// The body for a message, or the property whose accessor it calls.
-    fn answer(
-        &self,
-        file: usize,
-        class: &str,
-        selector: &str,
-        single: bool,
-    ) -> Option<&'a Value> {
+    fn answer(&self, file: usize, class: &str, selector: &str, single: bool) -> Option<&'a Value> {
         match self.method(class, selector, single) {
             Found::Here(Some(node), ..) => return Some(node),
             Found::Open => return None,
@@ -539,8 +533,12 @@ impl<'a> Index<'a> {
         let Ty::Object(class, _) = self.ty((file, number(&row[1]))) else {
             return false;
         };
-        let body =
-            |selector: &str| matches!(self.method(class, selector, false), Found::Here(Some(_), ..));
+        let body = |selector: &str| {
+            matches!(
+                self.method(class, selector, false),
+                Found::Here(Some(_), ..)
+            )
+        };
         body(name) || body(&setter(name))
     }
 
@@ -554,15 +552,13 @@ impl<'a> Index<'a> {
                 .filter(|(_, body)| !body["p"][name].is_null())
                 .collect();
             declared.sort_by_key(|((file, _), _)| *file != at);
-            let found = declared
-                .into_iter()
-                .find_map(|((file, _), _)| {
-                    self.files[file].nodes.values().copied().find(|n| {
-                        n["kind"] == "property"
-                            && n["name"] == name
-                            && text(&n["qualifiedName"]) == format!("{class}::{name}")
-                    })
-                });
+            let found = declared.into_iter().find_map(|((file, _), _)| {
+                self.files[file].nodes.values().copied().find(|n| {
+                    n["kind"] == "property"
+                        && n["name"] == name
+                        && text(&n["qualifiedName"]) == format!("{class}::{name}")
+                })
+            });
             if found.is_some() {
                 return found;
             }

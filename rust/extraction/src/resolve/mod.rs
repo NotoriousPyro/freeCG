@@ -810,14 +810,19 @@ fn script_reference<'a>(
         {
             return None;
         }
-        let hit = exact(names, files, path, language, site)?;
-        let owner = files.get(hit.node["filePath"].as_str()?)?;
-        let line = hit.node["startLine"].as_u64()?;
-        let container = unique(owner["ambient"].as_array()?.iter().filter(|a| {
-            a[1].as_u64().is_some_and(|start| start <= line)
-                && a[2].as_u64().is_some_and(|end| end >= line)
-        }))?;
-        return (container[0] == spec && hit.node["isExported"] == true).then_some(hit);
+        let declared = |hit: &Hit<'a>| {
+            let owner = files.get(hit.node["filePath"].as_str()?)?;
+            let line = hit.node["startLine"].as_u64()?;
+            let container = unique(owner["ambient"].as_array()?.iter().filter(|a| {
+                a[1].as_u64().is_some_and(|start| start <= line)
+                    && a[2].as_u64().is_some_and(|end| end >= line)
+            }))?;
+            (container[0] == spec && hit.node["isExported"] == true).then_some(())
+        };
+        let hit = exact(names, files, path, language, site);
+        return hit
+            .filter(|hit| declared(hit).is_some())
+            .or_else(|| shapes.ambient(spec, original).map(Hit::imported));
     };
     if original == &name
         && matches!(

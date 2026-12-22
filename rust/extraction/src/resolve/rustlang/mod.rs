@@ -12,9 +12,9 @@
 //! several matching declarations, unknown receivers and external names.
 
 use super::{nodes, ranking, reachable, unique, Files, Hit, Names};
+use cargo::Packages;
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
-use cargo::Packages;
 use std::collections::{HashMap, HashSet};
 
 mod cargo;
@@ -245,7 +245,9 @@ impl<'a> Index<'a> {
 
     /// Follow `mod` declarations from the crate roots.
     fn link(&mut self, packages: &Packages<'a>) {
-        let named = packages.all().flat_map(|p| p.roots().chain([p.library().0]));
+        let named = packages
+            .all()
+            .flat_map(|p| p.roots().chain([p.library().0]));
         let named: HashSet<_> = named.collect();
         let mut roots: Vec<_> = (0..self.files.len())
             .filter(|&f| target_root(self.files[f].path) || named.contains(self.files[f].path))

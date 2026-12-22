@@ -550,7 +550,9 @@ impl<'s> Reader<'s> {
             .map(|n| (self.b.text(n), self.b.src[..n.start_byte()].trim_end()))
             .filter(|(name, before)| {
                 matches!(*name, "factory" | "new")
-                    || before.strip_suffix("new").is_some_and(|b| b.ends_with([' ', '\n']))
+                    || before
+                        .strip_suffix("new")
+                        .is_some_and(|b| b.ends_with([' ', '\n']))
             })
             .map(|(name, _)| name);
         if kind.contains("constructor_signature") || short.is_some() {
@@ -561,7 +563,10 @@ impl<'s> Reader<'s> {
                 .map(|n| self.b.text(*n))
                 .collect();
             let Some(class) = self.class else { return };
-            let own = self.b.defs[class]["n"].as_str().unwrap_or_default().to_owned();
+            let own = self.b.defs[class]["n"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned();
             let first = match (short, names.first()) {
                 (Some(_), _) => own.as_str(),
                 (_, Some(first)) => first,

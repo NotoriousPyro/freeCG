@@ -98,10 +98,13 @@ fn tokens(src: &str) -> Vec<Range<usize>> {
 pub(crate) fn mend(src: &str) -> Cow<'_, str> {
     let tokens = tokens(src);
     let text = |at: usize| tokens.get(at).map_or("", |t| &src[t.clone()]);
-    let name = |at: usize| {
-        text(at).starts_with(|c: char| c.is_alphabetic() || matches!(c, '_' | '$'))
+    let name =
+        |at: usize| text(at).starts_with(|c: char| c.is_alphabetic() || matches!(c, '_' | '$'));
+    let joined = |at: usize| {
+        tokens
+            .get(at + 1)
+            .is_some_and(|t| t.start == tokens[at].end)
     };
-    let joined = |at: usize| tokens.get(at + 1).is_some_and(|t| t.start == tokens[at].end);
     let mut changes: Vec<(Range<usize>, &str)> = Vec::new();
     for (at, token) in tokens.iter().enumerate() {
         let before = if at == 0 { "" } else { text(at - 1) };
@@ -127,7 +130,7 @@ pub(crate) fn mend(src: &str) -> Cow<'_, str> {
             {
                 changes.push((token.clone(), " "));
             }
-            "set" if !name(at + 1) && !matches!(next, "" | "(" | "\"" | "'") => {
+            "set" if before != "get" && !name(at + 1) && !matches!(next, "" | "(" | "\"" | "'") => {
                 changes.push((token.clone(), "seT"));
             }
             "abstract"
@@ -140,8 +143,8 @@ pub(crate) fn mend(src: &str) -> Cow<'_, str> {
             }
             "new" if matches!(before, "{" | "}" | ";" | "const") => {
                 // `new` in front of a call is an expression, which starts with a type.
-                let declares = before == "const" && at > 1
-                    && matches!(text(at - 2), "{" | "}" | ";");
+                let declares =
+                    before == "const" && at > 1 && matches!(text(at - 2), "{" | "}" | ";");
                 if declares && next == "(" {
                     changes.push((tokens[at - 1].clone(), "     "));
                     changes.push((token.clone(), "neW"));
@@ -170,7 +173,10 @@ mod tests {
     #[test]
     fn new_forms_get_readable() {
         for (source, shown) in [
-            ("f(.a, x: .b(1), y: c ?? .d);", "f( a, x:  b(1), y: c ??  d);"),
+            (
+                "f(.a, x: .b(1), y: c ?? .d);",
+                "f( a, x:  b(1), y: c ??  d);",
+            ),
             ("x = a == .b ? .c : .d;", "x = a ==  b ?  c :  d;"),
             ("f(x) => .a;", "f(x) =>  a;"),
             ("var a = .new(1);", "var a =  neW(1);"),
@@ -178,7 +184,10 @@ mod tests {
             ("var s = '${f(.a)} .b';", "var s = '${f( a)} .b';"),
             ("a.map((set) => set.x);", "a.map((seT) => seT.x);"),
             ("abstract final int a;", "         final int a;"),
-            ("class A { factory(int a) {} }", "class A { factorY(int a) {} }"),
+            (
+                "class A { factory(int a) {} }",
+                "class A { factorY(int a) {} }",
+            ),
             (
                 "class A { const new _(this.a); }",
                 "class A {           _(this.a); }",

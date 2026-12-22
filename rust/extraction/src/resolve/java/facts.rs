@@ -680,7 +680,8 @@ impl<'s> Builder<'s> {
                 // The row of a local variable is its type or its first value.
                 let local = matches!(key.2, "type" | "mark" | "read")
                     && (last(&self.facts.rows[row].name) != key.3.trim_matches('`')
-                        || self.facts.rows[row].op != Op::Import && self.locals.contains(&key.3)
+                        || self.facts.rows[row].op != Op::Import
+                            && self.locals.contains(&key.3)
                             && key.3.starts_with(char::is_lowercase)
                             && !(self.exact && self.facts.rows[row].op == Op::Field));
                 if row != 0 && !local && !taken.contains(&(key.clone(), at)) {

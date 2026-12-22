@@ -23,9 +23,9 @@ use std::rc::Rc;
 mod facts;
 mod known;
 mod prepare;
-pub(super) mod tokens;
 #[cfg(test)]
 mod tests;
+pub(super) mod tokens;
 pub(crate) use facts::annotate;
 pub(crate) use prepare::prepare;
 
@@ -217,9 +217,8 @@ impl<'a> Index<'a> {
             }
             let own: Vec<_> = list.iter().map(def).collect();
             let other = |id: &Id| {
-                own.iter().any(|d| {
-                    d["win"] != true && d["k"] == def(id)["k"] && d["sg"] == def(id)["sg"]
-                })
+                own.iter()
+                    .any(|d| d["win"] != true && d["k"] == def(id)["k"] && d["sg"] == def(id)["sg"])
             };
             let kept = |id: &Id| def(id)["win"] != true || !other(id);
             let rest: Vec<Id> = list.iter().copied().filter(kept).collect();
@@ -1254,19 +1253,20 @@ impl<'a> Index<'a> {
             members = found.unwrap_or_default();
         }
         let inside = self.viable(&members.0, &members.1, &values[1..], fixed);
-        if matches!(name, "operator=" | "operator[]" | "operator()" | "operator->") {
+        if matches!(
+            name,
+            "operator=" | "operator[]" | "operator()" | "operator->"
+        ) {
             let same = name == "operator="
                 && matches!(bare(values[1].clone()), Ty::Class(id, _) if Some(id) == class);
             // The implicit one takes the class itself.
-            let copies = |&id: &Id| {
-                matches!(bare(self.parameter(id, 0, &[])), Ty::Class(id, _) if Some(id) == class)
-            };
+            let copies = |&id: &Id| matches!(bare(self.parameter(id, 0, &[])), Ty::Class(id, _) if Some(id) == class);
             if same && !members.0.iter().any(copies) {
                 return Some((None, class));
             }
             let (ids, args) = &members;
-            let own = inside
-                .then(|| self.choose(ids, args, Some(&values[1..]), fixed, &at[1..]))??;
+            let own =
+                inside.then(|| self.choose(ids, args, Some(&values[1..]), fixed, &at[1..]))??;
             return Some((Some(own.1?), class));
         }
         let space = loop {
@@ -1280,13 +1280,17 @@ impl<'a> Index<'a> {
         let id = match (inside, outside) {
             (true, false) => {
                 let (ids, args) = &members;
-                self.choose(ids, args, Some(&values[1..]), fixed, &at[1..])?.1?
+                self.choose(ids, args, Some(&values[1..]), fixed, &at[1..])?
+                    .1?
             }
             (false, true) => {
                 let (first, id) = self.choose(&ids, &[], Some(&values), None, &at)?;
                 // A library type can have its own operator for a value of unknown type.
                 let known = |n: usize| {
-                    matches!(self.cost(&values[n], &self.parameter(first, n, &[])), Fit::Cost(_))
+                    matches!(
+                        self.cost(&values[n], &self.parameter(first, n, &[])),
+                        Fit::Cost(_)
+                    )
                 };
                 if !known(0) || class.is_none() && !known(1) {
                     return None;

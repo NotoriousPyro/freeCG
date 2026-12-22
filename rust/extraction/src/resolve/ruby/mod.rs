@@ -1127,7 +1127,12 @@ impl<'a> Index<'a> {
             "B" | "M" => {
                 let name = text(if row[0] == "B" { &row[3] } else { &row[2] });
                 let found = if row[0] == "B" {
-                    self.bare((file, number(&row[1])), row[2] == true, name, row[4] == true)
+                    self.bare(
+                        (file, number(&row[1])),
+                        row[2] == true,
+                        name,
+                        row[4] == true,
+                    )
                 } else {
                     self.method_of(&self.ty((file, number(&row[1]))), name)
                 };

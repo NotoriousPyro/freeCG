@@ -1289,6 +1289,18 @@ impl<'t> Walker<'t> {
                         self.push_ref(class_row, &name, extends_kind, target);
                     }
                 }
+                // `interface A extends B, C<T>`.
+                "extends_type_clause" => {
+                    for j in 0..child.named_child_count() {
+                        let Some(parent) = child.named_child(j) else { continue };
+                        let target = match parent.kind() {
+                            "generic_type" => parent.child_by_field_name("name").unwrap_or(parent),
+                            _ => parent,
+                        };
+                        let name = self.text(target).to_string();
+                        self.push_ref(class_row, &name, extends_kind, target);
+                    }
+                }
                 "implements_clause" | "class_interface_clause" | "super_interfaces" | "interfaces" => {
                     for j in 0..child.named_child_count() {
                         if let Some(iface) = child.named_child(j) {

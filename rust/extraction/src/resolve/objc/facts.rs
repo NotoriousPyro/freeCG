@@ -461,9 +461,9 @@ impl<'s> Facts<'s> {
             "declaration" => self.declaration(node),
             // A macro that only exists on request.
             "preproc_function_def"
-                if node
-                    .parent()
-                    .is_some_and(|n| n.kind() == "preproc_ifdef" && self.text(n).starts_with("#ifdef")) => {}
+                if node.parent().is_some_and(|n| {
+                    n.kind() == "preproc_ifdef" && self.text(n).starts_with("#ifdef")
+                }) => {}
             "enum_specifier" => {
                 if let Some(name) = node.child_by_field_name("name") {
                     self.typedefs[self.t.text(name)] = 0.into();

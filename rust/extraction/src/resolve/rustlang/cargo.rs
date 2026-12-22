@@ -89,7 +89,10 @@ pub(crate) fn annotate(file: &mut Value, path: &str, source: &str) {
             _ => {
                 // Also `target."cfg(unix)".dependencies`, whose key can hold dots.
                 let Some(at) = names.iter().position(|n| {
-                    matches!(*n, "dependencies" | "dev-dependencies" | "build-dependencies")
+                    matches!(
+                        *n,
+                        "dependencies" | "dev-dependencies" | "build-dependencies"
+                    )
                 }) else {
                     continue;
                 };
@@ -197,9 +200,8 @@ impl<'a> Packages<'a> {
         for own in rows(&package.facts["deps"]) {
             let (mut row, mut folder) = (own, package.folder);
             if own[3] == true {
-                let above = std::iter::successors(Some(folder), |f| {
-                    (!f.is_empty()).then(|| directory(f))
-                });
+                let above =
+                    std::iter::successors(Some(folder), |f| (!f.is_empty()).then(|| directory(f)));
                 let shared = above.filter_map(|f| self.by_folder.get(f)).find_map(|p| {
                     let row = rows(&p.facts["shared"]).find(|r| r[0] == own[0])?;
                     Some((row, p.folder))

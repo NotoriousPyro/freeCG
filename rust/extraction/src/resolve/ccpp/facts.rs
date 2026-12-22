@@ -802,13 +802,11 @@ impl<'s> Facts<'s> {
                 }
             }
             "friend_declaration"
-                if node
-                    .named_child(0)
-                    .is_some_and(|n| n.kind() != "declaration") =>
+                if node.named_child(0).is_some_and(|n| {
+                    !matches!(n.kind(), "declaration" | "function_definition")
+                }) =>
             {
-                let named = node
-                    .named_child(0)
-                    .filter(|n| n.kind() != "function_definition");
+                let named = node.named_child(0);
                 let name = named.map(|n| n.child_by_field_name("name").unwrap_or(n));
                 if let Some(name) = name.filter(|n| n.kind() == "type_identifier") {
                     let row = self
@@ -1874,11 +1872,37 @@ fn literal(text: &str) -> &'static str {
 /// Name of the function that defines an operator. `&&`, `||` and `,` are rare.
 fn operator(token: Node<'_>) -> Option<&'static str> {
     const NAMES: &[&str] = &[
-        "operator+", "operator-", "operator*", "operator/", "operator%", "operator&", "operator|",
-        "operator^", "operator~", "operator!", "operator<<", "operator>>", "operator==",
-        "operator!=", "operator<", "operator>", "operator<=", "operator>=", "operator=",
-        "operator+=", "operator-=", "operator*=", "operator/=", "operator%=", "operator&=",
-        "operator|=", "operator^=", "operator<<=", "operator>>=", "operator++", "operator--",
+        "operator+",
+        "operator-",
+        "operator*",
+        "operator/",
+        "operator%",
+        "operator&",
+        "operator|",
+        "operator^",
+        "operator~",
+        "operator!",
+        "operator<<",
+        "operator>>",
+        "operator==",
+        "operator!=",
+        "operator<",
+        "operator>",
+        "operator<=",
+        "operator>=",
+        "operator=",
+        "operator+=",
+        "operator-=",
+        "operator*=",
+        "operator/=",
+        "operator%=",
+        "operator&=",
+        "operator|=",
+        "operator^=",
+        "operator<<=",
+        "operator>>=",
+        "operator++",
+        "operator--",
     ];
     NAMES
         .iter()
