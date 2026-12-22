@@ -302,6 +302,8 @@ fn build(
     tx.execute("INSERT INTO project_metadata(key,value,updated_at) VALUES ('freecg_commit',?,0),('freecg_scope',?,0)",params![git.head,scope]).map_err(storage)?;
     check(cancel)?;
     tx.commit().map_err(storage)?;
+    // Freeing a large parsed graph takes long. Nothing below needs it.
+    std::thread::spawn(move || drop((files, graph)));
     // The full check also compares every index with its table. Those indexes
     // were built from the finished tables a moment ago.
     let ok: String = dest
