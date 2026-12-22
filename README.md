@@ -84,15 +84,16 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 ## How it works
 
 ```mermaid
-flowchart LR
+%%{init: {"themeVariables": {"fontSize": "18px"}}}%%
+flowchart TB
   subgraph machine[Your machine]
-    direction LR
     A[Coding agent] -->|MCP| F[freecg]
     S[Shell] --> F
-    F --> Q{{Query and ranking}}
+    W[Browser] -->|dashboard| F
+    F --> Q[Query and ranking]
     Q --> O1[Private edits<br/>worktree 1]
     Q --> O2[Private edits<br/>worktree 2]
-    O1 --> B[(Shared index<br/>of the commit<br/>SQLite)]
+    O1 --> B[(Shared index of the commit<br/>SQLite)]
     O2 --> B
   end
   B -.->|optional| P[(Team server<br/>PostgreSQL)]
