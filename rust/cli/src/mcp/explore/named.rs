@@ -121,6 +121,11 @@ fn titled(path: &str, names: &HashSet<String>) -> bool {
     names.contains(stem) || stem.split(['+', '.', '-']).any(|p| names.contains(p))
 }
 
+/// Whether a query has the small words of a sentence.
+fn in_prose(query: &str) -> bool {
+    query.split(space).any(|w| stop_word(&w.to_lowercase()))
+}
+
 struct Found {
     name: String,
     /// Best first.
@@ -171,7 +176,7 @@ fn qualified(g: &Graph, name: &str) -> Outcome<Vec<Node>> {
 /// names of the query: their containers, files and directories.
 fn resolve(g: &Graph, query: &str, words: &Words) -> Outcome<Vec<Found>> {
     let tests = words_about_tests(query);
-    let prose = query.split(space).any(|w| stop_word(&w.to_lowercase()));
+    let prose = in_prose(query);
     let mut found: Vec<Found> = Vec::new();
     let names = words.names.iter().map(|n| (n, false));
     for (name, owner) in names.chain(words.owners.iter().map(|n| (n, true))) {
@@ -270,6 +275,12 @@ fn resolve(g: &Graph, query: &str, words: &Words) -> Outcome<Vec<Found>> {
             .collect();
     }
     Ok(found)
+}
+
+/// Whether a word is part of the path of a shown file.
+fn titled_by(page: &Page, word: &str) -> bool {
+    let word = word.to_lowercase();
+    (page.files.iter()).any(|f| f.path.to_lowercase().contains(&word))
 }
 
 struct File {
@@ -670,6 +681,21 @@ pub fn answer(
     for (path, line) in &lost.used {
         page.add(path, &[(line.saturating_sub(3).max(1), line + 3)], hard)?;
     }
+    // A plain word in a list of names was meant as a name too.
+    let plain = || {
+        let left_out = |f: &&Found| f.nodes.is_empty() && !f.owner && !spelled(&f.name);
+        found.iter().filter(left_out).filter(|_| !in_prose(query))
+    };
+    let mut unknown = lost.unknown;
+    unknown.extend(
+        plain()
+            .filter(|f| f.parts == 0 && !titled_by(&page, &f.name))
+            .map(|f| f.name.as_str()),
+    );
+    let vague: Vec<String> = plain()
+        .filter(|f| f.parts > 0)
+        .map(|f| format!("`{}` ({} definitions)", f.name, f.parts))
+        .collect();
     // Long bodies in full if everything else already fits.
     let soft = budget.total / 2;
     cut.sort_by_key(|n| (!targets.iter().any(|t| t.id == n.id), length(n)));
@@ -709,7 +735,7 @@ pub fn answer(
     // Shorter gaps rather than less source.
     let mut text = String::new();
     for names in [6, 3, 0] {
-        text = print(g, &page, &lost.unknown, &cut, head.clone(), names);
+        text = print(g, &page, &unknown, &vague, &cut, head.clone(), names);
         if units(&text) <= hard {
             break;
         }
@@ -862,6 +888,7 @@ fn print(
     g: &Graph,
     page: &Page,
     unknown: &[&str],
+    vague: &[String],
     cut: &[Node],
     head: String,
     names: usize,
@@ -905,6 +932,12 @@ fn print(
     }
     if !unknown.is_empty() {
         out += &format!("\nNo definition in the index: {}.", unknown.join(", "));
+    }
+    if !vague.is_empty() {
+        out += &format!(
+            "\nNot shown, because the name is a common word: {}. Add its type or file, as in `Type.name`.",
+            vague.join(", ")
+        );
     }
     out + "\n" + MORE
 }

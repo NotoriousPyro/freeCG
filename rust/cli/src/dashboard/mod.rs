@@ -464,6 +464,9 @@ fn symbol(view: &View, id: &str) -> Result<Option<Value>, Error> {
     out["references"] = json!(references(catalog, &n.file, (first, last))?);
     out["incoming"] = links(catalog, id, Direction::Incoming)?;
     out["outgoing"] = links(catalog, id, Direction::Outgoing)?;
+    if let View::Disk(work) = view {
+        out["note"] = json!(work.run_time_note(&[n], &AtomicBool::new(false)));
+    }
     Ok(Some(out))
 }
 
