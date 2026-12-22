@@ -79,6 +79,15 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 | Median answer | **13.5 ms** | 61.9 ms |
 | 95th percentile | **46 ms** | 155 ms |
 
+**It finds the code a question is about.** We asked 51 questions in plain English and by name about five projects that played no part in tuning, and checked which files the answer showed:
+
+| | freeCG | SpannerCG |
+| --- | ---: | ---: |
+| Needed files shown | **86%** | 60% |
+| First file is a needed one | **76%** | 47% |
+
+The questions and the ranking have the same author, so small differences mean little. SpannerCG is better on 6 of all 98 questions. [Questions and results](baseline/explore-eval/README.md).
+
 **Edits show up at once.** Answers include uncommitted changes. You never run a sync command.
 
 **Worktrees share the work.** Ten agents in ten worktrees use one index of the common commit. Each adds only its own edits, which the others never see.
