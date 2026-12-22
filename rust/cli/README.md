@@ -105,9 +105,9 @@ The server listens on 127.0.0.1 and only reads. Each start creates a random toke
 
 ## Compared with the TypeScript program
 
-No native command starts Node. These parts of the original remain TypeScript only:
+No native command starts Node. These parts of SpannerCG remain TypeScript only:
 
-| Original | Native |
+| SpannerCG | freeCG |
 | --- | --- |
 | `index`, `sync`, `status`, `query`, `callers`, `callees` | `index` and `status` also pick up edits. `search` replaces `query` |
 | `explore`, `impact`, `files` | MCP tools only |

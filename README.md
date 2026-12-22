@@ -50,9 +50,11 @@ The [command line guide](rust/cli/README.md) lists every command, tool and setti
 
 ## Why freeCG
 
+freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosystem/spannercg). The tables below compare the two.
+
 **The links are right.** freeCG follows imports, scopes and types. We check its links against the compiler or type checker of each language. A tool that matches by name finds many links too, but a large share of them point at the wrong code.
 
-| Language | Judge | freeCG correct | freeCG found | Original correct | Original found |
+| Language | Judge | freeCG correct | freeCG found | SpannerCG correct | SpannerCG found |
 | --- | --- | ---: | ---: | ---: | ---: |
 | TypeScript, JavaScript | TypeScript compiler | **99.98%** | **99.9%** | 57.9% | 94.8% |
 | Rust | rust-analyzer | **100%** | **99.9%** | 53.8% | 83.5% |
@@ -63,7 +65,7 @@ The [command line guide](rust/cli/README.md) lists every command, tool and setti
 
 **Answers are quick.** The same 108 questions about this repository, on one Windows machine:
 
-| | freeCG | Original |
+| | freeCG | SpannerCG |
 | --- | ---: | ---: |
 | Median answer | **13.5 ms** | 61.9 ms |
 | 95th percentile | **46 ms** | 155 ms |
@@ -123,7 +125,7 @@ Found a wrong or missing link? [Open an issue](https://github.com/NotoriousPyro/
 cargo test --manifest-path rust/Cargo.toml --locked --workspace --all-features
 ```
 
-The original TypeScript program stays in this repository as the reference to compare with. [REFERENCE.md](REFERENCE.md) explains how to run it.
+SpannerCG, the TypeScript program freeCG started from, stays in this repository as the reference to compare with. [REFERENCE.md](REFERENCE.md) explains how to run it.
 
 ## Origins and licence
 
