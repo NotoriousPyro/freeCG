@@ -397,6 +397,53 @@ impl<'a> Index<'a> {
 }
 
 impl<'a> Index<'a> {
+    /// What an import in Java or Kotlin names besides the declaration that `resolve`
+    /// gives: other overloads, and functions with the name of a class.
+    pub(crate) fn overloads(&self, path: &str, site: &Value) -> Vec<Hit<'a>> {
+        let Some(&file) = self.numbers.get(path) else {
+            return vec![];
+        };
+        let java = self.language(file) == "java";
+        if self.language(file) == "scala" || site["referenceKind"] != "imports" {
+            return vec![];
+        }
+        let Some(row) = site["jvm"].as_u64() else {
+            return vec![];
+        };
+        let entry = self.row((file, row as usize));
+        let Some((owner, name)) = entry.name.rsplit_once('.') else {
+            return vec![];
+        };
+        let mut found = match java {
+            true => vec![],
+            false => self.globals(file, owner, name),
+        };
+        if found.is_empty() {
+            let Den::Type(ty @ Ty::Own(owner, _)) = self.path(file, owner) else {
+                return vec![];
+            };
+            for kind in ["method", "field"] {
+                found.extend(self.members(&ty, name, kind).0);
+            }
+            if java {
+                found.retain(|f| self.member(f.member).is("static"));
+                found = self.visible(found, (file, 0));
+            } else {
+                found.retain(|f| f.owner == Some(owner));
+            }
+        }
+        if found.is_empty() {
+            return vec![];
+        }
+        let first = self.resolve(&Names::default(), path, site);
+        let first = first.map(|hit| &hit.node["id"]);
+        let nodes = found.iter().filter_map(|f| self.member_node(f));
+        nodes
+            .filter(|n| Some(&n["id"]) != first)
+            .map(Hit::imported)
+            .collect()
+    }
+
     /// Class, object or member that an import in Scala names.
     fn imported(&self, scope: (usize, usize), path: &str) -> Option<Hit<'a>> {
         let file = scope.0;

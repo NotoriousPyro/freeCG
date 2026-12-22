@@ -176,6 +176,11 @@ impl Extractor {
                 let source = crate::resolve::mend_dart(source);
                 return crate::extract_native(path, language, &source, hints);
             }
+            if language == "kotlin" {
+                let code = crate::resolve::mend_kotlin(source);
+                let raw = codegraph_kernel::extract_kotlin(path, source, &code)?;
+                return crate::decode::decode(path, language, &raw);
+            }
             if language == "objc" {
                 let source = crate::resolve::prepare_objc(source);
                 let mut result = crate::extract_native(path, language, &source, hints)?;

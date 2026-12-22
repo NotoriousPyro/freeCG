@@ -109,7 +109,7 @@ fn tokens(src: &str) -> (Vec<Range<usize>>, Vec<usize>) {
     (tokens, braces)
 }
 
-pub(in crate::resolve) fn mend(src: &str) -> String {
+pub(crate) fn mend(src: &str) -> String {
     let (tokens, braces) = tokens(src);
     let mut out = src.as_bytes().to_vec();
     let text = |at: usize| tokens.get(at).map_or("", |t| &src[t.clone()]);

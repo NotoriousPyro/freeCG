@@ -14,7 +14,7 @@ use super::java::facts::{child, children, has, Builder, Import, Member, Op, Para
 use tree_sitter::Node;
 
 mod mend;
-pub(super) use mend::mend;
+pub(crate) use mend::mend;
 
 #[cfg(test)]
 mod tests;

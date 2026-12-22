@@ -398,6 +398,7 @@ mod factories;
 mod go;
 mod java;
 mod kotlin;
+pub(crate) use kotlin::mend as mend_kotlin;
 mod scala;
 pub(crate) use java::annotate as annotate_jvm;
 mod lexical;
@@ -1243,7 +1244,15 @@ impl<'a> Snapshot<'a> {
             }
             Engine::Jvm => {
                 let index = java::Index::new(files);
-                run(&|local, path, site| index.resolve(local, path, site))
+                let mut found = run(&|local, path, site| index.resolve(local, path, site));
+                for (position, (edges, _)) in list.iter().zip(&mut found) {
+                    let (path, file) = files.at(*position);
+                    for site in self::list(&file["unresolvedReferences"]) {
+                        let more = index.overloads(path, site).into_iter();
+                        edges.extend(more.filter_map(|hit| hit.edge(file, site)));
+                    }
+                }
+                found
             }
             Engine::Rust => self.rust(web, list),
             Engine::Python => {

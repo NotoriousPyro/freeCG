@@ -1090,6 +1090,27 @@ impl<'a> Index<'a> {
         })
     }
 
+    /// All functions and properties of a package with this name that a file can see.
+    /// Of equal ones that several build modules declare, only the closest.
+    pub(super) fn globals(&self, file: usize, package: &str, name: &str) -> Vec<Found> {
+        let known = self.top.get(package).and_then(|p| p.get(name));
+        let known = known.into_iter().flatten().map(|&member| Found {
+            member,
+            owner: None,
+            binding: vec![],
+        });
+        let own = known.filter(|f| !self.files[f.member.0].library);
+        let all: Vec<_> = own.filter(|f| self.accessible(f, (file, 0))).collect();
+        let sole = |f: &&Found| {
+            let same = all
+                .iter()
+                .filter(|o| self.overrides(o.member, f.member, &vec![], &vec![]));
+            let same: Vec<_> = same.map(|o| o.member).collect();
+            self.closest(file, &same) == Some(f.member)
+        };
+        all.iter().filter(sole).cloned().collect()
+    }
+
     /// Members that imports and packages make visible, in the order of priority.
     fn outside(&self, scope: Id, name: &str) -> Vec<Vec<Found>> {
         let file = scope.0;
@@ -2201,7 +2222,7 @@ impl<'a> Index<'a> {
         }
     }
 
-    fn visible(&self, mut found: Vec<Found>, scope: Id) -> Vec<Found> {
+    pub(super) fn visible(&self, mut found: Vec<Found>, scope: Id) -> Vec<Found> {
         found.retain(|f| self.accessible(f, scope));
         let mut kept: Vec<Found> = Vec::new();
         for item in found {
