@@ -50,7 +50,7 @@ use scope::{Scope, MAX_FILE_SIZE};
 /// Directory names excluded from the slice in any path component.
 const EXCLUDED: [&str; 3] = [".git", ".spannercg", "node_modules"];
 
-fn command(root: &Path) -> Command {
+pub(crate) fn command(root: &Path) -> Command {
     let mut cmd = Command::new("git");
     // Git helpers do not need the service database or credential configuration.
     for (name, _) in std::env::vars_os() {

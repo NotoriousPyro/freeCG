@@ -119,6 +119,29 @@ impl Project {
         Self::default()
     }
 
+    /// The settings committed at the identity's commit.
+    pub fn committed(git: &crate::GitIdentity) -> freecg_contracts::Result<Self> {
+        for name in FILES {
+            let Some(raw) = crate::refs::blob(git, name)? else {
+                continue;
+            };
+            let value = serde_json::from_slice(&raw).ok();
+            let mut project = match value.filter(|_| raw.len() as u64 <= MAX_SIZE) {
+                Some(value) => Self::parse(&value),
+                None => Self {
+                    warnings: vec!["not valid JSON of at most 1 MB".into()],
+                    ..Self::default()
+                },
+            };
+            for warning in &mut project.warnings {
+                *warning = format!("{name}: {warning}");
+            }
+            project.source = Some(name);
+            return Ok(project);
+        }
+        Ok(Self::default())
+    }
+
     pub fn parse(value: &Value) -> Self {
         let mut warnings = Vec::new();
         let mut extensions = BTreeMap::new();

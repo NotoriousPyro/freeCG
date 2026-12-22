@@ -33,6 +33,7 @@
 #![forbid(unsafe_code)]
 pub mod cache;
 pub mod inventory;
+pub mod refs;
 
 use freecg_contracts::{Error, VERSION};
 use std::fs;

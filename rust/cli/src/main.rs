@@ -5,6 +5,7 @@
 // https://opensource.org/licenses/MIT.
 
 mod cache;
+mod dashboard;
 mod mcp;
 mod migrate;
 mod query;
@@ -35,6 +36,7 @@ const USAGE: &str = "Experimental native CLI
 freecg mcp [--cache DIR] [--repo DIR] [--traversal direct|csr|csr-wait]
 freecg index|status [--cache DIR] [--repo DIR]
 freecg report FILE [--cache DIR] [--repo DIR]
+freecg dashboard [--port PORT] [--cache DIR] [--repo DIR]
 freecg migrate [--write] [--repo DIR]
 freecg list --port PORT
 freecg fetch|refresh --cache DIR --repository NAME --port PORT --generation N
@@ -47,6 +49,8 @@ SOURCE is one of
 mcp serves an agent over standard input and output. Its --traversal option is
 experimental: csr reads edges from a snapshot in memory, csr-wait builds it first.
 report writes one HTML page about a checkout. It works offline.
+dashboard serves a page on this machine with search across repositories, branches
+and tags. It lists clones that were indexed with this cache.
 migrate shows how to move a checkout from spannercg. --write creates freecg.json.
 Local commands index current changes. Without --cache they use the per-user cache directory.
 A cache directory must be private, exist already and lie outside the checkout.
@@ -218,7 +222,9 @@ fn run() -> Result<Value, String> {
                 .filter(|v| !v.trim().is_empty())
                 .ok_or(USAGE)?,
         ),
-        "mcp" | "index" | "status" | "list" | "fetch" | "refresh" | "rollback" => None,
+        "mcp" | "dashboard" | "index" | "status" | "list" | "fetch" | "refresh" | "rollback" => {
+            None
+        }
         _ => return Err(USAGE.into()),
     };
     let Options {
@@ -240,6 +246,10 @@ fn run() -> Result<Value, String> {
     match (command, argument, cache, repo, repository, port, generation) {
         ("mcp", None, cache, repo, None, None, None) => {
             mcp::serve(own(cache)?, repo, traversal.unwrap_or_default())?;
+            Ok(Value::Null)
+        }
+        ("dashboard", None, cache, repo, None, port, None) => {
+            dashboard::serve(own(cache)?, repo, port.unwrap_or(0))?;
             Ok(Value::Null)
         }
         ("index" | "status", None, cache, repo, None, None, None) => {

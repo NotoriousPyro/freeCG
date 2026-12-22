@@ -11,12 +11,12 @@ use crate::watch::Watch;
 use freecg_contracts::Error;
 use freecg_overlay::{
     catalog::Catalog,
-    checkout::{bootstrap_with, config, Checkout, Extractor},
+    checkout::{bootstrap_with, committed, config, Checkout, Extractor},
 };
 use freecg_worktrees::{
     discover,
     inventory::{self, Project},
-    Status,
+    refs, GitIdentity, Status,
 };
 use serde_json::Value;
 use std::{
@@ -74,6 +74,61 @@ fn explain(step: &str, e: Error) -> String {
     }
 }
 
+/// Run a build with a private path for its database.
+fn staged<T>(
+    cache: &Path,
+    build: impl FnOnce(&Path) -> freecg_contracts::Result<T>,
+) -> Result<T, String> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let scratch = cache.join(format!(
+        "freecg-build-{}-{}",
+        process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::create_dir(&scratch).map_err(|e| format!("scratch: {e}"))?;
+    let built = build(&scratch.join("base.db"));
+    fs::remove_dir_all(&scratch).map_err(|e| format!("scratch cleanup: {e}"))?;
+    built.map_err(|e| explain("index", e))
+}
+
+/// One commit of a clone. No checkout is read or changed.
+pub struct Committed {
+    git: GitIdentity,
+    pub catalog: Catalog,
+}
+
+impl Committed {
+    pub fn open(
+        cache: &Path,
+        repo: &Path,
+        commit: &str,
+        cancel: &AtomicBool,
+    ) -> Result<Self, String> {
+        let extractor = Extractor::Recovering;
+        let fail = |e| explain("Git commit", e);
+        let at = |config: &Value| discover(repo, config).and_then(|git| git.at(commit));
+        let project = Project::committed(&at(&Value::Null).map_err(fail)?).map_err(fail)?;
+        let config = config(&extractor, &project);
+        let git = at(&config).map_err(fail)?;
+        let root = cache::child(cache, "freecg-local-v1", true)?;
+        let snapshot = staged(cache, |backup| {
+            committed(&root, &git, backup, &config, cancel, &extractor, &project)
+        })?;
+        // Only the project's own name is taken from disk. It adjusts ranking.
+        let catalog = Catalog::new(snapshot, &git.checkout_root, cancel)
+            .map_err(|e| explain("catalog", e))?;
+        Ok(Self { git, catalog })
+    }
+
+    /// Text of an indexed file, with line endings normalized to LF.
+    pub fn source(&self, path: &str) -> Option<String> {
+        let expected = self.catalog.snapshot().files.get(path)?;
+        let raw = refs::blob(&self.git, path).ok()??;
+        let bytes = inventory::matching(raw, expected)?;
+        Some(String::from_utf8_lossy(&bytes).replace("\r\n", "\n"))
+    }
+}
+
 impl Workspace {
     /// Index the checkout containing `repo`, reusing the committed baseline of
     /// any linked worktree at the same commit.
@@ -92,34 +147,23 @@ impl Workspace {
         if git.status == Status::Ambiguous {
             return Err("Git checkout: this worktree was moved. Run `git worktree repair`".into());
         }
-        if [&git.checkout_root, &git.common_dir, &git.admin_dir]
-            .iter()
-            .any(|dir| cache.starts_with(dir))
-        {
-            return Err("cache must be outside the checkout and Git metadata".into());
-        }
+        cache::outside(cache, &git)?;
         // Before the first scan, so that no later change is missed.
         #[cfg(windows)]
         let watch = Watch::start(&git, &project);
+        cache::remember(cache, &git);
         let root = cache::child(cache, "freecg-local-v1", true)?;
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let scratch = cache.join(format!(
-            "freecg-build-{}-{}",
-            process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        fs::create_dir(&scratch).map_err(|e| format!("scratch: {e}"))?;
-        let built = bootstrap_with(
-            &root,
-            &git.checkout_root,
-            &scratch.join("base.db"),
-            &config,
-            cancel,
-            &extractor,
-            &project,
-        );
-        fs::remove_dir_all(&scratch).map_err(|e| format!("scratch cleanup: {e}"))?;
-        let (_pin, base_parsed) = built.map_err(|e| explain("index", e))?;
+        let (_pin, base_parsed) = staged(cache, |backup| {
+            bootstrap_with(
+                &root,
+                &git.checkout_root,
+                backup,
+                &config,
+                cancel,
+                &extractor,
+                &project,
+            )
+        })?;
         let checkout = Checkout::open(&root, &git.checkout_root, &git.checkout_root, &config)
             .and_then(|c| c.with_project(extractor, project.clone()))
             .map_err(|e| explain("open", e))?;

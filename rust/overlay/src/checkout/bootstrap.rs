@@ -41,15 +41,73 @@ pub fn bootstrap_with(
     if config.get("scip_v1").is_some() {
         return Err(Error::WrongView);
     }
-    build(
+    let git = discover(checkout, config)?;
+    let built = build(
         root,
-        checkout,
+        &git,
         backup,
         config,
         cancel,
         (extractor, project),
         None,
-    )
+    )?;
+    unmoved(checkout, config, &git)?;
+    Ok(built)
+}
+
+/// HEAD must not move while a checkout is indexed.
+fn unmoved(checkout: &Path, config: &Value, git: &GitIdentity) -> Result<()> {
+    if discover(checkout, config)?.key != git.key {
+        return Err(Error::WrongView);
+    }
+    Ok(())
+}
+
+/// The view of one commit without any checkout's edits. `git` comes from
+/// [`GitIdentity::at`]. The baseline is shared with checkouts of that commit.
+pub fn committed(
+    root: &Path,
+    git: &GitIdentity,
+    backup: &Path,
+    config: &Value,
+    cancel: &AtomicBool,
+    extractor: &Extractor,
+    project: &Project,
+) -> Result<Snapshot> {
+    if config.get("scip_v1").is_some()
+        || git.key.extraction != freecg_worktrees::extraction_key(config)
+    {
+        return Err(Error::WrongView);
+    }
+    let (pin, parsed) = build(
+        root,
+        git,
+        backup,
+        config,
+        cancel,
+        (extractor, project),
+        None,
+    )?;
+    let files = pin.files.clone();
+    let base = open_base(&pin)?;
+    Ok(Snapshot {
+        parsed,
+        reused: parsed == 0,
+        volatile: false,
+        ids: base
+            .ids(cancel)?
+            .into_iter()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect(),
+        changed: vec![],
+        degraded: degraded(root, git, extractor, &files)?,
+        files,
+        base: Arc::new(base),
+        csr: None,
+        overlay: None,
+        _pin: Some(pin),
+    })
 }
 
 pub fn bootstrap_scip(
@@ -59,15 +117,19 @@ pub fn bootstrap_scip(
     index: &ScipIndex,
     cancel: &AtomicBool,
 ) -> Result<(Pin, usize)> {
-    build(
+    let config = index.config();
+    let git = discover(checkout, &config)?;
+    let built = build(
         root,
-        checkout,
+        &git,
         backup,
-        &index.config(),
+        &config,
         cancel,
         (&Extractor::Native, &Project::default()),
         Some(index),
-    )
+    )?;
+    unmoved(checkout, &config, &git)?;
+    Ok(built)
 }
 
 /// Drop the lookup indexes of an empty database. Building them from full tables
@@ -108,7 +170,7 @@ fn create_indexes(
 
 fn build(
     root: &Path,
-    checkout: &Path,
+    git: &GitIdentity,
     backup: &Path,
     config: &Value,
     cancel: &AtomicBool,
@@ -119,11 +181,10 @@ fn build(
         return Err(Error::WrongView);
     }
     check(cancel)?;
-    let git = discover(checkout, config)?;
-    if let Some(pin) = cache::pin(root, &git)? {
+    if let Some(pin) = cache::pin(root, git)? {
         return Ok((pin, 0));
     }
-    let mut db = cache_db(root, &git)?;
+    let mut db = cache_db(root, git)?;
     let mut files = BTreeMap::new();
     let mut inventory = Inventory::new();
     let mut sizes = BTreeMap::new();
@@ -152,7 +213,7 @@ fn build(
         files.extend(data);
         Ok(())
     };
-    inventory::committed(&git, project, cancel, |path, bytes| {
+    inventory::committed(git, project, cancel, |path, bytes| {
         let digest = hash(bytes);
         sizes.insert(path.to_owned(), bytes.len());
         inventory.insert(path.to_owned(), digest.clone());
@@ -313,9 +374,10 @@ fn build(
         return Err(Error::Corrupt);
     }
     dest.close().map_err(|(_, e)| storage(e))?;
-    if discover(checkout, config)?.key != git.key {
+    // The commit fixes the content. Only the clone itself could have changed.
+    if discover(&git.checkout_root, config)?.common_dir != git.common_dir {
         return Err(Error::WrongView);
     }
     check(cancel)?;
-    Ok((cache::publish(root, &git, &inventory, backup)?, parsed))
+    Ok((cache::publish(root, git, &inventory, backup)?, parsed))
 }

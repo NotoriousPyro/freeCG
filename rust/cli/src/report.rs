@@ -8,6 +8,7 @@
 //! network and runs no script.
 use crate::workspace::Workspace;
 use freecg_contracts::{Direction, Error, Id};
+use freecg_overlay::catalog::Catalog;
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
@@ -107,10 +108,11 @@ fn table(title: &str, unit: &str, rows: &[(String, usize)]) -> String {
     out + "</section>"
 }
 
-fn render(work: &Workspace, cancel: &AtomicBool) -> Result<String, Error> {
-    let snapshot = work.catalog.snapshot();
+/// The totals and lists of one view, without a page around them.
+pub fn body(catalog: &Catalog, cancel: &AtomicBool) -> Result<String, Error> {
+    let snapshot = catalog.snapshot();
     let (reader, ids) = (snapshot.reader(), &snapshot.ids);
-    let totals = work.catalog.totals()?;
+    let totals = catalog.totals()?;
 
     let mut names: Vec<String> = Vec::new();
     let mut place: HashMap<String, usize> = HashMap::new();
@@ -165,7 +167,11 @@ fn render(work: &Workspace, cancel: &AtomicBool) -> Result<String, Error> {
             let n = node?;
             let (name, file) = (escape(&n.name), escape(&n.file));
             Some((
-                format!("<code>{name}</code><small>{file}:{}</small>", n.line),
+                format!(
+                    "<code data-id=\"{}\">{name}</code><small>{file}:{}</small>",
+                    escape(&n.id),
+                    n.line
+                ),
                 *count,
             ))
         })
@@ -173,10 +179,13 @@ fn render(work: &Workspace, cancel: &AtomicBool) -> Result<String, Error> {
     let mut busy = ranked(names.iter().map(|f| f.as_str()).zip(across));
     busy.truncate(ROWS);
     let busy: Vec<_> = (busy.into_iter())
-        .map(|(file, n)| (format!("<code>{}</code>", escape(file)), n))
+        .map(|(file, n)| {
+            let file = escape(file);
+            (format!("<code data-file=\"{file}\">{file}</code>"), n)
+        })
         .collect();
     let mut languages: BTreeMap<&str, usize> = BTreeMap::new();
-    for file in work.catalog.files() {
+    for file in catalog.files() {
         *languages.entry(&file.language).or_default() += 1;
     }
     let spoken = languages.len();
@@ -207,23 +216,8 @@ fn render(work: &Workspace, cancel: &AtomicBool) -> Result<String, Error> {
             );
         }
     }
-    let colours = |pick: fn(&(&'static str, &'static str, &'static str)) -> &'static str| {
-        let rules = ORIGINS.iter().enumerate();
-        rules
-            .map(|(i, o)| format!(".o{i}{{background:{}}}", pick(o)))
-            .collect::<String>()
-    };
-
-    let title = work.root.file_name().unwrap_or(work.root.as_os_str());
-    let title = escape(&title.to_string_lossy());
-    let head = escape(&work.head[..work.head.len().min(10)]);
-    let edits = match snapshot.changed.len() {
-        0 => "no uncommitted changes".to_owned(),
-        1 => "1 changed file included".to_owned(),
-        n => format!("{} changed files included", grouped(n)),
-    };
     let cards: String = [
-        ("files", work.catalog.files().len()),
+        ("files", catalog.files().len()),
         ("languages", spoken),
         ("symbols", totals.nodes),
         ("relationships", totals.edges),
@@ -253,18 +247,46 @@ fn render(work: &Workspace, cancel: &AtomicBool) -> Result<String, Error> {
     ]
     .concat();
     Ok(format!(
-        "{MARK}<html lang=en><head><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\">\
-<title>{title} · freeCG</title><style>{style}{light}@media(prefers-color-scheme:dark){{{dark}}}</style></head><body><main>\
-<header>{logo}<div><h1>{title}</h1><p>commit <code>{head}</code> · {edits}</p></div><strong>free<em>CG</em></strong></header>\
-<div class=cards>{cards}</div>\
+        "<div class=cards>{cards}</div>\
 <section class=wide><h2>How links were found<span>{total} links</span></h2><div class=bar>{bar}</div><ul class=legend>{legend}</ul></section>\
-<div class=grid>{sections}</div>{incomplete}\
-<footer>Written by freecg {version}. Contains names and paths from your source.</footer></main></body></html>\n",
-        style = include_str!("report.css"),
-        logo = include_str!("../../../plugin/assets/logo.svg"),
-        light = colours(|o| o.1),
-        dark = colours(|o| o.2),
+<div class=grid>{sections}</div>{incomplete}",
         total = grouped(links),
+    ))
+}
+
+/// The styles that `body` needs.
+pub fn style() -> String {
+    let colours = |pick: fn(&(&'static str, &'static str, &'static str)) -> &'static str| {
+        let rules = ORIGINS.iter().enumerate();
+        rules
+            .map(|(i, o)| format!(".o{i}{{background:{}}}", pick(o)))
+            .collect::<String>()
+    };
+    format!(
+        "{}{}@media(prefers-color-scheme:dark){{{}}}",
+        include_str!("report.css"),
+        colours(|o| o.1),
+        colours(|o| o.2)
+    )
+}
+
+fn render(work: &Workspace, cancel: &AtomicBool) -> Result<String, Error> {
+    let title = work.root.file_name().unwrap_or(work.root.as_os_str());
+    let title = escape(&title.to_string_lossy());
+    let head = escape(&work.head[..work.head.len().min(10)]);
+    let edits = match work.catalog.snapshot().changed.len() {
+        0 => "no uncommitted changes".to_owned(),
+        1 => "1 changed file included".to_owned(),
+        n => format!("{} changed files included", grouped(n)),
+    };
+    Ok(format!(
+        "{MARK}<html lang=en><head><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\">\
+<title>{title} · freeCG</title><style>{style}</style></head><body><main>\
+<header>{logo}<div><h1>{title}</h1><p>commit <code>{head}</code> · {edits}</p></div><strong>free<em>CG</em></strong></header>{body}\
+<footer>Written by freecg {version}. Contains names and paths from your source.</footer></main></body></html>\n",
+        style = style(),
+        body = body(&work.catalog, cancel)?,
+        logo = include_str!("../../../plugin/assets/logo.svg"),
         version = env!("CARGO_PKG_VERSION"),
     ))
 }

@@ -32,9 +32,21 @@ Or install the [plugin](plugin/README.md) for Claude Code, Codex, Gemini CLI or 
 freecg index                 # build or update the index
 freecg search parseConfig    # find a symbol
 freecg report report.html    # the page shown above
+freecg dashboard             # browse and search in a web browser
 ```
 
 The [command line guide](rust/cli/README.md) lists every command, tool and setting.
+
+## See it in a browser
+
+`freecg dashboard` prints an address for a page on your own machine. Pick a repository, then a branch or tag, and search it. A result shows its source, what uses it and what it uses.
+
+<img src="assets/freecg-dashboard.png" alt="The dashboard with the repository freeCG and the branch origin/main selected. It shows the source of the function bootstrap_with, four places that use it and four things it uses">
+
+- It lists every clone you have used freeCG in.
+- Any branch or tag in the clone works. freeCG reads it from Git and leaves your files alone. The first visit indexes it, and later visits reuse that.
+- Checkouts on disk include your uncommitted edits, and the page follows them as you save.
+- Only this machine can reach the page, and only with the private address.
 
 ## Why freeCG
 
@@ -99,7 +111,7 @@ Storage and graph traversal sit behind [one interface](rust/contracts), so a new
 
 - **Other languages.** 41 languages are indexed. Java, Kotlin, Scala, C#, VB.NET, Swift, Dart, C, C++, Objective-C, PHP and Ruby still link mostly by name and miss many calls through objects. Work on them is under way.
 - **Very large repositories.** Indexing VS Code (21,743 files) takes about four minutes and 12 GB of memory. That is too much.
-- **A live dashboard.** The original has one with code search, for indexes in Google Spanner. freeCG writes a static report.
+- **Team repositories in the dashboard.** It shows clones on your machine, not graphs that exist only on a team server.
 
 [The progress tracker](PROGRESS.md) has the current state, including results that went against us.
 

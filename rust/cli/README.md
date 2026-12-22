@@ -51,6 +51,7 @@ Commands print JSON. Errors go to stderr with a nonzero exit status. Each comman
 | `node ID` | One `node` or null |
 | `callers ID` or `callees ID` | Call `edges` and their `nodes`. Repeated calls stay separate |
 | `report FILE` | One HTML page about the checkout. It runs no script and loads nothing from the network |
+| `dashboard` | Serve a page on this machine with search across repositories, branches and tags |
 | `migrate` | How to move a checkout from spannercg |
 
 `--limit` takes 1 to 1000, default 20. `--repo DIR` selects a checkout. `--cache DIR` replaces the per-user cache directory with another private directory outside the checkout. The cache holds names, signatures and comments from your source.
@@ -92,6 +93,16 @@ freecg rollback --cache ../freecg-cache --repository NAME
 
 Server results omit node `attributes` and edge `metadata`. Server searches accept at most 256 bytes and a limit of 50. The server refuses a call query when the node has more than 256 edges of any kind in that direction, whatever the limit.
 
+## Dashboard
+
+`freecg dashboard` prints its address and runs until you press Ctrl+C. `--port` fixes the port. Otherwise the system picks a free one.
+
+The repository list holds every clone that this version of freecg has opened with the same cache. To add one, run `freecg index` in it. The branch list starts with the checkouts on disk, which include uncommitted changes. Branches and tags show committed files only. They use the `freecg.json` of that commit.
+
+Each version gets its own index in the cache, about as large as the one for a checkout. freeCG does not delete old ones. You can delete the cache directory while no freecg process runs, and freeCG builds what it needs again.
+
+The server listens on 127.0.0.1 and only reads. Each start creates a random token, which is the part of the address after `#`. Requests for data fail without it.
+
 ## Compared with the TypeScript program
 
 No native command starts Node. These parts of the original remain TypeScript only:
@@ -102,7 +113,7 @@ No native command starts Node. These parts of the original remain TypeScript onl
 | `explore`, `impact`, `files` | MCP tools only |
 | `node NAME` | `node ID` in the shell. The MCP tool takes names |
 | `status --html` | `report` for one checkout |
-| `status --dashboard`, with code search | None yet |
+| `status --dashboard`, with code search | `dashboard`, for clones on this machine |
 | `install`, `uninstall`, `upgrade` | The [plugin](../../plugin/README.md) or a release archive |
 | `affected`, `census`, `prompt-hook` | None |
 | `daemon`, `unlock` | Not needed |
