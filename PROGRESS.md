@@ -84,6 +84,16 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - CodeGraph finds more links in TypeScript, Rust, Go, Dart, Java and C#. SpannerCG finds slightly more in TypeScript. The missing links are mostly uses of types, and in Rust also calls.
 - This rule counts every use that a compiler reports. The older audits counted the uses that freeCG's extractor reported, so their "found" figures are higher and cannot be compared with these.
 
+### Bugs reported against SpannerCG
+
+Checked on 2026-12-22 with the examples in [its open issues](https://github.com/cloudspannerecosystem/spannercg/issues):
+
+- Not present here, with [tests](rust/cli/tests/upstream.rs): a same-named function replacing an explicit Python import (36), tests in a root `tests/` folder being skipped (35) and Rust `impl` methods without callers (28).
+- Slow explore on a large repository (25) concerns Spanner. Here, five explore questions on VS Code, with 2.1 million links in local SQLite, took 0.5 to 4.2 s on a busy machine.
+- **Present here too:** calls written inside a Rust macro such as `format!` have no link (29). Being fixed.
+- **Present here too:** functions loaded by a name that exists only at run time are not linked (37). No static graph can know them.
+- 31 and 32 ask for new languages.
+
 ### Performance
 
 - The shared syntax walk was faster in [11 of 12 pairs against v21](baseline/syntax-v22.json) and [6 of 12 against v20](baseline/syntax-v20-v22.json). The v21 graph and hints were unchanged.
