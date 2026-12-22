@@ -15,6 +15,7 @@
 //! - `defs`: `n` name, `k` kind, `s` scope, `o` own scope, `l` line and column of
 //!   its graph node, `t` type, `ps` parameter types, `a` accepted argument counts,
 //!   `sg` parameters as written, `st` static, `c` const method, `mu` mutable field,
+//!   `ref` a result by reference, true for `&&`, `win` only for Windows,
 //!   `ex` explicit constructor,//!   `if` inside of a conditional directive, `b` bases.
 //! - `exprs`: types and expressions. The first element is the operation, see
 //!   `Index::compute`.
@@ -52,6 +53,8 @@ struct Facts<'s> {
     reopened: HashMap<usize, usize>,
     /// Depth of conditional directives.
     conditions: usize,
+    /// Inside a branch that only a compiler for Windows sees.
+    windows: bool,
     cpp: bool,
 }
 
@@ -93,6 +96,7 @@ pub(crate) fn annotate(file: &mut Value, src: &str, language: &str) {
         },
         reopened: HashMap::new(),
         conditions: 0,
+        windows: false,
         cpp: language == "cpp",
     };
     facts.items(tree.root_node());
@@ -192,6 +196,9 @@ impl<'s> Facts<'s> {
         def["s"] = self.scope.into();
         if self.conditions > 0 {
             def["if"] = true.into();
+        }
+        if self.windows {
+            def["win"] = true.into();
         }
         if let Some(at) = at {
             let (line, column) = self.t.position(at);
@@ -383,6 +390,47 @@ impl<'s> Facts<'s> {
         if node.kind() == "type_identifier" && self.mentions.insert((scope, name)) {
             self.within(scope, |facts| facts.define(name, "fwd", None, json!({})));
         }
+    }
+
+    /// Run in the branch of a directive, or in its alternative.
+    fn branch(&mut self, node: Node<'_>, run: impl FnOnce(&mut Self)) {
+        let outer = self.windows;
+        self.windows = match node.parent().map(|own| (own, self.platform(own))) {
+            Some((own, Some(windows))) => {
+                let other = own.child_by_field_name("alternative") == Some(node);
+                outer || windows != other
+            }
+            _ => outer,
+        };
+        run(self);
+        self.windows = outer;
+    }
+
+    /// Whether a directive asks for Windows, or for any other system.
+    fn platform(&self, node: Node<'_>) -> Option<bool> {
+        let macros = |text: &str| {
+            matches!(
+                text,
+                "_WIN32" | "WIN32" | "_WIN64" | "__WIN32__" | "_MSC_VER" | "__BORLANDC__"
+            )
+        };
+        if let Some(name) = node
+            .child_by_field_name("name")
+            .filter(|_| node.kind() == "preproc_ifdef")
+        {
+            let positive = node.child(0).is_some_and(|n| n.kind() == "#ifdef");
+            return macros(self.text(name)).then_some(positive);
+        }
+        let text = self.text(node.child_by_field_name("condition")?);
+        let (positive, text) = match text.trim().strip_prefix('!') {
+            Some(rest) => (false, rest),
+            None => (true, text.trim()),
+        };
+        let name = text
+            .strip_prefix("defined")
+            .unwrap_or(text)
+            .trim_matches(|c: char| c == '(' || c == ')' || c.is_whitespace());
+        macros(name).then_some(positive)
     }
 
     fn wrap(&mut self, operation: &str, row: usize) -> usize {
@@ -655,10 +703,15 @@ impl<'s> Facts<'s> {
                 self.conditions += 1;
                 for inner in children(node) {
                     if !off || other == Some(inner) {
-                        self.item(inner);
+                        self.branch(inner, |facts| facts.item(inner));
                     }
                 }
                 self.conditions -= 1;
+            }
+            "preproc_elif" => {
+                for inner in children(node) {
+                    self.branch(inner, |facts| facts.item(inner));
+                }
             }
             "preproc_ifdef" => {
                 // The guard of a header has the whole file inside.
@@ -669,7 +722,13 @@ impl<'s> Facts<'s> {
                     && node.child(0).is_some_and(|n| n.kind() == "#ifndef")
                     && node.next_named_sibling().is_none();
                 self.conditions += usize::from(!guard);
-                self.items(node);
+                if self.platform(node).is_some() {
+                    for inner in children(node) {
+                        self.branch(inner, |facts| facts.item(inner));
+                    }
+                } else {
+                    self.items(node);
+                }
                 self.conditions -= usize::from(!guard);
             }
             "template_declaration" => {
@@ -743,13 +802,11 @@ impl<'s> Facts<'s> {
                 }
             }
             "friend_declaration"
-                if node
-                    .named_child(0)
-                    .is_some_and(|n| n.kind() != "declaration") =>
+                if node.named_child(0).is_some_and(|n| {
+                    !matches!(n.kind(), "declaration" | "function_definition")
+                }) =>
             {
-                let named = node
-                    .named_child(0)
-                    .filter(|n| n.kind() != "function_definition");
+                let named = node.named_child(0);
                 let name = named.map(|n| n.child_by_field_name("name").unwrap_or(n));
                 if let Some(name) = name.filter(|n| n.kind() == "type_identifier") {
                     let row = self
@@ -758,7 +815,25 @@ impl<'s> Facts<'s> {
                     self.t.mark(name, "references", self.t.text(name), row);
                 }
             }
-            "friend_declaration" | "access_specifier" | "preproc_include" | "preproc_call" => {}
+            "friend_declaration" => {
+                // A friend function is one of the namespace around the class.
+                let mut space = self.scope;
+                while self.scopes[space]["k"] == "class" {
+                    space = self.scopes[space]["p"].as_u64().unwrap_or_default() as usize;
+                }
+                let (first, own) = (self.defs.len(), self.scope);
+                let named = node.named_child(0);
+                match named.filter(|n| n.kind() == "function_definition") {
+                    Some(body) => self.function(body),
+                    None => named.into_iter().for_each(|n| self.declaration(n)),
+                }
+                for def in &mut self.defs[first..] {
+                    if def["s"] == own && matches!(def["k"].as_str(), Some("fn" | "proto")) {
+                        def["s"] = space.into();
+                    }
+                }
+            }
+            "access_specifier" | "preproc_include" | "preproc_call" => {}
             "expression_statement" => {
                 self.visit(node);
             }
@@ -921,6 +996,14 @@ impl<'s> Facts<'s> {
         };
         if stored(self, node) {
             def["st"] = true.into();
+        }
+        // The result can be an lvalue.
+        let mut outer = declarator.parent();
+        while let Some(own) = outer.filter(|n| n.kind().ends_with("_declarator")) {
+            if own.kind() == "reference_declarator" {
+                def["ref"] = self.text(own).starts_with("&&").into();
+            }
+            outer = own.parent();
         }
         if child(node, "explicit_function_specifier").is_some() {
             def["ex"] = true.into();
@@ -1338,6 +1421,7 @@ impl<'s> Facts<'s> {
                 self.t.add(json!(["V", row]))
             }
         };
+        let object = self.t.rows[callee][0] == "V";
         // `Name(x)` can convert to a type.
         let plain = matches!(
             function.kind(),
@@ -1349,6 +1433,12 @@ impl<'s> Facts<'s> {
         let arguments = self.arguments(node.child_by_field_name("arguments"));
         let row = self.t.add(json!(["K", callee, arguments]));
         self.t.fill(site, row);
+        if object {
+            let own = self.t.rows[callee][1].as_u64().unwrap_or_default() as usize;
+            if let Some(list) = node.child_by_field_name("arguments") {
+                self.operation(list, "operator()", own, &arguments);
+            }
+        }
         // `auto f = &g; f(x)` is reported as a call of `g`.
         if let Some(target) = target.filter(|&t| self.t.rows[t][0] == "I") {
             let site = self.t.site(node, "calls", "");
@@ -1356,6 +1446,23 @@ impl<'s> Facts<'s> {
             self.t.fill(site, row);
         }
         row
+    }
+
+    /// Report an operator that a class could define, at its token.
+    fn operation(&mut self, at: Node<'_>, name: &'s str, left: usize, right: &[usize]) {
+        let plain = |row: usize| {
+            row == 0 || matches!(self.t.rows[row][0].as_str(), Some("X" | "P" | "&" | "this"))
+        };
+        if !self.cpp || left == 0 || plain(left) && right.iter().all(|&r| plain(r)) {
+            return;
+        }
+        let row = self.t.add(json!(["Q", self.scope, name, left, right]));
+        self.t.mark(at, "calls", name, row);
+        if name == "operator=" {
+            // Without an own operator, the class has an implicit one.
+            let row = self.t.add(json!(["=", row]));
+            self.t.mark(at, "references", name, row);
+        }
     }
 
     fn member(&mut self, node: Node<'_>) -> usize {
@@ -1375,7 +1482,11 @@ impl<'s> Facts<'s> {
         };
         let (path, arguments) = self.path(field);
         let mut cursor = node.walk();
-        let arrow = node.children(&mut cursor).any(|n| n.kind() == "->");
+        let arrow = node.children(&mut cursor).find(|n| n.kind() == "->");
+        if let Some(arrow) = arrow {
+            self.operation(arrow, "operator->", object, &[]);
+        }
+        let arrow = arrow.is_some();
         self.t.add(json!(["M", object, path, arrow, arguments]))
     }
 
@@ -1542,22 +1653,31 @@ impl<'s> Facts<'s> {
                     .child_by_field_name("argument")
                     .map_or(0, |n| self.visit(n));
                 let address = node.child(0).is_some_and(|n| n.kind() == "&");
+                if let Some(token) = node.child(0).filter(|_| !address) {
+                    self.operation(token, "operator*", row, &[]);
+                }
                 self.wrap(if address { "&" } else { "*" }, row)
             }
             "subscript_expression" => {
                 let row = node
                     .child_by_field_name("argument")
                     .map_or(0, |n| self.visit(n));
+                let mut own = Vec::new();
                 if let Some(index) = node
                     .child_by_field_name("indices")
                     .or_else(|| node.child_by_field_name("index"))
                 {
-                    self.arguments(Some(index));
-                    if index.kind() != "subscript_argument_list" {
-                        self.visit(index);
+                    if index.kind() == "subscript_argument_list" {
+                        own = self.arguments(Some(index));
+                    } else {
+                        own.push(self.visit(index));
                     }
+                    self.operation(index, "operator[]", row, &own);
                 }
-                self.wrap("[]", row)
+                if row == 0 {
+                    return 0;
+                }
+                self.t.add(json!(["[]", row, own]))
             }
             "cast_expression" | "compound_literal_expression" => {
                 let row = node
@@ -1566,7 +1686,7 @@ impl<'s> Facts<'s> {
                 if let Some(value) = node.child_by_field_name("value") {
                     self.visit(value);
                 }
-                row
+                self.wrap("R", row)
             }
             "conditional_expression" => {
                 let mut rows = Vec::new();
@@ -1579,8 +1699,13 @@ impl<'s> Facts<'s> {
                 let left = node
                     .child_by_field_name("left")
                     .map_or(0, |n| self.visit(n));
-                if let Some(right) = node.child_by_field_name("right") {
-                    self.visit(right);
+                let right = node
+                    .child_by_field_name("right")
+                    .map_or(0, |n| self.visit(n));
+                if let Some(name) = node.child_by_field_name("operator").and_then(operator) {
+                    if let Some(token) = node.child_by_field_name("operator") {
+                        self.operation(token, name, left, &[right]);
+                    }
                 }
                 left
             }
@@ -1594,6 +1719,11 @@ impl<'s> Facts<'s> {
                 let operator = node
                     .child_by_field_name("operator")
                     .map_or("", |n| n.kind());
+                if let Some(token) = node.child_by_field_name("operator") {
+                    if let Some(name) = self::operator(token) {
+                        self.operation(token, name, left, &[right]);
+                    }
+                }
                 match operator {
                     "+" | "-" | "*" | "/" | "%" | "&" | "|" | "^" | "<<" | ">>" => {
                         self.t.add(json!(["b", operator, left, right]))
@@ -1605,6 +1735,11 @@ impl<'s> Facts<'s> {
                 let row = node
                     .child_by_field_name("argument")
                     .map_or(0, |n| self.visit(n));
+                if let Some(token) = node.child(0) {
+                    if let Some(name) = operator(token) {
+                        self.operation(token, name, row, &[]);
+                    }
+                }
                 match node.child(0).map_or("", |n| n.kind()) {
                     "!" | "not" => self.t.add(json!(["X", "bool"])),
                     _ => self.wrap("u", row),
@@ -1614,6 +1749,15 @@ impl<'s> Facts<'s> {
                 let row = node
                     .child_by_field_name("argument")
                     .map_or(0, |n| self.visit(n));
+                if let Some(token) = node.child_by_field_name("operator") {
+                    if let Some(name) = operator(token) {
+                        // The one behind its operand has a parameter that is never used.
+                        let behind = node.child(0) != Some(token);
+                        let int = self.t.add(json!(["X", "int"]));
+                        let right = [int];
+                        self.operation(token, name, row, &right[..usize::from(behind)]);
+                    }
+                }
                 self.wrap("auto", row)
             }
             "number_literal" => {
@@ -1723,6 +1867,47 @@ fn literal(text: &str) -> &'static str {
         (false, 1) => "long",
         (false, _) => "long long",
     }
+}
+
+/// Name of the function that defines an operator. `&&`, `||` and `,` are rare.
+fn operator(token: Node<'_>) -> Option<&'static str> {
+    const NAMES: &[&str] = &[
+        "operator+",
+        "operator-",
+        "operator*",
+        "operator/",
+        "operator%",
+        "operator&",
+        "operator|",
+        "operator^",
+        "operator~",
+        "operator!",
+        "operator<<",
+        "operator>>",
+        "operator==",
+        "operator!=",
+        "operator<",
+        "operator>",
+        "operator<=",
+        "operator>=",
+        "operator=",
+        "operator+=",
+        "operator-=",
+        "operator*=",
+        "operator/=",
+        "operator%=",
+        "operator&=",
+        "operator|=",
+        "operator^=",
+        "operator<<=",
+        "operator>>=",
+        "operator++",
+        "operator--",
+    ];
+    NAMES
+        .iter()
+        .find(|n| &n["operator".len()..] == token.kind())
+        .copied()
 }
 
 /// `auto [a, b]`, also behind a reference.

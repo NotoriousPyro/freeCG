@@ -262,17 +262,24 @@ impl<'n, 'a> Shapes<'n, 'a> {
             return self.node(forward::pick(file, local.into_iter(), want)?);
         };
         let spec = import["name"].as_str()?;
-        let Some(module) = self.module(file, spec) else {
+        // As in the compiler, a declared module comes before a file for it.
+        if self.ambient.contains_key(spec) {
             let Imported::Named(original) = binding else {
                 return None;
             };
             return self.node(self.ambient(spec, original)?);
-        };
+        }
+        let module = self.module(file, spec)?;
         match binding {
             Imported::Named(original) => self.exported(module, original, want),
             Imported::Default => self.exported(module, "default", want),
             Imported::Namespace => Some(Val::Module(module)),
         }
+    }
+
+    /// Whether a `declare module` block describes this package.
+    pub fn declares_module(&self, spec: &str) -> bool {
+        self.ambient.contains_key(spec)
     }
 
     /// A declaration in the only `declare module` block for a package.
@@ -501,6 +508,7 @@ impl<'n, 'a> Shapes<'n, 'a> {
             return None;
         }
         match self.settle(object, depth)? {
+            Val::Instance(own) if own.1["kind"] != "class" => self.contract(own, name, depth + 1),
             Val::Instance(class) => match self.inherited(class, name, false)? {
                 Val::Item(place) if place.1["kind"] == "method" => Some(Val::Bound(place, class)),
                 other => Some(other),
@@ -546,6 +554,47 @@ impl<'n, 'a> Shapes<'n, 'a> {
         }
     }
 
+    /// Member of an interface or of an alias for an object type. Overloads stay open.
+    fn contract(&mut self, own: Place<'a>, name: &str, depth: usize) -> Option<Val<'a>> {
+        if depth > MAX_DEPTH {
+            return None;
+        }
+        let (file, node) = own;
+        let qualified = node["qualifiedName"].as_str()?;
+        let found = self.within(file, &format!("{qualified}::{name}"));
+        let mut methods = found
+            .into_iter()
+            .filter(|n| n["kind"] == "method")
+            .peekable();
+        if methods.peek().is_some() {
+            return Some(Val::Bound((file, unique(methods)?), own));
+        }
+        // Without a text, a property could hide an inherited member.
+        let text = file["types"].get(node["name"].as_str()?);
+        if let Some(text) = text {
+            let text = Val::Text(file, text.as_str()?.to_owned());
+            if let Some(found) = self.member(text, name, depth + 1) {
+                return Some(found);
+            }
+        }
+        let mut inherited = None;
+        for parent in self.parents.of(file, qualified) {
+            let found = match self.typed(file, parent)? {
+                Val::Class(class) => self.member(Val::Instance(class), name, depth + 1),
+                Val::Item(place) if place.1["kind"] == "interface" => {
+                    self.contract(place, name, depth + 1)
+                }
+                _ => return None,
+            };
+            match (&inherited, found) {
+                (Some(known), Some(found)) if !same(known, &found) => return None,
+                (None, Some(found)) => inherited = Some(found),
+                _ => {}
+            }
+        }
+        inherited
+    }
+
     fn inherited(&mut self, class: Place<'a>, name: &str, fixed: bool) -> Option<Val<'a>> {
         let mut at = class;
         for _ in 0..16 {
@@ -570,11 +619,17 @@ impl<'n, 'a> Shapes<'n, 'a> {
     }
 
     fn returned(&mut self, file: &'a Value, node: &'a Value, depth: usize) -> Option<Val<'a>> {
-        let signature = node["signature"].as_str()?.trim();
+        let mut signature = node["signature"].as_str()?.trim();
         if !signature.starts_with('(') {
-            return None;
+            // A member of an alias has its name in front: `run?(): A`, `run: () => A`.
+            let rest = signature.strip_prefix(node["name"].as_str()?)?;
+            signature = rest.trim_start_matches(['?', ':', ' ']);
+            if !signature.starts_with('(') {
+                return None;
+            }
         }
-        let ty = after_brackets(signature)?.trim().strip_prefix(':')?;
+        let rest = after_brackets(signature)?.trim();
+        let ty = rest.strip_prefix(':').or(rest.strip_prefix("=>"))?;
         self.written(file, ty, depth)
     }
 
@@ -756,7 +811,13 @@ impl<'n, 'a> Shapes<'n, 'a> {
             Val::Item((file, node))
                 if matches!(node["kind"].as_str(), Some("interface" | "type_alias")) =>
             {
+                if node["kind"] == "interface" {
+                    return Some(Val::Instance((file, node)));
+                }
                 let text = file["types"][node["name"].as_str()?].as_str()?;
+                if text.starts_with('{') && after_brackets(text) == Some("") {
+                    return Some(Val::Instance((file, node)));
+                }
                 self.written(file, text, depth)
             }
             _ => None,

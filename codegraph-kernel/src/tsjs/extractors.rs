@@ -188,6 +188,58 @@ impl<'t> Walker<'t> {
         self.stack.pop();
     }
 
+    /// A method without a body: of an interface, an ambient class or an abstract one.
+    /// The reference has no node for these. An overload next to its implementation has
+    /// none here either.
+    pub(super) fn extract_signature(&mut self, node: Node<'t>) -> Option<u32> {
+        if self.variant == super::Variant::Arkts {
+            return None;
+        }
+        // In `stmt: { close(): void }`, `close` is no member of the interface around it.
+        let owner = node.parent()?.parent()?.kind();
+        if !matches!(
+            owner,
+            "interface_declaration" | "class_declaration" | "abstract_class_declaration" | "class"
+        ) {
+            return None;
+        }
+        let name_node = node.child_by_field_name("name")?;
+        if name_node.kind() == "computed_property_name" {
+            return None;
+        }
+        let name = self.text(name_node).to_string();
+        let shape = if node.kind() == "property_signature" {
+            if !self.is_ts_function_typed_property(node) {
+                return None;
+            }
+            node.child_by_field_name("type")?.named_child(0)?
+        } else {
+            let body = node.parent()?;
+            let implemented = body.named_children(&mut body.walk()).any(|n| {
+                n.kind() == "method_definition"
+                    && n.child_by_field_name("name").is_some_and(|n| self.text(n) == name)
+            });
+            if implemented {
+                return None;
+            }
+            node
+        };
+        let extra = Extra {
+            docstring: crate::docstring::preceding_docstring(node, self.src),
+            signature: self.signature_of(shape),
+            visibility: self.visibility_of(node),
+            is_static: self.is_static(node),
+            ..Extra::default()
+        };
+        let known = self.defined_fn_names.contains(&name);
+        let row = self.create_node("method", &name, node, extra);
+        if !known {
+            // A bare name never means a member of an interface.
+            self.defined_fn_names.remove(&name);
+        }
+        row
+    }
+
     // --- extractInterface / extractEnum / members -----------------------------------
 
     pub(super) fn extract_interface(&mut self, node: Node<'t>) {
@@ -1247,6 +1299,18 @@ impl<'t> Walker<'t> {
                 // TS `extends_clause` (the other spellings are other grammars').
                 "extends_clause" | "superclass" | "base_clause" | "extends_interfaces" => {
                     if let Some(target) = child.named_child(0) {
+                        let name = self.text(target).to_string();
+                        self.push_ref(class_row, &name, extends_kind, target);
+                    }
+                }
+                // `interface A extends B, C<T>`.
+                "extends_type_clause" => {
+                    for j in 0..child.named_child_count() {
+                        let Some(parent) = child.named_child(j) else { continue };
+                        let target = match parent.kind() {
+                            "generic_type" => parent.child_by_field_name("name").unwrap_or(parent),
+                            _ => parent,
+                        };
                         let name = self.text(target).to_string();
                         self.push_ref(class_row, &name, extends_kind, target);
                     }

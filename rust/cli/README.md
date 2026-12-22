@@ -130,7 +130,7 @@ In this repository TypeScript also serves as the reference for the comparisons u
 ## Limits
 
 - Calls are resolved from syntax without type checking, so dynamic calls can be missing. A file with syntax errors keeps the symbols that could be recovered and is listed as incomplete.
-- Files over 1 MB are skipped, as in the reference. Git repositories in the reftable format are not supported.
+- Files over 2 MB are skipped (over 1 MB in the reference). Git repositories in the reftable format are not supported.
 - Searches of a fetched graph use fixed weights and can order results differently from local search.
 
 ## Tests

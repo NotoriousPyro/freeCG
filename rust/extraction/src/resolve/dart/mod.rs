@@ -13,6 +13,9 @@
 //! inherited member.
 
 mod facts;
+mod mend;
+
+pub(crate) use mend::mend;
 
 use super::csharp::nominal::{is_type, rows, shared, text, Cand, Id, Index, Rules, Ty, Val, ANY};
 use super::{nodes, Files, Hit, Names};

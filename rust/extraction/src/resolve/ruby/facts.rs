@@ -37,6 +37,10 @@ struct Facts<'s> {
     /// `class << self`, or after `module_function`.
     own: bool,
     function: bool,
+    /// In a block of a class body, which can run in an instance, as `before` does.
+    inside: bool,
+    /// Methods that blocks around define for themselves.
+    local: HashMap<String, usize>,
     method: Option<String>,
     env: Env,
     depth: usize,
@@ -59,6 +63,8 @@ pub(crate) fn annotate(file: &mut Value, src: &str) {
         single: false,
         own: false,
         function: false,
+        inside: false,
+        local: HashMap::new(),
         method: None,
         env: Env::new(),
         depth: 0,
@@ -205,6 +211,7 @@ impl<'s> Facts<'s> {
         place: Option<Place>,
     ) {
         let before = (self.scope, self.single, self.own, self.function, self.owner);
+        let inside = std::mem::take(&mut self.inside);
         let env = std::mem::take(&mut self.env);
         let method = self.method.take();
         (self.scope, self.single, self.own, self.function) = (index, single, own, false);
@@ -213,6 +220,7 @@ impl<'s> Facts<'s> {
             self.body(body);
         }
         (self.scope, self.single, self.own, self.function, self.owner) = before;
+        self.inside = inside;
         self.env = env;
         self.method = method;
     }
@@ -238,6 +246,8 @@ impl<'s> Facts<'s> {
             let row = self.visit(base);
             self.t.fill(site, row);
             self.owner = owner;
+            // Ruby tells the superclass.
+            self.operation(node, row, "inherited");
             scope["sup"] = row.into();
         }
         self.enter(
@@ -258,13 +268,16 @@ impl<'s> Facts<'s> {
         };
         let name = self.text(name);
         let object = node.child_by_field_name("object");
+        // In a block, `self` can be any object.
         let foreign = object.is_some_and(|n| {
-            n.kind() != "self"
-                && self.scopes[self.scope]["n"].as_str().map(last) != Some(self.text(n))
+            (n.kind() != "self" || self.inside)
+                && (n.kind() == "self"
+                    || self.scopes[self.scope]["n"].as_str().map(last) != Some(self.text(n)))
         });
         let single = self.static_method(object) || object.is_some() && !foreign;
         let place = self.t.position(node);
         let before = (self.single, self.function, self.depth, self.owner, self.own);
+        let inside = std::mem::take(&mut self.inside);
         let env = std::mem::take(&mut self.env);
         let returns = std::mem::take(&mut self.returns);
         let method = self.method.replace(name.to_owned());
@@ -290,8 +303,13 @@ impl<'s> Facts<'s> {
         }
         self.scope = scope;
         (self.single, self.function, self.depth, self.owner, self.own) = before;
+        self.inside = inside;
         self.env = env;
         self.method = method;
+        if self.inside && object.is_none_or(|n| n.kind() == "self") {
+            let method = self.t.add(json!(["L", place.0, place.1, row]));
+            self.local.insert(name.to_owned(), method);
+        }
         if !foreign {
             let value = json!({"l":[place.0, place.1], "t":row});
             self.declare(single, name, value);
@@ -390,12 +408,16 @@ impl<'s> Facts<'s> {
         match target.kind() {
             "identifier" => self.set(name, row),
             "instance_variable" | "class_variable" => {
+                let row = self.without(row, name);
                 let list = if self.single && target.kind() == "instance_variable" {
                     "siv"
                 } else {
                     "iv"
                 };
                 push(&mut self.scopes[self.scope][list], name, row.into());
+                if self.inside && list == "siv" {
+                    push(&mut self.scopes[self.scope]["iv"], name, row.into());
+                }
             }
             "constant" => {
                 let place = self.t.position(target);
@@ -404,6 +426,15 @@ impl<'s> Facts<'s> {
             "left_assignment_list" | "destructured_left_assignment" => {
                 for part in children(target) {
                     self.assign(part, 0);
+                }
+            }
+            "element_reference" => {
+                let rows: Vec<_> = children(target)
+                    .into_iter()
+                    .map(|n| self.visit(n))
+                    .collect();
+                if let Some(&object) = rows.first() {
+                    self.operation(target, object, "[]=");
                 }
             }
             "call" if target.child_by_field_name("receiver").is_some() => {
@@ -435,6 +466,38 @@ impl<'s> Facts<'s> {
                 self.visit(target);
             }
         }
+    }
+
+    /// Alternatives of a value apart from the variable that it is assigned to.
+    fn without(&mut self, row: usize, name: &str) -> usize {
+        let own =
+            |facts: &Self, row: usize| facts.t.rows[row][0] == "I" && facts.t.rows[row][3] == name;
+        if own(self, row) {
+            return NIL;
+        }
+        if self.t.rows[row][0] != "U" {
+            return row;
+        }
+        let parts: Vec<_> = self.t.rows[row][1]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|n| n.as_u64().unwrap_or_default() as usize)
+            .filter(|&n| !own(self, n))
+            .collect();
+        self.union(parts)
+    }
+
+    /// Report an operator that a class of the project can define.
+    fn operation(&mut self, node: Node<'_>, object: usize, name: &'s str) -> usize {
+        if object <= NIL {
+            return 0;
+        }
+        let row = self.t.add(json!(["M", object, name]));
+        if !matches!(self.t.rows[object][0].as_str(), Some("K" | "A")) {
+            self.t.mark(node, "calls", name, row);
+        }
+        row
     }
 
     fn constant(&mut self, name: &str, row: usize, (line, column): Place) {
@@ -553,7 +616,11 @@ impl<'s> Facts<'s> {
     }
 
     fn block(&mut self, node: Node<'_>, known: &[usize]) -> usize {
-        self.repeated(node, |facts| {
+        let inside = self.inside || !self.function;
+        let inside = std::mem::replace(&mut self.inside, inside);
+        let local = self.local.clone();
+        let outside: HashSet<String> = self.env.keys().cloned().collect();
+        let row = self.repeated(node, |facts| {
             let parameters = node.child_by_field_name("parameters");
             // Parameters hide variables outside.
             let hidden: Vec<_> = parameters
@@ -582,6 +649,23 @@ impl<'s> Facts<'s> {
                 };
             }
             row
+        });
+        self.inside = inside;
+        self.local = local;
+        // A variable that starts in the block ends with it.
+        self.env.retain(|name, _| outside.contains(name));
+        row
+    }
+
+    /// Row of a call without a receiver.
+    fn bare(&mut self, name: &str) -> usize {
+        if let Some(&row) = self.local.get(name).filter(|_| self.inside) {
+            return row;
+        }
+        self.t.add(if self.inside {
+            json!(["B", self.scope, self.single, name, true])
+        } else {
+            json!(["B", self.scope, self.single, name])
         })
     }
 
@@ -626,7 +710,7 @@ impl<'s> Facts<'s> {
             }
         }
         let mut row = match object {
-            None => self.t.add(json!(["B", self.scope, self.single, name])),
+            None => self.bare(name),
             Some(0 | NIL) => 0,
             Some(object) => self.t.add(json!(["M", object, name])),
         };
@@ -769,10 +853,11 @@ impl<'s> Facts<'s> {
             | "def_delegators"
             | "delegate"
             | "def_instance_delegators" => {
+                let other = name != "define_method";
                 for value in list.iter().filter(|n| n.kind() == "simple_symbol") {
                     let name = symbol(self, value);
                     let single = self.own;
-                    self.declare(single, &name, json!({"t":0}));
+                    self.declare(single, &name, json!({"t":0, "other":other}));
                 }
             }
             "module_function" => {
@@ -862,12 +947,12 @@ impl<'s> Facts<'s> {
                 if name == "module_function" && !self.function {
                     self.scopes[self.scope]["both"] = true.into();
                 }
-                let row = self.t.add(json!(["B", self.scope, self.single, name]));
+                let row = self.bare(name);
                 self.t.fill(site, row);
                 row
             }
             "instance_variable" | "class_variable" => {
-                let single = self.single && node.kind() == "instance_variable";
+                let single = self.single && node.kind() == "instance_variable" && !self.inside;
                 self.t
                     .add(json!(["I", self.scope, single, self.t.text(node)]))
             }
@@ -888,7 +973,23 @@ impl<'s> Facts<'s> {
                 let row = self.visit(right);
                 if left.kind() == "left_assignment_list" && right.kind() == "right_assignment_list"
                 {
-                    children(left).into_iter().for_each(|n| self.assign(n, 0));
+                    let (left, right) = (children(left), children(right));
+                    let plain = left.len() == right.len()
+                        && left.iter().all(|n| n.kind() != "rest_assignment")
+                        && right.iter().all(|n| n.kind() != "splat_argument");
+                    // The values are visited already, and give the same rows again.
+                    let rows: Vec<_> = right
+                        .iter()
+                        .map(|n| match n.kind() {
+                            "identifier" | "constant" | "instance_variable" if plain => {
+                                self.visit(*n)
+                            }
+                            _ => 0,
+                        })
+                        .collect();
+                    for (at, target) in left.into_iter().enumerate() {
+                        self.assign(target, rows.get(at).copied().unwrap_or(0));
+                    }
                     return 0;
                 }
                 if left.kind() == "constant" && self.t.rows[row][0] == "mod" {
@@ -1072,8 +1173,23 @@ impl<'s> Facts<'s> {
                     }
                     _ => {
                         self.visit(right);
-                        0
+                        self.operation(node, first, operator)
                     }
+                }
+            }
+            "unary" => {
+                let row = node
+                    .child_by_field_name("operand")
+                    .map_or(0, |n| self.visit(n));
+                match node
+                    .child_by_field_name("operator")
+                    .map_or("", |n| self.text(n))
+                {
+                    "!" | "not" => self.operation(node, row, "!"),
+                    "-" => self.operation(node, row, "-@"),
+                    "+" => self.operation(node, row, "+@"),
+                    "~" => self.operation(node, row, "~"),
+                    _ => 0,
                 }
             }
             "array" => {
@@ -1084,8 +1200,8 @@ impl<'s> Facts<'s> {
             "element_reference" => {
                 let rows: Vec<_> = children(node).into_iter().map(|n| self.visit(n)).collect();
                 match rows[..] {
-                    [first, ..] if first > NIL => self.t.add(json!(["M", first, "[]"])),
-                    _ => 0,
+                    [first, ..] => self.operation(node, first, "[]"),
+                    [] => 0,
                 }
             }
             "string" | "integer" | "float" | "simple_symbol" | "delimited_symbol" | "regex"
@@ -1105,12 +1221,27 @@ impl<'s> Facts<'s> {
             }
             "lambda" => {
                 let body = node.child_by_field_name("body");
+                let before = self.env.clone();
                 self.repeated(node, |facts| {
                     facts.parameters(node.child_by_field_name("parameters"), &[]);
                     if let Some(body) = body.and_then(|n| n.child_by_field_name("body")) {
                         facts.body(body);
                     }
                 });
+                // Its parameters and own variables end with it.
+                let mut after = std::mem::replace(&mut self.env, before);
+                let hidden: HashSet<_> = node
+                    .child_by_field_name("parameters")
+                    .map(children)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|n| self.text(n.child_by_field_name("name").unwrap_or(n)))
+                    .collect();
+                for (name, value) in &mut self.env {
+                    if let Some(new) = after.remove(name).filter(|_| !hidden.contains(&**name)) {
+                        *value = new;
+                    }
+                }
                 0
             }
             "alias" => {

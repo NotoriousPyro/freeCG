@@ -190,6 +190,29 @@ impl Digests {
     }
 }
 
+const DELTA: &str = "CREATE TABLE delta(id TEXT NOT NULL, slot INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY(id, slot)) WITHOUT ROWID";
+
+/// Digests of the rows of an earlier view.
+fn stored(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<HashMap<(Id, usize), Digest128>> {
+    let schema: Option<String> = tx
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE name='delta'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if schema.as_deref() != Some(DELTA) {
+        return Ok(HashMap::new());
+    }
+    let mut stmt = tx.prepare("SELECT id,slot,value FROM delta")?;
+    let row = |r: &rusqlite::Row<'_>| {
+        let text = r.get_ref(2)?.as_str()?;
+        Ok(((r.get(0)?, r.get(1)?), digest(text)))
+    };
+    let rows = stmt.query_map([], row)?;
+    rows.collect()
+}
+
 fn populate(
     tx: &rusqlite::Transaction<'_>,
     base: &View,
@@ -207,10 +230,15 @@ fn populate(
         .into_iter()
         .cloned()
         .collect();
+    // Another edit or commit changes few rows, so only those are written.
+    let mut old = stored(tx).unwrap_or_default();
+    if old.is_empty() {
+        tx.execute_batch(&format!("DROP TABLE IF EXISTS delta; {DELTA}"))
+            .map_err(storage)?;
+    }
     tx.execute_batch(
-        "CREATE TABLE manifest(version INTEGER NOT NULL, base TEXT NOT NULL, edited TEXT NOT NULL);
-         CREATE TABLE delta(id TEXT NOT NULL, slot INTEGER NOT NULL, value TEXT NOT NULL,
-                            PRIMARY KEY(id, slot)) WITHOUT ROWID;",
+        "DROP TABLE IF EXISTS manifest;
+         CREATE TABLE manifest(version INTEGER NOT NULL, base TEXT NOT NULL, edited TEXT NOT NULL);",
     )
     .map_err(storage)?;
     tx.execute(
@@ -219,7 +247,7 @@ fn populate(
     )
     .map_err(storage)?;
     let mut insert = tx
-        .prepare("INSERT INTO delta VALUES(?,?,?)")
+        .prepare("INSERT OR REPLACE INTO delta VALUES(?,?,?)")
         .map_err(storage)?;
     let absent = [digest("null"), digest("[]"), digest("[]")];
     let mut stats = Stats::default();
@@ -228,9 +256,10 @@ fn populate(
         // Compare independent ordered lists even when both endpoint nodes
         // are identical. A stored [] overrides all inherited edges.
         for (id, slots) in batch.iter().zip(new) {
-            let old = known.0.get(id).unwrap_or(&absent);
-            for (slot, (text, old)) in slots.iter().zip(old).enumerate() {
-                if digest(text) == *old {
+            let base = known.0.get(id).unwrap_or(&absent);
+            for (slot, (text, base)) in slots.iter().zip(base).enumerate() {
+                let new = digest(text);
+                if new == *base {
                     continue;
                 }
                 match (slot, text.as_str()) {
@@ -238,11 +267,18 @@ fn populate(
                     (0, _) => stats.nodes += 1,
                     _ => stats.adjacency += 1,
                 }
-                insert.execute(params![id, slot, text]).map_err(storage)?;
+                if old.remove(&(id.clone(), slot)) != Some(new) {
+                    insert.execute(params![id, slot, text]).map_err(storage)?;
+                }
             }
         }
     }
     drop(insert);
+    for (id, slot) in old.into_keys() {
+        tx.prepare_cached("DELETE FROM delta WHERE id=? AND slot=?")
+            .and_then(|mut stmt| stmt.execute(params![id, slot]))
+            .map_err(storage)?;
+    }
     check(cancel)?;
     Ok(stats)
 }

@@ -11,11 +11,14 @@
 //! around it, then the namespaces around it with their `using` directives.
 
 mod facts;
+mod msbuild;
+pub(crate) use msbuild::annotate as annotate_msbuild;
 pub(in crate::resolve) mod nominal;
 
 use super::Files;
 use nominal::{is_type, number, rows, shared, text, Id, Index, Rules, Ty, Val, ANY};
 use serde_json::{json, Value};
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::LazyLock;
 
@@ -80,10 +83,10 @@ struct Using<'a> {
     /// Namespace declaration that holds the directive.
     within: Option<usize>,
     alias: Option<&'a str>,
-    /// File and row of the target.
-    row: Id,
+    /// File and row of the target. An MSBuild item only has the path.
+    row: Option<Id>,
     is_static: bool,
-    path: &'a str,
+    path: Cow<'a, str>,
 }
 
 #[derive(Default)]
@@ -177,9 +180,9 @@ pub(super) fn index(files: &Files) -> Index<'_> {
     let read = |file: usize, own: &'_ Value| Using {
         within: own[0].as_u64().map(|d| d as usize),
         alias: None,
-        row: (file, number(&own[2])),
+        row: Some((file, number(&own[2]))),
         is_static: own[3] == true,
-        path: "",
+        path: "".into(),
     };
     for (file, source) in index.files.iter().enumerate() {
         let mut uses = Vec::new();
@@ -189,7 +192,7 @@ pub(super) fn index(files: &Files) -> Index<'_> {
             }
             uses.push(Using {
                 alias: own[1].as_str(),
-                path: text(&own[5]),
+                path: text(&own[5]).into(),
                 ..read(file, own)
             });
         }
@@ -206,8 +209,22 @@ pub(super) fn index(files: &Files) -> Index<'_> {
             if file != from && below.is_some_and(|p| folder.is_empty() || p.starts_with('/')) {
                 rules.uses[file].push(Using {
                     alias: own[1].as_str(),
-                    path: text(&own[5]),
+                    path: text(&own[5]).into(),
                     ..read(from, own)
+                });
+            }
+        }
+    }
+    let projects = msbuild::projects(files);
+    if projects.values().any(|p| !p.is_empty()) {
+        for file in 1..index.files.len() {
+            for own in msbuild::of(&projects, index.files[file].path) {
+                rules.uses[file].push(Using {
+                    within: None,
+                    alias: own.alias,
+                    row: None,
+                    is_static: own.is_static,
+                    path: own.path.clone().into(),
                 });
             }
         }
@@ -244,7 +261,7 @@ impl<'a> CSharp<'a> {
             .and_then(|d| self.names.get(&(file, d)))
             .map_or("", String::as_str);
         loop {
-            let name = join(outer, using.path);
+            let name = join(outer, &using.path);
             if self.known.contains(&name) {
                 return Some(name);
             }
@@ -252,6 +269,18 @@ impl<'a> CSharp<'a> {
                 return None;
             }
             outer = outer.rsplit_once('.').map_or("", |p| p.0);
+        }
+    }
+
+    /// What an alias or a static directive names.
+    fn target(&self, index: &Index<'a>, file: usize, using: &Using<'_>) -> Val {
+        if let Some(row) = using.row {
+            return index.eval(row);
+        }
+        let (space, name) = using.path.rsplit_once('.').unwrap_or(("", &using.path));
+        match self.types(index, file, space, name, 0) {
+            Val::None => Val::Type(Ty::Ext(using.path.to_string())),
+            found => found,
         }
     }
 
@@ -269,14 +298,16 @@ impl<'a> CSharp<'a> {
         for using in self.uses[file].iter().filter(|u| u.within == within) {
             let value = match using.alias {
                 Some(alias) if alias == name => {
-                    return match index.eval(using.row) {
+                    return match self.target(index, file, using) {
                         Val::Type(Ty::Ext(path)) => Val::Type(Ty::Ext(path)),
                         value => value,
                     }
                 }
                 Some(_) => continue,
                 None if using.is_static => {
-                    let ty = index.ty(using.row.0, using.row.1);
+                    let Val::Type(ty) = self.target(index, file, using) else {
+                        continue;
+                    };
                     let (members, _) = index.members(&ty, name, false);
                     match index.group(members, arity) {
                         Val::Group(_) if types => Val::None,
@@ -399,8 +430,8 @@ impl<'a> Rules<'a> for CSharp<'a> {
         let of_static = |id: Id| {
             uses.iter().any(|u| {
                 u.is_static
-                    && match index.ty(u.row.0, u.row.1) {
-                        Ty::Own(ty, _) => {
+                    && match self.target(index, at.0, u) {
+                        Val::Type(Ty::Own(ty, _)) => {
                             index.owner(id).and_then(|o| index.type_at(o)) == Some(ty)
                         }
                         _ => false,

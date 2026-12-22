@@ -16,7 +16,7 @@
 //! Only files selected by `language` are kept. Entries below `.git`,
 //! `.spannercg` or `node_modules` (in any component) are excluded, and so is
 //! everything the reference leaves out by default (see `scope`): dependency
-//! and build directories, files over 1 MB and symlinked files. Tracked
+//! and build directories, files over 2 MB and symlinked files. Tracked
 //! files deleted from the working tree still appear under `--cached` but
 //! have no bytes on disk, so they are skipped. Every component of every
 //! candidate path is checked with `symlink_metadata`: a symlink or a
@@ -36,7 +36,7 @@ use crate::cache::Inventory;
 use crate::GitIdentity;
 use freecg_contracts::{Error, Result};
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
@@ -81,57 +81,107 @@ pub(crate) fn command(root: &Path) -> Command {
 }
 
 /// Read the exact committed source bytes, even from a dirty worktree.
-/// Read one blob at a time and release the Git process on every exit path.
 pub fn committed(
     git: &GitIdentity,
     project: &Project,
     cancel: &AtomicBool,
-    mut consume: impl FnMut(&str, &[u8]) -> Result<()>,
+    consume: impl FnMut(&str, &[u8]) -> Result<()>,
 ) -> Result<()> {
-    use std::io::{BufRead, BufReader, Read, Write};
-    if git.status == crate::Status::Ambiguous
-        || !matches!(git.head.len(), 40 | 64)
-        || !git.head.bytes().all(|b| b.is_ascii_hexdigit())
-        || git.key.commit != git.head
-    {
-        return Err(Error::WrongView);
+    let tree = Tree::read(git, project, cancel)?;
+    blobs(git, tree.0.iter(), cancel, consume)
+}
+
+/// Blob IDs of the committed source files by path.
+pub struct Tree(BTreeMap<String, String>);
+
+impl Tree {
+    pub fn len(&self) -> usize {
+        self.0.len()
     }
-    if cancel.load(Ordering::Relaxed) {
-        return Err(Error::Cancelled);
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
     }
-    if git.status == crate::Status::Unborn {
-        return Ok(());
+
+    /// Number of paths that only one of the trees has or whose content differs.
+    pub fn distance(&self, other: &Self) -> usize {
+        let equal = (self.0.iter())
+            .filter(|(path, id)| other.0.get(*path) == Some(id))
+            .count();
+        self.len() + other.len() - equal - self.common(other)
     }
-    let output = command(&git.checkout_root)
-        .args(["ls-tree", "-r", "-l", "-z", &git.head])
-        .output()
-        .map_err(|e| io("git ls-tree", e))?;
-    if !output.status.success() {
-        return Err(Error::WrongView);
+
+    fn common(&self, other: &Self) -> usize {
+        (self.0.keys())
+            .filter(|path| other.0.contains_key(*path))
+            .count()
     }
-    let ignore = command(&git.checkout_root)
-        .args(["cat-file", "blob", &format!("{}:.gitignore", git.head)])
-        .stderr(Stdio::null())
-        .output()
-        .map_err(|e| io("git cat-file", e))?;
-    let scope = Scope::new(
-        if ignore.status.success() {
-            &ignore.stdout[..]
-        } else {
-            &[]
-        },
-        project,
-    )?;
-    let mut child = command(&git.checkout_root)
-        .args(["cat-file", "--batch"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| io("git cat-file", e))?;
-    let result = (|| {
-        let mut input = child.stdin.take().ok_or(Error::Unsupported)?;
-        let mut blobs = BufReader::new(child.stdout.take().ok_or(Error::Unsupported)?);
+
+    /// Content digests of this tree, the one of `git`. Blobs that `known` also has
+    /// keep the digest from `files`. The others go to `consume`.
+    pub fn inventory(
+        &self,
+        git: &GitIdentity,
+        (known, files): (&Self, &Inventory),
+        cancel: &AtomicBool,
+        mut consume: impl FnMut(&str, &[u8]) -> Result<()>,
+    ) -> Result<Inventory> {
+        let digests: HashMap<&str, &String> = (known.0.iter())
+            .filter_map(|(path, id)| Some((id.as_str(), files.get(path)?)))
+            .collect();
+        let mut out = Inventory::new();
+        let mut open = Vec::new();
+        for (path, id) in &self.0 {
+            match digests.get(id.as_str()) {
+                Some(digest) => {
+                    out.insert(path.clone(), (*digest).clone());
+                }
+                None => open.push((path, id)),
+            }
+        }
+        blobs(git, open.into_iter(), cancel, |path, bytes| {
+            consume(path, bytes)?;
+            out.insert(path.into(), format!("{:x}", Sha256::digest(bytes)));
+            Ok(())
+        })?;
+        Ok(out)
+    }
+
+    pub fn read(git: &GitIdentity, project: &Project, cancel: &AtomicBool) -> Result<Self> {
+        if git.status == crate::Status::Ambiguous
+            || !matches!(git.head.len(), 40 | 64)
+            || !git.head.bytes().all(|b| b.is_ascii_hexdigit())
+            || git.key.commit != git.head
+        {
+            return Err(Error::WrongView);
+        }
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Error::Cancelled);
+        }
+        if git.status == crate::Status::Unborn {
+            return Ok(Self(BTreeMap::new()));
+        }
+        let output = command(&git.checkout_root)
+            .args(["ls-tree", "-r", "-l", "-z", &git.head])
+            .output()
+            .map_err(|e| io("git ls-tree", e))?;
+        if !output.status.success() {
+            return Err(Error::WrongView);
+        }
+        let ignore = command(&git.checkout_root)
+            .args(["cat-file", "blob", &format!("{}:.gitignore", git.head)])
+            .stderr(Stdio::null())
+            .output()
+            .map_err(|e| io("git cat-file", e))?;
+        let scope = Scope::new(
+            if ignore.status.success() {
+                &ignore.stdout[..]
+            } else {
+                &[]
+            },
+            project,
+        )?;
+        let mut tree = BTreeMap::new();
         for entry in output.stdout.split(|&c| c == 0).filter(|e| !e.is_empty()) {
             if cancel.load(Ordering::Relaxed) {
                 return Err(Error::Cancelled);
@@ -165,6 +215,37 @@ pub fn committed(
             if size > MAX_FILE_SIZE {
                 continue;
             }
+            tree.insert(path, id.into());
+        }
+        Ok(Self(tree))
+    }
+}
+
+/// Read one blob at a time and release the Git process on every exit path.
+fn blobs<'a>(
+    git: &GitIdentity,
+    entries: impl ExactSizeIterator<Item = (&'a String, &'a String)>,
+    cancel: &AtomicBool,
+    mut consume: impl FnMut(&str, &[u8]) -> Result<()>,
+) -> Result<()> {
+    use std::io::{BufRead, BufReader, Read, Write};
+    if entries.len() == 0 {
+        return Ok(());
+    }
+    let mut child = command(&git.checkout_root)
+        .args(["cat-file", "--batch"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| io("git cat-file", e))?;
+    let result = (|| {
+        let mut input = child.stdin.take().ok_or(Error::Unsupported)?;
+        let mut blobs = BufReader::new(child.stdout.take().ok_or(Error::Unsupported)?);
+        for (path, id) in entries {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(Error::Cancelled);
+            }
             writeln!(input, "{id}").map_err(|e| io("request blob", e))?;
             let mut response = String::new();
             blobs
@@ -184,7 +265,7 @@ pub fn committed(
             if raw.pop() != Some(b'\n') {
                 return Err(Error::Corrupt);
             }
-            consume(&path, &raw)?;
+            consume(path, &raw)?;
         }
         Ok(())
     })();
@@ -251,14 +332,14 @@ pub fn language(path: &str) -> Option<&'static str> {
         "rs" => Some("rust"),
         "java" => Some("java"),
         "c" | "h" => Some("c"),
-        "cpp" | "cc" | "cxx" | "hpp" | "hxx" => Some("cpp"),
+        "cpp" | "cc" | "cxx" | "hpp" | "hh" | "hxx" | "inl" | "ipp" | "tpp" => Some("cpp"),
         "cs" => Some("csharp"),
         "kt" | "kts" => Some("kotlin"),
         "swift" => Some("swift"),
         "dart" => Some("dart"),
         "scala" | "sc" => Some("scala"),
         "php" | "module" | "install" | "theme" | "inc" => Some("php"),
-        "rb" | "rake" => Some("ruby"),
+        "rb" | "rake" | "ru" | "gemspec" | "thor" => Some("ruby"),
         "r" => Some("r"),
         "lua" => Some("lua"),
         "yaml" | "yml" => Some("yaml"),
@@ -289,7 +370,8 @@ pub fn language(path: &str) -> Option<&'static str> {
         {
             Some("pascal")
         }
-        "xml" => Some("xml"),
+        // MSBuild files say which namespaces all C# files of a project see.
+        "xml" | "csproj" | "props" | "targets" => Some("xml"),
         "astro" => Some("astro"),
         "vue" => Some("vue"),
         "svelte" => Some("svelte"),
@@ -303,6 +385,8 @@ pub fn language(path: &str) -> Option<&'static str> {
         {
             Some("liquid")
         }
+        // Names and dependencies of Rust crates.
+        "toml" => (path.rsplit('/').next()? == "Cargo.toml").then_some("properties"),
         // What module names mean, see the resolution of scripts.
         "json" => {
             let name = path.rsplit('/').next()?;
@@ -470,6 +554,13 @@ fn included(root: &Path, scope: &Scope, out: &mut Vec<u8>, cancel: &AtomicBool) 
 #[derive(Default)]
 pub struct Seen(HashMap<String, (u64, SystemTime, String)>);
 
+impl Seen {
+    /// Go on with another base. A digest depends on the file and its base digest.
+    pub fn rebase(&mut self, old: &Inventory, new: &Inventory) {
+        self.0.retain(|path, _| old.get(path) == new.get(path));
+    }
+}
+
 /// Coarse file clocks could hide a second write soon after the first.
 const SETTLED: Duration = Duration::from_secs(2);
 
@@ -625,7 +716,17 @@ mod tests {
             ("main.cxx", "cpp"),
             ("lib.hpp", "cpp"),
             ("lib.hxx", "cpp"),
+            ("lib.hh", "cpp"),
+            ("lib.inl", "cpp"),
+            ("lib.ipp", "cpp"),
+            ("lib.tpp", "cpp"),
             ("App.cs", "csharp"),
+            ("App.csproj", "xml"),
+            ("Directory.Build.props", "xml"),
+            ("b/Cargo.toml", "properties"),
+            ("a.gemspec", "ruby"),
+            ("config.ru", "ruby"),
+            ("tasks.thor", "ruby"),
             ("calc.kt", "kotlin"),
             ("calc.kts", "kotlin"),
             ("calc.swift", "swift"),

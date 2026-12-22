@@ -745,15 +745,17 @@ impl<'a> Index<'a> {
     }
 
     /// A call without a receiver in this scope.
-    fn bare(&self, (file, at): Id, single: bool, name: &str) -> Found<'a> {
+    fn bare(&self, (file, at): Id, single: bool, name: &str, inside: bool) -> Found<'a> {
         let own = &self.files[file];
         let mut missing = true;
         if let Some(module) = own.names[at].as_deref() {
             let mut found = self.method(module, name, single, 0);
-            if single && own.facts["scopes"][at]["k"] == "block" {
+            if single && (inside || own.facts["scopes"][at]["k"] == "block") {
                 // A test block such as `describe` runs its inner blocks in an instance.
                 found = match (self.method(module, name, false, 0), found) {
                     (Found::Missing, found) | (found, Found::Missing) => found,
+                    // Unknown methods of the class, as in a class of tests.
+                    (found @ Found::Here(..), Found::Open) if inside => found,
                     _ => Found::Open,
                 };
             }
@@ -787,6 +789,10 @@ impl<'a> Index<'a> {
                 Found::Missing if depth < 4 && !single => self.in_users(user, name, depth + 1),
                 own => own,
             };
+            // The method of another object has its own site.
+            if matches!(own, Found::Here(_, method) if method["other"] == true) {
+                continue;
+            }
             match (&found, own) {
                 (Found::Missing, Found::Here(file, method)) => found = Found::Here(file, method),
                 (Found::Here(_, method), Found::Here(_, again)) if std::ptr::eq(*method, again) => {
@@ -940,6 +946,7 @@ impl<'a> Index<'a> {
                 None => Ty::Unknown,
             },
             "self" => me(number(&row[1]), &row[2]),
+            "L" => part(3),
             "N" => any(each(&part(1))
                 .iter()
                 .map(|ty| {
@@ -962,7 +969,7 @@ impl<'a> Index<'a> {
                 let object = me(scope.1, &row[2]);
                 match (
                     text(&row[3]),
-                    self.bare(scope, row[2] == true, text(&row[3])),
+                    self.bare(scope, row[2] == true, text(&row[3]), row[4] == true),
                 ) {
                     ("new", Found::Missing | Found::Open) => match object {
                         Ty::Module(name) => Ty::Instance(name),
@@ -1011,10 +1018,18 @@ impl<'a> Index<'a> {
     /// Every assignment in the bodies of the module and its superclasses.
     fn variable(&self, (file, at): Id, single: bool, name: &str) -> Ty {
         let list = if single { "siv" } else { "iv" };
-        let Some(module) = &self.files[file].names[at] else {
-            return Ty::Unknown;
-        };
         let mut types = Vec::new();
+        let Some(module) = &self.files[file].names[at] else {
+            // Blocks of a file without classes, as in tests.
+            types.extend(
+                rows(&self.scope((file, at))[list][name]).map(|row| self.ty((file, number(row)))),
+            );
+            return if types.is_empty() {
+                Ty::Unknown
+            } else {
+                any(types)
+            };
+        };
         let mut next = Some(module.clone());
         for _ in 0..MAX_DEPTH {
             let Some(module) = next else { break };
@@ -1112,7 +1127,12 @@ impl<'a> Index<'a> {
             "B" | "M" => {
                 let name = text(if row[0] == "B" { &row[3] } else { &row[2] });
                 let found = if row[0] == "B" {
-                    self.bare((file, number(&row[1])), row[2] == true, name)
+                    self.bare(
+                        (file, number(&row[1])),
+                        row[2] == true,
+                        name,
+                        row[4] == true,
+                    )
                 } else {
                     self.method_of(&self.ty((file, number(&row[1]))), name)
                 };
@@ -1121,6 +1141,10 @@ impl<'a> Index<'a> {
                     (_, Ty::Instance(module)) if name == "new" => self.module_node(file, &module),
                     _ => None,
                 }
+            }
+            "L" => {
+                let place = (row[1].as_u64()?, row[2].as_u64()?);
+                self.files[file].nodes.get(&place).copied()
             }
             "^" => {
                 let module = self.files[file].names[number(&row[1])].as_deref()?;

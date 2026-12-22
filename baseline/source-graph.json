@@ -3,6 +3,13 @@
   "extractor": "native",
   "files": 218,
   "restart_parsed": 0,
+  "added": {
+    "implementations": 72,
+    "members": 380,
+    "parents of interfaces": 2,
+    "types of abstract methods": 1,
+    "values in a signature": 3
+  },
   "nodes": {
     "expected": 5395,
     "missing": 0,
@@ -11,11 +18,11 @@
   "edges": {
     "expected": 19712,
     "missing": 2594,
-    "extra": 655
+    "extra": 2011
   },
   "edge_sha256": {
     "reference": "341f46163cfc70ceb82430eb443803067b95a8ecd763611f9f06b39196323c6c",
-    "native": "76a3fa764d2791b5097081c17be4bda6f9d9b7f3a4e96af8f2d3e4f80bfdf445"
+    "native": "be57a2956043de8f4f8a7293ff52110b43c3de383564b0859501733fbad5df48"
   },
   "missing_by_kind": {
     "imports": 111,
@@ -24,8 +31,8 @@
   },
   "extra_by_kind": {
     "imports": 30,
-    "references": 322,
-    "calls": 303
+    "calls": 1657,
+    "references": 324
   },
   "missing_by_strategy": {
     "calls/None": 6,
@@ -37,9 +44,11 @@
     "references/exact-match": 6
   },
   "extra_by_strategy": {
-    "calls/exact-match": 5,
-    "calls/instance-method": 298,
+    "calls/exact-match": 9,
+    "calls/import": 2,
+    "calls/instance-method": 1646,
     "imports/import": 30,
+    "references/exact-match": 2,
     "references/import": 322
   },
   "missing_methods": {
@@ -261,14 +270,14 @@
   },
   "extra_examples": {
     "calls/instance-method": {
-      "source": "src/setup/engineer.ts",
-      "target": "src/registry/registry-store.ts",
-      "line": 134,
+      "source": "src/extraction/tree-sitter.ts",
+      "target": "src/extraction/tree-sitter-types.ts",
+      "line": 1045,
       "column": 10,
       "metadata": {
         "confidence": 0.9,
         "resolvedBy": "instance-method",
-        "refName": "store.close"
+        "refName": "classifyMethodNode"
       }
     },
     "references/import": {
@@ -294,14 +303,36 @@
       }
     },
     "calls/exact-match": {
-      "source": "src/bin/codegraph.ts",
-      "target": "src/db/spanner-config.ts",
-      "line": 1062,
-      "column": 19,
+      "source": "src/mcp/transport.ts",
+      "target": "src/mcp/transport.ts",
+      "line": 123,
+      "column": 18,
+      "metadata": {
+        "confidence": 0.7,
+        "resolvedBy": "exact-match",
+        "refName": "idPrefix"
+      }
+    },
+    "calls/import": {
+      "source": "src/extraction/grammars.ts",
+      "target": "src/web-tree-sitter.d.ts",
+      "line": 432,
+      "column": 29,
+      "metadata": {
+        "confidence": 0.9,
+        "resolvedBy": "import",
+        "refName": "WasmLanguage.load"
+      }
+    },
+    "references/exact-match": {
+      "source": "src/setup/prompter.ts",
+      "target": "src/setup/prompter.ts",
+      "line": 29,
+      "column": 43,
       "metadata": {
         "confidence": 0.9,
         "resolvedBy": "exact-match",
-        "refName": "envSp"
+        "refName": "SelectOption"
       }
     }
   }

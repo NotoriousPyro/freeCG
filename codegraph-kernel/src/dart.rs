@@ -386,13 +386,15 @@ impl<'t> Walker<'t> {
 
     /// dartConstructorSignature (dart.ts:25-35).
     fn constructor_signature(&self, node: Node<'t>) -> Option<Node<'t>> {
-        if matches!(node.kind(), "factory_constructor_signature" | "constructor_signature") {
+        if matches!(node.kind(), "factory_constructor_signature" | "constructor_signature"
+                    | "constant_constructor_signature" | "redirecting_factory_constructor_signature") {
             return Some(node);
         }
         if node.kind() == "method_signature" {
             let mut cursor = node.walk();
             return node.named_children(&mut cursor).find(|c| {
-                matches!(c.kind(), "factory_constructor_signature" | "constructor_signature")
+                matches!(c.kind(), "factory_constructor_signature" | "constructor_signature"
+                    | "constant_constructor_signature" | "redirecting_factory_constructor_signature")
             });
         }
         None
@@ -405,6 +407,7 @@ impl<'t> Walker<'t> {
             if matches!(
                 parent.kind(),
                 "class_definition" | "mixin_declaration" | "extension_declaration" | "enum_declaration"
+                    | "extension_type_declaration"
             ) {
                 return parent.child_by_field_name("name").map(|n| self.text(n));
             }
@@ -453,7 +456,8 @@ impl<'t> Walker<'t> {
     fn is_unnamed_ctor(&self, node: Node<'t>) -> bool {
         match self.ctor_info(node) {
             Some((class_name, ctor_name)) => ctor_name == class_name,
-            None => false,
+            // `factory(..)` and `new(..)`, as the caller writes them for this grammar.
+            None => matches!(self.extract_name(node).as_str(), "factorY" | "neW"),
         }
     }
 
@@ -635,11 +639,13 @@ impl<'t> Walker<'t> {
                 self.extract_function(node);
                 return;
             }
-            "class_definition" | "mixin_declaration" | "extension_declaration" => {
+            "class_definition" | "mixin_declaration" | "extension_declaration"
+            | "extension_type_declaration" => {
                 self.extract_class(node);
                 return;
             }
-            "method_signature" | "constructor_signature" => {
+            "method_signature" | "constructor_signature" | "constant_constructor_signature"
+            | "redirecting_factory_constructor_signature" => {
                 self.extract_method(node);
                 return;
             }

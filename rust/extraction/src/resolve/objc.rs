@@ -19,9 +19,11 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 
 mod facts;
+mod prepare;
 #[cfg(test)]
 mod tests;
 pub(crate) use facts::annotate;
+pub(crate) use prepare::prepare;
 
 const MAX_DEPTH: usize = 24;
 const MAX_NESTING: usize = 48;
@@ -121,6 +123,15 @@ fn text(value: &Value) -> &str {
 
 fn base(path: &str) -> &str {
     path.rsplit('/').next().unwrap_or(path)
+}
+
+/// Selector that `object.name = value` sends.
+fn setter(name: &str) -> String {
+    let mut letters = name.chars();
+    let first = letters
+        .next()
+        .map_or(String::new(), |c| c.to_uppercase().to_string());
+    format!("set{first}{}:", letters.as_str())
 }
 
 impl<'a> Index<'a> {
@@ -471,12 +482,13 @@ impl<'a> Index<'a> {
     /// The interface of a class, before its categories.
     /// The kernel misses interfaces after some macros. The extension or
     /// implementation is then the only node.
-    fn class_node(&self, name: &str, protocol: bool) -> Option<&'a Value> {
+    /// A class in this file comes before others of its name.
+    fn class_node(&self, at: usize, name: &str, protocol: bool) -> Option<&'a Value> {
         let find = |kinds: &[&str]| -> Vec<_> {
             self.bodies(name, protocol)
                 .filter(|(_, class)| kinds.contains(&text(&class["k"])))
-                .filter_map(|((file, _), class)| self.node(file, class))
-                .filter(|node| node["name"] == name)
+                .filter_map(|((file, _), class)| Some((file, self.node(file, class)?)))
+                .filter(|(_, node)| node["name"] == name)
                 .collect()
         };
         let kinds: [&[&str]; 3] = [
@@ -488,11 +500,14 @@ impl<'a> Index<'a> {
             .iter()
             .map(|kinds| find(kinds))
             .find(|found| !found.is_empty())?;
-        (found.len() == 1).then(|| found.remove(0))
+        if found.len() > 1 && found.iter().any(|f| f.0 == at) {
+            found.retain(|f| f.0 == at);
+        }
+        (found.len() == 1).then(|| found.remove(0).1)
     }
 
     /// The body for a message, or the property whose accessor it calls.
-    fn answer(&self, class: &str, selector: &str, single: bool) -> Option<&'a Value> {
+    fn answer(&self, file: usize, class: &str, selector: &str, single: bool) -> Option<&'a Value> {
         match self.method(class, selector, single) {
             Found::Here(Some(node), ..) => return Some(node),
             Found::Open => return None,
@@ -506,23 +521,44 @@ impl<'a> Index<'a> {
                 Some(first.to_lowercase().collect::<String>() + &s[first.len_utf8()..])
             });
         let name = setter.as_deref().unwrap_or(selector);
-        (!single).then(|| self.property(class, name)).flatten()
+        (!single)
+            .then(|| self.property(file, class, name))
+            .flatten()
     }
 
-    fn property(&self, class: &str, name: &str) -> Option<&'a Value> {
+    /// Whether the source has the getter or setter of a property.
+    fn written(&self, file: usize, row: usize) -> bool {
+        let row = &self.files[file].facts["types"][row];
+        let name = text(&row[2]);
+        let Ty::Object(class, _) = self.ty((file, number(&row[1]))) else {
+            return false;
+        };
+        let body = |selector: &str| {
+            matches!(
+                self.method(class, selector, false),
+                Found::Here(Some(_), ..)
+            )
+        };
+        body(name) || body(&setter(name))
+    }
+
+    /// A declaration in this file comes before others.
+    fn property(&self, at: usize, class: &str, name: &str) -> Option<&'a Value> {
         let mut next = Some(class);
         for _ in 0..MAX_DEPTH {
             let class = next?;
-            let found = self
-                .bodies(class, false)
+            let bodies = self.bodies(class, false);
+            let mut declared: Vec<_> = bodies
                 .filter(|(_, body)| !body["p"][name].is_null())
-                .find_map(|((file, _), _)| {
-                    self.files[file].nodes.values().copied().find(|n| {
-                        n["kind"] == "property"
-                            && n["name"] == name
-                            && text(&n["qualifiedName"]) == format!("{class}::{name}")
-                    })
-                });
+                .collect();
+            declared.sort_by_key(|((file, _), _)| *file != at);
+            let found = declared.into_iter().find_map(|((file, _), _)| {
+                self.files[file].nodes.values().copied().find(|n| {
+                    n["kind"] == "property"
+                        && n["name"] == name
+                        && text(&n["qualifiedName"]) == format!("{class}::{name}")
+                })
+            });
             if found.is_some() {
                 return found;
             }
@@ -541,7 +577,7 @@ impl<'a> Index<'a> {
                     Ty::Class(class) => (class, true),
                     Ty::Unknown => return None,
                 };
-                self.answer(class, text(&row[2]), single)
+                self.answer(file, class, text(&row[2]), single)
             }
             // `mas_equalTo(x)` can be a macro with another method behind it.
             "D" | "F"
@@ -554,9 +590,17 @@ impl<'a> Index<'a> {
             "D" => match self.ty((file, number(&row[1]))) {
                 // The property itself comes before a getter that was written for it.
                 Ty::Object(class, _) if self.member(class, text(&row[2]), &["p"]).is_some() => {
-                    self.property(class, text(&row[2]))
+                    self.property(file, class, text(&row[2]))
                 }
-                Ty::Object(class, _) => self.answer(class, text(&row[2]), false),
+                Ty::Object(class, _) => self.answer(file, class, text(&row[2]), false),
+                _ => None,
+            },
+            "W" => match self.ty((file, number(&row[1]))) {
+                Ty::Object(class, _) => {
+                    let name = text(&row[2]);
+                    let property = self.property(file, class, name);
+                    property.or_else(|| self.answer(file, class, &setter(name), false))
+                }
                 _ => None,
             },
             "F" => {
@@ -565,13 +609,16 @@ impl<'a> Index<'a> {
                 self.node(file, &self.files[file].facts["functions"][at])
                     .filter(|node| node["name"] == row[1])
             }
-            "R" => self.class_node(text(&row[1]), true),
+            "R" => self.class_node(file, text(&row[1]), true),
             "C" => {
                 let name = text(&row[1]);
-                self.class_node(name, false).or_else(|| self.alias(name))
+                // `Class <Protocol> *` can look like a class with a type argument.
+                self.class_node(file, name, false)
+                    .or_else(|| self.alias(name))
+                    .or_else(|| self.class_node(file, name, true))
             }
             "V" => match self.ty((file, at)) {
-                Ty::Class(name) => self.class_node(name, false),
+                Ty::Class(name) => self.class_node(file, name, false),
                 _ => None,
             },
             _ => None,
@@ -606,9 +653,18 @@ impl<'a> Index<'a> {
                 return file_path_hit(&self.headers, path, name)
                     .or_else(|| file_path_hit(names, path, name))
             }
-            "extends" => self.class_node(name, false)?,
-            "implements" => self.class_node(name, true)?,
-            _ => self.target(file, site["objc"].as_u64()? as usize)?,
+            "extends" => self.class_node(file, name, false)?,
+            "implements" => self.class_node(file, name, true)?,
+            _ => {
+                let row = site["objc"].as_u64()? as usize;
+                let node = self.target(file, row)?;
+                // Without own code behind it a property is only a value.
+                let value = node["kind"] == "property" && super::uses::is_use(site);
+                if value && !self.written(file, row) {
+                    return None;
+                }
+                node
+            }
         };
         if kind == "function_ref" {
             return Some(Hit {

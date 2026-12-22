@@ -348,8 +348,8 @@ fn imported<'a>(import: &'a Value, local: &str) -> Option<Imported<'a>> {
 mod ccpp;
 pub(crate) use ccpp::{annotate as annotate_ccpp, prepare as prepare_ccpp};
 mod csharp;
-pub(crate) use csharp::annotate as annotate_csharp;
-pub(crate) use dart::annotate as annotate_dart;
+pub(crate) use csharp::{annotate as annotate_csharp, annotate_msbuild};
+pub(crate) use dart::{annotate as annotate_dart, mend as mend_dart};
 pub(crate) use swift::annotate as annotate_swift;
 mod dynamic;
 mod erlang;
@@ -369,7 +369,7 @@ mod arkts;
 mod cobol;
 pub(crate) use arkts::annotate as annotate_arkts;
 mod objc;
-pub(crate) use objc::annotate as annotate_objc;
+pub(crate) use objc::{annotate as annotate_objc, prepare as prepare_objc};
 mod pascal;
 mod php;
 pub(crate) use php::annotate as annotate_php;
@@ -379,7 +379,7 @@ pub(crate) use ruby::annotate as annotate_ruby;
 mod nix_options;
 mod python;
 mod rustlang;
-pub(crate) use rustlang::annotate as annotate_rust;
+pub(crate) use rustlang::{annotate as annotate_rust, annotate_cargo};
 mod dart;
 mod modules;
 mod runtime;
@@ -551,6 +551,8 @@ fn exact<'a>(
         .iter()
         .copied()
         .filter(|n| reachable(files, path, site, n))
+        // A bare name never means a member of an interface or of an ambient class.
+        .filter(|n| n["kind"] != "method" || !receiver::declared(names, n))
         .collect();
     let (node, confidence) = ranking::choose(path, language, site, &candidates)?;
     Some(Hit {
@@ -794,7 +796,8 @@ fn script_reference<'a>(
         return None;
     }
     let spec = import["name"].as_str()?;
-    let Some(target) = files.find(path, spec, language) else {
+    let target = files.find(path, spec, language);
+    let Some(target) = target.filter(|_| !shapes.declares_module(spec)) else {
         // Bare module names must have a matching ambient declaration.
         // Never use an arbitrary same-named project symbol for a package.
         if original != &name && matches!(mode, Binding::Value | Binding::Type) {
@@ -809,14 +812,19 @@ fn script_reference<'a>(
         {
             return None;
         }
-        let hit = exact(names, files, path, language, site)?;
-        let owner = files.get(hit.node["filePath"].as_str()?)?;
-        let line = hit.node["startLine"].as_u64()?;
-        let container = unique(owner["ambient"].as_array()?.iter().filter(|a| {
-            a[1].as_u64().is_some_and(|start| start <= line)
-                && a[2].as_u64().is_some_and(|end| end >= line)
-        }))?;
-        return (container[0] == spec && hit.node["isExported"] == true).then_some(hit);
+        let declared = |hit: &Hit<'a>| {
+            let owner = files.get(hit.node["filePath"].as_str()?)?;
+            let line = hit.node["startLine"].as_u64()?;
+            let container = unique(owner["ambient"].as_array()?.iter().filter(|a| {
+                a[1].as_u64().is_some_and(|start| start <= line)
+                    && a[2].as_u64().is_some_and(|end| end >= line)
+            }))?;
+            (container[0] == spec && hit.node["isExported"] == true).then_some(())
+        };
+        let hit = exact(names, files, path, language, site);
+        return hit
+            .filter(|hit| declared(hit).is_some())
+            .or_else(|| shapes.ambient(spec, original).map(Hit::imported));
     };
     if original == &name
         && matches!(

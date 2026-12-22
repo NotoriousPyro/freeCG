@@ -82,6 +82,31 @@ pub fn annotate_receivers(file: &mut Value, source: &str) {
     }
 }
 
+/// The TypeScript interface that a member belongs to.
+fn interface<'a>(names: &Names<'a>, member: &Value) -> Option<&'a Value> {
+    if !matches!(member["language"].as_str(), Some("typescript" | "tsx")) {
+        return None;
+    }
+    let (owner, _) = member["qualifiedName"].as_str()?.rsplit_once("::")?;
+    let mut owners = names.get(owner.rsplit("::").next()?)?.iter().copied();
+    owners.find(|n| {
+        n["kind"] == "interface"
+            && n["filePath"] == member["filePath"]
+            && n["qualifiedName"] == owner
+    })
+}
+
+/// Whether a method of an interface or an ambient class is only declared here.
+pub(super) fn declared(names: &Names<'_>, member: &Value) -> bool {
+    let path = member["filePath"].as_str().unwrap_or_default();
+    path.ends_with(".d.ts") || interface(names, member).is_some()
+}
+
+/// Whether the interface of a member is not exported, so that no other file sees it.
+fn private(names: &Names<'_>, member: &Value) -> bool {
+    interface(names, member).is_some_and(|n| n["isExported"] != true)
+}
+
 pub(super) fn resolve<'a>(
     names: &Names<'a>,
     path: &str,
@@ -100,14 +125,17 @@ pub(super) fn resolve<'a>(
     if let Some(ty) = site["receiverType"].as_str() {
         let owner = ty.rsplit('.').next()?;
         let qualified = format!("{owner}::{method}");
-        let mut matches = names.get(method)?.iter().copied().filter(|n| {
+        let matches = names.get(method)?.iter().copied().filter(|n| {
             n["kind"] == "method" && n["language"] == language && n["qualifiedName"] == qualified
         });
         // Never redirect a known receiver to an unrelated same-named method.
-        let node = matches
-            .clone()
-            .find(|n| n["filePath"] == path)
-            .or_else(|| super::unique(matches.by_ref()))?;
+        let mut own = matches.clone().filter(|n| n["filePath"] == path);
+        let node = match own.next() {
+            // Only the arguments tell the overloads of an interface apart.
+            Some(node) if own.next().is_some() && interface(names, node).is_some() => return None,
+            Some(node) => node,
+            None => super::unique(matches).filter(|n| !private(names, n))?,
+        };
         return Some(Hit {
             node,
             strategy: "instance-method",

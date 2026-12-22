@@ -33,7 +33,10 @@ pub fn annotate_factories(file: &mut Value, hints: Vec<codegraph_kernel::Factory
             types
                 .entry(r.as_str())
                 .and_modify(|text| *text = Value::Null)
-                .or_insert(callee.as_str().into());
+                .or_insert(match callee.as_str() {
+                    "" => Value::Null,
+                    text => text.into(),
+                });
             continue;
         }
         if callee.starts_with('[') {
@@ -182,8 +185,10 @@ impl<'a> Parents<'a> {
                 .flatten()
                 .filter(|r| r["referenceKind"] == "extends")
                 .filter_map(|r| {
-                    let class =
-                        nodes(file).find(|n| n["kind"] == "class" && n["id"] == r["fromNodeId"])?;
+                    let class = nodes(file).find(|n| {
+                        matches!(n["kind"].as_str(), Some("class" | "interface"))
+                            && n["id"] == r["fromNodeId"]
+                    })?;
                     Some((
                         class["qualifiedName"].as_str()?,
                         r["referenceName"].as_str()?,

@@ -79,3 +79,5 @@ export function watchHeading(listener: (h: unknown) => void) {
   return emitter.addListener('locationUpdate', listener);
 }
 === differences
+extra initial rn-event-channel ios/Geo.m:didUpdate: -> src/index.ts:handleLocation: `didUpdate:` sends the event `locationUpdate` to this listener. The reference loses the method behind `RCT_EXPORT_METHOD`
+extra edit rn-event-channel ios/Geo.m:didUpdate: -> src/index.ts:watchHeading: `didUpdate:` sends the event `locationUpdate` to this listener. The reference loses the method behind `RCT_EXPORT_METHOD`

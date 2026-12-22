@@ -148,11 +148,12 @@ pub(super) fn type_uses<'a>(
 /// Members or value of a file-level interface or alias, for lookups from any
 /// file. Primitive members can never reach a declaration.
 pub(super) fn written_type<'a>(node: Node<'a>, source: &'a str) -> Option<(&'a str, String)> {
-    if node.child_by_field_name("type_parameters").is_some() || node.has_error() {
-        return None;
-    }
     let useful = |text: &str| text.contains(|c: char| c.is_ascii_uppercase());
     let name = &source[node.child_by_field_name("name")?.byte_range()];
+    if node.child_by_field_name("type_parameters").is_some() || node.has_error() {
+        // Known, but not as a text.
+        return Some((name, String::new()));
+    }
     let text = if let Some(value) = node.child_by_field_name("value") {
         source[value.byte_range()].to_owned()
     } else {

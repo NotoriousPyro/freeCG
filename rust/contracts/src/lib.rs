@@ -11,9 +11,9 @@ use std::sync::atomic::AtomicBool;
 pub const VERSION: u32 = 1;
 /// Bump when the native file set or projected graph semantics change.
 /// This also participates in the checkout key and CI file fingerprint.
-pub const NATIVE_SCOPE: &str = "native-source-v48";
+pub const NATIVE_SCOPE: &str = "native-source-v51";
 /// The same rules, but a file with errors keeps what could be recovered.
-pub const RECOVERY_SCOPE: &str = "local-recovery-source-v48";
+pub const RECOVERY_SCOPE: &str = "local-recovery-source-v51";
 pub type Id = String;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct View {

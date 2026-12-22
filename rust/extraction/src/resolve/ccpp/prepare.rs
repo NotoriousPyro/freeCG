@@ -13,159 +13,12 @@
 
 use std::borrow::Cow;
 
-#[derive(Clone, Copy, PartialEq)]
-enum Kind {
-    Word,
-    Mark,
-    /// Literals and numbers.
-    Other,
-}
-
-struct Token<'s> {
-    at: usize,
-    text: &'s str,
-    kind: Kind,
-    /// First token of its line.
-    first: bool,
-}
-
-/// Tokens outside comments and directives.
-fn tokens(src: &str) -> Vec<Token<'_>> {
-    let bytes = src.as_bytes();
-    let mut found = Vec::new();
-    let (mut at, mut first) = (0, true);
-    while at < bytes.len() {
-        let start = at;
-        let rest = &src[at..];
-        let kind = match bytes[at] {
-            b'\n' => {
-                at += 1;
-                first = true;
-                continue;
-            }
-            b if b.is_ascii_whitespace() => {
-                at += 1;
-                continue;
-            }
-            b'#' if first => {
-                // A directive with its continuation lines.
-                while let Some(end) = src[at..].find('\n') {
-                    let line = src[at..at + end].trim_end_matches('\r');
-                    at += end;
-                    if !line.ends_with('\\') {
-                        break;
-                    }
-                    at += 1;
-                }
-                if at == start || !src[at..].starts_with('\n') {
-                    at = bytes.len();
-                }
-                continue;
-            }
-            b'/' if rest.starts_with("//") => {
-                at += rest.find('\n').unwrap_or(rest.len());
-                continue;
-            }
-            b'/' if rest.starts_with("/*") => {
-                at += rest.find("*/").map_or(rest.len(), |i| i + 2);
-                continue;
-            }
-            b'"' | b'\'' => {
-                let raw = bytes[at] == b'"'
-                    && found.last().is_some_and(|t: &Token| {
-                        t.at + t.text.len() == at && t.text.ends_with('R')
-                    });
-                let end = if raw {
-                    let delimiter = rest[1..].split('(').next().unwrap_or_default();
-                    let close = format!("){delimiter}\"");
-                    rest.find(&close).map(|i| i + close.len())
-                } else {
-                    let mut end = at + 1;
-                    while end < bytes.len() && bytes[end] != bytes[at] && bytes[end] != b'\n' {
-                        end += 1 + usize::from(bytes[end] == b'\\');
-                    }
-                    Some((end + 1).min(bytes.len()) - at)
-                };
-                at += end.unwrap_or(rest.len());
-                while !src.is_char_boundary(at) {
-                    at += 1;
-                }
-                Kind::Other
-            }
-            b if b == b'_' || b.is_ascii_alphabetic() || b >= 0x80 => {
-                at += rest
-                    .find(|c: char| c != '_' && !c.is_alphanumeric())
-                    .unwrap_or(rest.len())
-                    .max(rest.chars().next().map_or(1, char::len_utf8));
-                Kind::Word
-            }
-            b if b.is_ascii_digit() => {
-                at += rest
-                    .find(|c: char| c != '_' && c != '.' && !c.is_alphanumeric())
-                    .unwrap_or(rest.len());
-                Kind::Other
-            }
-            _ => {
-                at += if ["::", "->", "&&"].iter().any(|t| rest.starts_with(t)) {
-                    2
-                } else {
-                    1
-                };
-                Kind::Mark
-            }
-        };
-        found.push(Token {
-            at: start,
-            text: &src[start..at],
-            kind,
-            first: std::mem::take(&mut first),
-        });
-    }
-    found
-}
-
-/// A name in capitals, as macros usually have.
-fn shouts(text: &str) -> bool {
-    text.len() > 2
-        && text.bytes().any(|b| b.is_ascii_uppercase())
-        && text
-            .bytes()
-            .all(|b| b == b'_' || b.is_ascii_uppercase() || b.is_ascii_digit())
-}
+use super::tokens::{shouts, statement, tokens, Kind, Token};
 
 fn qualifier(text: &str) -> bool {
     matches!(
         text,
         "const" | "override" | "final" | "noexcept" | "volatile" | "&" | "&&"
-    )
-}
-
-/// Words that can stand before a macro without being a type.
-fn statement(text: &str) -> bool {
-    matches!(
-        text,
-        "return"
-            | "case"
-            | "goto"
-            | "else"
-            | "new"
-            | "delete"
-            | "throw"
-            | "typedef"
-            | "using"
-            | "namespace"
-            | "do"
-            | "sizeof"
-            | "struct"
-            | "class"
-            | "enum"
-            | "union"
-            | "typename"
-            | "public"
-            | "private"
-            | "protected"
-            | "operator"
-            | "define"
     )
 }
 
@@ -246,6 +99,22 @@ impl Reader<'_> {
             at += 1;
         }
         false
+    }
+
+    /// `Type name;` or `Type *name;` starts here.
+    fn variable(&self, mut at: usize) -> bool {
+        let mut words = 0;
+        while self.word(at) && !statement(self.text(at)) {
+            if words == 0 && qualifier(self.text(at)) {
+                return false;
+            }
+            words += 1;
+            at += 1;
+        }
+        if self.text(at) == "*" {
+            return words > 0 && self.word(at + 1) && self.text(at + 2) == ";";
+        }
+        words > 1 && self.text(at) == ";"
     }
 
     /// Whether a declaration or statement can start here.
@@ -339,7 +208,7 @@ impl Reader<'_> {
                 && (self.word(at - 1) && !statement(previous)
                     || matches!(previous, "*" | ">" | "&"));
             // `API int name(`. `HANDLE name(` has a type in capitals.
-            let leads = self.starts(at) && self.declares(end);
+            let leads = self.starts(at) && (self.declares(end) || !call && self.variable(end));
             // `int API name(` and `int API (name)(`.
             let between = !call && typed && self.word(at + 1) && self.text(at + 2) == "(";
             // `f(int) NOTHROW {` and `int x GUARDED_BY(lock);`
@@ -588,6 +457,8 @@ mod tests {
                 "struct Shape final {};",
             ),
             ("LIB_API int area(int x);", "int area(int x);"),
+            ("LIB_API Shape *first;", "Shape *first;"),
+            ("LIB_API HANDLER on_close;", "HANDLER on_close;"),
             (
                 "static LIB_INLINE Shape *next(void) {}",
                 "static Shape *next(void) {}",
@@ -614,6 +485,8 @@ mod tests {
         for src in [
             "HANDLE open_file(int x);",
             "class FILE_LIST items;",
+            "HANDLE const file;",
+            "HANDLE file;",
             "int f() { return LIMIT; }",
             "void f() { CHECK(x); CHECK_EQ(a, b); }",
             "TEST(Suite, Name) { run(); }",
