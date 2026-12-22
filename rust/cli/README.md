@@ -99,6 +99,10 @@ Server results omit node `attributes` and edge `metadata`. Server searches accep
 
 The repository list holds every clone that this version of freecg has opened with the same cache. To add one, run `freecg index` in it. The branch list starts with the checkouts on disk, which include uncommitted changes. Branches and tags show committed files only. They use the `freecg.json` of that commit.
 
+`--server PORT` also lists the repositories of a running [team server](../server/README.md), with the token from `FREECG_TOKEN`. The page stays on your machine and never sees that token. The dashboard asks the server and never contacts PostgreSQL. It downloads a graph once per generation, then only the changed files if the server still holds the previous one, and searches its own copy. It requests source file by file, and only if your token may read source and the file is at most 128 KB. A graph over 64 MB cannot be downloaded.
+
+The server shows one published generation per repository name. To offer several branches or tags, publish each one under its own name with `@`, such as `shop@main` and `shop@v1.2`. The dashboard lists them as versions of `shop`. Each name needs its own grant.
+
 Each version gets its own index in the cache, about as large as the one for a checkout. freeCG does not delete old ones. You can delete the cache directory while no freecg process runs, and freeCG builds what it needs again.
 
 The server listens on 127.0.0.1 and only reads. Each start creates a random token, which is the part of the address after `#`. Requests for data fail without it.
@@ -113,7 +117,7 @@ No native command starts Node. These parts of SpannerCG remain TypeScript only:
 | `explore`, `impact`, `files` | MCP tools only |
 | `node NAME` | `node ID` in the shell. The MCP tool takes names |
 | `status --html` | `report` for one checkout |
-| `status --dashboard`, with code search | `dashboard`, for clones on this machine |
+| `status --dashboard`, with code search | `dashboard`, for clones on this machine and for a team server |
 | `install`, `uninstall`, `upgrade` | The [plugin](../../plugin/README.md) or a release archive |
 | `affected`, `census`, `prompt-hook` | None |
 | `daemon`, `unlock` | Not needed |

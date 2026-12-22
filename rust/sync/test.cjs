@@ -12,7 +12,8 @@ const {once}=require("node:events");
 const {DatabaseSync}=require("node:sqlite");
 const {promisify}=require("node:util");
 const {correct}=require("../postgres/parity.cjs");
-const exec=promisify(require("node:child_process").execFile);
+const {execFile,spawn}=require("node:child_process");
+const exec=promisify(execFile);
 const {Client}=require("../../node_modules/.pgtest/node_modules/pg");
 
 function compare(work,offline) {
@@ -34,6 +35,40 @@ function compare(work,offline) {
         assert.equal(local[i].length,rows.length);
         rows.forEach((r,j)=>assert.equal(local[i][j],r));
     });
+}
+
+// Browse the published graph through the page's own requests.
+async function dashboard(work,port,token,generation) {
+    const cache=path.join(work,"dashboard-cache");
+    fs.mkdirSync(cache);
+    const child=spawn(path.resolve("rust/target/release/freecg.exe"),
+        ["dashboard","--server",String(port),"--cache",cache],
+        {cwd:work,windowsHide:true,stdio:["ignore","pipe","inherit"],env:{...process.env,FREECG_TOKEN:token}});
+    try {
+        const [line]=await once(child.stdout,"data",{signal:AbortSignal.timeout(15000)});
+        const [,address,secret]=/(http:\/\/\S+)\/#(\w+)/.exec(line);
+        const get=async (name,query={})=>{
+            const reply=await fetch(`${address}/api/${name}?${new URLSearchParams(query)}`,{headers:{"X-Freecg-Token":secret}});
+            const body=await reply.json();
+            assert.equal(reply.status,200,body.error);
+            return body;
+        };
+        const {repositories}=await get("repositories");
+        const repo=repositories.find(r=>r.id==="server:project").id;
+        const {refs:[{view}]}=await get("refs",{repo});
+        assert.equal(view,`server:${generation}:project`);
+        const until=Date.now()+30000;
+        while((await get("open",{repo,view})).state!=="ready"){
+            assert.ok(Date.now()<until,"not fetched");
+            await new Promise(done=>setTimeout(done,50));
+        }
+        const {symbols}=await get("search",{repo,view,q:"target"});
+        assert.equal(symbols[0].name,"target");
+        assert.equal((await get("symbol",{repo,view,id:symbols[0].id})).outgoing.total,1);
+    } finally {
+        child.kill();
+        await once(child,"exit");
+    }
 }
 
 module.exports=async ({work,port,token,grants,config})=>{
@@ -192,8 +227,9 @@ module.exports=async ({work,port,token,grants,config})=>{
         allow(true);
         const unchanged=await fetch("local",2);
         assert.equal(unchanged.unchanged,true);
+        await dashboard(work,port,token,2);
         const report={cold,delta,full,resumed,unchanged};
-        console.log("PASS sync malformed recovery, interruption, corruption, revocation, overlay, rollback and parity",JSON.stringify(report));
+        console.log("PASS sync malformed recovery, interruption, corruption, revocation, overlay, rollback, dashboard and parity",JSON.stringify(report));
         if(process.argv.includes("--sync-report")&&!process.argv.includes("--js")&&!process.argv.includes("--scip"))fs.writeFileSync("baseline/sync.json",JSON.stringify(report,null,2)+"\n");
     } finally {
         proxy.close();

@@ -46,6 +46,7 @@ The [command line guide](rust/cli/README.md) lists every command, tool and setti
 - It lists every clone you have used freeCG in.
 - Any branch or tag in the clone works. freeCG reads it from Git and leaves your files alone. The first visit indexes it, and later visits reuse that.
 - Checkouts on disk include your uncommitted edits, and the page follows them as you save.
+- With `--server PORT` it also lists the repositories of your [team server](rust/cli/README.md#dashboard).
 - Only this machine can reach the page, and only with the private address.
 
 ## Why freeCG
@@ -119,7 +120,6 @@ Storage and graph traversal sit behind [one interface](rust/contracts), so a new
 
 - **Other languages.** 41 languages are indexed. Java, Kotlin, Scala, C#, VB.NET, Swift and Dart still link mostly by name and miss many calls through objects. Work on them is under way.
 - **Very large repositories.** Indexing VS Code (21,743 files) takes about four minutes and 12 GB of memory. That is too much.
-- **Team repositories in the dashboard.** It shows clones on your machine, not graphs that exist only on a team server.
 
 [The progress tracker](PROGRESS.md) has the current state, including results that went against us.
 

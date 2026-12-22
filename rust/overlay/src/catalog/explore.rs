@@ -14,7 +14,7 @@ use rusqlite::{types::Value as Sql, Connection};
 use std::{
     collections::{BinaryHeap, HashMap, HashSet},
     path::Path,
-    sync::{atomic::AtomicBool, Arc},
+    sync::atomic::AtomicBool,
 };
 
 /// Nodes whose name contains a term, shortest names first. Kinds of a group
@@ -78,19 +78,8 @@ impl Catalog {
             repository: "comparison".into(),
             generation: 1,
         };
-        let snapshot = Snapshot {
-            parsed: 0,
-            changed: Vec::new(),
-            reused: true,
-            volatile: false,
-            ids: Vec::new(),
-            degraded: Default::default(),
-            files: Default::default(),
-            base: Arc::new(SqliteReader::open(database, view)?),
-            csr: None,
-            overlay: None,
-            _pin: None,
-        };
+        let base = SqliteReader::open(database, view)?;
+        let snapshot = Snapshot::fetched(base, Vec::new(), Default::default());
         Self::new(snapshot, root, &AtomicBool::new(false))
     }
 

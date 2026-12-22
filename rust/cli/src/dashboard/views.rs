@@ -6,7 +6,7 @@
 
 //! Opened versions of repositories. A few stay open. Indexing runs in the
 //! background, one version at a time, since a large one needs much memory.
-use super::{http::Reply, open_disk};
+use super::{http::Reply, open_disk, team::Team};
 use crate::workspace::{Committed, Workspace};
 use freecg_overlay::catalog::Catalog;
 use freecg_worktrees::extraction_key;
@@ -25,11 +25,14 @@ pub enum View {
     /// A checkout with its uncommitted changes.
     Disk(Box<Workspace>),
     Commit(Box<Committed>),
+    Team(Box<Team>),
 }
 
 pub enum Target {
     Disk(PathBuf),
     Commit(PathBuf, String),
+    /// Port of the server, name and generation.
+    Team(u16, String, u64),
 }
 
 enum State {
@@ -60,6 +63,7 @@ impl View {
         match self {
             Self::Disk(work) => &work.catalog,
             Self::Commit(commit) => &commit.catalog,
+            Self::Team(team) => &team.catalog,
         }
     }
 
@@ -67,6 +71,7 @@ impl View {
         match self {
             Self::Disk(work) => work.source(path),
             Self::Commit(commit) => commit.source(path),
+            Self::Team(team) => team.source(path),
         }
     }
 
@@ -80,7 +85,7 @@ impl View {
                     .collect();
                 extraction_key(&json!([work.head, work.project.settings(), edits]))
             }
-            Self::Commit(_) => String::new(),
+            Self::Commit(_) | Self::Team(_) => String::new(),
         }
     }
 }
@@ -183,6 +188,10 @@ impl Views {
                 Target::Commit(repo, commit) => {
                     Committed::open(&self.cache, repo, commit, &AtomicBool::new(false))
                         .map(|commit| View::Commit(Box::new(commit)))
+                }
+                Target::Team(port, name, generation) => {
+                    Team::open(&self.cache, *port, name, *generation)
+                        .map(|team| View::Team(Box::new(team)))
                 }
             }
         }))
