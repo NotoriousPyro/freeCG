@@ -197,4 +197,4 @@ pub(super) fn edges(
 #[path = "uses/more_tests.rs"]
 mod more_tests;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

@@ -370,8 +370,8 @@ pub fn language(path: &str) -> Option<&'static str> {
         {
             Some("pascal")
         }
-        // MSBuild files say which namespaces all C# files of a project see.
-        "xml" | "csproj" | "props" | "targets" => Some("xml"),
+        // MSBuild files say which namespaces all files of a project see.
+        "xml" | "csproj" | "vbproj" | "props" | "targets" => Some("xml"),
         "astro" => Some("astro"),
         "vue" => Some("vue"),
         "svelte" => Some("svelte"),
@@ -770,6 +770,7 @@ mod tests {
             ("lib.tpp", "cpp"),
             ("App.cs", "csharp"),
             ("App.csproj", "xml"),
+            ("App.vbproj", "xml"),
             ("Directory.Build.props", "xml"),
             ("b/Cargo.toml", "properties"),
             ("a.gemspec", "ruby"),

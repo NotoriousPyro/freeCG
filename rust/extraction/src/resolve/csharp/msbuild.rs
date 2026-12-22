@@ -31,7 +31,7 @@ static PROPERTY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\$\(([\w.]+)\)"
 const MAX_IMPORTS: usize = 40;
 
 pub(in crate::resolve) fn is_project(path: &str) -> bool {
-    [".csproj", ".props", ".targets"]
+    [".csproj", ".vbproj", ".props", ".targets"]
         .iter()
         .any(|e| path.ends_with(e))
 }
@@ -90,6 +90,10 @@ pub(crate) fn annotate(file: &mut Value, path: &str, source: &str) {
                 ]);
                 found.push(row);
             }
+            // A namespace that a VB.NET project imports.
+            ("ItemGroup", "Import") => {
+                found.push(json!(["open", text("Include"), conditions]));
+            }
             _ => {}
         }
         if !closed {
@@ -117,8 +121,9 @@ struct Project<'n, 'a> {
     values: HashMap<String, Option<String>>,
     /// Files in the order of reading.
     order: Vec<&'a str>,
-    /// `Using` elements with their file.
+    /// `Using` elements with their file, and `Import` elements of VB.NET.
     using: Vec<(&'a str, &'a Value)>,
+    open: Vec<(&'a str, &'a Value)>,
 }
 
 fn folder(path: &str) -> &str {
@@ -270,6 +275,7 @@ impl<'a> Project<'_, 'a> {
                     }
                 }
                 Some("using") => self.using.push((path, row)),
+                Some("open") => self.open.push((path, row)),
                 _ => {}
             }
         }
@@ -302,20 +308,25 @@ impl<'a> Project<'_, 'a> {
     }
 }
 
-/// Directives of all projects by their directory. Projects in one directory share its
-/// files, so only what all of them have counts.
-pub(super) fn projects(files: &Files) -> BTreeMap<&str, BTreeSet<Directive<'_>>> {
+/// Read all projects with this extension, with what they import.
+fn load<'a, T>(
+    files: &'a Files,
+    extension: &str,
+    mut each: impl FnMut(&'a str, Project<'_, 'a>) -> T,
+) -> Vec<T> {
     let mut names = BTreeSet::new();
-    let mut found: BTreeMap<&str, BTreeSet<Directive<'_>>> = BTreeMap::new();
-    let own = || files.iter().filter(|(p, _)| p.ends_with(".csproj"));
+    let own = || files.iter().filter(|(p, _)| p.ends_with(extension));
     if own().next().is_none() {
-        return found;
+        return vec![];
     }
-    for file in files.values() {
+    // Projects of another language say nothing about these.
+    let projects = [".csproj", ".vbproj"];
+    let other = |p: &str| !p.ends_with(extension) && projects.iter().any(|e| p.ends_with(e));
+    for (_, file) in files.iter().filter(|(p, _)| !other(p)) {
         let rows = super::rows(&file["msbuild"]).filter(|r| r[0] == "set");
         names.extend(rows.filter_map(|r| Some(r[1].as_str()?.to_ascii_lowercase())));
     }
-    for (path, file) in own() {
+    let read = |(path, file): (&'a str, &'a Value)| {
         // A project that builds for several frameworks has a value for each.
         let several =
             super::rows(&file["msbuild"]).any(|r| r[0] == "set" && r[1] == "TargetFrameworks");
@@ -325,9 +336,10 @@ pub(super) fn projects(files: &Files) -> BTreeMap<&str, BTreeSet<Directive<'_>>>
             values: HashMap::new(),
             order: Vec::new(),
             using: Vec::new(),
+            open: Vec::new(),
         };
         let stem = path.rsplit('/').next().unwrap_or(path);
-        let stem = stem.trim_end_matches(".csproj").to_owned();
+        let stem = stem.trim_end_matches(extension).to_owned();
         project
             .values
             .insert("msbuildprojectname".into(), Some(stem));
@@ -350,12 +362,59 @@ pub(super) fn projects(files: &Files) -> BTreeMap<&str, BTreeSet<Directive<'_>>>
         ] {
             project.read(part.as_deref().unwrap_or_default());
         }
-        let own = project.directives();
+        each(path, project)
+    };
+    own().map(read).collect()
+}
+
+/// Directives of all projects by their directory. Projects in one directory share its
+/// files, so only what all of them have counts.
+pub(super) fn projects(files: &Files) -> BTreeMap<&str, BTreeSet<Directive<'_>>> {
+    let mut found: BTreeMap<&str, BTreeSet<Directive<'_>>> = BTreeMap::new();
+    for (path, own) in load(files, ".csproj", |path, project| {
+        (path, project.directives())
+    }) {
         found
             .entry(folder(path))
             .and_modify(|all| all.retain(|d| own.contains(d)))
             .or_insert(own);
     }
+    found
+}
+
+/// What a VB.NET project gives to its files.
+#[derive(Clone, Debug, Default)]
+pub(in crate::resolve) struct Basic {
+    /// Directory of the project.
+    pub folder: String,
+    /// Namespace around all declarations.
+    pub root: String,
+    /// Namespaces and types that all files import.
+    pub open: Vec<String>,
+}
+
+/// VB.NET projects. Of several in one directory, the first counts.
+pub(in crate::resolve) fn basics(files: &Files) -> Vec<Basic> {
+    let mut found = load(files, ".vbproj", |path, project| {
+        let mut open = Vec::new();
+        for &(at, row) in &project.open {
+            let name = row[1].as_str().and_then(|n| project.expand(at, n));
+            open.extend(name.filter(|_| project.holds(at, &row[2]) == Some(true)));
+        }
+        let name = |key| project.values.get(key).cloned().flatten();
+        // Without a value, the name of the project counts.
+        let root = name("rootnamespace").or_else(|| {
+            let sets = |r: &Value| r[0] == "set" && r[1] == "RootNamespace";
+            let written = super::rows(&files.get(path)?["msbuild"]).any(sets);
+            name("msbuildprojectname").filter(|_| !written)
+        });
+        Basic {
+            folder: folder(path).to_owned(),
+            root: root.unwrap_or_default(),
+            open,
+        }
+    });
+    found.dedup_by(|b, a| a.folder == b.folder);
     found
 }
 

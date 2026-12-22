@@ -1096,6 +1096,7 @@ enum Engine {
     Swift,
     Php,
     Ruby,
+    Basic,
 }
 
 impl Engine {
@@ -1112,6 +1113,7 @@ impl Engine {
             "swift" => Self::Swift,
             "php" => Self::Php,
             "ruby" => Self::Ruby,
+            "vbnet" => Self::Basic,
             _ => return None,
         })
     }
@@ -1263,6 +1265,10 @@ impl<'a> Snapshot<'a> {
             Engine::Php => {
                 let index = php::Index::new(files);
                 run(&|local, path, site| index.resolve(files, local, path, site))
+            }
+            Engine::Basic => {
+                let index = vbnet::index(files);
+                run(&|local, path, site| vbnet::resolve(&index, files, local, path, site))
             }
             Engine::Ruby => {
                 let index = ruby::Index::new(files);
@@ -1426,7 +1432,6 @@ pub fn links(files: &Files) -> Links<'_> {
                             }
                             "cobol" => copybooks.resolve(local, path, site),
                             "arkts" => arkts::resolve(local, path, file, site),
-                            "vbnet" => vbnet::resolve(files, local, path, file, site),
                             "pascal" => pascal::resolve(files, local, path, file, site),
                             "solidity" => solidity::resolve(files, local, path, file, site),
                             "terraform" => terraform.resolve(path, site),

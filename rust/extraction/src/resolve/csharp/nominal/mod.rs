@@ -4,7 +4,8 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Types, members and calls for languages with nominal classes: C#, Dart and Swift.
+//! Types, members and calls for languages with nominal classes: C#, VB.NET, Dart and
+//! Swift.
 //!
 //! `build` stores declarations and typed expressions of each file. `Index` joins the
 //! files and evaluates those rows on demand. What a name can see differs by language
@@ -148,6 +149,11 @@ pub(in crate::resolve) trait Rules<'a> {
     fn labels(&self) -> bool {
         false
     }
+    /// VB.NET: facts have names in lower case, a function is called without parentheses,
+    /// and a value is indexed with them.
+    fn basic(&self) -> bool {
+        false
+    }
     /// Whether code in a file can use a declaration that is found by its type.
     fn visible(&self, _index: &Index<'a>, _file: usize, _def: Id) -> bool {
         true
@@ -282,6 +288,9 @@ impl<'a> Index<'a> {
                     if file == 0 {
                         let list = index.known.entry(text(&def["n"])).or_default();
                         list.push(number);
+                        if let Some(other) = def["i"].as_str() {
+                            index.known.entry(other).or_default().push(number);
+                        }
                     }
                 }
                 index.type_of.insert(id, number);
@@ -401,7 +410,7 @@ impl<'a> Index<'a> {
     pub fn node(&self, id: Id) -> Option<&'a Value> {
         let def = self.def(id);
         let (line, column) = (def["l"][0].as_u64()?, def["l"][1].as_u64()?);
-        let name = text(&def["n"]);
+        let name = spelling(def);
         let nodes = &self.files[id.0].nodes;
         let found = nodes.get(&(line, column, name));
         // A setter in Dart has the name of its getter.
@@ -417,7 +426,10 @@ impl<'a> Index<'a> {
         let named = |id: &Id| {
             let name = self.files[id.0].path.rsplit('/').next().unwrap_or_default();
             let mut parts = name.split('.');
-            (parts.next() == Some(info.name), parts.count() == 1)
+            (
+                parts.next() == Some(spelling(self.def(*id))),
+                parts.count() == 1,
+            )
         };
         if info.kind == "alias" && info.parts.len() > 1 {
             return None; // Variants under `#if`.
@@ -797,6 +809,9 @@ impl<'a> Index<'a> {
         if ty == Ty::Unknown && self.declared.contains(name) {
             return Val::None;
         }
+        if fixed && self.rules().basic() {
+            return Val::None;
+        }
         let found = self.extended(&ty, name, at);
         self.group(found, arity)
     }
@@ -812,10 +827,11 @@ impl<'a> Index<'a> {
     /// Whether an unknown receiver reads like a type or a namespace.
     fn looks_static(&self, (file, row): Id) -> bool {
         let row = self.row((file, row));
-        let upper = text(&row[2]).starts_with(char::is_uppercase);
+        let upper = self.rules().basic() || text(&row[2]).starts_with(char::is_uppercase);
         match text(&row[0]) {
             "N" => upper,
             "M" => upper && self.looks_static((file, number(&row[1]))),
+            "V" | "NM" => self.looks_static((file, number(&row[1]))),
             _ => row.is_null(),
         }
     }
@@ -833,6 +849,7 @@ impl<'a> Index<'a> {
             // The import vouches for a receiver from outside, but not against a
             // type of the project.
             let foreign = matches!(ty, Ty::Unknown | Ty::Ext(_)) && self.foreign(&wanted);
+            let foreign = foreign && !(self.rules().basic() && self.apart(ty, &wanted));
             if self.allowed(on, &bind) && (foreign || self.fits(ty, &wanted) >= Fit::Yes) {
                 found.push(Cand {
                     def,
@@ -867,6 +884,31 @@ impl<'a> Index<'a> {
         found
     }
 
+    /// Whether a value is certainly not of this type, though not all its base types are
+    /// known.
+    fn apart(&self, given: &Ty, wanted: &Ty) -> bool {
+        match (given, wanted) {
+            (Ty::Ext(_), Ty::Own(n, _)) => {
+                let info = &self.types[*n];
+                self.foreign(wanted)
+                    && (matches!(info.kind, "struct" | "enum" | "delegate")
+                        || matches!(info.name, "String" | "Array" | "List" | "Dictionary"))
+            }
+            (Ty::Own(own, _), Ty::Own(n, _)) if !self.foreign(given) && self.foreign(wanted) => {
+                let (own, info) = (&self.types[*own], &self.types[*n]);
+                own.kind == "class"
+                    && !own.members.contains_key("implicit")
+                    && (info.kind == "struct" || info.name == "String")
+            }
+            // Conversions from a string are rare, interfaces of it are not.
+            (Ty::Own(n, _), Ty::Ext(path)) => {
+                let name = path.rsplit('.').next().unwrap_or_default();
+                self.types[*n].name == "String" && self.foreign(given) && !name.starts_with('i')
+            }
+            _ => false,
+        }
+    }
+
     /// The type that an extension member accepts.
     fn receiver(&self, def: Id) -> Ty {
         let own = self.def(def);
@@ -896,7 +938,7 @@ impl<'a> Index<'a> {
         let mut chain = vec![id];
         while let Some(&(file, row)) = chain.last() {
             let next = match self.row((file, row)) {
-                row if matches!(text(&row[0]), "C" | "M" | "I") => number(&row[1]),
+                row if matches!(text(&row[0]), "C" | "M" | "I" | "V") => number(&row[1]),
                 _ => 0,
             };
             if next == 0 || self.values.borrow().contains_key(&(file, next)) || chain.len() > 2000 {
@@ -956,13 +998,20 @@ impl<'a> Index<'a> {
             // Attribute: scope, path, arguments. Its class can have a longer name.
             "AT" => {
                 let short = text(&row[2]);
-                for path in [&format!("{short}Attribute"), short] {
+                let end = match self.rules().basic() {
+                    true => "attribute",
+                    false => "Attribute",
+                };
+                for path in [&format!("{short}{end}"), short] {
                     let found = self.path(file, def(&row[1]), path, types(&row[3]));
                     if let Val::Type(ty @ Ty::Own(..)) = &found {
                         let line = self.line(ty).0;
                         if line.iter().any(|(t, _)| match t {
-                            Ty::Own(n, _) => self.types[*n].name.ends_with("Attribute"),
-                            Ty::Ext(path) => path.ends_with("Attribute"),
+                            Ty::Own(n, _) => {
+                                let name = self.types[*n].name;
+                                name.ends_with(end) || name.ends_with("Attribute")
+                            }
+                            Ty::Ext(path) => path.ends_with(end),
                             _ => false,
                         }) {
                             return found;
@@ -1047,6 +1096,13 @@ impl<'a> Index<'a> {
             "NM" => {
                 let value = self.eval((file, number(&row[1])));
                 let name = self.row((file, number(&row[1])));
+                if let (Val::Inst(ty @ Ty::Own(n, _)), Some(member), Some(own)) =
+                    (&value, row[2].as_str(), row[3].as_str())
+                {
+                    // A local variable of VB.NET.
+                    let fixed = self.types[*n].name == own && self.fixed(ty, member);
+                    return if fixed { Val::Type(ty.clone()) } else { value };
+                }
                 let (Val::Group(list), Some(member)) = (&value, row[2].as_str()) else {
                     return value;
                 };
@@ -1060,9 +1116,7 @@ impl<'a> Index<'a> {
                     return if name[2] == last { Val::None } else { value };
                 }
                 let same = matches!(&ty, Ty::Own(n, _) if name[2] == self.types[*n].name);
-                let (found, _) = self.members(&ty, member, false);
-                let fixed = |c: &Cand| self.def(c.def)["s"] == true;
-                match self.def(own)["k"] == "field" && same && found.first().is_some_and(fixed) {
+                match self.def(own)["k"] == "field" && same && self.fixed(&ty, member) {
                     true => Val::Type(ty),
                     false => value,
                 }
@@ -1213,6 +1267,15 @@ impl<'a> Index<'a> {
                 let payload = &self.def(case.def)["a"][number(&row[3])][1];
                 Val::Inst(apply(self.ty(case.def.0, number(payload)), &case.bind))
             }
+            // Function that is called without parentheses, or any other value.
+            "V" => match self.eval((file, number(&row[1]))) {
+                Val::Group(list) if self.functions(&list) => match self.pick(id, row, &list) {
+                    Some(cand) => self.result(id, row, &cand),
+                    None => Val::None,
+                },
+                Val::Group(list) => self.plain(&list).map_or(Val::None, |c| self.read(c)),
+                other => other,
+            },
             // Local function.
             "D" => Val::Group(vec![Cand {
                 def: (file, number(&row[1])),
@@ -1222,6 +1285,43 @@ impl<'a> Index<'a> {
             }]),
             _ => Val::None,
         }
+    }
+
+    /// Whether a member belongs to the type and not to its instances.
+    fn fixed(&self, ty: &Ty, member: &str) -> bool {
+        let (found, _) = self.members(ty, member, false);
+        found.first().is_some_and(|c| {
+            let def = self.def(c.def);
+            def["s"] == true || self.rules().basic() && is_type(text(&def["k"]))
+        })
+    }
+
+    fn functions(&self, list: &[Cand]) -> bool {
+        list.iter()
+            .all(|c| matches!(text(&self.def(c.def)["k"]), "method" | "ctor"))
+    }
+
+    /// The function of a group whose parameters are those of a function type.
+    fn delegated(&self, list: &[Cand], shape: &Ty) -> Option<Id> {
+        if let [only] = list {
+            return Some(only.def);
+        }
+        let (wanted, _) = self.function(shape)?;
+        let types = |c: &Cand| -> Vec<Ty> {
+            let skip = usize::from(c.extends);
+            let own = rows(&self.def(c.def)["a"]).skip(skip);
+            own.map(|p| apply(self.ty(c.def.0, number(&p[1])), &c.bind))
+                .collect()
+        };
+        let mut found = list.iter().filter(|c| {
+            let own = types(c);
+            let mut pairs = wanted.iter().zip(&own);
+            own.len() == wanted.len() && pairs.all(|(w, o)| self.fits(w, o) != Fit::No)
+        });
+        found
+            .next()
+            .filter(|_| found.next().is_none())
+            .map(|c| c.def)
     }
 
     fn nullable(&self, ty: Ty) -> Ty {
@@ -1254,6 +1354,16 @@ impl<'a> Index<'a> {
             return false;
         };
         let rank = |n: usize| WIDER.iter().position(|w| *w == self.types[n].name);
+        if self.rules().basic() {
+            // An enumeration converts to numbers, a character to a string.
+            let from = (self.types[*a].kind, self.types[*a].name);
+            let to = self.types[*b].name;
+            if from.0 == "enum" && self.foreign(wanted) && rank(*b).is_some_and(|r| r >= 4)
+                || from.1 == "Char" && to == "String"
+            {
+                return true;
+            }
+        }
         self.foreign(given)
             && self.foreign(wanted)
             && match (rank(*a), rank(*b)) {
@@ -1409,6 +1519,11 @@ impl<'a> Index<'a> {
                         outer.split('.').next(),
                         Some("System" | "Swift" | "Foundation")
                     );
+                let known = known && !self.rules().basic()
+                    || matches!(
+                        outer.rsplit('.').next(),
+                        Some("system" | "io" | "text" | "generic" | "threading" | "tasks")
+                    );
                 match self.standard(name, args.len()).filter(|_| known) {
                     Some(ty) => Val::Type(Ty::Own(ty, args)),
                     None if args.is_empty() => Val::Type(Ty::Ext(path.to_owned())),
@@ -1452,8 +1567,17 @@ impl<'a> Index<'a> {
                 }
                 self.result(id, row, &cand)
             }
-            Val::Inst(ty) => self.invoke(&ty),
+            Val::Inst(ty) => self.called(row, &ty),
             _ => Val::None,
+        }
+    }
+
+    /// Result of calling a value. In VB.NET, a property can have empty parentheses.
+    fn called(&self, row: &Value, ty: &Ty) -> Val {
+        let empty = self.rules().basic() && rows(&row[2]).next().is_none();
+        match self.function(ty) {
+            None if empty => Val::Inst(ty.clone()),
+            _ => self.invoke(ty),
         }
     }
 
@@ -1471,6 +1595,12 @@ impl<'a> Index<'a> {
             if let [only] = &self.members(ty, name, false).0[..] {
                 let result = self.ty(only.def.0, number(&self.def(only.def)["r"]));
                 return Val::Inst(apply(result, &only.bind));
+            }
+        }
+        if self.rules().basic() {
+            if let Some(index) = self.members(ty, "[]", false).0.first() {
+                let result = self.ty(index.def.0, number(&self.def(index.def)["r"]));
+                return Val::Inst(apply(result, &index.bind));
             }
         }
         Val::None
@@ -1514,7 +1644,7 @@ impl<'a> Index<'a> {
                 });
             }
             "case" => return self.read(cand),
-            "field" => return self.invoke(&self.of(self.read(cand))),
+            "field" => return self.called(row, &self.of(self.read(cand))),
             _ => {}
         }
         let mut bind = cand.bind.clone();
@@ -1523,7 +1653,18 @@ impl<'a> Index<'a> {
             self.explicit(id.0, row, cand.def, &mut bind);
             self.infer_call(id, row, cand.def, cand.extends, ALL, &mut bind);
         }
-        Val::Inst(self.forget(apply(result, &bind), cand.def))
+        let result = self.forget(apply(result, &bind), cand.def);
+        match self.basic_index(row, cand.def) {
+            true => self.invoke(&result),
+            false => Val::Inst(result),
+        }
+    }
+
+    /// Whether the arguments are for the result, as in `Names(0)` with a function
+    /// `Names()`.
+    fn basic_index(&self, row: &Value, def: Id) -> bool {
+        let given = rows(&row[2]).next().is_some();
+        given && self.rules().basic() && rows(&self.def(def)["a"]).next().is_none()
     }
 
     /// Bind type arguments that the call writes.
@@ -1833,13 +1974,28 @@ impl<'a> Index<'a> {
                 }
             }
         }
+        if self.rules().basic() && callee[0] == "N" {
+            // An extension of the type around the call, without `Me`.
+            let def = callee[1].as_u64().map(|d| d as usize);
+            let own = self.around(id.0, def).find_map(|i| self.type_at(i));
+            let own = own.filter(|t| self.types[*t].kind != "enum");
+            let at = (id.0, def.unwrap_or(usize::MAX));
+            let found = own.map(|t| self.extended(&self.itself(t), text(&callee[2]), at));
+            if let Some(found) = self.choose(id, row, &found.unwrap_or_default()) {
+                return found;
+            }
+        }
         // A conversion that is not known may still allow the only one with this shape.
         let mut fits = list.iter().filter(|c| {
             self.def(c.def)["k"] != "field"
                 && self.arity(c.def, row)
                 && self.accepts(c.def, row, c.extends)
         });
-        fits.next().filter(|_| fits.next().is_none()).cloned()
+        if let Some(first) = fits.next() {
+            return fits.next().is_none().then(|| first.clone());
+        }
+        let mut plain = list.iter().filter(|c| self.basic_index(row, c.def));
+        plain.next().cloned()
     }
 
     /// The declared result, whatever its type arguments are.
@@ -2234,6 +2390,17 @@ impl<'a> Index<'a> {
             )
         };
         let costs = (cost(a), cost(b));
+        if self.rules().basic() && (costs.0 .0, costs.0 .1) == (costs.1 .0, costs.1 .1) {
+            // The spelling counts before the defaults.
+            let pairs = || a.written.iter().zip(&b.written);
+            let ahead = (
+                pairs().any(|(x, y)| specific(x, y)),
+                pairs().any(|(x, y)| specific(y, x)),
+            );
+            if ahead.0 != ahead.1 {
+                return ahead.0;
+            }
+        }
         costs.0 < costs.1
             || costs.0 == costs.1 && {
                 let pairs = || a.written.iter().zip(&b.written);
@@ -2277,6 +2444,14 @@ impl<'a> Index<'a> {
         }
         if source[0] == "lit" {
             return self.stands_for(text(&source[2]), given, parameter);
+        }
+        if source[0] == "A" {
+            // `AddressOf` needs a delegate.
+            return match parameter {
+                _ if self.function(parameter).is_some() => Fit::Same,
+                Ty::Own(n, _) if !matches!(self.types[*n].name, "Object" | "Delegate") => Fit::No,
+                _ => Fit::Maybe,
+            };
         }
         if source[0] != "L" {
             return self.fits(given, parameter);
@@ -2379,6 +2554,7 @@ impl<'a> Index<'a> {
         match (given, wanted) {
             (_, Ty::Open) => Fit::Yes,
             (Ty::Unknown, _) | (_, Ty::Unknown) => Fit::Maybe,
+            _ if self.rules().basic() && self.apart(given, wanted) => Fit::No,
             (Ty::Null | Ty::Open, Ty::Param(..)) => Fit::Maybe,
             (Ty::Ext(_), Ty::Param(..)) => Fit::No,
             // An external value is not of a type from here.
@@ -2401,7 +2577,7 @@ impl<'a> Index<'a> {
                 inner.min(Fit::Maybe)
             }
             (Ty::Null, Ty::Own(ty, _)) => match self.types[*ty].kind {
-                "struct" | "enum" => Fit::No,
+                "struct" | "enum" if !self.rules().basic() => Fit::No,
                 _ => Fit::Yes,
             },
             _ if self.present(wanted).is_some() && self.present(given).is_none() => self
@@ -2506,6 +2682,17 @@ impl<'a> Index<'a> {
             }
             return self.single(id.0, value);
         }
+        if row[0] == "V" || row[0] == "A" {
+            return match self.eval((id.0, number(&row[1]))) {
+                Val::Group(list) if row[0] == "A" => {
+                    self.delegated(&list, &self.ty(id.0, number(&row[2])))
+                }
+                Val::Group(list) if self.functions(&list) => {
+                    self.pick(id, row, &list).map(|c| c.def)
+                }
+                value => self.single(id.0, value),
+            };
+        }
         if row[0] == "T" {
             let scope = row[1].as_u64().map(|d| d as usize);
             let args = vec![Ty::Unknown; rows(&row[3]).count()];
@@ -2581,6 +2768,11 @@ impl<'a> Index<'a> {
             false => Some(Hit::imported(node)),
         }
     }
+}
+
+/// Name of the graph node of a declaration.
+fn spelling(def: &Value) -> &str {
+    def["i"].as_str().unwrap_or(text(&def["n"]))
 }
 
 fn info_index(index: &Index<'_>, id: Id, fallback: usize) -> usize {

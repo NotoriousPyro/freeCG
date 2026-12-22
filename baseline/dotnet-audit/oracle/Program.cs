@@ -7,8 +7,10 @@
 // What Roslyn says every name in a checkout refers to, for audit.py.
 //
 // oracle ROOT OUT.json PROJECT...
+// oracle --plain CACHE ROOT OUT.json PROJECT...
 //
-// Restore the projects first. Rows are [kind, line, column, name, definitions,
+// Restore the projects first. With --plain nothing of the project runs and nothing has to
+// be restored: Plain.cs reads the project files itself and puts packages in CACHE. Rows are [kind, line, column, name, definitions,
 // symbol] with one-based lines and UTF-16 columns. `call` rows sit at the start of
 // an invocation or object creation, `id` rows at the name itself and `import` rows
 // at the using directive. A definition is the position of a declared name in ROOT.
@@ -22,7 +24,9 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.VisualBasic;
 using VB = Microsoft.CodeAnalysis.VisualBasic.Syntax;
 
-return Oracle.Run(Path.GetFullPath(args[0]), args[1], args[2..]);
+var plain = args[0] == "--plain" ? new Plain(Path.GetFullPath(args[1])) : null;
+if (plain != null) args = args[2..];
+return Oracle.Run(plain, Path.GetFullPath(args[0]), args[1], args[2..]);
 
 static class Oracle
 {
@@ -45,11 +49,11 @@ static class Oracle
 
     static List<Project> projects;
 
-    public static int Run(string directory, string output, string[] paths)
+    public static int Run(Plain plain, string directory, string output, string[] paths)
     {
         root = directory;
         projects = paths.Select(p => new Project { Path = System.IO.Path.GetFullPath(p) }).ToList();
-        Parallel.ForEach(projects, new ParallelOptions { MaxDegreeOfParallelism = 6 }, Load);
+        Parallel.ForEach(projects, new ParallelOptions { MaxDegreeOfParallelism = 6 }, p => Load(plain, p));
         foreach (var project in projects)
         {
             if (project.Arguments == null)
@@ -60,6 +64,8 @@ static class Oracle
             var compilation = Compile(project);
             var errors = compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
             Console.Error.WriteLine($"{project.Name} {project.Framework}: {compilation.SyntaxTrees.Count()} files, {errors.Count} errors {string.Join(" ", errors.GroupBy(d => d.Id).OrderByDescending(g => g.Count()).Take(3).Select(g => g.Key + "x" + g.Count()))}");
+            if (Environment.GetEnvironmentVariable("ORACLE_ERRORS") != null)
+                foreach (var group in errors.GroupBy(d => d.GetMessage()).OrderByDescending(g => g.Count()).Take(12)) Console.Error.WriteLine($"  {group.Count()} {group.First()}");
             Parallel.ForEach(compilation.SyntaxTrees, tree => Read(tree, compilation.GetSemanticModel(tree)));
         }
         var result = files.ToDictionary(f => f.Key, f => f.Value.Values
@@ -83,10 +89,15 @@ static class Oracle
     }
 
     /// The compiler arguments of a design-time build for the newest framework.
-    static void Load(Project project)
+    static void Load(Plain plain, Project project)
     {
         try
         {
+            if (plain != null)
+            {
+                project.Arguments = plain.Arguments(project.Path, out project.Framework, out project.Name);
+                return;
+            }
             var found = Build(project.Path, "-getProperty:TargetFramework", "-getProperty:TargetFrameworks").GetProperty("Properties");
             var one = found.GetProperty("TargetFramework").GetString();
             var all = one != "" ? [one] : found.GetProperty("TargetFrameworks").GetString().Split(';', StringSplitOptions.RemoveEmptyEntries);
@@ -125,7 +136,15 @@ static class Oracle
         {
             var name = System.IO.Path.GetFileNameWithoutExtension(r.Reference);
             var other = projects.Find(p => p.Name == name && p.Arguments != null && p != project);
-            if (other != null) references.Add(Compile(other).ToMetadataReference(r.Properties.Aliases));
+            if (other != null && other.Arguments.GetType() == a.GetType()) references.Add(Compile(other).ToMetadataReference(r.Properties.Aliases));
+            else if (other != null)
+            {
+                // A project in the other language is only visible as metadata, see Declared().
+                using var image = new MemoryStream();
+                var made = Compile(other).Emit(image, options: new(metadataOnly: true));
+                if (made.Success) references.Add(MetadataReference.CreateFromImage(image.ToArray()));
+                else Console.Error.WriteLine($"{project.Name}: no metadata of {name}, {made.Diagnostics.First(d => d.Severity == DiagnosticSeverity.Error)}");
+            }
             else if (File.Exists(r.Reference)) references.Add(MetadataReference.CreateFromFile(r.Reference, r.Properties));
         }
         // Friend assemblies need the real key.
@@ -135,11 +154,18 @@ static class Oracle
             : VisualBasicCompilation.Create(project.Name, trees, references, (VisualBasicCompilationOptions)options);
     }
 
+    /// Files as the disk spells them. A project can use other letter cases.
+    static readonly Lazy<Dictionary<string, string>> spelled = new(() => Directory
+        .EnumerateFiles(root, "*", SearchOption.AllDirectories).Where(f => f.EndsWith(".vb") || f.EndsWith(".cs"))
+        .Select(f => System.IO.Path.GetRelativePath(root, f).Replace('\\', '/'))
+        .GroupBy(f => f, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase));
+
     /// Path inside the checkout, or null for generated and foreign files.
     static string Local(string path)
     {
+        if (path == "") return null;
         var local = System.IO.Path.GetRelativePath(root, path).Replace('\\', '/');
-        return local.StartsWith("..") || System.IO.Path.IsPathRooted(local) || local.Split('/').Contains("obj") ? null : local;
+        return local.StartsWith("..") || System.IO.Path.IsPathRooted(local) || local.Split('/').Contains("obj") ? null : spelled.Value.GetValueOrDefault(local, local);
     }
 
     static (string, int, int)? Place(SyntaxTree tree, int position)
@@ -152,11 +178,23 @@ static class Oracle
     {
         IMethodSymbol { ReducedFrom: IMethodSymbol m } => m.OriginalDefinition,
         IAliasSymbol a => Original(a.Target),
+        // `Main.Show()` of VB.NET, where `Main` is a form, and `My.Application`.
+        IPropertySymbol { ContainingType.Name: "MyForms" or "MyProject" } p => p.Type.OriginalDefinition,
         _ => s?.OriginalDefinition,
     };
 
+    /// The source symbol behind one that was read from the metadata of another project here.
+    static ISymbol Declared(ISymbol symbol)
+    {
+        if (symbol.ContainingAssembly is not { } own || symbol.Locations.Any(l => l.IsInSource)) return symbol;
+        var project = projects.Find(p => p.Compilation != null && p.Name == own.Name);
+        return project != null && DocumentationCommentId.CreateDeclarationId(symbol) is string id
+            ? DocumentationCommentId.GetFirstSymbolForDeclarationId(id, project.Compilation) ?? symbol : symbol;
+    }
+
     static IEnumerable<(string, int, int)> Definitions(ISymbol symbol)
     {
+        symbol = Declared(symbol);
         IEnumerable<ISymbol> parts = symbol is IMethodSymbol m
             ? [m, m.PartialDefinitionPart, m.PartialImplementationPart] : [symbol];
         foreach (var part in parts.Where(p => p != null))
@@ -164,7 +202,13 @@ static class Oracle
             if (part.IsImplicitlyDeclared) continue;
             var places = part is INamespaceSymbol
                 ? part.DeclaringSyntaxReferences.Select(r => (r.SyntaxTree, r.GetSyntax()))
-                    .Select(r => (r.SyntaxTree, r.Item2 is BaseNamespaceDeclarationSyntax n ? n.Name.SpanStart : r.Item2.SpanStart))
+                    .Select(r => (r.SyntaxTree, r.Item2 switch
+                    {
+                        BaseNamespaceDeclarationSyntax n => n.Name.SpanStart,
+                        VB.NamespaceBlockSyntax n => n.NamespaceStatement.Name.SpanStart,
+                        VB.NamespaceStatementSyntax n => n.Name.SpanStart,
+                        _ => r.Item2.SpanStart,
+                    }))
                 : part.Locations.Where(l => l.IsInSource).Select(l => (l.SourceTree, l.SourceSpan.Start));
             foreach (var (tree, start) in places)
                 if (Place(tree, start) is (string, int, int) place) yield return place;

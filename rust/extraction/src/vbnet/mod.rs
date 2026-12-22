@@ -15,13 +15,14 @@
 //! Behaviour kept from the reference:
 //! - Only the first namespace of a file becomes a node. It contains the whole
 //!   file, imports and other namespaces included.
-//! - A structure needs a member, and only the parts of its first member are
-//!   visited. That finds a nested type, but no field, method or property.
 //! - Initializers and accessors of properties and fields are not visited, nor
 //!   are custom events. Operators have no symbol, so their calls belong to
 //!   the type.
 //! - `F(1)` can be a call or an indexed read, and both count as a call.
 //! - Comments keep their `'` markers in docstrings.
+//!
+//! Unlike the reference, structures have all their members. It drops an empty
+//! structure and otherwise visits only the parts of the first member.
 
 use crate::value::{json, Value};
 use regex::Regex;
@@ -35,6 +36,12 @@ use tree_sitter::Node;
 /// parentheses behind.
 static TYPE_ARGUMENTS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\(\s*(?i:of)(?-u:\b)[^)]*\)").expect("the pattern is a valid constant")
+});
+
+/// Attributes between `As` and the type of a result.
+static RESULT_ATTRIBUTE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?i:[)\w\]]\s+As)[ \t]+(<[^<>"'\r\n]*>)[ \t]*[\w\[]"#)
+        .expect("the pattern is a valid constant")
 });
 
 fn named<'t>(node: Node<'t>) -> Vec<Node<'t>> {
@@ -59,6 +66,24 @@ fn is_method(kind: &str) -> bool {
             | "interface_method_declaration"
             | "abstract_method_declaration"
     )
+}
+
+/// Source for the parser. The grammar has no attributes of a result, as in
+/// `Function F() As <MarshalAs(UnmanagedType.Bool)> Boolean`, and drops such functions.
+/// Spaces take their place, so that all positions stay.
+pub(crate) fn mend(source: &str) -> Cow<'_, str> {
+    let source = with_final_newline(source);
+    if !RESULT_ATTRIBUTE.is_match(&source) {
+        return source;
+    }
+    let mut mended = source.into_owned();
+    let found = RESULT_ATTRIBUTE.captures_iter(&mended);
+    let ranges: Vec<_> = found.filter_map(|c| Some(c.get(1)?.range())).collect();
+    for range in ranges {
+        let blank = " ".repeat(range.len());
+        mended.replace_range(range, &blank);
+    }
+    mended.into()
 }
 
 /// Source that ends with a newline. The grammar has no end-of-file token, so
@@ -310,15 +335,6 @@ impl<'a, 't> Extractor<'a, 't> {
             "enum_declaration" => "enum",
             _ => return false,
         };
-        // Members are repeated `body` fields. The reference takes the first
-        // for the whole body of a structure.
-        let body = match kind {
-            "struct" => match node.child_by_field_name("body") {
-                Some(first) => first,
-                None => return true,
-            },
-            _ => node,
-        };
         let extra = Extra {
             docstring: self.docstring(node),
             visibility: (kind != "interface").then(|| self.visibility(node)),
@@ -328,7 +344,7 @@ impl<'a, 't> Extractor<'a, 't> {
             return true;
         };
         self.inheritance(node, &scope.id);
-        self.within(scope, |this| this.visit_children(body));
+        self.within(scope, |this| this.visit_children(node));
         true
     }
 
@@ -1005,7 +1021,7 @@ End Class"#;
     }
 
     #[test]
-    fn structures_only_visit_their_first_member() {
+    fn structures_visit_all_their_members() {
         check(
             r#"Structure A
   Implements IA, IB
@@ -1037,21 +1053,38 @@ Structure G
 End Structure"#,
             &[
                 "struct A 1 0",
+                "method A::Dropped 3 2",
                 "struct B 7 0",
+                "method B::Dropped 8 2",
+                "method B::Lost 11 2",
+                "struct Dropped 15 0",
                 "struct D 17 0",
                 "class D::E 18 2",
                 "method D::E::F 19 4",
+                "class D::Dropped 23 2",
                 "struct G 26 0",
+                "field G::H 27 9",
             ],
             &[
                 "A implements IA 2 13",
                 "A implements IB 2 17",
-                "B calls One 8 38",
-                "B calls Two 9 4",
+                "A::Dropped calls Dropped 4 4",
+                "B::Dropped calls One 8 38",
+                "B::Dropped calls Two 9 4",
+                "B::Lost calls Dropped 12 4",
                 "D::E::F calls Three 20 6",
-                "G calls Four 27 24",
             ],
         );
+    }
+
+    #[test]
+    fn attributes_of_a_result_are_blanked() {
+        let source = "Function F() As <MarshalAs(UnmanagedType.Bool)> Boolean\nEnd Function\n";
+        let mended = mend(source);
+        assert_eq!(mended.len(), source.len());
+        assert_eq!(mended.find("Boolean"), source.find("Boolean"));
+        assert!(!mended.contains("MarshalAs"));
+        assert_eq!(mend("Dim a As Integer\n"), "Dim a As Integer\n");
     }
 
     #[test]

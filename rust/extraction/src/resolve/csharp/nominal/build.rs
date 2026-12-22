@@ -14,7 +14,8 @@
 //! - `a` parameters as [name, type, flags, label], `r` result, `t` type or value of
 //!   a variable, `s` static, `o` override, `h` hidden outside the file, `m` more
 //!   parts may exist, `f` private to the file, `q` requirement of a protocol,
-//!   `y` asynchronous, `z` chosen last, `u` an extension without a name of its own.
+//!   `y` asynchronous, `z` chosen last, `u` an extension without a name of its own,
+//!   `i` name of the graph node if it differs, `x` a module of VB.NET.
 //!
 //! `rows` are types and expressions. The first element is the operation, see
 //! `Index::compute`. Row zero is unknown. Equal rows are shared.
