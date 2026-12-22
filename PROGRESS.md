@@ -31,7 +31,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - **Typed map cost** split [12 paired runs](baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
 - **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.
 - **Local verification** passed 340 workspace tests, 22 kernel tests and both SQLite fixture sets.
-- **Early graph comparison.** All 5,395 nodes matched, and Rust left out 1,586 [reference edges](baseline/source-graph.json). They were wrong or unrelated, as explained under [verified differences](#verified-differences). Later work compares with compilers, see below.
+- **Early graph comparison.** All 5,395 nodes matched, and Rust left out 1,586 [reference edges](baseline/source-graph.json). Their breakdown is under [verified differences](#verified-differences). Later work compares with compilers, see below.
 
 ### Remaining work
 
