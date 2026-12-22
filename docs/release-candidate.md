@@ -163,7 +163,7 @@ Nothing at run time: indexing and queries need one program and Git, no Node, SDK
 
 - Links come from syntax, without a type checker. Names that only exist at run time have no link, and answers say where such calls are.
 - 42 languages are indexed and 17 are measured. Most links to VB.NET fields and constants are left out. Resolving VB.NET by type made its index up to twice as slow (staxrip 0.67 s to 1.25 s, DiskImageTool 0.61 s to 1.10 s).
-- Memory grows with the source. A repository with several gigabytes of source can need more than 20 GB for an index ([#37](https://github.com/NotoriousPyro/freeCG/issues/37)).
+- Memory grows with the source. A repository with over 100,000 files and several gigabytes of source used 42 GB before its index was complete, and the run was stopped ([#37](https://github.com/NotoriousPyro/freeCG/issues/37)).
 - The team server has no TLS and no user accounts beyond a token file.
 - After a return to 0.2.0-beta.1, offline graphs need one `freecg refresh`.
 - No macOS drill has run outside CI.

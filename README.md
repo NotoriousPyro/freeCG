@@ -173,7 +173,7 @@ Storage and graph traversal sit behind [one interface](rust/contracts), so a new
 ## What it does not do yet
 
 - **Other languages.** 42 languages are indexed. For VB.NET, most links to fields and constants are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository stays unlinked.
-- **Very large repositories.** Memory grows with the source: Mathlib needs 2.2 GB and VS Code 3 GB, and a repository with several gigabytes of source can need more than 20 GB. Use [`exclude`](rust/cli/README.md#project-settings) for large folders of data. Less memory is [planned](https://github.com/NotoriousPyro/freeCG/issues/37). VS Code (21,743 files) takes 46 s and 3 GB of memory to index, and 2 GB of disk. An answer after an edit takes 2.5 s there, and 5.9 s for the first edit after a start. In a repository of 3,600 files it takes 0.3 s.
+- **Very large repositories.** Memory grows with the source: Mathlib needs 2.2 GB and VS Code 3 GB, and a repository with several gigabytes of source can need more than 40 GB, more than most computers have. Use [`exclude`](rust/cli/README.md#project-settings) for large folders of data. Less memory is [planned](https://github.com/NotoriousPyro/freeCG/issues/37). VS Code (21,743 files) takes 46 s and 3 GB of memory to index, and 2 GB of disk. An answer after an edit takes 2.5 s there, and 5.9 s for the first edit after a start. In a repository of 3,600 files it takes 0.3 s.
 
 [The progress tracker](PROGRESS.md) has the current state, including results that went against us.
 

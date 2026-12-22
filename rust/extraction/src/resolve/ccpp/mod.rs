@@ -1292,7 +1292,12 @@ impl<'a> Index<'a> {
                         Fit::Cost(_)
                     )
                 };
-                if !known(0) || class.is_none() && !known(1) {
+                // The built-in unary operator of an enum is better than a conversion.
+                let own = |n: usize| match values.len() {
+                    1 => bare(self.parameter(first, 0, &[])) == left,
+                    _ => known(n),
+                };
+                if !known(0) || class.is_none() && !own(1) {
                     return None;
                 }
                 id?

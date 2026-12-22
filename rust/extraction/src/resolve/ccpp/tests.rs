@@ -5,6 +5,8 @@
 // https://opensource.org/licenses/MIT.
 
 use super::super::dynamic::testing::{links, NONE};
+use crate::local::Extractor;
+use crate::value::Value;
 
 #[test]
 fn a_prototype_leads_to_its_one_definition() {
@@ -108,4 +110,40 @@ fn methods_through_typed_receivers() {
 fn standard_names_never_link_to_the_project() {
     let source = "#include <vector>\n#include <string>\nstruct vector { void push_back(int); };\n        void vector::push_back(int) {}\n        void run(std::vector<int> &v, std::string s) {\n  v.push_back(1);\n  std::vector<int> w;\n  s.size();\n}\n        int size() { return 0; }\n";
     assert_eq!(links("calls", &[("a.cpp", source)]), NONE);
+}
+
+/// Calls as "file:line > target", with operators.
+fn calls(sources: &[(&str, &str)]) -> Vec<String> {
+    let extract = |&(path, source): &(&str, &str)| {
+        let data = Extractor::Native.extract_for_resolution(path, "cpp", source);
+        (path.to_owned(), data.unwrap())
+    };
+    let files: super::Files = sources.iter().map(extract).collect();
+    let name = |id: &Value| {
+        let node = files
+            .values()
+            .flat_map(super::nodes)
+            .find(|n| n["id"] == *id);
+        let node = node.unwrap();
+        let path = node["filePath"].as_str().unwrap();
+        (path, node["qualifiedName"].as_str().unwrap().to_owned())
+    };
+    let edges = super::super::resolve(&files).edges;
+    let calls = edges.iter().filter(|edge| edge["kind"] == "calls");
+    let shown = calls.map(|edge| {
+        let (from, _) = name(&edge["source"]);
+        format!("{from}:{} > {}", edge["line"], name(&edge["target"]).1)
+    });
+    let mut found: Vec<_> = shown.collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn a_unary_operator_of_an_enum_takes_only_its_own_function() {
+    let other = "enum E { A };\nstruct Big { Big(int n); };\n\
+        Big operator~(Big b) { return b; }\nint plain(E e) {\nreturn ~e;\n}\n";
+    assert_eq!(calls(&[("a.cpp", other)]), NONE);
+    let own = "enum F { B };\nF operator~(F f) { return f; }\nF run(F f) {\nreturn ~f;\n}\n";
+    assert_eq!(calls(&[("a.cpp", own)]), ["a.cpp:4 > operator~"]);
 }
