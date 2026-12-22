@@ -10,16 +10,16 @@
   },
   "edges": {
     "expected": 19712,
-    "missing": 1598,
+    "missing": 1586,
     "extra": 0
   },
   "edge_sha256": {
     "reference": "341f46163cfc70ceb82430eb443803067b95a8ecd763611f9f06b39196323c6c",
-    "native": "aca042fc249979b197c96387232f6a18917800e470b1e4f05b80533cb7c41b55"
+    "native": "40e8c834b70e90dc83a8de0466cb53ca1a6d74b2c10b1ed18108ed100f54e4e1"
   },
   "missing_by_kind": {
     "imports": 111,
-    "calls": 1487
+    "calls": 1475
   },
   "extra_by_kind": {},
   "missing_by_strategy": {
@@ -27,14 +27,14 @@
     "calls/exact-match": 282,
     "calls/fuzzy": 39,
     "calls/import": 4,
-    "calls/instance-method": 1156,
+    "calls/instance-method": 1144,
     "imports/exact-match": 111
   },
   "extra_by_strategy": {},
   "missing_methods": {
     "confidence": {
-      "0.65": 62,
-      "0.7": 1094
+      "0.65": 57,
+      "0.7": 1087
     },
     "frequent": [
       [
@@ -101,8 +101,8 @@
   },
   "matched_methods": {
     "confidence": {
-      "0.65": 16,
-      "0.7": 46,
+      "0.65": 21,
+      "0.7": 53,
       "0.8": 7,
       "0.9": 346
     },
@@ -128,15 +128,15 @@
         9
       ],
       [
+        "store.close",
+        9
+      ],
+      [
         "r.skip",
         8
       ],
       [
         "r.tag",
-        8
-      ],
-      [
-        "store.close",
         8
       ],
       [

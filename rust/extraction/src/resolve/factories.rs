@@ -2,18 +2,22 @@
 //! return declaration against the current snapshot on every resolution.
 use super::{forward, identifier, nodes, quoted, script_module, unique, Hit, Names};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub fn annotate_factories(file: &mut Value, hints: Vec<codegraph_kernel::FactorySite>) {
     if hints.is_empty() {
         return;
     }
-    let map: BTreeMap<_, _> = hints
-        .iter()
-        .map(|(l, c, r, f, a, module, nested)| {
-            ((*l as u64, *c as u64, r.as_str()), (f, a, module, nested))
-        })
-        .collect();
+    let mut map: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for (l, c, r, callee, awaited, module, nested) in &hints {
+        let mut factory = json!({"callee":callee,"awaited":awaited,"module":module});
+        if let Some(line) = nested {
+            factory["declarationLine"] = json!(line);
+        }
+        map.entry((*l as u64, *c as u64, r.as_str()))
+            .or_default()
+            .push(factory);
+    }
     for site in file["unresolvedReferences"]
         .as_array_mut()
         .into_iter()
@@ -33,11 +37,12 @@ pub fn annotate_factories(file: &mut Value, hints: Vec<codegraph_kernel::Factory
             site["column"].as_u64().unwrap_or_default(),
             receiver,
         );
-        if let Some((callee, awaited, module, nested)) = map.get(&key).copied() {
-            site["factory"] = json!({"callee":callee,"awaited":awaited,"module":module});
-            if let Some(line) = nested {
-                site["factory"]["declarationLine"] = json!(line);
+        if let Some((first, others)) = map.get(&key).and_then(|found| found.split_first()) {
+            let mut factory = first.clone();
+            if !others.is_empty() {
+                factory["others"] = others.into();
             }
+            site["factory"] = factory;
         }
     }
 }
@@ -57,25 +62,41 @@ fn class<'a>(
         return Some((file, unique(local)?["name"].as_str()?));
     }
     let path = nodes(file).find(|n| n["kind"] == "file")?["filePath"].as_str()?;
-    let (import, original) = unique(nodes(file).filter(|n| n["kind"] == "import").filter_map(
-        |n| {
-            if let Some((original, _)) = super::named_binding(n, name) {
-                return Some((n, original));
-            }
-            let clause = n["signature"]
-                .as_str()?
-                .strip_prefix("import ")?
-                .trim_start();
-            let (local, tail) = clause
-                .strip_prefix("type ")
-                .unwrap_or(clause)
-                .split_once(" from ")?;
-            (local == name && quoted(tail.trim_end_matches(';'))? == n["name"].as_str()?)
-                .then_some((n, local))
-        },
-    ))?;
+    let (import, original, default) = unique(
+        nodes(file)
+            .filter(|n| n["kind"] == "import")
+            .filter_map(|n| {
+                if let Some((original, mode)) = super::named_binding(n, name) {
+                    return Some((n, original, mode == super::Binding::DefaultType));
+                }
+                let clause = n["signature"]
+                    .as_str()?
+                    .strip_prefix("import ")?
+                    .trim_start();
+                let (local, tail) = clause
+                    .strip_prefix("type ")
+                    .unwrap_or(clause)
+                    .split_once(" from ")?;
+                (local == name && quoted(tail.trim_end_matches(';'))? == n["name"].as_str()?)
+                    .then_some((n, local, true))
+            }),
+    )?;
     let module = script_module(files, path, import["name"].as_str()?, lang)?;
-    let (target, symbol) = forward::lookup(files, module, original, lang)?;
+    let original = if default {
+        module["defaultExport"].as_str()?
+    } else {
+        original
+    };
+    exported_class(files, module, original, lang)
+}
+
+fn exported_class<'a>(
+    files: &'a super::Files,
+    module: &'a Value,
+    name: &'a str,
+    lang: &str,
+) -> Option<(&'a Value, &'a str)> {
+    let (target, symbol) = forward::lookup(files, module, name, lang)?;
     (symbol["kind"] == "class").then_some((target, symbol["name"].as_str()?))
 }
 
@@ -112,69 +133,141 @@ fn declared_result(node: &Value, awaited: bool) -> Option<(Option<&str>, &str)> 
     (identifier(ty) && ty != "null").then_some((None, ty))
 }
 
-pub(super) fn resolve<'a>(
-    names: &Names<'a>,
+/// Superclass names by file, read only for files that a check reaches.
+#[derive(Default)]
+pub(super) struct Parents<'a>(HashMap<*const Value, Vec<(&'a str, &'a str)>>);
+
+impl<'a> Parents<'a> {
+    fn of(&mut self, file: &'a Value, name: &str) -> Vec<&'a str> {
+        let clauses = self.0.entry(std::ptr::from_ref(file)).or_insert_with(|| {
+            file["unresolvedReferences"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|r| r["referenceKind"] == "extends")
+                .filter_map(|r| {
+                    let class =
+                        nodes(file).find(|n| n["kind"] == "class" && n["id"] == r["fromNodeId"])?;
+                    Some((
+                        class["qualifiedName"].as_str()?,
+                        r["referenceName"].as_str()?,
+                    ))
+                })
+                .collect()
+        });
+        clauses
+            .iter()
+            .filter(|(class, _)| *class == name)
+            .map(|(_, parent)| *parent)
+            .collect()
+    }
+
+    /// Whether a class can inherit from an owner. A parent that cannot be
+    /// bound but shares a project name stays uncertain.
+    fn derives(
+        &mut self,
+        names: &Names<'a>,
+        files: &'a super::Files,
+        lang: &str,
+        start: (&'a Value, &'a str),
+        owner: (&'a Value, &str),
+    ) -> bool {
+        let mut pending = vec![start];
+        let mut visited = BTreeSet::new();
+        while let Some((file, name)) = pending.pop() {
+            if !visited.insert((std::ptr::from_ref(file), name)) {
+                continue;
+            }
+            for parent in self.of(file, name) {
+                match class(files, file, parent, lang) {
+                    Some((provider, name)) => {
+                        if std::ptr::eq(provider, owner.0) && name == owner.1 {
+                            return true;
+                        }
+                        pending.push((provider, name));
+                    }
+                    None if names.contains_key(parent) => return true,
+                    None => (),
+                }
+            }
+        }
+        false
+    }
+
+    /// A runtime check can narrow a declared type to a derived class. If one
+    /// of them overrides the method, the declaration alone is insufficient.
+    pub(super) fn overridden(
+        &mut self,
+        names: &Names<'a>,
+        files: &'a super::Files,
+        lang: &str,
+        method: &Value,
+    ) -> bool {
+        let owner = |n: &'a Value| {
+            let file = files.get(n["filePath"].as_str()?)?;
+            Some((file, n["qualifiedName"].as_str()?.rsplit_once("::")?.0))
+        };
+        let candidates = method["name"].as_str().and_then(|name| names.get(name));
+        let Some(&chosen) = candidates.and_then(|c| c.iter().find(|n| std::ptr::eq(**n, method)))
+        else {
+            return true;
+        };
+        let Some(target) = owner(chosen) else {
+            return true;
+        };
+        candidates.into_iter().flatten().any(|&n| {
+            n["kind"] == "method"
+                && !std::ptr::eq(n, chosen)
+                && owner(n).is_some_and(|start| self.derives(names, files, lang, start, target))
+        })
+    }
+}
+
+/// Class whose instances (or, for a default import, whose static side) the
+/// recorded evidence denotes.
+fn receiver_class<'a>(
     files: &'a super::Files,
     file: &'a Value,
     path: &str,
     lang: &str,
-    site: &'a Value,
-) -> Option<Hit<'a>> {
-    let (receiver, method) = site["referenceName"].as_str()?.split_once('.')?;
-    let callee = site["factory"]["callee"].as_str()?;
-    let constructor = callee.strip_prefix("new ");
-    if constructor.is_some() || callee == "default" {
-        let (target, owner) = if let Some(name) = constructor {
-            if nodes(file).filter(|n| n["kind"] == "import").any(|n| {
-                super::named_binding(n, name).is_some_and(|(_, mode)| mode != super::Binding::Value)
-            }) {
-                return None;
-            }
-            class(files, file, name, lang)?
-        } else {
-            let module = script_module(files, path, site["factory"]["module"].as_str()?, lang)?;
-            let exported = module["defaultExport"].as_str()?;
-            let (provider, symbol) = forward::lookup(files, module, exported, lang)?;
-            if symbol["kind"] != "class" {
-                return None;
-            }
-            (provider, symbol["name"].as_str()?)
-        };
-        let qualified = format!("{owner}::{method}");
-        let node = unique(
-            nodes(target).filter(|n| n["kind"] == "method" && n["qualifiedName"] == qualified),
-        )?;
-        let expect_static = callee == "default";
-        if (node["isStatic"] == true) != expect_static {
+    site: &Value,
+    evidence: &'a Value,
+) -> Option<(&'a Value, &'a str)> {
+    let callee = evidence["callee"].as_str()?;
+    let module = match evidence["module"].as_str() {
+        Some(spec) => Some(script_module(files, path, spec, lang)?),
+        None => None,
+    };
+    if let Some(name) = callee.strip_prefix("new ") {
+        if nodes(file).filter(|n| n["kind"] == "import").any(|n| {
+            super::named_binding(n, name).is_some_and(|(_, mode)| mode != super::Binding::Value)
+        }) {
             return None;
         }
-        if let Some(hit) = super::methods::choose(names, path, lang, receiver, method) {
-            return std::ptr::eq(hit.node, node).then_some(hit);
-        }
-        let confidence = super::methods::corroborated(names, path, lang, receiver, method, node)?;
-        return Some(Hit {
-            node,
-            strategy: "instance-method",
-            confidence,
-        });
+        return class(files, file, name, lang);
+    }
+    if let Some(name) = callee.strip_prefix("type ") {
+        return match module {
+            Some(module) => exported_class(files, module, name, lang),
+            None => class(files, file, name, lang),
+        };
+    }
+    if callee == "default" {
+        let module = module?;
+        return exported_class(files, module, module["defaultExport"].as_str()?, lang);
     }
     let (provider, factory) = if let Some((owner, member)) = callee.split_once('.') {
         let (provider, ty) = if owner == "this" {
             let caller =
                 nodes(file).find(|n| n["id"] == site["fromNodeId"] && n["kind"] == "method")?;
             (file, caller["qualifiedName"].as_str()?.rsplit_once("::")?.0)
-        } else if let Some(spec) = site["factory"]["module"].as_str() {
-            let module = script_module(files, path, spec, lang)?;
+        } else if let Some(module) = module {
             let exported = if owner == "default" {
                 module["defaultExport"].as_str()?
             } else {
                 owner
             };
-            let (provider, symbol) = forward::lookup(files, module, exported, lang)?;
-            if symbol["kind"] != "class" {
-                return None;
-            }
-            (provider, symbol["name"].as_str()?)
+            exported_class(files, module, exported, lang)?
         } else {
             class(files, file, owner, lang)?
         };
@@ -186,7 +279,7 @@ pub(super) fn resolve<'a>(
             return None;
         }
         (provider, factory)
-    } else if let Some(line) = site["factory"]["declarationLine"].as_u64() {
+    } else if let Some(line) = evidence["declarationLine"].as_u64() {
         let factory =
             unique(nodes(file).filter(|n| {
                 n["kind"] == "function" && n["name"] == callee && n["startLine"] == line
@@ -201,34 +294,58 @@ pub(super) fn resolve<'a>(
         )?;
         (file, factory)
     };
-    let (spec, result) = declared_result(factory, site["factory"]["awaited"].as_bool()?)?;
-    let (target, owner) = if let Some(spec) = spec {
-        // The annotation is relative to the factory declaration, even when
-        // the caller imports that factory through another directory.
-        let module = script_module(files, factory["filePath"].as_str()?, spec, lang)?;
-        let (target, symbol) = forward::lookup(files, module, result, lang)?;
-        if symbol["kind"] != "class"
-            || (module["inlineDefault"] == true
-                && module["defaultExport"] == result
-                && !module["localExports"]
-                    .as_array()
-                    .is_some_and(|exports| exports.iter().any(|name| name == result)))
-        {
-            return None;
-        }
-        (target, symbol["name"].as_str()?)
-    } else {
+    let (spec, result) = declared_result(factory, evidence["awaited"].as_bool()?)?;
+    let Some(spec) = spec else {
         // A nested declaration may have local type aliases invisible to file lookup.
-        if site["factory"].get("declarationLine").is_some() {
+        if evidence.get("declarationLine").is_some() {
             return None;
         }
-        class(files, provider, result, lang)?
+        return class(files, provider, result, lang);
     };
+    // The annotation is relative to the factory declaration, even when
+    // the caller imports that factory through another directory.
+    let module = script_module(files, factory["filePath"].as_str()?, spec, lang)?;
+    if module["inlineDefault"] == true
+        && module["defaultExport"] == result
+        && !module["localExports"]
+            .as_array()
+            .is_some_and(|exports| exports.iter().any(|name| name == result))
+    {
+        return None;
+    }
+    exported_class(files, module, result, lang)
+}
+
+pub(super) fn resolve<'a>(
+    names: &Names<'a>,
+    files: &'a super::Files,
+    file: &'a Value,
+    path: &str,
+    lang: &str,
+    site: &'a Value,
+) -> Option<Hit<'a>> {
+    let (receiver, method) = site["referenceName"].as_str()?.split_once('.')?;
+    let evidence = &site["factory"];
+    let (target, owner) = receiver_class(files, file, path, lang, site, evidence)?;
+    // Every assignment to a variable must agree on one class.
+    for other in evidence["others"].as_array().into_iter().flatten() {
+        let (provider, name) = receiver_class(files, file, path, lang, site, other)?;
+        if !std::ptr::eq(provider, target) || name != owner {
+            return None;
+        }
+    }
     let qualified = format!("{owner}::{method}");
     let node =
         unique(nodes(target).filter(|n| n["kind"] == "method" && n["qualifiedName"] == qualified))?;
-    if node["isStatic"] == true {
+    let callee = evidence["callee"].as_str()?;
+    if (node["isStatic"] == true) != (callee == "default") {
         return None;
+    }
+    // A class named by the source can also match the receiver's own name.
+    if callee == "default" || callee.starts_with("new ") || callee.starts_with("type ") {
+        if let Some(hit) = super::methods::choose(names, path, lang, receiver, method) {
+            return std::ptr::eq(hit.node, node).then_some(hit);
+        }
     }
     // Preserve the reference confidence only if its heuristic independently
     // selects this same declaration. Do not emit a conflicting candidate.
@@ -243,6 +360,152 @@ pub(super) fn resolve<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn project(files: &[(&str, &str)]) -> super::super::Files {
+        files
+            .iter()
+            .map(|(path, source)| {
+                let data = crate::local::Extractor::Native
+                    .extract_for_resolution(path, "typescript", source)
+                    .unwrap();
+                ((*path).to_owned(), data)
+            })
+            .collect()
+    }
+
+    /// Target file and class method of every resolved call spelled `name`.
+    fn targets(files: &super::super::Files, name: &str) -> Vec<String> {
+        let edges = super::super::resolve(files).edges;
+        edges
+            .iter()
+            .filter(|e| e["metadata"]["refName"] == name)
+            .map(|e| {
+                let node = files
+                    .values()
+                    .flat_map(nodes)
+                    .find(|n| n["id"] == e["target"])
+                    .unwrap();
+                format!(
+                    "{}:{}",
+                    node["filePath"].as_str().unwrap(),
+                    node["qualifiedName"].as_str().unwrap()
+                )
+            })
+            .collect()
+    }
+
+    const SESSION: &str = "export class Session { stop() {} }";
+    const DAEMON: &str = "import { Session } from './session';
+class Daemon {
+  private clients = new Set<Session>();
+  close() { for (const session of [...this.clients]) { session.stop(); } }
+}";
+
+    #[test]
+    fn set_elements_follow_the_import_not_a_shared_class_or_method_name() {
+        let hit = ["session.ts:Session::stop"];
+        let call = |files: &[(&str, &str)]| targets(&project(files), "session.stop");
+        let main = ("main.ts", DAEMON);
+        assert_eq!(call(&[main, ("session.ts", SESSION)]), hit);
+        // Unrelated classes with the same method, including derived ones.
+        let transport = "class Base { stop() {} } export class Pipe extends Base { stop() {} }";
+        assert_eq!(
+            call(&[main, ("session.ts", SESSION), ("pipe.ts", transport)]),
+            hit
+        );
+        // Another class called Session is never a substitute.
+        assert!(call(&[main, ("other.ts", SESSION)]).is_empty());
+        assert!(call(&[
+            main,
+            ("session.ts", "export class Session { start() {} }"),
+            ("other.ts", SESSION)
+        ])
+        .is_empty());
+        for source in [
+            "export class Session { static stop() {} }",
+            "export interface Session { stop(): void }",
+        ] {
+            assert!(call(&[main, ("session.ts", source)]).is_empty());
+        }
+        // An instanceof check could select the override.
+        for derived in [
+            "import { Session } from './session'; export class Fast extends Session { stop() {} }",
+            "import { Session as S } from './session'; class Mid extends S {} export class Fast extends Mid { stop() {} }",
+        ] {
+            assert!(call(&[main, ("session.ts", SESSION), ("fast.ts", derived)]).is_empty());
+        }
+    }
+
+    #[test]
+    fn same_named_classes_do_not_satisfy_competing_assignments() {
+        let main = "import { Client } from './a';
+import { make } from './b';
+import { Client as Twin } from './b';
+class Host {
+  constructor(private spare: Client | null, private twin: Twin | null) {}
+  private async open(): Promise<Client> { return null as any; }
+  async run() { let item = await this.open(); if (x) { item = this.spare; } item.send(); }
+}";
+        let client = "export class Client { send() {} }";
+        let call = |main: &str| {
+            targets(
+                &project(&[("main.ts", main), ("a.ts", client), ("b.ts", client)]),
+                "item.send",
+            )
+        };
+        // The receiver name matches neither owner, so ranking cannot choose.
+        assert!(call(main).is_empty());
+        let call = |main: &str| {
+            targets(
+                &project(&[
+                    ("main.ts", main),
+                    ("a.ts", client),
+                    ("b.ts", "export class Client { other() {} }"),
+                ]),
+                "item.send",
+            )
+        };
+        assert_eq!(call(main), ["a.ts:Client::send"]);
+        assert!(call(&main.replace("this.spare", "this.twin")).is_empty());
+        assert!(call(&main.replace("this.spare", "anything")).is_empty());
+    }
+
+    #[test]
+    fn module_namespace_parameter_and_branch_results_resolve() {
+        let store = "export class Store { static async open(): Promise<Store> { return new Store(); } list() {} }";
+        let files = |main: &str| project(&[("main.ts", main), ("store.ts", store)]);
+        for main in [
+            "async function f() { const mod = await import('./store'); const s = await mod.Store.open(); s.list(); }",
+            "import { Store } from './store'; async function f(deps: { open: () => Promise<Store> }) { const s = await deps.open(); s.list(); }",
+            "import type { Store } from './store'; let shared: Store | null = null; function f() { const s = shared; s.list(); }",
+            "let s: InstanceType<typeof import('./store').Store> | null = null; function f() { s.list(); }",
+            "import { Store } from './store'; async function other(): Promise<import('./store').Store> { return null as any; } async function f() { let s; if (x) { s = await other(); } else { s = await Store.open(); } s.list(); }",
+        ] {
+            assert_eq!(targets(&files(main), "s.list"), ["store.ts:Store::list"], "{main}");
+            for (from, to) in [("list()", "gone()"), ("list()", "static list()")] {
+                let changed = project(&[("main.ts", main), ("store.ts", &store.replace(from, to))]);
+                assert!(targets(&changed, "s.list").is_empty(), "{main}");
+            }
+        }
+        // One branch has no declared result.
+        let main = "import { Store } from './store'; async function other() { return null as any; } async function f() { let s; if (x) { s = await other(); } else { s = await Store.open(); } s.list(); }";
+        assert!(targets(&files(main), "s.list").is_empty());
+    }
+
+    #[test]
+    fn default_type_import_uses_the_default_export() {
+        let main = "import type Client from './api';
+let shared: Client | null = null;
+function f() { const c = shared; c.send(); }";
+        let call = |api: &str| targets(&project(&[("main.ts", main), ("api.ts", api)]), "c.send");
+        assert_eq!(
+            call("export class Client { send() {} }\nexport default Client;"),
+            ["api.ts:Client::send"]
+        );
+        // The module also exports an unrelated class with the local name.
+        assert!(call("export class Client { send() {} }\nexport class Wire { read() {} }\nexport default Wire;").is_empty());
+        assert!(call("export class Client { send() {} }").is_empty());
+    }
+
     #[test]
     fn map_lookup_rebinds_the_value_method_on_each_snapshot() {
         use crate::local::Extractor;

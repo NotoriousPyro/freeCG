@@ -794,6 +794,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
         .map(cobol::Copybooks::new)
         .unwrap_or_default();
     let nix_index = indexes.contains_key("nix").then(|| nix::Index::new(files));
+    let mut parents = factories::Parents::default();
     let empty = Names::new();
     let mut shared_names = std::collections::BTreeSet::new();
     if !indexes.is_empty() || !go_index.0.is_empty() {
@@ -832,9 +833,14 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
             .flatten()
         {
             let mut hit = match language {
-                Some(lang @ ("typescript" | "tsx" | "javascript" | "jsx")) => {
-                    script_reference(&bindings, &names, files, path, lang, file, site)
-                }
+                Some(lang @ ("typescript" | "tsx" | "javascript" | "jsx")) => script_reference(
+                    &bindings, &names, files, path, lang, file, site,
+                )
+                .filter(|hit| {
+                    site.get("factory").is_none()
+                        || hit.node["isStatic"] == true
+                        || !parents.overridden(&names, files, lang, hit.node)
+                }),
                 Some("nix") => nix_index
                     .as_ref()
                     .and_then(|index| index.resolve(files, path, site)),
