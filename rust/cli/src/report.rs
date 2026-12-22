@@ -254,8 +254,13 @@ pub fn body(catalog: &Catalog, cancel: &AtomicBool) -> Result<String, Error> {
     if !snapshot.degraded.is_empty() {
         let _ = write!(
             incomplete,
-            "<details><summary>{} incomplete files</summary><ul>",
-            grouped(snapshot.degraded.len())
+            "<details><summary>{} incomplete {}</summary><ul>",
+            grouped(snapshot.degraded.len()),
+            if snapshot.degraded.len() == 1 {
+                "file"
+            } else {
+                "files"
+            }
         );
         for (path, reason) in snapshot.degraded.iter().take(200) {
             let (path, reason) = (escape(path), escape(reason));
@@ -263,6 +268,14 @@ pub fn body(catalog: &Catalog, cancel: &AtomicBool) -> Result<String, Error> {
         }
         incomplete.push_str("</ul></details>");
     }
+    // A graph fetched from a team server may not carry them.
+    let unlinked = match catalog.unlinked().unwrap_or(0) {
+        0 => String::new(),
+        n => format!(
+            "<p class=unlinked>{} uses of a name lead to nothing in this repository. Most belong to libraries or the language itself.</p>",
+            grouped(n)
+        ),
+    };
     let sections = [
         table("Most called", "distinct callers", &called),
         table("Busiest files", "links to other files", &busy),
@@ -274,7 +287,7 @@ pub fn body(catalog: &Catalog, cancel: &AtomicBool) -> Result<String, Error> {
     Ok(format!(
         "<div class=cards>{cards}</div>\
 <section class=wide><h2>How links were found<span>{total} links between symbols</span></h2><div class=bar>{bar}</div><ul class=legend>{legend}</ul></section>\
-<div class=grid>{sections}</div>{incomplete}",
+<div class=grid>{sections}</div>{incomplete}{unlinked}",
         total = grouped(links),
     ))
 }

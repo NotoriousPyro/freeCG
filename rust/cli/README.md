@@ -97,7 +97,7 @@ Server results omit node `attributes` and edge `metadata`. Server searches accep
 
 `freecg dashboard` prints its address and runs until you press Ctrl+C. `--port` fixes the port. Otherwise the system picks a free one.
 
-The first page is an overview of every clone that freeCG has opened with the same cache: when its index last changed, at which branch and commit, how large it is, its main languages, and whether commits have been made since. To add a clone, run `freecg index` in it. A click opens a repository, and the logo leads back.
+The first page is an overview of every clone that freeCG has opened with the same cache: when its index last changed, at which branch and commit, how large it is, its main languages, how many files have errors and may miss links, and whether commits have been made since. To add a clone, run `freecg index` in it. A click opens a repository, and the logo leads back.
 
 The branch list starts with the checkouts on disk, which include uncommitted changes. Branches and tags show committed files only. They use the `freecg.json` of that commit.
 
@@ -135,4 +135,4 @@ In this repository TypeScript also serves as the reference for the comparisons u
 
 ## Tests
 
-`cargo test --manifest-path rust/Cargo.toml --locked -p freecg-cli` drives the commands and the MCP server through edits, a merge conflict, linked worktrees and migration. `python baseline/mcp_compare.py` compares MCP output with the reference. `python rust/smoke.py ARCHIVE REPOSITORY` installs a release archive into a clean directory with only Git on PATH.
+`cargo test --manifest-path rust/Cargo.toml --locked -p freecg-cli` drives the commands and the MCP server through edits, a merge conflict, linked worktrees and migration. `python baseline/mcp_compare.py` compares MCP output with the reference, from which `freecg_explore` differs on purpose. `python rust/smoke.py ARCHIVE REPOSITORY` installs a release archive into a clean directory with only Git on PATH.

@@ -22,7 +22,7 @@ use std::{
 
 mod explore;
 pub mod rank;
-mod words;
+pub mod words;
 pub use explore::Infix;
 use rank::units;
 pub use words::Topic;
@@ -230,6 +230,14 @@ impl Catalog {
             }
         }
         Ok(files.into_values().collect())
+    }
+
+    /// Uses at the commit that lead to no symbol of this repository. Most
+    /// of them belong to libraries or the language itself.
+    pub fn unlinked(&self) -> Result<usize> {
+        self.snapshot
+            .base
+            .query(|db| db.query_row("SELECT count(*) FROM unresolved_refs", [], |r| r.get(0)))
     }
 
     pub fn totals(&self) -> Result<Totals> {

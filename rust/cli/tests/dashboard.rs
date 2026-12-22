@@ -172,6 +172,7 @@ fn browses_branches_tags_and_edits() {
     let noted = index(&app);
     assert_eq!(noted["index"]["commit"], noted["head"]);
     assert_eq!(noted["index"]["files"], 1);
+    assert_eq!(noted["index"]["incomplete"], 0);
     assert_eq!(noted["index"]["languages"]["typescript"], 1);
     assert!(noted["index"]["symbols"].as_u64().unwrap() >= 2);
     assert_eq!(search(&topic, "topicPrice")[0]["name"], "topicPrice");
