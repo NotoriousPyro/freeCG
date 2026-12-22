@@ -7,7 +7,9 @@
 //! output bytes map one-to-one onto repository paths.
 //!
 //! Only files selected by `language` are kept. Entries below `.git`,
-//! `.spannercg` or `node_modules` (in any component) are excluded. Tracked
+//! `.spannercg` or `node_modules` (in any component) are excluded, and so is
+//! everything the reference leaves out by default (see `scope`): dependency
+//! and build directories, files over 1 MB and symlinked files. Tracked
 //! files deleted from the working tree still appear under `--cached` but
 //! have no bytes on disk, so they are skipped. Every component of every
 //! candidate path is checked with `symlink_metadata`: a symlink or a
@@ -19,6 +21,8 @@
 //! Keys are deterministic slash-separated relative paths; values are
 //! lowercase SHA-256 hex digests of the file bytes.
 
+mod scope;
+
 use super::io;
 use crate::cache::Inventory;
 use crate::GitIdentity;
@@ -29,6 +33,8 @@ use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+
+use scope::{Scope, MAX_FILE_SIZE};
 
 /// Directory names excluded from the slice in any path component.
 const EXCLUDED: [&str; 3] = [".git", ".spannercg", "node_modules"];
@@ -82,12 +88,22 @@ pub fn committed(
         return Err(Error::Cancelled);
     }
     let output = command(&git.checkout_root)
-        .args(["ls-tree", "-r", "-z", &git.head])
+        .args(["ls-tree", "-r", "-l", "-z", &git.head])
         .output()
         .map_err(|e| io("git ls-tree", e))?;
     if !output.status.success() {
         return Err(Error::WrongView);
     }
+    let ignore = command(&git.checkout_root)
+        .args(["cat-file", "blob", &format!("{}:.gitignore", git.head)])
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|e| io("git cat-file", e))?;
+    let scope = Scope::new(if ignore.status.success() {
+        &ignore.stdout
+    } else {
+        &[]
+    })?;
     let mut child = command(&git.checkout_root)
         .args(["cat-file", "--batch"])
         .stdin(Stdio::piped())
@@ -109,14 +125,27 @@ pub fn committed(
             let Some(path) = classify_entry(&entry[split + 1..])? else {
                 continue;
             };
+            if scope.excludes(&path) {
+                continue;
+            }
             let header = std::str::from_utf8(&entry[..split]).map_err(|_| Error::Corrupt)?;
-            let mut parts = header.split(' ');
-            if !matches!(parts.next(), Some("100644" | "100755")) || parts.next() != Some("blob") {
-                return Err(Error::Unsupported);
+            let mut parts = header.split_ascii_whitespace();
+            match (parts.next(), parts.next()) {
+                (Some("100644" | "100755"), Some("blob")) => {}
+                // A link's text is a path, not source. `scan` skips it too.
+                (Some("120000"), Some("blob")) => continue,
+                _ => return Err(Error::Unsupported),
             }
             let id = parts.next().ok_or(Error::Corrupt)?;
             if id.len() != git.head.len() || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
                 return Err(Error::Corrupt);
+            }
+            let size: u64 = parts
+                .next()
+                .and_then(|n| n.parse().ok())
+                .ok_or(Error::Corrupt)?;
+            if size > MAX_FILE_SIZE {
+                continue;
             }
             writeln!(input, "{id}").map_err(|e| io("request blob", e))?;
             let mut response = String::new();
@@ -129,8 +158,8 @@ pub fn committed(
                 .ok_or(Error::Corrupt)?
                 .parse()
                 .map_err(|_| Error::Corrupt)?;
-            if size > 64 * 1024 * 1024 {
-                return Err(Error::Unsupported);
+            if size as u64 > MAX_FILE_SIZE {
+                return Err(Error::Corrupt);
             }
             let mut raw = vec![0; size + 1];
             blobs.read_exact(&mut raw).map_err(|e| io("blob", e))?;
@@ -285,7 +314,8 @@ fn classify_entry(raw: &[u8]) -> Result<Option<String>> {
 
 /// Resolve `name` under `root`, rejecting a symlink or a Windows junction
 /// (reparse point) in every component. `Ok(None)` means a tracked file
-/// deleted from the working tree. A non-regular final entry (for example a
+/// deleted from the working tree, or a file that is itself a symlink, whose
+/// target may be outside the checkout. A non-regular final entry (for example a
 /// gitlink directory) is an unsupported input.
 fn locate(root: &Path, name: &str) -> Result<Option<PathBuf>> {
     let mut full = root.to_path_buf();
@@ -298,7 +328,12 @@ fn locate(root: &Path, name: &str) -> Result<Option<PathBuf>> {
             Err(e) => return Err(io("inventory", e)),
         };
         if m.is_symlink() {
-            return Err(Error::Corrupt);
+            // Only the last component. Git never lists files below a link.
+            return if full == root.join(name) {
+                Ok(None)
+            } else {
+                Err(Error::Corrupt)
+            };
         }
         #[cfg(windows)]
         {
@@ -315,10 +350,36 @@ fn locate(root: &Path, name: &str) -> Result<Option<PathBuf>> {
     Ok(Some(full))
 }
 
+/// The bytes that `expected` identifies, if `raw` is that content apart from
+/// CRLF line endings. Git for Windows checks text out with CRLF by default,
+/// which must not make every file differ from its committed blob.
+pub fn matching(raw: Vec<u8>, expected: &str) -> Option<Vec<u8>> {
+    let digest = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes));
+    if digest(&raw) == expected {
+        return Some(raw);
+    }
+    if !raw.windows(2).any(|pair| pair == b"\r\n") {
+        return None;
+    }
+    let mut unix = Vec::with_capacity(raw.len());
+    for (i, byte) in raw.iter().enumerate() {
+        if *byte != b'\r' || raw.get(i + 1) != Some(&b'\n') {
+            unix.push(*byte);
+        }
+    }
+    (digest(&unix) == expected).then_some(unix)
+}
+
 /// Scan the supported source slice of the worktree identified by
 /// `git` and return path-to-SHA256 inventory. Read-only apart from running
 /// `git ls-files`; cooperatively cancellable via `cancel`.
 pub fn scan(git: &GitIdentity, cancel: &AtomicBool) -> Result<Inventory> {
+    scan_against(git, &Inventory::new(), cancel)
+}
+
+/// As `scan`, but a file that differs from `base` only by CRLF line endings
+/// keeps its `base` digest.
+pub fn scan_against(git: &GitIdentity, base: &Inventory, cancel: &AtomicBool) -> Result<Inventory> {
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
@@ -337,6 +398,10 @@ pub fn scan(git: &GitIdentity, cancel: &AtomicBool) -> Result<Inventory> {
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
+    let scope = Scope::new(&match locate(root, ".gitignore")? {
+        Some(path) => fs::read(path).map_err(|e| io("gitignore", e))?,
+        None => Vec::new(),
+    })?;
     let mut inventory = Inventory::new();
     for raw in stdout.split(|b| *b == 0) {
         if raw.is_empty() {
@@ -348,11 +413,22 @@ pub fn scan(git: &GitIdentity, cancel: &AtomicBool) -> Result<Inventory> {
         let Some(name) = classify_entry(raw)? else {
             continue;
         };
+        if scope.excludes(&name) {
+            continue;
+        }
         let Some(full) = locate(root, &name)? else {
             continue;
         };
+        if fs::metadata(&full).map_err(|e| io("source", e))?.len() > MAX_FILE_SIZE {
+            continue;
+        }
         let bytes = fs::read(&full).map_err(|e| io("source", e))?;
-        let digest = format!("{:x}", Sha256::digest(&bytes));
+        let mut digest = format!("{:x}", Sha256::digest(&bytes));
+        if let Some(expected) = base.get(&name).filter(|e| **e != digest) {
+            if matching(bytes, expected).is_some() {
+                digest.clone_from(expected);
+            }
+        }
         if inventory.insert(name, digest).is_some() {
             return Err(Error::Corrupt);
         }
@@ -496,6 +572,17 @@ mod tests {
         }
         // Invalid UTF-8 bytes are an invalid path, not a lossy conversion.
         assert!(classify_entry(b"caf\xff.ts").is_err());
+    }
+
+    #[test]
+    fn matches_committed_content_checked_out_with_crlf() {
+        let digest = |b: &[u8]| format!("{:x}", Sha256::digest(b));
+        let unix = b"a\nb\rc\n".to_vec();
+        let expected = digest(&unix);
+        assert_eq!(matching(unix.clone(), &expected), Some(unix.clone()));
+        assert_eq!(matching(b"a\r\nb\rc\r\n".to_vec(), &expected), Some(unix));
+        assert_eq!(matching(b"a\r\nb\rd\r\n".to_vec(), &expected), None);
+        assert_eq!(matching(b"a\nbc\n".to_vec(), &expected), None);
     }
 
     #[test]

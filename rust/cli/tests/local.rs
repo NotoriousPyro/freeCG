@@ -103,8 +103,40 @@ fn local_restart_and_linked_checkout() {
         serde_json::json!([])
     );
     assert_eq!(run(&repo, &cache, &["callers", id]), callers);
-    fs::write(linked.join("a.ts"), "export function broken( {").unwrap();
-    assert!(!invoke(&linked, &cache, &["status"]).status.success());
+    // One malformed file stays visible, is reported, and hides nothing else.
+    fs::write(
+        linked.join("a.ts"),
+        "export function kept(){return 1;}\nexport function broken( {",
+    )
+    .unwrap();
+    fs::write(linked.join("b.ts"), "export function fine(){return 2;}\n").unwrap();
+    fs::write(linked.join("c.py"), b"def raw():\n    return '\xff'\n").unwrap();
+    fs::create_dir(linked.join("vendor")).unwrap();
+    fs::write(linked.join("vendor/v.ts"), "export function hidden(){}\n").unwrap();
+    fs::write(linked.join("big.ts"), "\n".repeat(1024 * 1024 + 1)).unwrap();
+    let status = run(&linked, &cache, &["status"]);
+    assert_eq!(
+        status["changed"],
+        serde_json::json!(["a.ts", "b.ts", "c.py"])
+    );
+    let degraded = status["degraded"].as_object().unwrap();
+    assert_eq!(degraded.keys().collect::<Vec<_>>(), ["a.ts", "c.py"]);
+    assert_eq!(
+        run(&linked, &cache, &["status"])["degraded"],
+        status["degraded"]
+    );
+    for (name, count) in [("kept", 1), ("fine", 1), ("raw", 1), ("hidden", 0)] {
+        let found = run(&linked, &cache, &["search", name]);
+        let named = found["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|n| n["name"] == name);
+        assert_eq!(named.count(), count, "{name}");
+    }
+    for name in ["b.ts", "c.py", "big.ts", "vendor/v.ts"] {
+        fs::remove_file(linked.join(name)).unwrap();
+    }
     fs::write(linked.join("a.ts"), original).unwrap();
     assert_eq!(run(&linked, &cache, &["callers", id]), callers);
     assert!(git(&["status", "--porcelain"]).is_empty());

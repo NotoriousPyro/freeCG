@@ -14,10 +14,14 @@ use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
-    sync::atomic::AtomicBool,
+    sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Mutex,
+    },
     time::Duration,
 };
 
@@ -39,6 +43,8 @@ pub struct Snapshot<'a> {
     /// A damaged private database forced an in-memory rebuild.
     pub volatile: bool,
     pub ids: Vec<Id>,
+    /// Files with incomplete results in this view, with the reason.
+    pub degraded: BTreeMap<String, String>,
     base: &'a SqliteReader,
     overlay: Option<OverlayReader<'a>>,
 }
@@ -123,55 +129,76 @@ fn writable(path: &Path) -> Result<(Connection, bool)> {
 fn cache_db(root: &Path, git: &GitIdentity) -> Result<Connection> {
     let name = format!("extract-v1-{}.sqlite", hash(&git.key.clone));
     let (db, _) = writable(&root.join(name))?;
-    db.execute_batch("CREATE TABLE IF NOT EXISTS extracts(k TEXT PRIMARY KEY, data TEXT NOT NULL, checksum TEXT NOT NULL) WITHOUT ROWID").map_err(storage)?;
+    db.execute_batch("CREATE TABLE IF NOT EXISTS extracts(k TEXT PRIMARY KEY, data TEXT NOT NULL, checksum TEXT NOT NULL) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS degraded(k TEXT PRIMARY KEY, path TEXT NOT NULL, content TEXT NOT NULL, reason TEXT NOT NULL) WITHOUT ROWID").map_err(storage)?;
     Ok(db)
 }
 
 fn config_matches(config: &Value, extractor: &Extractor) -> bool {
     match extractor {
-        Extractor::Native => config.get("reference").is_none(),
-        Extractor::Local { .. } => config == &extractor.config(),
+        Extractor::Native => config.get("reference").is_none() && config.get("recovery").is_none(),
+        Extractor::Recovering | Extractor::Local { .. } => config == &extractor.config(),
     }
 }
 
+fn extract_key(extraction_key: &str, path: &str, content: &str) -> String {
+    hash(json!(["native-v1", extraction_key, path, content]).to_string())
+}
+
+/// Only the recovering extractor accepts bytes that are not valid UTF-8.
+fn utf8<'a>(extractor: &Extractor, bytes: &'a [u8]) -> Result<Cow<'a, str>> {
+    match std::str::from_utf8(bytes) {
+        Ok(source) => Ok(source.into()),
+        Err(_) if matches!(extractor, Extractor::Recovering) => Ok(String::from_utf8_lossy(bytes)),
+        Err(_) => Err(Error::Unsupported),
+    }
+}
+
+/// A file to decode with its expected content hash.
+struct Job {
+    path: String,
+    expected: String,
+    cached: Option<(String, String)>,
+}
+
+struct Fresh {
+    text: String,
+    degraded: Option<String>,
+}
+
+type Decoded = Result<(Value, Option<Fresh>)>;
+
+/// Everything except the cache database, so that files can run in parallel.
 fn decode(
     extractor: &Extractor,
-    db: &Connection,
-    extraction_key: &str,
-    path: &str,
-    expected: &str,
+    k: &str,
+    job: &Job,
     content: impl FnOnce() -> Result<Vec<u8>>,
-) -> Result<(Value, usize)> {
-    let k = hash(json!(["native-v1", extraction_key, path, expected]).to_string());
-    let cached: Option<(String, String)> = db
-        .query_row("SELECT data,checksum FROM extracts WHERE k=?", [&k], |r| {
-            Ok((r.get(0)?, r.get(1)?))
-        })
-        .optional()
-        .map_err(storage)?;
-    if let Some((text, sum)) = cached {
-        if hash(format!("{k}{text}")) == sum {
-            if let Ok(mut data) = serde_json::from_str(&text) {
+) -> Decoded {
+    let Job { path, expected, .. } = job;
+    let source = || {
+        let bytes = content()?;
+        inventory::matching(bytes, expected).ok_or(Error::Conflict)
+    };
+    if let Some((text, sum)) = &job.cached {
+        if hash(format!("{k}{text}")) == *sum {
+            if let Ok(mut data) = serde_json::from_str(text) {
                 // Terraform defaults are input data. Rebuild transient hints
                 // from verified bytes instead of storing them in extracts.
                 if language(path) == Some("terraform") {
-                    let bytes = content()?;
-                    if hash(&bytes) != expected {
-                        return Err(Error::Conflict);
-                    }
-                    let source = std::str::from_utf8(&bytes).map_err(|_| Error::Unsupported)?;
-                    freecg_extraction::resolve::annotate_terraform(&mut data, source);
+                    let bytes = source()?;
+                    let source = utf8(extractor, &bytes)?;
+                    freecg_extraction::resolve::annotate_terraform(&mut data, &source);
                 }
-                return Ok((data, 0));
+                return Ok((data, None));
             }
         }
     }
-    let bytes = content()?;
-    if hash(&bytes) != expected {
-        return Err(Error::Conflict);
-    }
+    let bytes = source()?;
     let lang = language(path).ok_or(Error::Unsupported)?;
-    let source = std::str::from_utf8(&bytes).map_err(|_| Error::Unsupported)?;
+    let source = utf8(extractor, &bytes)?;
+    let lossy = matches!(source, Cow::Owned(_));
+    let source = source.as_ref();
     let lang = if path.ends_with(".h") {
         freecg_extraction::header::language(source)
     } else {
@@ -184,16 +211,116 @@ fn decode(
         freecg_extraction::resolve::annotate_exports(&mut data, source);
         freecg_extraction::resolve::annotate_receivers(&mut data, source);
     }
-    let text = serde_json::to_string(&data).map_err(storage)?;
-    db.execute(
-        "INSERT OR REPLACE INTO extracts VALUES(?,?,?)",
-        params![k, text, hash(format!("{k}{text}"))],
-    )
-    .map_err(storage)?;
+    if lossy {
+        data["degraded"] = "not valid UTF-8".into();
+    }
+    let fresh = Fresh {
+        text: serde_json::to_string(&data).map_err(storage)?,
+        degraded: data["degraded"].as_str().map(str::to_owned),
+    };
     if lang == "terraform" {
         freecg_extraction::resolve::annotate_terraform(&mut data, source);
     }
-    Ok((data, 1))
+    Ok((data, Some(fresh)))
+}
+
+/// Decode a batch in parallel, then store new results in one transaction.
+/// Returns the data in input order and the number of files parsed.
+fn decode_batch(
+    extractor: &Extractor,
+    db: &mut Connection,
+    extraction_key: &str,
+    batch: Vec<(String, String)>,
+    content: &(dyn Fn(usize, &str) -> Result<Vec<u8>> + Sync),
+    cancel: &AtomicBool,
+) -> Result<(Vec<(String, Value)>, usize)> {
+    // Deeply nested sources recurse far beyond the default stack of a thread.
+    const STACK: usize = 64 * 1024 * 1024;
+    let mut jobs = Vec::with_capacity(batch.len());
+    for (path, expected) in batch {
+        let k = extract_key(extraction_key, &path, &expected);
+        let cached = db
+            .prepare_cached("SELECT data,checksum FROM extracts WHERE k=?")
+            .map_err(storage)?
+            .query_row([&k], |r| Ok((r.get(0)?, r.get(1)?)))
+            .optional()
+            .map_err(storage)?;
+        jobs.push((
+            k,
+            Job {
+                path,
+                expected,
+                cached,
+            },
+        ));
+    }
+    // The reference adapter starts a process per file. Keep those sequential.
+    let threads = match extractor {
+        Extractor::Local { .. } => 1,
+        _ => std::thread::available_parallelism()
+            .map_or(1, |n| n.get())
+            .min(8)
+            .min(jobs.len()),
+    };
+    let next = AtomicUsize::new(0);
+    let results = Mutex::new(jobs.iter().map(|_| None).collect::<Vec<Option<Decoded>>>());
+    std::thread::scope(|scope| -> Result<()> {
+        let mut workers = Vec::new();
+        for _ in 0..threads {
+            let work = || loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some((k, job)) = jobs.get(i) else { break };
+                let result =
+                    check(cancel).and_then(|_| decode(extractor, k, job, || content(i, &job.path)));
+                let failed = result.is_err();
+                if let Ok(mut slots) = results.lock() {
+                    slots[i] = Some(result);
+                }
+                if failed {
+                    next.store(jobs.len(), Ordering::Relaxed);
+                }
+            };
+            workers.push(
+                std::thread::Builder::new()
+                    .stack_size(STACK)
+                    .spawn_scoped(scope, work)
+                    .map_err(storage)?,
+            );
+        }
+        for worker in workers {
+            worker.join().map_err(|_| Error::Unsupported)?;
+        }
+        Ok(())
+    })?;
+    // Report the failure itself. Later files have no result after one.
+    let mut results = results.into_inner().map_err(storage)?;
+    if let Some(i) = results.iter().position(|r| matches!(r, Some(Err(_)))) {
+        if let Some(Err(e)) = results.swap_remove(i) {
+            return Err(e);
+        }
+    }
+    let tx = db.transaction().map_err(storage)?;
+    let mut out = Vec::with_capacity(jobs.len());
+    let mut parsed = 0;
+    for ((k, job), result) in jobs.into_iter().zip(results) {
+        let (data, fresh) = result.ok_or(Error::Unsupported)??;
+        if let Some(Fresh { text, degraded }) = fresh {
+            parsed += 1;
+            tx.prepare_cached("INSERT OR REPLACE INTO extracts VALUES(?,?,?)")
+                .map_err(storage)?
+                .execute(params![k, text, hash(format!("{k}{text}"))])
+                .map_err(storage)?;
+            if let Some(reason) = degraded {
+                tx.prepare_cached("INSERT OR REPLACE INTO degraded VALUES(?,?,?,?)")
+                    .map_err(storage)?
+                    .execute(params![k, job.path, job.expected, reason])
+                    .map_err(storage)?;
+            }
+        }
+        out.push((job.path, data));
+    }
+    tx.commit().map_err(storage)?;
+    Ok((out, parsed))
 }
 
 impl Checkout {
@@ -289,7 +416,7 @@ impl Checkout {
         {
             return Err(Error::WrongView);
         }
-        inventory::scan(&now, cancel)
+        inventory::scan_against(&now, &self.inventory, cancel)
     }
 
     fn verify(&self, files: &Inventory, cancel: &AtomicBool) -> Result<()> {
@@ -304,21 +431,21 @@ impl Checkout {
         files: &Inventory,
         cancel: &AtomicBool,
     ) -> Result<(BTreeMap<String, Value>, usize)> {
-        let db = cache_db(&self.root, &self.git)?;
+        let mut db = cache_db(&self.root, &self.git)?;
         let mut out = BTreeMap::new();
         let mut parsed = 0;
-        for (path, expected) in files {
-            check(cancel)?;
-            let (data, count) = decode(
+        let files: Vec<_> = files.iter().map(|(p, h)| (p.clone(), h.clone())).collect();
+        for batch in files.chunks(512) {
+            let (data, count) = decode_batch(
                 &self.extractor,
-                &db,
+                &mut db,
                 &self.git.key.extraction,
-                path,
-                expected,
-                || fs::read(self.git.checkout_root.join(path)).map_err(storage),
+                batch.to_vec(),
+                &|_, path| fs::read(self.git.checkout_root.join(path)).map_err(storage),
+                cancel,
             )?;
             parsed += count;
-            out.insert(path.clone(), data);
+            out.extend(data);
         }
         Ok((out, parsed))
     }
@@ -372,6 +499,36 @@ impl Checkout {
         Ok(reader)
     }
 
+    fn degraded(&self, files: &Inventory) -> Result<BTreeMap<String, String>> {
+        if !matches!(self.extractor, Extractor::Recovering) {
+            return Ok(BTreeMap::new());
+        }
+        let db = cache_db(&self.root, &self.git)?;
+        let mut stmt = db
+            .prepare("SELECT k,path,content,reason FROM degraded")
+            .map_err(storage)?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            })
+            .map_err(storage)?;
+        let mut found = BTreeMap::new();
+        for row in rows {
+            let (k, path, content, reason) = row.map_err(storage)?;
+            if files.get(&path) == Some(&content)
+                && k == extract_key(&self.git.key.extraction, &path, &content)
+            {
+                found.insert(path, reason);
+            }
+        }
+        Ok(found)
+    }
+
     pub fn sync(&self, cancel: &AtomicBool) -> Result<Snapshot<'_>> {
         if !config_matches(&self.config, &self.extractor) {
             return Err(Error::WrongView);
@@ -392,6 +549,7 @@ impl Checkout {
                 volatile: false,
                 ids: ids.into_iter().collect(),
                 changed: vec![],
+                degraded: self.degraded(&files)?,
                 base: &self.base,
                 overlay: None,
             });
@@ -470,6 +628,7 @@ impl Checkout {
             volatile,
             ids: ids.into_iter().collect(),
             changed: changed.into_iter().collect(),
+            degraded: self.degraded(&files)?,
             base: &self.base,
             overlay: Some(overlay),
         })

@@ -64,7 +64,7 @@ fn build(
     if let Some(pin) = cache::pin(root, &git)? {
         return Ok((pin, 0));
     }
-    let db = cache_db(root, &git)?;
+    let mut db = cache_db(root, &git)?;
     let mut files = BTreeMap::new();
     let mut inventory = Inventory::new();
     let mut sizes = BTreeMap::new();
@@ -74,17 +74,38 @@ fn build(
     } else {
         git.key.extraction.clone()
     };
+    // Bound the source text held while a batch is waiting.
+    let mut batch = Vec::new();
+    let mut blobs: Vec<Vec<u8>> = Vec::new();
+    let mut held = 0;
+    let mut decode = |batch: &mut Vec<(String, String)>, blobs: &mut Vec<Vec<u8>>| {
+        let (data, count) = decode_batch(
+            extractor,
+            &mut db,
+            &extraction_key,
+            std::mem::take(batch),
+            &|i, _| Ok(blobs[i].clone()),
+            cancel,
+        )?;
+        blobs.clear();
+        parsed += count;
+        files.extend(data);
+        Ok(())
+    };
     inventory::committed(&git, cancel, |path, bytes| {
         let digest = hash(bytes);
-        let (file, n) = decode(extractor, &db, &extraction_key, path, &digest, || {
-            Ok(bytes.to_vec())
-        })?;
-        parsed += n;
         sizes.insert(path.to_owned(), bytes.len());
-        files.insert(path.to_owned(), file);
-        inventory.insert(path.to_owned(), digest);
+        inventory.insert(path.to_owned(), digest.clone());
+        batch.push((path.to_owned(), digest));
+        blobs.push(bytes.to_vec());
+        held += bytes.len();
+        if batch.len() == 512 || held > 32 * 1024 * 1024 {
+            held = 0;
+            decode(&mut batch, &mut blobs)?;
+        }
         Ok(())
     })?;
+    decode(&mut batch, &mut blobs)?;
     if files.is_empty() {
         return Err(Error::Unsupported);
     }
@@ -152,7 +173,9 @@ fn build(
     for (path, digest) in &inventory {
         check(cancel)?;
         // Templates can have component roots, and file-only formats have no nodes.
-        let lang = match language(path) {
+        let known = language(path).ok_or(Error::Unsupported)?;
+        let reason = files[path]["degraded"].as_str();
+        let lang = match Some(known) {
             Some(
                 lang @ ("yaml" | "twig" | "properties" | "razor" | "astro" | "vue" | "svelte"),
             ) => lang,
@@ -160,12 +183,19 @@ fn build(
                 .as_array()
                 .and_then(|nodes| nodes.iter().find(|n| n["kind"] == "file"))
                 .and_then(|node| node["language"].as_str())
+                .or(reason.map(|_| known))
                 .ok_or(Error::Corrupt)?,
         };
         tx.execute(
-            "INSERT INTO files(path,content_hash,language,size,modified_at,indexed_at,node_count)
-            VALUES(?1,?2,?3,?4,0,0,(SELECT count(*) FROM nodes WHERE file_path=?1))",
-            params![path, digest, lang, sizes[path]],
+            "INSERT INTO files(path,content_hash,language,size,modified_at,indexed_at,node_count,errors)
+            VALUES(?1,?2,?3,?4,0,0,(SELECT count(*) FROM nodes WHERE file_path=?1),?5)",
+            params![
+                path,
+                digest,
+                lang,
+                sizes[path],
+                reason.map(|r| json!([{"message":r,"severity":"warning"}]).to_string())
+            ],
         )
         .map_err(storage)?;
         for site in graph.unresolved.get(path).into_iter().flatten() {
@@ -184,7 +214,8 @@ fn build(
     }
     let scope = match extractor {
         Extractor::Native => freecg_contracts::NATIVE_SCOPE,
-        Extractor::Local { .. } => "local-reference-source-v35",
+        Extractor::Recovering => "local-recovery-source-v36",
+        Extractor::Local { .. } => "local-reference-source-v36",
     };
     tx.execute("INSERT INTO project_metadata(key,value,updated_at) VALUES ('freecg_commit',?,0),('freecg_scope',?,0)",params![git.head,scope]).map_err(storage)?;
     check(cancel)?;

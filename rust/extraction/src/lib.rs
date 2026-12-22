@@ -168,7 +168,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
                 .parse(content, None)
                 .ok_or("defer: parser cancelled")?;
             let root = tree.root_node();
-            if root.has_error() {
+            if codegraph_kernel::rejects(root) {
                 return Err(format!("defer: malformed {language} source"));
             }
             return match language {

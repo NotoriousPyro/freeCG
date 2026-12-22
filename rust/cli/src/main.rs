@@ -1,7 +1,7 @@
 mod query;
 mod remote;
 
-use freecg_overlay::checkout::{bootstrap, Checkout, Extractor};
+use freecg_overlay::checkout::{bootstrap_with, Checkout, Extractor};
 use freecg_sync::client::{self, Offline, Update};
 use serde_json::{json, Value};
 use std::{
@@ -115,7 +115,7 @@ fn local(
     limit: usize,
 ) -> Result<Value, String> {
     let repo = repo.unwrap_or_else(|| PathBuf::from("."));
-    let config = Extractor::Native.config();
+    let config = Extractor::Recovering.config();
     let git =
         freecg_worktrees::discover(&repo, &config).map_err(|e| format!("Git checkout: {e:?}"))?;
     let cache = existing(cache)?;
@@ -129,21 +129,23 @@ fn local(
     let cancel = AtomicBool::new(false);
     let scratch = cache.join(format!("freecg-build-{}", process::id()));
     fs::create_dir(&scratch).map_err(|e| format!("scratch: {e}"))?;
-    let built = bootstrap(
+    let built = bootstrap_with(
         &root,
         &git.checkout_root,
         &scratch.join("base.db"),
         &config,
         &cancel,
+        &Extractor::Recovering,
     );
     fs::remove_dir_all(&scratch).map_err(|e| format!("scratch cleanup: {e}"))?;
     let (_pin, parsed) = built.map_err(|e| format!("native index: {e:?}"))?;
     let checkout = Checkout::open(&root, &git.checkout_root, &git.checkout_root, &config)
+        .and_then(|c| c.with_extractor(Extractor::Recovering))
         .map_err(|e| format!("open: {e:?}"))?;
     let snap = checkout.sync(&cancel).map_err(|e| format!("sync: {e:?}"))?;
     if matches!(command, "index" | "status") {
         return Ok(
-            json!({"nodes":snap.ids.len(),"baseParsed":parsed,"overlayParsed":snap.parsed,"changed":snap.changed,"volatile":snap.volatile,"reused":snap.reused}),
+            json!({"nodes":snap.ids.len(),"baseParsed":parsed,"overlayParsed":snap.parsed,"changed":snap.changed,"degraded":snap.degraded,"volatile":snap.volatile,"reused":snap.reused}),
         );
     }
     query::run(snap.reader(), &snap.ids, command, argument, limit, &cancel)
@@ -176,8 +178,15 @@ fn offline(
         .into_iter()
         .map(|(path, file)| (path, file.content_hash))
         .collect();
-    let checkout = Checkout::synced(root, &repo, &Extractor::Native.config(), reader, inventory)
-        .map_err(|e| format!("checkout: {e:?}"))?;
+    let checkout = Checkout::synced(
+        root,
+        &repo,
+        &Extractor::Recovering.config(),
+        reader,
+        inventory,
+    )
+    .and_then(|c| c.with_extractor(Extractor::Recovering))
+    .map_err(|e| format!("checkout: {e:?}"))?;
     let snap = checkout.sync(&cancel).map_err(|e| format!("sync: {e:?}"))?;
     query::run(snap.reader(), &snap.ids, command, argument, limit, &cancel)
         .map_err(|e| format!("query: {e:?}"))
