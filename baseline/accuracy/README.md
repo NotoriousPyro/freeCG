@@ -131,7 +131,7 @@ About 45 of the 248 are open to debate and stay wrong: code for another platform
 - Compiler rows have gaps: Kotlin type names in signatures, Java fields after a dot, Swift initialisers and subscripts. These links are missing from "found" for every tool.
 - Ruby covers only lines that its tests ran. Its links are what happened in that run.
 - The Rust crates are the newest versions on crates.io, because the ones of the earlier audit were not recorded.
-- Files above about 1 MB are not indexed by freeCG and SpannerCG: one in picocli and one in http (Dart). They count as missed.
+- Files above 1 MB are not indexed by SpannerCG, above 2 MB not by freeCG: one in picocli and one in http (Dart) are between. They count as missed for SpannerCG.
 - Index times are from one run on a busy machine.
 
 ## Run it
