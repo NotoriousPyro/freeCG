@@ -432,6 +432,16 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 - The fixture links `config.services.agent.enable` to the nested declaration. Two files declare `ports`, so the ambiguous write stays unlinked. The incremental TypeScript index loses the enable link after edit and rollback. The test checks the exact missing edge.
 - A signature clipped inside a surrogate pair at 100 UTF-16 units can differ from JavaScript. Rust substitutes U+FFFD. The fixture does not cover extreme nesting or all module systems.
 
+### Lean
+
+- v54 adds Lean 4. The reference has no Lean, so there is nothing to compare the graph with but the compiler. See the [accuracy](../../baseline/accuracy/README.md#lean).
+- Lean has no fixed grammar: a file can declare notation and use it in the next line. [tree-sitter-lean](https://github.com/Julian/tree-sitter-lean) eb87b4b read 28% of the files of Batteries, 21% of Aesop and 9% of 294 files of Mathlib without an error. It kept 93%, 73% and 88% of their declarations, and its tables add 8 MB to the program. So [a scanner of our own](src/lean/mod.rs) reads the commands of a file by the words that start them, and [the names in terms and proofs](src/lean/terms.rs) without a syntax tree. What it does not know in one command never reaches the next, so a file has no syntax errors.
+- Theorems, definitions, axioms, instances and aliases are functions, a structure is a struct, a class a trait and an inductive type an enum with its constructors as members. An instance without a name is shown as `instance` and its type.
+- [Names](src/resolve/lean/mod.rs) are looked up as the compiler does it: outwards through the namespaces, `open` in all its forms, `export`, what the imports make visible, and local names first. Where two declarations fit there is no link.
+- `x.f` is linked where the type of `x` is written: in a binder, in the result of a declared function, in a field, or through notation that the program declares. Lean infers most other types, and those uses have no link.
+- `@[to_additive]`, `@[to_dual]`, `@[simps]`, `@[reassoc]`, `@[elementwise]` and `@[ext]` make declarations that no file shows. A use of one leads to the declaration with the attribute. The [words that Mathlib translates](src/resolve/lean/translate.rs) come from its source.
+- In a Verso document only the Lean blocks are read after `#doc`.
+
 ### Terraform
 
 - v24 adds native Terraform extraction and local resolution. See the [grammar source and regeneration instructions](vendor/terraform/README.md). The decode test compares ABI, node kinds and fields with WASM. Malformed input defers.

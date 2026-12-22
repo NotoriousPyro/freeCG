@@ -27,7 +27,8 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 ### Current results
 
 - **Extraction** matched [218/218 pinned files](baseline/source-parity.json) natively. Restart parsed zero files.
-- **Coverage** includes 41 languages in the [inventory](rust/extraction/coverage/coverage.json). All 41 inventory samples ran natively. Across the full suite 206 matched natively and 15 matched through fallback.
+- **Coverage** includes 42 languages in the [inventory](rust/extraction/coverage/coverage.json). All inventory samples ran natively. Lean is not in the reference. Across the full suite 206 matched natively and 15 matched through fallback.
+- **Lean 4** has its own scanner, because its syntax is not fixed. On projects not looked at before, 99.2% of its links were correct and 88% were found, from 67% to 92% per project ([accuracy](baseline/accuracy/README.md#lean)). It is below the 90% of the other languages.
 - **Typed map cost** split [12 paired runs](baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
 - **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.
 - **Local verification** passed 340 workspace tests, 22 kernel tests and both SQLite fixture sets.
