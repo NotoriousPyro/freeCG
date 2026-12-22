@@ -254,8 +254,13 @@ pub fn body(catalog: &Catalog, cancel: &AtomicBool) -> Result<String, Error> {
     if !snapshot.degraded.is_empty() {
         let _ = write!(
             incomplete,
-            "<details><summary>{} incomplete files</summary><ul>",
-            grouped(snapshot.degraded.len())
+            "<details><summary>{} incomplete {}</summary><ul>",
+            grouped(snapshot.degraded.len()),
+            if snapshot.degraded.len() == 1 {
+                "file"
+            } else {
+                "files"
+            }
         );
         for (path, reason) in snapshot.degraded.iter().take(200) {
             let (path, reason) = (escape(path), escape(reason));

@@ -202,6 +202,9 @@ function card(r) {
   ].filter(Boolean).join(' · ');
   const languages = Object.entries(index?.languages ?? {}).sort((a, b) => b[1] - a[1]);
   const more = languages.length > 3 ? ` +${languages.length - 3}` : '';
+  const unknown = index?.incomplete
+    ? el('small', { className: 'unknown', title: 'Files with errors. What could be read is indexed, and links may be missing. Open the repository for the list.',
+      textContent: `${count(index.incomplete)} incomplete ${index.incomplete === 1 ? 'file' : 'files'}` }) : null;
   return el('button', { className: 'repo', type: 'button', 'data-repo': r.id },
     el('div', {}, el('h2', {}, r.name, el('span', { className: `pill ${kind}`, title: hint, textContent: pill })),
       el('small', { textContent: r.path })),
@@ -209,7 +212,7 @@ function card(r) {
       el('div', {}, el('dt', { textContent: name }), el('dd', { textContent: count(n), title: n.toLocaleString('en') })))) : null,
     languages.length ? el('small', { textContent: languages.slice(0, 3).map(([l]) => spelled(l)).join(', ') + more }) : null,
     el('div', {}, el('div', { textContent: where }), time
-      ? el('small', { textContent: `Updated ${ago(time)}`, title: new Date(time * 1000).toLocaleString() }) : null));
+      ? el('small', { textContent: `Updated ${ago(time)}`, title: new Date(time * 1000).toLocaleString() }) : null, unknown));
 }
 
 function overview() {
