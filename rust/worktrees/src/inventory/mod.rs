@@ -16,7 +16,7 @@
 //! Only files selected by `language` are kept. Entries below `.git`,
 //! `.spannercg` or `node_modules` (in any component) are excluded, and so is
 //! everything the reference leaves out by default (see `scope`): dependency
-//! and build directories, files over 1 MB and symlinked files. Tracked
+//! and build directories, files over 2 MB and symlinked files. Tracked
 //! files deleted from the working tree still appear under `--cached` but
 //! have no bytes on disk, so they are skipped. Every component of every
 //! candidate path is checked with `symlink_metadata`: a symlink or a
@@ -289,7 +289,8 @@ pub fn language(path: &str) -> Option<&'static str> {
         {
             Some("pascal")
         }
-        "xml" => Some("xml"),
+        // MSBuild files say which namespaces all C# files of a project see.
+        "xml" | "csproj" | "props" | "targets" => Some("xml"),
         "astro" => Some("astro"),
         "vue" => Some("vue"),
         "svelte" => Some("svelte"),
@@ -303,6 +304,8 @@ pub fn language(path: &str) -> Option<&'static str> {
         {
             Some("liquid")
         }
+        // Names and dependencies of Rust crates.
+        "toml" => (path.rsplit('/').next()? == "Cargo.toml").then_some("properties"),
         // What module names mean, see the resolution of scripts.
         "json" => {
             let name = path.rsplit('/').next()?;

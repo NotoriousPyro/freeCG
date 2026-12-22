@@ -14,10 +14,13 @@
 use super::{nodes, ranking, reachable, unique, Files, Hit, Names};
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
+use cargo::Packages;
 use std::collections::{HashMap, HashSet};
 
+mod cargo;
 mod facts;
 mod known;
+pub(crate) use cargo::annotate as annotate_cargo;
 pub(crate) use facts::annotate;
 
 /// Limits re-export chains and supertraits.
@@ -95,6 +98,9 @@ pub(super) struct Index<'a> {
     /// File of each `mod name;` declaration.
     modules: HashMap<Id, usize>,
     crates: HashMap<String, usize>,
+    /// Crates that `Cargo.toml` names, by package. Files without one use `crates`.
+    packages: Vec<HashMap<String, usize>>,
+    package: Vec<Option<usize>>,
     /// Functions in impls by name: (impl, definition).
     functions: HashMap<&'a str, Vec<(Id, Id)>>,
     /// Functions in traits by name: (trait, definition).
@@ -155,6 +161,8 @@ impl<'a> Index<'a> {
             paths: HashMap::new(),
             modules: HashMap::new(),
             crates: HashMap::new(),
+            packages: Vec::new(),
+            package: Vec::new(),
             functions: HashMap::new(),
             declared: HashMap::new(),
             trait_impls: Vec::new(),
@@ -185,8 +193,10 @@ impl<'a> Index<'a> {
                 root: None,
             });
         }
-        index.link();
+        let packages = Packages::new(files);
+        index.link(&packages);
         index.name_crates();
+        index.name_packages(&packages);
         for (file, entry) in index.files.iter().enumerate() {
             let defs = &entry.facts["defs"];
             for scope in rows(&entry.facts["scopes"]) {
@@ -234,9 +244,11 @@ impl<'a> Index<'a> {
     }
 
     /// Follow `mod` declarations from the crate roots.
-    fn link(&mut self) {
+    fn link(&mut self, packages: &Packages<'a>) {
+        let named = packages.all().flat_map(|p| p.roots().chain([p.library().0]));
+        let named: HashSet<_> = named.collect();
         let mut roots: Vec<_> = (0..self.files.len())
-            .filter(|&f| target_root(self.files[f].path))
+            .filter(|&f| target_root(self.files[f].path) || named.contains(self.files[f].path))
             .collect();
         let mut claims: HashMap<usize, Vec<Id>> = HashMap::new();
         let mut seen = HashSet::new();
@@ -340,7 +352,35 @@ impl<'a> Index<'a> {
         found
     }
 
-    /// Cargo.toml is not part of the snapshot, so crate names come from crate
+    /// Crates by the names that the manifests have for them.
+    fn name_packages(&mut self, packages: &Packages<'a>) {
+        let mut known: HashMap<String, usize> = HashMap::new();
+        for file in &self.files {
+            let Some(package) = packages.of(file.path) else {
+                self.package.push(None);
+                continue;
+            };
+            let own = package.library().0;
+            let next = self.packages.len();
+            let number = *known.entry(own).or_insert(next);
+            if number == next {
+                let visible = packages.visible(package).into_iter();
+                let visible = visible.filter_map(|(n, p)| Some((n, *self.paths.get(p.as_str())?)));
+                self.packages.push(visible.collect());
+            }
+            self.package.push(Some(number));
+        }
+    }
+
+    /// Root file of a crate by its name in the code of a file.
+    fn named_crate(&self, file: usize, name: &str) -> Option<usize> {
+        let Some(package) = self.package[file] else {
+            return self.crates.get(name).copied();
+        };
+        self.packages[package].get(name).copied()
+    }
+
+    /// Without `Cargo.toml`, crate names come from crate
     /// directories. `tools/core` holds `acme_core` if the sources also use the
     /// prefix `acme_` for another crate next to it, and `core` otherwise. A
     /// library that uses the latter name itself means a different crate.
@@ -576,7 +616,7 @@ impl<'a> Index<'a> {
             scope = self.outer(scope);
         }
         if space == Space::Types {
-            if let Some(&file) = self.crates.get(name) {
+            if let Some(file) = self.named_crate(start.0, name) {
                 return Found::One(Res::Module((file, 0)));
             }
         }
@@ -603,8 +643,8 @@ impl<'a> Index<'a> {
                 }
                 Res::Module(module)
             }
-            "" => match self.crates.get(parts.next()?) {
-                Some(&file) => Res::Module((file, 0)),
+            "" => match self.named_crate(scope.0, parts.next()?) {
+                Some(file) => Res::Module((file, 0)),
                 None => Res::External(path.trim_start_matches(':').to_owned()),
             },
             _ => {

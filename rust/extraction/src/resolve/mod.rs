@@ -348,7 +348,7 @@ fn imported<'a>(import: &'a Value, local: &str) -> Option<Imported<'a>> {
 mod ccpp;
 pub(crate) use ccpp::{annotate as annotate_ccpp, prepare as prepare_ccpp};
 mod csharp;
-pub(crate) use csharp::annotate as annotate_csharp;
+pub(crate) use csharp::{annotate as annotate_csharp, annotate_msbuild};
 pub(crate) use dart::annotate as annotate_dart;
 pub(crate) use swift::annotate as annotate_swift;
 mod dynamic;
@@ -379,7 +379,7 @@ pub(crate) use ruby::annotate as annotate_ruby;
 mod nix_options;
 mod python;
 mod rustlang;
-pub(crate) use rustlang::annotate as annotate_rust;
+pub(crate) use rustlang::{annotate as annotate_rust, annotate_cargo};
 mod dart;
 mod modules;
 mod runtime;

@@ -135,6 +135,12 @@ impl Extractor {
         if language == "json" {
             crate::resolve::annotate_manifest(&mut data, path, source);
         }
+        if language == "properties" {
+            crate::resolve::annotate_cargo(&mut data, path, source);
+        }
+        if language == "xml" {
+            crate::resolve::annotate_msbuild(&mut data, path, source);
+        }
         if language == "swift" {
             crate::resolve::annotate_swift(&mut data, path, source);
         }

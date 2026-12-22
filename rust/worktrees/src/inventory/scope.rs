@@ -14,7 +14,8 @@ use super::Project;
 use freecg_contracts::{Error, Result};
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 
-pub(super) const MAX_FILE_SIZE: u64 = 1024 * 1024;
+/// Generated bindings and single-file libraries pass 1 MiB, parser tables pass 2 MiB.
+pub(super) const MAX_FILE_SIZE: u64 = 2 * 1024 * 1024;
 const MAX_PATH_BYTES: usize = 1024;
 
 const DIRECTORIES: &str = "node_modules bower_components jspm_packages web_modules .yarn

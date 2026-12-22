@@ -135,7 +135,7 @@ fn local_restart_and_linked_checkout() {
     fs::write(linked.join("c.py"), b"def raw():\n    return '\xff'\n").unwrap();
     fs::create_dir(linked.join("vendor")).unwrap();
     fs::write(linked.join("vendor/v.ts"), "export function hidden(){}\n").unwrap();
-    fs::write(linked.join("big.ts"), "\n".repeat(1024 * 1024 + 1)).unwrap();
+    fs::write(linked.join("big.ts"), "\n".repeat(2 * 1024 * 1024 + 1)).unwrap();
     let status = run(&linked, &cache, &["status"]);
     assert_eq!(
         status["changed"],
