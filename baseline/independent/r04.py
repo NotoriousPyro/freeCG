@@ -1,3 +1,9 @@
+# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 import sys, json, shutil, sqlite3, subprocess as sp, tempfile, hashlib, statistics as st
 from pathlib import Path
 node=sys.argv[1]

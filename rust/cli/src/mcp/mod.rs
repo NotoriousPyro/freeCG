@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! MCP over stdio: newline-delimited JSON-RPC 2.0, as in src/mcp/session.ts.
 //! One thread reads so that cancellation and pings work during a long index.
 //! One thread runs requests in order.

@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Factory call sites store a callee, never the inferred target. Rebind the
 //! return declaration against the current snapshot on every resolution.
 use super::{forward, identifier, nodes, quoted, script_module, unique, Hit, Names};
@@ -9,7 +16,37 @@ pub fn annotate_factories(file: &mut Value, hints: Vec<codegraph_kernel::Factory
         return;
     }
     let mut map: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    // One position and name can denote two calls, as in a.f().f().
+    let mut shapes: BTreeMap<_, &str> = BTreeMap::new();
+    let mut types = serde_json::Map::new();
+    let mut spaces = serde_json::Map::new();
     for (l, c, r, callee, awaited, module, nested) in &hints {
+        if let (0, Some(end)) = (*l, nested) {
+            let lines = spaces.entry(r.as_str()).or_insert_with(|| json!([]));
+            if let Some(lines) = lines.as_array_mut() {
+                lines.push(json!([c, end]));
+            }
+            continue;
+        }
+        if *l == 0 {
+            // Merged declarations have no single text.
+            types
+                .entry(r.as_str())
+                .and_modify(|text| *text = Value::Null)
+                .or_insert(callee.as_str().into());
+            continue;
+        }
+        if callee.starts_with('[') {
+            shapes
+                .entry((*l as u64, *c as u64, r.as_str()))
+                .and_modify(|shape| {
+                    if *shape != callee {
+                        *shape = "[]";
+                    }
+                })
+                .or_insert(callee);
+            continue;
+        }
         let mut factory = json!({"callee":callee,"awaited":awaited,"module":module});
         if let Some(line) = nested {
             factory["declarationLine"] = json!(line);
@@ -18,38 +55,47 @@ pub fn annotate_factories(file: &mut Value, hints: Vec<codegraph_kernel::Factory
             .or_default()
             .push(factory);
     }
+    if !spaces.is_empty() {
+        file["spaces"] = spaces.into();
+    }
+    if !types.is_empty() {
+        file["types"] = types.into();
+    }
     for site in file["unresolvedReferences"]
         .as_array_mut()
         .into_iter()
         .flatten()
     {
-        if site["referenceKind"] != "calls" {
+        let call = site["referenceKind"] == "calls";
+        if !call && site["referenceKind"] == "imports" {
             continue;
         }
-        let Some((receiver, _)) = site["referenceName"]
-            .as_str()
-            .and_then(|n| n.split_once('.'))
-        else {
-            continue;
-        };
-        let key = (
+        let (line, column) = (
             site["line"].as_u64().unwrap_or_default(),
             site["column"].as_u64().unwrap_or_default(),
-            receiver,
         );
-        if let Some((first, others)) = map.get(&key).and_then(|found| found.split_first()) {
+        let Some(name) = site["referenceName"].as_str() else {
+            continue;
+        };
+        let shape = shapes.get(&(line, column, name)).copied();
+        let key = (line, column, name.split_once('.').map_or("", |(r, _)| r));
+        let factory = map.get(&key).filter(|_| call);
+        if let Some((first, others)) = factory.and_then(|found| found.split_first()) {
             let mut factory = first.clone();
             if !others.is_empty() {
                 factory["others"] = others.into();
             }
             site["factory"] = factory;
         }
+        if let Some(shape) = shape {
+            site["shape"] = shape.into();
+        }
     }
 }
 
 // Resolve only a declaration local to the factory file or an explicit relative
 // import. A repository-wide unique name is insufficient type evidence.
-fn class<'a>(
+pub(super) fn class<'a>(
     files: &'a super::Files,
     file: &'a Value,
     name: &str,
@@ -66,19 +112,9 @@ fn class<'a>(
         nodes(file)
             .filter(|n| n["kind"] == "import")
             .filter_map(|n| {
-                if let Some((original, mode)) = super::named_binding(n, name) {
-                    return Some((n, original, mode == super::Binding::DefaultType));
-                }
-                let clause = n["signature"]
-                    .as_str()?
-                    .strip_prefix("import ")?
-                    .trim_start();
-                let (local, tail) = clause
-                    .strip_prefix("type ")
-                    .unwrap_or(clause)
-                    .split_once(" from ")?;
-                (local == name && quoted(tail.trim_end_matches(';'))? == n["name"].as_str()?)
-                    .then_some((n, local, true))
+                let (original, mode) = super::named_binding(n, name)?;
+                let default = matches!(mode, super::Binding::Default | super::Binding::DefaultType);
+                (mode != super::Binding::Namespace).then_some((n, original, default))
             }),
     )?;
     let module = script_module(files, path, import["name"].as_str()?, lang)?;
@@ -138,7 +174,7 @@ fn declared_result(node: &Value, awaited: bool) -> Option<(Option<&str>, &str)> 
 pub(super) struct Parents<'a>(HashMap<*const Value, Vec<(&'a str, &'a str)>>);
 
 impl<'a> Parents<'a> {
-    fn of(&mut self, file: &'a Value, name: &str) -> Vec<&'a str> {
+    pub(super) fn of(&mut self, file: &'a Value, name: &str) -> Vec<&'a str> {
         let clauses = self.0.entry(std::ptr::from_ref(file)).or_insert_with(|| {
             file["unresolvedReferences"]
                 .as_array()
@@ -239,9 +275,10 @@ fn receiver_class<'a>(
         None => None,
     };
     if let Some(name) = callee.strip_prefix("new ") {
-        if nodes(file).filter(|n| n["kind"] == "import").any(|n| {
-            super::named_binding(n, name).is_some_and(|(_, mode)| mode != super::Binding::Value)
-        }) {
+        if nodes(file)
+            .filter(|n| n["kind"] == "import")
+            .any(|n| super::named_binding(n, name).is_some_and(|(_, mode)| mode.type_only()))
+        {
             return None;
         }
         return class(files, file, name, lang);
@@ -348,8 +385,9 @@ pub(super) fn resolve<'a>(
         }
     }
     // Preserve the reference confidence only if its heuristic independently
-    // selects this same declaration. Do not emit a conflicting candidate.
-    let confidence = super::methods::corroborated(names, path, lang, receiver, method, node)?;
+    // selects this same declaration.
+    let confidence =
+        super::methods::corroborated(names, path, lang, receiver, method, node).unwrap_or(0.9);
     Some(Hit {
         node,
         strategy: "instance-method",
@@ -452,8 +490,10 @@ class Host {
                 "item.send",
             )
         };
-        // The receiver name matches neither owner, so ranking cannot choose.
-        assert!(call(main).is_empty());
+        // The receiver name matches neither owner, but both assignments have
+        // the type that a.ts exports.
+        assert_eq!(call(main), ["a.ts:Client::send"]);
+        assert!(call(&main.replace("this.spare", "this.twin")).is_empty());
         let call = |main: &str| {
             targets(
                 &project(&[

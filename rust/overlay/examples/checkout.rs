@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 use freecg_contracts::{Direction, Error, Reader};
 use freecg_overlay::checkout::{Checkout, Snapshot};
 use freecg_sqlite::SqliteReader;

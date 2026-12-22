@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Nix module-system option wiring, a port of `nixOptionPathEdges` in
 //! `src/resolution/callback-synthesizer.ts`. Each config write links to the
 //! option declaration with the longest static-segment prefix of its path.

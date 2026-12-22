@@ -1,0 +1,150 @@
+Events matched by type: Spring, MediatR and Laravel.
+=== src/main/java/shop/UserService.java
+package shop;
+
+public class UserService {
+    private ApplicationEventPublisher events;
+
+    public void changePassword(String user) {
+        events.publishEvent(new PasswordChanged(user));
+    }
+
+    public void close(String user) {
+        // events.publishEvent(new PasswordChanged(user));
+        events.publishEvent(new AccountClosed(user));
+    }
+}
+=== src/main/java/shop/PasswordChanged.java
+package shop;
+
+public class PasswordChanged {
+    public PasswordChanged(String user) { }
+}
+=== src/main/java/shop/Listeners.java
+package shop;
+
+public class Listeners {
+    @EventListener
+    public void onPassword(PasswordChanged event) { }
+
+    @Async
+    @TransactionalEventListener(AccountClosed.class)
+    public void onClosed() { }
+
+    public void helper(PasswordChanged event) { }
+}
+=== src/main/java/shop/Legacy.java
+package shop;
+
+public class Legacy implements ApplicationListener<PasswordChanged> {
+    public void onApplicationEvent(PasswordChanged event) { }
+}
+=== CancelOrder.cs
+public class CancelOrder : IRequest<bool> { }
+public class OrderShipped : INotification { }
+
+public class CancelOrderHandler : IRequestHandler<CancelOrder, bool>
+{
+    public bool Handle(CancelOrder request) { return true; }
+}
+
+public class MailShipped
+    : INotificationHandler<OrderShipped>
+{
+    public void Handle(OrderShipped note) { }
+}
+=== OrdersController.cs
+public class OrdersController
+{
+    private IMediator _mediator;
+    private HttpClient client;
+
+    public void Cancel()
+    {
+        var command = new CancelOrder();
+        _mediator.Send(command);
+    }
+
+    public void Ship(OrderShipped note)
+    {
+        _mediator.Publish(note);
+    }
+
+    public void Other(CancelOrder order)
+    {
+        client.Send(order);
+        // _mediator.Send(order);
+    }
+}
+=== app/Events/Played.php
+<?php
+namespace App\Events;
+class Played { }
+=== app/Events/Stopped.php
+<?php
+namespace App\Events;
+class Stopped { }
+=== app/Listeners/UpdateCount.php
+<?php
+namespace App\Listeners;
+use App\Events\Played;
+class UpdateCount {
+    public function handle(Played $event) { }
+}
+=== app/Listeners/Archive.php
+<?php
+namespace App\Listeners;
+class Archive {
+    public function handle($event) { }
+}
+=== app/Providers/EventServiceProvider.php
+<?php
+namespace App\Providers;
+class EventServiceProvider {
+    protected $listen = [
+        \App\Events\Stopped::class => [
+            \App\Listeners\Archive::class,
+        ],
+        // \App\Events\Played::class => [\App\Listeners\Archive::class],
+    ];
+}
+=== app/Http/PlayController.php
+<?php
+namespace App\Http;
+use App\Events\Played;
+use App\Events\Stopped;
+class PlayController {
+    public function play() {
+        event(new Played());
+    }
+    public function stop() {
+        event(new Stopped());
+        event('string.event');
+    }
+}
+=== edit src/main/java/shop/Listeners.java
+package shop;
+
+public class Listeners {
+    @EventListener
+    public void onClosed(AccountClosed event) { }
+}
+=== edit OrdersController.cs
+public class OrdersController
+{
+    private ISender sender;
+
+    public void Ship()
+    {
+        sender.Send(new CancelOrder());
+    }
+}
+=== edit app/Http/PlayController.php
+<?php
+namespace App\Http;
+use App\Events\Stopped;
+class PlayController {
+    public function play() {
+        event(new Stopped());
+    }
+}

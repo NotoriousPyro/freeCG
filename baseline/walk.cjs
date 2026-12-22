@@ -1,4 +1,10 @@
-﻿const {DatabaseConnection}=require('../dist/db');
+﻿// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
+const {DatabaseConnection}=require('../dist/db');
 const {QueryBuilder}=require('../dist/db/queries');
 const {SqliteStore}=require('../dist/db/sqlite-store');
 const {GraphTraverser}=require('../dist/graph');

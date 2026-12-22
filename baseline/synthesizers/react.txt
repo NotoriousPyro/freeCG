@@ -1,0 +1,101 @@
+Class re-render and JSX children.
+=== src/Card.tsx
+import React from 'react';
+
+export interface Entry { id: string }
+export class Model { id = ''; }
+export function Avatar(props: { id: string }) {
+  return <img src={props.id} />;
+}
+export function Card(props: { id: string }) {
+  return (
+    <div>
+      {/* <Unused id="x" /> */}
+      <Avatar id={props.id} />
+    </div>
+  );
+}
+export function Unused() {
+  return <hr />;
+}
+=== src/Board.tsx
+import React from 'react';
+import { Card, Model } from './Card';
+import { Modal } from 'antd';
+import * as Icons from './icons';
+
+export class Board extends React.Component {
+  items: Array<Model> = [];
+  add = () => {
+    this.setState({ n: 1 });
+  };
+  remove() {
+    this.setState({ n: 0 });
+  }
+  read() {
+    return this.state;
+  }
+  render() {
+    const found = this.items.find<Model>((m) => !!m);
+    return (
+      <Modal>
+        <Card id="a" />
+        <Icons.Star />
+      </Modal>
+    );
+  }
+}
+=== src/modal.ts
+export class Modal {
+  open() {
+    return true;
+  }
+}
+=== src/icons.tsx
+import React from 'react';
+export const Star = () => <i />;
+=== src/Page.jsx
+import React from 'react';
+import { Board } from './Board';
+import Header from './Header';
+
+export default function Page() {
+  return (
+    <main>
+      <Header title="Boards" />
+      <Board></Board>
+    </main>
+  );
+}
+=== src/Header.jsx
+import React from 'react';
+export default function Header(props) {
+  return <h1>{props.title}</h1>;
+}
+=== edit src/Board.tsx
+import React from 'react';
+import { Avatar, Model } from './Card';
+import { Modal } from 'antd';
+
+export class Board extends React.Component {
+  items: Array<Model> = [];
+  remove() {
+    this.setState({ n: 0 });
+  }
+  read() {
+    this.forceUpdate();
+  }
+  render() {
+    return (
+      <Modal>
+        <Avatar id="a" />
+      </Modal>
+    );
+  }
+}
+=== differences
+missing initial jsx-render src/Board.tsx:render -> src/Card.tsx:Model: `Model` is a type argument, not an element
+missing initial jsx-render src/Board.tsx:render -> src/modal.ts:Modal: `Modal` is imported from antd
+missing initial jsx-render src/Card.tsx:Card -> src/Card.tsx:Unused: `Unused` is not rendered
+missing edit jsx-render src/Board.tsx:render -> src/modal.ts:Modal: `Modal` is imported from antd
+missing edit jsx-render src/Card.tsx:Card -> src/Card.tsx:Unused: `Unused` is not rendered

@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Compare every row exposed through the reader against the independent
 //! Python export. Run via baseline/check-reader.py after a replay.
 use freecg_contracts::{Direction, Edge, Reader};

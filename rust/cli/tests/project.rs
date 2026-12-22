@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Checkouts that need care: no commit yet, nested repositories, project
 //! settings and migration from the reference.
 use serde_json::{json, Value};

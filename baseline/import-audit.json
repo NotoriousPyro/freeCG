@@ -13,6 +13,9 @@
     },
     "missing/exact-match": {
       "external": 111
+    },
+    "extra/import": {
+      "same_declaration": 30
     }
   },
   "examples": {

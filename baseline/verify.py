@@ -1,4 +1,10 @@
-﻿"""Check semantic results, including both sites of the unchanged caller."""
+﻿# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
+"""Check semantic results, including both sites of the unchanged caller."""
 import gzip, hashlib, json, sys
 from pathlib import Path
 

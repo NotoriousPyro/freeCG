@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Blank out comments, as `stripCommentsForRegex` does, without moving lines
 //! or columns. Python docstrings count as comments. Other strings stay.
 

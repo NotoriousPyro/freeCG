@@ -1,0 +1,64 @@
+Vue templates, Nuxt component names and composable handlers.
+=== package.json
+{"name":"shop","dependencies":{"vue":"3.4.0","nuxt":"3.9.0"}}
+=== components/NavBar.vue
+<template>
+  <nav @click="toggle"><slot /></nav>
+</template>
+<script setup lang="ts">
+function toggle() {
+  return true;
+}
+</script>
+=== components/media/Card.vue
+<template>
+  <article />
+</template>
+<script setup lang="ts">
+const kind = 'card';
+</script>
+=== components/base/BaseButton.vue
+<template>
+  <button @click="$emit('press')" />
+</template>
+<script setup lang="ts">
+const kind = 'button';
+</script>
+=== composables/useSidebar.ts
+export function useSidebar() {
+  function open() {
+    return 1;
+  }
+  const close = () => 0;
+  return { open, close };
+}
+=== pages/index.vue
+<template>
+  <NavBar>
+    <MediaCard @select="pick" />
+    <base-button @press="closeSidebar" />
+    <nav-bar @toggle="(v) => pick(v)" />
+    <NuxtLink to="/" @click.prevent="missing" />
+  </NavBar>
+</template>
+<script setup lang="ts">
+import { useSidebar } from '../composables/useSidebar';
+const { close: closeSidebar } = useSidebar();
+function pick() {
+  return 2;
+}
+</script>
+=== other/pick.ts
+export function missing() {
+  return 0;
+}
+=== edit pages/index.vue
+<template>
+  <base-button @press="openIt" />
+</template>
+<script setup lang="ts">
+import { useSidebar } from '../composables/useSidebar';
+const { open: openIt } = useSidebar();
+</script>
+=== differences
+missing initial vue-handler pages/index.vue:index -> other/pick.ts:missing: `missing` is neither declared nor imported by the page

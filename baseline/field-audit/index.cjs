@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 // Corroborates this.field.method() calls on built-in collections. The field must
 // be initialised with `new`, and the compiler must resolve both that constructor
 // and this call to declarations in its default library. Reassignment and

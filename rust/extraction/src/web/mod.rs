@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Framework nodes that a grammar does not see: routes, native module exports
 //! and view components. Ported from `src/resolution/frameworks`. The reference
 //! detects a framework per project from package.json. Here every file proves

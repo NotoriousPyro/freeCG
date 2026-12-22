@@ -1,0 +1,89 @@
+Interface and abstract dispatch in nominal languages.
+=== src/main/java/shop/OrderService.java
+package shop;
+
+public interface OrderService {
+    String find(String id);
+    String find(String id, int version);
+    void cancel(String id);
+}
+=== src/main/java/shop/OrderServiceImpl.java
+package shop;
+
+public class OrderServiceImpl implements OrderService {
+    public String find(String id) { return id; }
+    public String find(String id, int version) { return id + version; }
+    public void cancel(String id) { audit(id); }
+    private void audit(String id) { }
+}
+=== src/main/java/shop/OrderController.java
+package shop;
+
+public class OrderController {
+    private OrderService service;
+    public String show(String id) { return service.find(id); }
+}
+=== store.ts
+export interface Store {
+  load(id: string): string;
+}
+export abstract class Base {
+  constructor(protected root: string) {}
+  static create() { return 1; }
+  abstract open(): void;
+}
+export class DiskStore extends Base implements Store {
+  constructor() { super('/'); }
+  static create() { return 2; }
+  open() {}
+  load(id: string) { return id; }
+}
+=== Repo.kt
+interface Repo {
+    fun load(id: Int): String
+}
+class MemoryRepo : Repo {
+    override fun load(id: Int): String = "x"
+}
+=== Clock.cs
+public interface IClock { int Now(); }
+public class SystemClock : IClock {
+    public int Now() { return 1; }
+}
+=== Drawable.swift
+protocol Drawable {
+    func draw()
+}
+struct Dot: Drawable {
+    func draw() {}
+}
+=== Greeter.scala
+trait Greeter {
+  def greet(name: String): String
+}
+class Polite extends Greeter {
+  def greet(name: String): String = name
+}
+=== src/codec.rs
+pub trait Codec {
+    fn encode(&self) -> String;
+}
+pub struct Json;
+impl Codec for Json {
+    fn encode(&self) -> String {
+        String::new()
+    }
+}
+=== edit src/main/java/shop/OrderServiceImpl.java
+package shop;
+
+public class OrderServiceImpl {
+    public String find(String id) { return id; }
+    public void cancel(String id) { }
+}
+=== differences
+missing initial interface-impl src/main/java/shop/OrderService.java:find -> src/main/java/shop/OrderServiceImpl.java:find: find with one parameter does not implement find with two
+missing initial interface-impl store.ts:constructor -> store.ts:constructor: a constructor is not dispatched through its base class
+missing initial interface-impl store.ts:create -> store.ts:create: `create` is static
+missing edit interface-impl store.ts:constructor -> store.ts:constructor: a constructor is not dispatched through its base class
+missing edit interface-impl store.ts:create -> store.ts:create: `create` is static

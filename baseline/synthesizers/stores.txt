@@ -1,0 +1,136 @@
+Redux thunks, RTK Query hooks, object registries, Pinia and Vuex.
+=== src/thunks.ts
+import { createAsyncThunk } from '@reduxjs/toolkit';
+import { leave } from './actions';
+
+export const finishThunk = createAsyncThunk('finish', async () => 1);
+
+export const signThunk = createAsyncThunk('sign', async (id: string, { dispatch }) => {
+  // dispatch(leave())
+  await dispatch(finishThunk());
+  dispatch(leave(id));
+  dispatch(signThunk(id));
+});
+=== src/actions.ts
+export const leave = (id: string) => ({ type: 'leave', id });
+=== src/service.ts
+export function finishThunk() {
+  return 'same name, not the thunk';
+}
+=== src/api.ts
+import { createApi } from '@reduxjs/toolkit/query/react';
+
+export const api = createApi({
+  endpoints: (build) => ({
+    getUser: build.query({ queryFn: async () => ({ data: 1 }) }),
+    saveUser: build.mutation({ query: (body) => ({ url: 'user', body }) }),
+  }),
+});
+export const { useGetUserQuery, useLazyGetUserQuery, useSaveUserMutation } = api;
+export function useHandQuery() {
+  return 1;
+}
+=== src/commands.ts
+export class AddCommand {
+  execute() { return 'add'; }
+}
+export class RemoveCommand {
+  undo() { return 'undo'; }
+  run() { return 'remove'; }
+}
+export function moveCommand() { return 'move'; }
+=== src/manager.ts
+import { AddCommand, RemoveCommand, moveCommand } from './commands';
+
+export class Manager {
+  commands = {
+    add: AddCommand,
+    remove: RemoveCommand,
+  };
+  run(name: string) {
+    return new this.commands[name]().execute();
+  }
+}
+const steps = { move: moveCommand, again: moveCommand, size: 5 };
+const two = { move: moveCommand, other: AddCommand };
+export function step(key: string) {
+  return two[key]();
+}
+export function fixed() {
+  return steps['move']();
+}
+=== src/stores/cart.ts
+import { defineStore } from 'pinia';
+
+export const useCartStore = defineStore('cart', {
+  state: () => ({ items: [] as string[] }),
+  actions: {
+    addItem(id: string) {
+      this.items.push(id);
+    },
+    clear() {
+      this.items = [];
+    },
+  },
+});
+=== src/checkout.ts
+import { useCartStore } from './stores/cart';
+
+export function checkout() {
+  const cart = useCartStore();
+  cart.addItem('a');
+  cart.$patch({});
+}
+export function elsewhere(cart: Map<string, string>) {
+  cart.clear();
+}
+=== store/modules/user.js
+import { login as apiLogin } from '../../api/user';
+
+export default {
+  namespaced: true,
+  mutations: {
+    SET_TOKEN(state, t) { state.token = t; },
+  },
+  actions: {
+    login({ commit }, info) {
+      apiLogin(info);
+      commit('SET_TOKEN', info.token);
+    },
+  },
+};
+=== api/user.js
+export function login(info) {
+  return info;
+}
+=== app.js
+import store from './store';
+
+export function bootstrap() {
+  store.dispatch('user/login', { token: 'x' });
+  store.dispatch('user/missing');
+}
+=== edit src/thunks.ts
+import { createAsyncThunk } from '@reduxjs/toolkit';
+import { leave } from './actions';
+
+export const finishThunk = createAsyncThunk('finish', async (_, { dispatch }) => {
+  dispatch(leave('x'));
+});
+
+export const signThunk = createAsyncThunk('sign', async (id: string) => id);
+=== edit src/checkout.ts
+import { useCartStore } from './stores/cart';
+
+export function checkout() {
+  const cart = useCartStore();
+  cart.clear();
+}
+=== edit app.js
+import store from './store';
+
+export function bootstrap() {
+  store.commit('user/SET_TOKEN', 'x');
+}
+=== differences
+missing initial pinia-store src/checkout.ts:elsewhere -> src/stores/cart.ts:clear: `cart` is a Map parameter, not the store

@@ -1,3 +1,9 @@
+# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 """Two real worktrees. Compare independent native edits to TypeScript sync and fresh indexes."""
 import os, subprocess as sp, shutil, sqlite3, tempfile, concurrent.futures
 from pathlib import Path

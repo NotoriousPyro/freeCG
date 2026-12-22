@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Vue, Astro and Svelte single-file components, ported from
 //! `src/extraction/{vue,astro,svelte}-extractor.ts`. Script blocks go through
 //! `crate::extract`; markup is scanned line by line. Columns are UTF-16 units.

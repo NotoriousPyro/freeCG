@@ -1,3 +1,9 @@
+# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 """Compare two whole-repository graphs edge by edge.
 
 python baseline/whole_graph.py REFERENCE.db NATIVE.sqlite [--ext .rs] [--sample 40] [--extra]

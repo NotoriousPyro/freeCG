@@ -1,3 +1,9 @@
+# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 """Check the Rust edges of a graph against rust-analyzer.
 
 python baseline/rust-audit/audit.py REPO NATIVE.sqlite REFERENCE.db PREFIX=INDEX.scip... [--out F] [--list N]

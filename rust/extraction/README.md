@@ -103,6 +103,25 @@ Both edit and roll back each fixture. The server script fails on any framework
 difference without a reason in `baseline/server-frameworks/explained.json`, and
 on any reason that no longer applies.
 
+### Run-time dispatch
+
+freeCG also links calls that only happen at run time: event emitters, callbacks,
+interface and virtual dispatch, JSX and Vue components, state stores, job queues
+and C function pointers. These edges carry `provenance: heuristic` and name the
+synthesizer, most with the place of registration. A name match alone is generally
+not enough, and an ambiguous call stays unresolved.
+
+`python baseline/synthesizers.py dist/bin/codegraph.js` compares 19 projects with
+the reference through an edit and a rollback. SCIP-verified overrides and `.def`
+includes for C tables are not ported.
+
+## TypeScript and JavaScript
+
+Calls resolve from declared types, inferred results, imports and CommonJS
+exports. A receiver of unknown type stays unresolved. `baseline/ts-audit/audit.cjs`
+checks every site against the TypeScript compiler. See its header comment and
+[the results](../../baseline/ts-audit/summary.json).
+
 ## Rust and Java
 
 Run `python -B baseline/polyglot.py --jrust` after building the examples.

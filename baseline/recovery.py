@@ -1,3 +1,9 @@
+# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 """Run actual process restarts against fresh and incremental WASM reference graphs."""
 import argparse, json, os, shutil, sqlite3, subprocess, tempfile
 from collections import Counter

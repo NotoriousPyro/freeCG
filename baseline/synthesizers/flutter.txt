@@ -1,0 +1,45 @@
+setState reaches build.
+=== lib/counter.dart
+class CounterState extends State<Counter> {
+  int count = 0;
+
+  void increment() {
+    setState(() {
+      count++;
+    });
+  }
+
+  void log() {
+    // setState( is not called here
+    print(count);
+  }
+
+  Widget build(BuildContext context) {
+    return Text('$count');
+  }
+}
+
+class Store {
+  void setState(int v) {}
+  void save() {
+    setState(1);
+  }
+}
+=== edit lib/counter.dart
+class CounterState extends State<Counter> {
+  int count = 0;
+
+  void increment() {
+    count++;
+  }
+
+  void log() {
+    setState(() {});
+  }
+
+  Widget build(BuildContext context) {
+    return Text('$count');
+  }
+}
+=== differences
+missing initial flutter-build lib/counter.dart:log -> lib/counter.dart:build: `setState(` occurs only in a comment

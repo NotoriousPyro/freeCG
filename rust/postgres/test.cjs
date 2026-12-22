@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 // Local Windows integration test. Only starts a new password-protected loopback cluster.
 const fs = require('node:fs');
 const path = require('node:path');

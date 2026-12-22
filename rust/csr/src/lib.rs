@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Experimental immutable CSR. The caller supplies the complete ID inventory,
 //! including isolated nodes. Reader cannot detect omitted disconnected components.
 use freecg_contracts::{Direction, Edge, Error, Id, Node, Reader, Result, View};

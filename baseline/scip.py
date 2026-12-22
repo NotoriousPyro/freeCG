@@ -1,3 +1,9 @@
+# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 """Compare native committed SQLite snapshots with TypeScript index and sync --scip."""
 import hashlib, json, os, shutil, sqlite3, subprocess, sys, tempfile
 from pathlib import Path

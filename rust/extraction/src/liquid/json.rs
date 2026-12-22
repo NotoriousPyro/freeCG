@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! `JSON.parse` semantics that serde_json does not keep in this workspace:
 //! `Object.keys` order, lone surrogates and out-of-range numbers.
 use std::collections::HashMap;

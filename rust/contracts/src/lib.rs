@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! FreeCG v1. Readers are immutable and permanently bound to one View.
 pub mod search;
 use std::sync::atomic::AtomicBool;
@@ -5,7 +11,7 @@ use std::sync::atomic::AtomicBool;
 pub const VERSION: u32 = 1;
 /// Bump when the native file set or projected graph semantics change.
 /// This also participates in the checkout key and CI file fingerprint.
-pub const NATIVE_SCOPE: &str = "native-source-v40";
+pub const NATIVE_SCOPE: &str = "native-source-v42";
 pub type Id = String;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct View {

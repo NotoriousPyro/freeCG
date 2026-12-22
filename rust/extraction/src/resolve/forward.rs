@@ -1,20 +1,97 @@
-use super::{identifier, nodes, script_module, unique};
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
+use super::{identifier, imported, nodes, script_module, unique, Imported};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::{collections::BTreeSet, sync::LazyLock};
 
+/// Modules that one lookup can visit. Large barrels list a hundred files.
+const LIMIT: usize = 256;
+
 static FORWARD: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        r#"(?m)^[\t ]*export\s+(?:type\s+)?\{([^{};]+)\}\s*from\s*['"](\.\.?/[^'"\r\n]+)['"]"#,
+        r#"(?m)^[\t ]*export\s+(?:type\s+)?\{([^{};]+)\}\s*from\s*['"](\.\.?(?:/[^'"\r\n]*)?)['"]"#,
     )
     .unwrap()
 });
+
+/// `export { a as b };` for names of this file.
+static RENAMED: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r#"(?m)^[\t ]*export\s+(?:type\s+)?\{([^{};]+)\}[\t ]*(?:;|\r?$)"#).unwrap()
+});
+
+/// `module.exports = { a, b: c };` and `module.exports.a = b;`.
+static COMMONJS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?m)^(?:module\.exports\s*=\s*\{([^{}]*)\}|(?:module\.)?exports\.([\w$]+)\s*=\s*([\w$]+)[\t ]*(?:;|\r?$))",
+    )
+    .unwrap()
+});
+
+static REPLACED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\bmodule\.exports\s*=[^=]").unwrap());
+
+/// CommonJS exports of names of this file. Conflicts and dynamic additions
+/// leave nothing.
+fn commonjs(source: &str) -> serde_json::Map<String, Value> {
+    let mut found = serde_json::Map::new();
+    if !source.contains("exports.") && !source.contains("module.exports")
+        || source.contains("Object.assign(module.exports")
+        || source.contains("exports[")
+        || REPLACED.find_iter(source).nth(1).is_some()
+    {
+        return found;
+    }
+    let mut add = |alias: &str, name: &str| {
+        if !identifier(alias) || !identifier(name) {
+            return;
+        }
+        match found.get(alias) {
+            Some(old) if old != name => found.insert(alias.to_owned(), Value::Null),
+            _ => found.insert(alias.to_owned(), name.into()),
+        };
+    };
+    for m in COMMONJS.captures_iter(source) {
+        if let Some(body) = m.get(1) {
+            for item in body.as_str().split(',') {
+                let (alias, name) = item.split_once(':').unwrap_or((item, item));
+                add(alias.trim(), name.trim());
+            }
+        } else {
+            add(&m[2], &m[3]);
+        }
+    }
+    found
+}
 
 /// The decoder represents re-exports as import sites without a corresponding
 /// declaration. Keep the destination separately, corroborated by source lines.
 pub fn annotate_exports(file: &mut Value, source: &str) {
     if !source.contains("export") {
         return;
+    }
+    let commonjs = commonjs(source);
+    if !commonjs.is_empty() {
+        file["commonjs"] = commonjs.into();
+    }
+    let mut renamed = serde_json::Map::new();
+    for m in RENAMED.captures_iter(source) {
+        for item in m[1].split(',') {
+            let words: Vec<_> = item.split_whitespace().collect();
+            if let [name, "as", alias] | ["type", name, "as", alias] = words.as_slice() {
+                if identifier(name) && identifier(alias) {
+                    renamed.insert((*alias).to_owned(), (*name).into());
+                }
+            }
+        }
+    }
+    if !renamed.is_empty() {
+        file["renamed"] = renamed.into();
     }
     let imports: BTreeSet<_> = file["unresolvedReferences"]
         .as_array()
@@ -54,10 +131,10 @@ pub fn annotate_exports(file: &mut Value, source: &str) {
     }
 }
 
-pub(super) fn lookup<'a>(
+pub(super) fn lookup<'a: 'q, 'q>(
     files: &'a super::Files,
     file: &'a Value,
-    name: &'a str,
+    name: &'q str,
     language: &str,
 ) -> Option<(&'a Value, &'a Value)> {
     // A diamond can expose the same declaration twice. Two distinct
@@ -66,7 +143,7 @@ pub(super) fn lookup<'a>(
     let mut pending = vec![(file, name)];
     let mut visited = BTreeSet::new();
     let mut found: Option<(&Value, &Value)> = None;
-    let mut remaining = 32;
+    let mut remaining = LIMIT;
     while let Some((file, name)) = pending.pop() {
         if !visited.insert((std::ptr::from_ref(file), name)) {
             continue;
@@ -96,6 +173,45 @@ pub(super) fn lookup<'a>(
             }
         }
         let path = nodes(file).find(|n| n["kind"] == "file")?["filePath"].as_str()?;
+        // The default export and a separate export list name a declaration or
+        // an import of this file.
+        let listed = if let Some(local) = file["renamed"][name].as_str() {
+            Some(local)
+        } else if let Some(local) = file["commonjs"][name].as_str() {
+            Some(local)
+        } else if name == "default" {
+            file["defaultExport"].as_str()
+        } else {
+            file["localExports"]
+                .as_array()
+                .is_some_and(|list| list.iter().any(|n| n == name))
+                .then_some(name)
+        };
+        if let Some(local) = listed {
+            let mut own = nodes(file)
+                .filter(|n| n["qualifiedName"] == local && n["kind"] != "import")
+                .peekable();
+            if own.peek().is_some() {
+                let node = unique(own)?;
+                if found.is_some_and(|(_, prev)| !std::ptr::eq(prev, node)) {
+                    return None;
+                }
+                found = Some((file, node));
+                continue;
+            }
+            let (import, binding) = unique(
+                nodes(file)
+                    .filter(|n| n["kind"] == "import")
+                    .filter_map(|n| Some((n, imported(n, local)?))),
+            )?;
+            let next = script_module(files, path, import["name"].as_str()?, language)?;
+            match binding {
+                Imported::Named(original) => pending.push((next, original)),
+                Imported::Default => pending.push((next, "default")),
+                Imported::Namespace => return None,
+            }
+            continue;
+        }
         let mut links = file["forwarded"]
             .as_array()
             .into_iter()
@@ -125,6 +241,30 @@ pub(super) fn lookup<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn commonjs_exports_name_local_declarations() {
+        let map = |source: &str| Value::from(commonjs(source));
+        assert_eq!(
+            map("module.exports = {\n  tool,\n  other: inner,\n  n: 1,\n};"),
+            json!({"tool":"tool","other":"inner"})
+        );
+        assert_eq!(
+            map("module.exports = function x() {};\nmodule.exports.a = b;\r\nexports.c = d"),
+            json!({"a":"b","c":"d"})
+        );
+        for source in [
+            "module.exports = { a };\nmodule.exports = { b };",
+            "module.exports = { a };\nObject.assign(module.exports, more);",
+            "module.exports = { a };\nmodule.exports[key] = b;",
+            "exports.a = make();",
+            "  exports.a = b;",
+        ] {
+            assert_eq!(map(source), json!({}), "{source}");
+        }
+        assert_eq!(map("exports.a = b;\nexports.a = c;"), json!({"a":null}));
+    }
+
     fn barrel(path: &str, source: &str, name: &str) -> Value {
         let mut file = json!({"nodes":[{"kind":"file","filePath":path}],"unresolvedReferences":[{"line":1,"referenceKind":"imports","referenceName":name}]});
         annotate_exports(&mut file, source);
@@ -154,7 +294,10 @@ mod tests {
         files.get_mut("root.ts").unwrap()["forwarded"] =
             json!([{"alias":"X","name":"X","module":"./b"}]);
         assert_eq!(resolve(&files), Some(json!("b.ts")));
-        files.insert("root.ts".into(), bridge("root.ts", vec!["./leaf"; 33]));
+        files.insert(
+            "root.ts".into(),
+            bridge("root.ts", vec!["./leaf"; LIMIT + 1]),
+        );
         assert!(resolve(&files).is_none());
     }
 

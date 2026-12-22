@@ -1,0 +1,84 @@
+HarmonyOS event bus and page routes.
+=== entry/src/main/ets/pages/Index.ets
+import emitter from '@ohos.events.emitter';
+import router from '@ohos.router';
+
+@Entry
+@Component
+struct Index {
+  @State count: number = 0;
+
+  addToCart() {
+    let cartId = new EventsId(7);
+    emitter.emit(cartId);
+  }
+
+  announce() {
+    emitter.emit(EventNames.ORDER);
+  }
+
+  openDetail() {
+    router.pushUrl({ url: 'pages/Detail' });
+  }
+
+  openMissing() {
+    router.pushUrl({ url: 'pages/Missing' });
+  }
+
+  subscribe() {
+    emitter.on({ eventId: 7 }, () => {
+      this.count += 1;
+    });
+  }
+
+  build() {
+    Column() {
+      Text('cart')
+    }
+  }
+}
+=== entry/src/main/ets/pages/Detail.ets
+import emitter from '@ohos.events.emitter';
+
+@Entry
+@Component
+struct Detail {
+  @State text: string = '';
+
+  listen() {
+    emitter.on(EventNames.ORDER, () => {
+      this.text = 'ordered';
+    });
+  }
+
+  elsewhere() {
+    // numeric ids do not cross files
+    emitter.on({ eventId: 7 }, () => {});
+  }
+
+  build() {
+    Column() {
+      Text(this.text)
+    }
+  }
+}
+=== edit entry/src/main/ets/pages/Detail.ets
+import emitter from '@ohos.events.emitter';
+
+@Entry
+@Component
+struct Detail {
+  @State text: string = '';
+
+  once() {
+    emitter.once(EventNames.ORDER, () => {
+      this.text = 'ordered';
+    });
+  }
+
+  build() {
+    Column() {
+      Text(this.text)
+    }
+  }
+}

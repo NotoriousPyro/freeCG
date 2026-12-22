@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! The pinned TypeScript grammar treats the array suffix in `as import("m").T[]`
 //! as element access with a missing identifier. Limit recovery to that
 //! shape and require matching trees under both native and WASM encodings.

@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! C# method calls: `Helper()` on an enclosing type and `Type.Method()` static calls.
 //!
 //! Sites carry no argument types, so an overloaded target stays unresolved

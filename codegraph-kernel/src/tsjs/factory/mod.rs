@@ -1,9 +1,17 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Syntax evidence only. The caller resolves the factory and its return type.
 use evidence::{Evidence, Finder};
+use shape::{declare, destructure, Decl, Shapes, Site};
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 mod evidence;
+mod shape;
 
 const MAX_NODES: usize = 250_000;
 const MAX_DEPTH: usize = 256;
@@ -36,6 +44,21 @@ struct Scope<'a> {
     // Local declarations mask outer bindings even before initialization.
     dynamic: HashMap<&'a str, (usize, Module<'a>, bool)>,
     bindings: HashMap<&'a str, Binding<'a>>,
+    names: HashMap<&'a str, Decl<'a>>,
+    // Enclosing class of `this`, and whether `this` is the class itself.
+    this: Option<(Node<'a>, bool)>,
+    function: usize,
+}
+
+/// Class that owns a member, from the ancestors of its body's children.
+fn owner<'a>(ancestors: &[(Node<'a>, usize)], member: Node<'a>) -> Option<(Node<'a>, bool)> {
+    let [.., (class, _), (body, _)] = ancestors else {
+        return None;
+    };
+    let is_static = member
+        .children(&mut member.walk())
+        .any(|c| c.kind() == "static");
+    (body.kind() == "class_body").then_some((*class, is_static))
 }
 
 fn lookup<'s, 'a>(
@@ -408,7 +431,10 @@ fn bind(scopes: &[Scope<'_>], mut scope: usize, factory: &Factory) -> Option<Evi
 }
 
 /// A site can have several rows when a variable is assigned more than once.
-/// The resolver must find the same class for each of them.
+/// The resolver must find the same class for each of them. A callee that
+/// starts with a bracket is a shape for the whole reference name. Line zero
+/// holds the text of a file-level interface or alias, or the first and last
+/// line of a namespace.
 pub(super) fn factories<'a>(
     root: Node<'a>,
     source: &'a str,
@@ -425,6 +451,12 @@ pub(super) fn factories<'a>(
     let mut calls = Vec::new();
     let mut writes = Vec::new();
     let mut local_types = HashSet::new();
+    let mut nested_types = HashSet::new();
+    let mut targets = Vec::new();
+    let mut types = Vec::new();
+    let mut spaces = Vec::new();
+    let mut returns: HashMap<usize, Vec<(usize, Option<Node>)>> = HashMap::new();
+    let mut fields = HashMap::new();
     // Retain only the active ancestor chain. A wide block needs no
     // pending sibling buffer, and declarators can read their parent directly.
     let mut cursor = root.walk();
@@ -463,7 +495,17 @@ pub(super) fn factories<'a>(
                 mask(&mut scopes[scope], name, source);
                 if scope != 0 && !function {
                     local_types.insert(&source[name.byte_range()]);
+                    nested_types.insert(&source[name.byte_range()]);
+                    if let Some(&(block, _)) = ancestors.last() {
+                        shape::type_uses(block, name, Some(node), source, &mut targets);
+                    }
                 }
+                let decl = match kind {
+                    "enum_declaration" => Decl::Other,
+                    "class_declaration" | "abstract_class_declaration" => Decl::Class(node),
+                    _ => Decl::Function(node),
+                };
+                declare(&mut scopes[scope], &source[name.byte_range()], decl);
                 if scope != 0
                     && kind == "function_declaration"
                     && node.child_by_field_name("return_type").is_some()
@@ -492,6 +534,8 @@ pub(super) fn factories<'a>(
                     | "catch_clause"
                     | "class"
                     | "class_static_block"
+                    | "public_field_definition"
+                    | "field_definition"
             )
         {
             let index = scopes.len();
@@ -500,17 +544,42 @@ pub(super) fn factories<'a>(
             } else {
                 scopes[scope].var_scope
             };
+            let this = match kind {
+                "method_definition" | "public_field_definition" | "field_definition" => owner(&ancestors, node),
+                "arrow_function" => scopes[scope].this,
+                _ if function => None,
+                "class_static_block" => None,
+                _ => scopes[scope].this,
+            };
             scopes.push(Scope {
                 parent: Some(scope),
                 var_scope,
+                this,
+                function: if function {
+                    node.id()
+                } else {
+                    scopes[scope].function
+                },
                 ..Scope::default()
             });
             scope = index;
+            if matches!(kind, "public_field_definition" | "field_definition") {
+                fields.insert(node.id(), scope);
+            }
+            if function {
+                let list = returns.entry(node.id()).or_default();
+                if let Some(body) = node.child_by_field_name("body") {
+                    if body.kind() != "statement_block" {
+                        list.push((scope, Some(body)));
+                    }
+                }
+            }
             if matches!(kind, "function_expression" | "generator_function" | "class") {
                 if let Some(name) = node.child_by_field_name("name") {
                     mask(&mut scopes[scope], name, source);
                     if kind == "class" {
                         local_types.insert(&source[name.byte_range()]);
+                        nested_types.insert(&source[name.byte_range()]);
                     }
                 }
             }
@@ -520,9 +589,12 @@ pub(super) fn factories<'a>(
                     if function {
                         if field == "parameter" {
                             mark_parameter(&mut scopes[scope], pattern, source);
+                            destructure(&mut scopes[scope], pattern, pattern, source);
                         } else {
                             for arg in pattern.named_children(&mut pattern.walk()) {
                                 mark_parameter(&mut scopes[scope], arg, source);
+                                let name = arg.child_by_field_name("pattern").unwrap_or(arg);
+                                destructure(&mut scopes[scope], arg, name, source);
                             }
                         }
                     }
@@ -546,6 +618,7 @@ pub(super) fn factories<'a>(
                 let var = parent.kind() == "variable_declaration";
                 let target = if var { scopes[scope].var_scope } else { scope };
                 if let Some(pattern) = node.child_by_field_name("name") {
+                    destructure(&mut scopes[target], node, pattern, source);
                     if pattern.kind() == "identifier" {
                         if let Some(name) = source.get(pattern.byte_range()) {
                             let map = if scope == 0 && !map_import {
@@ -618,9 +691,9 @@ pub(super) fn factories<'a>(
                             .children(&mut node.walk())
                             .any(|child| child.kind() == "await")
                     {
-                        scopes[target]
-                            .bindings
-                            .insert(&source[left.byte_range()], Binding::Element(node));
+                        let name = &source[left.byte_range()];
+                        scopes[target].bindings.insert(name, Binding::Element(node));
+                        declare(&mut scopes[target], name, Decl::Element(node));
                     }
                 } else if let Some(left) = node.child_by_field_name("left") {
                     evidence::record(&mut writes, scope, left, None, source);
@@ -643,11 +716,71 @@ pub(super) fn factories<'a>(
                 }
             }
             "type_parameter" | "type_alias_declaration" | "interface_declaration" => {
-                if let Some(name) = node.child_by_field_name("name") {
-                    local_types.insert(&source[name.byte_range()]);
+                if let Some(name_node) = node.child_by_field_name("name") {
+                    let name = &source[name_node.byte_range()];
+                    local_types.insert(name);
+                    let parameter = kind == "type_parameter";
+                    if parameter || scope != 0 {
+                        nested_types.insert(name);
+                        let depth = if parameter { 2 } else { 1 };
+                        if let Some(&(owner, _)) = ancestors.iter().nth_back(depth - 1) {
+                            let target = (!parameter).then_some(node);
+                            shape::type_uses(owner, name_node, target, source, &mut targets);
+                        }
+                    } else {
+                        types.extend(shape::written_type(node, source));
+                    }
                 }
             }
-            "call_expression" => {
+            "nested_type_identifier" => {
+                if let (Some(module), Some(name)) = (
+                    node.child_by_field_name("module"),
+                    node.child_by_field_name("name"),
+                ) {
+                    if module.kind() == "identifier" {
+                        targets.push(Site::Qualified(name, module));
+                    }
+                }
+            }
+            // Functions of a namespace are nodes without its name.
+            "internal_module" | "module" if scope == 0 => {
+                if let Some(name) = node.child_by_field_name("name") {
+                    let (start, end) = (node.start_position().row, node.end_position().row);
+                    let name = &source[name.byte_range()];
+                    spaces.push((name, start as u32 + 1, end as u32 + 1));
+                }
+            }
+            "infer_type" => {
+                let condition = ancestors.iter().rev();
+                if let (Some(name), Some(&(owner, _))) = (
+                    node.named_child(0),
+                    condition.clone().find(|(n, _)| n.kind() == "conditional_type"),
+                ) {
+                    nested_types.insert(&source[name.byte_range()]);
+                    shape::type_uses(owner, name, None, source, &mut targets);
+                }
+            }
+            "return_statement" => {
+                if let Some(list) = returns.get_mut(&scopes[scope].function) {
+                    list.push((scope, node.named_child(0)));
+                }
+            }
+            "call_expression" | "new_expression" => {
+                if let Some(function) = node.child_by_field_name("function") {
+                    targets.push(Site::Call(scope, node, function));
+                }
+                if let Some(class) = node.child_by_field_name("constructor") {
+                    if class.kind() == "identifier" {
+                        targets.push(Site::Call(scope, node, class));
+                    }
+                }
+                if let Some(list) = node.child_by_field_name("arguments") {
+                    for argument in list.named_children(&mut list.walk()) {
+                        if matches!(argument.kind(), "identifier" | "member_expression") {
+                            targets.push(Site::Argument(scope, argument));
+                        }
+                    }
+                }
                 // x.run().then(...) still calls x.run directly. Never
                 // attribute the outer .then call to x.
                 let function = callee(node, true);
@@ -697,6 +830,7 @@ pub(super) fn factories<'a>(
     if let Some(scan) = collections {
         *collection_calls = scan.finish(source);
     }
+    let mut shapes = Shapes::new(source, &scopes, &writes, returns, fields, nested_types);
     let mut finder = Finder::new(root, source, &scopes, writes, local_types);
     // A site with several assignments needs one row for each of them.
     let mut declared = Vec::new();
@@ -802,6 +936,34 @@ pub(super) fn factories<'a>(
         })
         .collect();
     sites.append(&mut declared);
+    for (name, text) in types {
+        let Some(rest) = budget.checked_sub(name.len() + text.len()) else {
+            break;
+        };
+        budget = rest;
+        sites.push((0, 0, name.to_owned(), text, false, None, None));
+    }
+    sites.extend(spaces.into_iter().map(|(name, start, end)| {
+        (0, start, name.to_owned(), String::new(), false, None, Some(end))
+    }));
+    let mut previous = (usize::MAX, 0usize, 0u32);
+    targets.sort_by_key(|site| site.node().start_byte());
+    for site in targets {
+        let Some((name, shape)) = shapes.site(&site) else {
+            continue;
+        };
+        let (pos, byte) = (site.node().start_position(), site.node().start_byte());
+        if previous.0 != pos.row || previous.1 > byte {
+            previous = (pos.row, byte - pos.column, 0);
+        }
+        let column = previous.2 + crate::textutil::utf16_len(&source[previous.1..byte]) as u32;
+        previous = (pos.row, byte, column);
+        let Some(rest) = budget.checked_sub(name.len() + shape.len()) else {
+            break;
+        };
+        budget = rest;
+        sites.push((pos.row as u32 + 1, column, name, shape, false, None, None));
+    }
     sites
 }
 
@@ -821,6 +983,13 @@ fn row_of(row: usize, column: u32, name: &str, found: Evidence) -> crate::Factor
 mod tests {
     use super::*;
 
+    /// Rows for receivers, without shapes and type texts.
+    fn receivers(rows: Vec<crate::FactorySite>) -> Vec<crate::FactorySite> {
+        rows.into_iter()
+            .filter(|site| site.0 != 0 && !site.3.starts_with('['))
+            .collect()
+    }
+
     fn collect(language: &str, source: &str) -> Vec<(u32, u32, String, String, bool)> {
         let mut parser = tree_sitter::Parser::new();
         parser
@@ -832,7 +1001,8 @@ mod tests {
             "{}",
             tree.root_node().to_sexp()
         );
-        factories(tree.root_node(), source, &mut Vec::new(), &mut Vec::new())
+        let rows = factories(tree.root_node(), source, &mut Vec::new(), &mut Vec::new());
+        receivers(rows)
             .into_iter()
             .map(|(l, c, r, f, a, _, _)| (l, c, r, f, a))
             .collect()
@@ -915,7 +1085,12 @@ mod tests {
         let tree = parser.parse(&source, None).unwrap();
         assert!(!tree.root_node().has_error());
         let mut parameters = Vec::new();
-        let hits = factories(tree.root_node(), &source, &mut parameters, &mut Vec::new());
+        let hits = receivers(factories(
+            tree.root_node(),
+            &source,
+            &mut parameters,
+            &mut Vec::new(),
+        ));
         assert_eq!(parameters.len(), 1000);
         assert_eq!(hits.len(), 2000);
         assert!(hits
@@ -998,7 +1173,8 @@ mod tests {
             .set_language(&crate::langs::grammar_for("typescript").unwrap())
             .unwrap();
         let tree = parser.parse(source, None).unwrap();
-        let hits = factories(tree.root_node(), source, &mut Vec::new(), &mut Vec::new());
+        let rows = factories(tree.root_node(), source, &mut Vec::new(), &mut Vec::new());
+        let hits = receivers(rows);
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].5.as_deref(), Some("./store"));
     }

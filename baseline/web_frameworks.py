@@ -1,3 +1,9 @@
+# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 """Compare JavaScript framework graphs with the reference through an edit and a rollback.
 
 python baseline/web_frameworks.py --reference DIST/bin/codegraph.js [--only vue] [--show]
@@ -111,7 +117,7 @@ REASONS = [
     ("a route links to its own component", "reference_only native_only", r"^react\|references src/\w+.tsx:\d+ route /(about|session)"),
     ("TypeScript decorator imports", "reference_only", r"decorates src/other/http.ts:4 method load"),
     ("the name alone does not prove a link", "reference_only",
-     r"route /missing|route DELETE /:id -> src/files/remove|function drop -> |src/web/visit.ts:1 .* constant router|decorators.ts:1 function Get|(setValues|setTitle) -> .* component Chart"),
+     r"route /missing|route DELETE /:id -> src/files/remove|function drop -> |src/web/visit.ts:1 .* constant router|decorators.ts:1 function Get|(setValues|setTitle) -> .* component Chart|-> src/widgets/Nowhere.ts:1 class Nowhere"),
     ("another package owns this router or decorator", "reference_only", r"src/web/visit.ts:3 route|src/other/http.ts:3 route"),
     ("the file has no route handler or page", "reference_only",
      r"route /helpers|route /names|route /api/users/helpers|logging.py:1 function logging|^vue\|node app/middleware/auth.ts:1 function auth"),
@@ -122,10 +128,14 @@ REASONS = [
     ("a default-exported router is the handler", "native_only", r"^express\|references src/app.ts:8 route USE /users"),
     # Native work that is not part of framework routes.
     ("not wired: RouterModule prefix", "reference_only native_only", r"^nestjs\|(node|references) src/users/users.controller.ts:\d+ route"),
-    ("synthesizers", "reference_only",
-     r" (jsx-render|vue-handler|sveltekit-load|fabric-native-impl|expo-cross-platform|rn-cross-platform) $"),
     ("TypeScript default and namespace imports", "reference_only",
      r"\|imports \S+\.tsx?:1 file \S+ -> \S+ file \S+ .* import 0.9$|users.ts:1 file users.ts -> .* function record|references src/router.tsx:1 file router.tsx"),
+    ("a default import names its declaration, not only its file", "native_only",
+     r"^react\|(imports|references) src/(App|router).tsx:1 file \S+ -> src/views/About.tsx:\d+ function About|"
+     r"^express\|imports src/app.ts:1 file app.ts -> src/routes/users.ts:\d+ constant router"),
+    ("a namespace call has another label", "native_only", r"^express\|calls src/routes/users.ts:1 file users.ts -> .* function record"),
+    ("a call on a declared field reaches its class", "reference_only native_only",
+     r"^nestjs\|calls src/users/users.controller.ts:\d+ method (findAll|create) -> src/users/users\.(controller|service)\.ts:\d+ method \1 "),
     ("Swift calls inside a trailing closure", "reference_only", r"definition -> .* method run"),
     ("Kotlin and Objective-C import nodes", "reference_only", r"\|imports \S+\.(kt|mm?):1 file .* qualified-name 0.95$"),
 ]

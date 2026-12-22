@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Native modules and views that JavaScript reaches by name: the React Native
 //! bridge, TurboModules, Expo modules and Fabric or legacy view managers.
 use super::{id, node, Place, Text};

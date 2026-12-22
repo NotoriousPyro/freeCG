@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! `explore`: the source that answers a question, in one call. Ported from
 //! handleExplore of src/mcp/tools.ts. The stages follow the reference, so that
 //! an equal graph gives equal text.

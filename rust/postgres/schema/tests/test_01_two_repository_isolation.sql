@@ -1,3 +1,9 @@
+-- Copyright 2026 NotoriousPyro
+--
+-- Use of this source code is governed by an MIT-style
+-- license that can be found in the LICENSE file or at
+-- https://opensource.org/licenses/MIT.
+
 -- Goal 07 test: two-repository isolation. Two repositories in one database
 -- must never see each other's rows, and a cross-repository foreign key must
 -- be impossible. Run with:

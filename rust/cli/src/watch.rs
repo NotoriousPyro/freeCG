@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Tells whether a checkout can have changed since the last scan.
 //!
 //! Windows only, where a scan is slow. Elsewhere Git and stat calls are cheap,

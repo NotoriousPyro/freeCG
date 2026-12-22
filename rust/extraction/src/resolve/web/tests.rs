@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 use super::super::resolve;
 use super::*;
 use crate::local::Extractor;
@@ -36,6 +42,8 @@ fn links(sources: &[(&str, &str)], from: &str) -> Vec<String> {
     resolve(&files)
         .edges
         .iter()
+        // Rendering edges are tested with the other synthesizers.
+        .filter(|e| e["metadata"]["synthesizedBy"].is_null())
         .filter(|e| e["kind"] != "imports" && place(&e["source"]).1 == from)
         .map(|e| {
             let (file, name) = place(&e["target"]);

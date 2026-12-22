@@ -1,3 +1,9 @@
+# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 """Replay committed and dirty multilingual modules, including overlay rollback."""
 import argparse, ast, json, shutil, tempfile
 from pathlib import Path

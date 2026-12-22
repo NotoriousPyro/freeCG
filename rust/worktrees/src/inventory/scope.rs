@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! The reference's default index scope (src/extraction/index.ts,
 //! `buildDefaultIgnore`): built-in patterns, then the root `.gitignore`.
 //! These apply to tracked files too. Committing a dependency directory does

@@ -1,3 +1,9 @@
+-- Copyright 2026 NotoriousPyro
+--
+-- Use of this source code is governed by an MIT-style
+-- license that can be found in the LICENSE file or at
+-- https://opensource.org/licenses/MIT.
+
 -- Goal 07 test: atomic compare-and-swap publication and publication rollback.
 -- Run with:
 --   psql -v ON_ERROR_STOP=1 -f 001_initial_schema.sql \

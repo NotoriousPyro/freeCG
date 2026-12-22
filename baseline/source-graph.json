@@ -10,27 +10,38 @@
   },
   "edges": {
     "expected": 19712,
-    "missing": 1586,
-    "extra": 0
+    "missing": 2594,
+    "extra": 655
   },
   "edge_sha256": {
     "reference": "341f46163cfc70ceb82430eb443803067b95a8ecd763611f9f06b39196323c6c",
-    "native": "40e8c834b70e90dc83a8de0466cb53ca1a6d74b2c10b1ed18108ed100f54e4e1"
+    "native": "76a3fa764d2791b5097081c17be4bda6f9d9b7f3a4e96af8f2d3e4f80bfdf445"
   },
   "missing_by_kind": {
     "imports": 111,
-    "calls": 1475
+    "calls": 2477,
+    "references": 6
   },
-  "extra_by_kind": {},
+  "extra_by_kind": {
+    "imports": 30,
+    "references": 322,
+    "calls": 303
+  },
   "missing_by_strategy": {
     "calls/None": 6,
-    "calls/exact-match": 282,
+    "calls/exact-match": 1284,
     "calls/fuzzy": 39,
     "calls/import": 4,
     "calls/instance-method": 1144,
-    "imports/exact-match": 111
+    "imports/exact-match": 111,
+    "references/exact-match": 6
   },
-  "extra_by_strategy": {},
+  "extra_by_strategy": {
+    "calls/exact-match": 5,
+    "calls/instance-method": 298,
+    "imports/import": 30,
+    "references/import": 322
+  },
   "missing_methods": {
     "confidence": {
       "0.65": 57,
@@ -214,6 +225,17 @@
         "refName": "success"
       }
     },
+    "references/exact-match": {
+      "source": "src/bin/codegraph.ts",
+      "target": "src/extraction/index.ts",
+      "line": 481,
+      "column": 11,
+      "metadata": {
+        "confidence": 0.9,
+        "resolvedBy": "exact-match",
+        "refName": "IndexResult"
+      }
+    },
     "calls/import": {
       "source": "src/installer/index.ts",
       "target": "src/installer/targets/registry.ts",
@@ -237,5 +259,50 @@
       }
     }
   },
-  "extra_examples": {}
+  "extra_examples": {
+    "calls/instance-method": {
+      "source": "src/setup/engineer.ts",
+      "target": "src/registry/registry-store.ts",
+      "line": 134,
+      "column": 10,
+      "metadata": {
+        "confidence": 0.9,
+        "resolvedBy": "instance-method",
+        "refName": "store.close"
+      }
+    },
+    "references/import": {
+      "source": "src/extraction/tree-sitter.ts",
+      "target": "src/web-tree-sitter.d.ts",
+      "line": 1325,
+      "column": 10,
+      "metadata": {
+        "confidence": 0.9,
+        "resolvedBy": "import",
+        "refName": "SyntaxNode"
+      }
+    },
+    "imports/import": {
+      "source": "src/extraction/tree-sitter.ts",
+      "target": "src/web-tree-sitter.d.ts",
+      "line": 15,
+      "column": 17,
+      "metadata": {
+        "confidence": 0.9,
+        "resolvedBy": "import",
+        "refName": "SyntaxNode"
+      }
+    },
+    "calls/exact-match": {
+      "source": "src/bin/codegraph.ts",
+      "target": "src/db/spanner-config.ts",
+      "line": 1062,
+      "column": 19,
+      "metadata": {
+        "confidence": 0.9,
+        "resolvedBy": "exact-match",
+        "refName": "envSp"
+      }
+    }
+  }
 }

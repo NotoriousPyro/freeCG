@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 use super::*;
 use rusqlite::OpenFlags;
 
@@ -237,8 +243,8 @@ fn build(
     }
     let scope = match extractor {
         Extractor::Native => freecg_contracts::NATIVE_SCOPE,
-        Extractor::Recovering => "local-recovery-source-v40",
-        Extractor::Local { .. } => "local-reference-source-v40",
+        Extractor::Recovering => "local-recovery-source-v42",
+        Extractor::Local { .. } => "local-reference-source-v42",
     };
     tx.execute("INSERT INTO project_metadata(key,value,updated_at) VALUES ('freecg_commit',?,0),('freecg_scope',?,0)",params![git.head,scope]).map_err(storage)?;
     check(cancel)?;

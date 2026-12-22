@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 // Explain a call whose compiler signature is not declared where the reference
 // edge points. Static only: reads the program it is given and writes nothing.
 //

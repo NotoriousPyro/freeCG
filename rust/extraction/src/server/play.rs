@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Play `conf/routes`. Scala nodes carry no package, so record it per file.
 use super::{re, Found, Source, Spec};
 use serde_json::json;

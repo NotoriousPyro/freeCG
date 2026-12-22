@@ -1,3 +1,9 @@
+# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 """Install a release archive into a clean directory and use it.
 
 python rust/smoke.py ARCHIVE REPOSITORY

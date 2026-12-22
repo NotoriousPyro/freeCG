@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Rails names its files after its constants, so paths prove the target.
 use super::{is_type, nodes, text, unique, Context, Found};
 use serde_json::Value;

@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Project decoded files and their resolved references into one immutable view.
 use crate::{check, storage};
 use freecg_contracts::{Direction, Edge, Error, Id, Node, Reader, Result, View};
@@ -77,22 +83,31 @@ fn project_node(stmt: &mut Statement<'_>, raw: &Value) -> Result<Option<Node>> {
 }
 
 fn metadata(value: &Value) -> Option<String> {
-    // Match JSON.stringify order, including callback and promoted edge fields.
-    let keys: &[&str] = match value["synthesizedBy"].as_str() {
-        Some("nix-option-path") => &["synthesizedBy", "optionPath", "registeredAt"],
-        Some("pascal-form") => &["synthesizedBy", "registeredAt"],
-        Some("erlang-behaviour" | "arkui-state") => &["synthesizedBy", "via", "registeredAt"],
-        Some("goframe-route") => &["synthesizedBy", "route", "requestType", "registeredAt"],
-        _ => &["confidence", "resolvedBy", "refName", "refKind", "fnRef"],
-    };
+    // Match JSON.stringify order. One sequence fits every synthesizer of the reference.
+    const SYNTHESIZED: &[&str] = &[
+        "synthesizedBy",
+        "event",
+        "via",
+        "field",
+        "optionPath",
+        "route",
+        "requestType",
+        "viaSuffix",
+        "componentName",
+        "registeredAt",
+    ];
+    const RESOLVED: &[&str] = &["confidence", "resolvedBy", "refName", "refKind", "fnRef"];
     if let Some(map) = value.as_object() {
-        if (keys.len().min(3)..=keys.len()).contains(&map.len())
-            && keys[..map.len()].iter().all(|k| map.contains_key(*k))
-        {
-            let fields = keys[..map.len()]
-                .iter()
-                .map(|k| format!(r#""{k}":{}"#, map[*k]))
-                .collect::<Vec<_>>();
+        let order = if map.contains_key("synthesizedBy") {
+            SYNTHESIZED
+        } else {
+            RESOLVED
+        };
+        let fields: Vec<_> = order
+            .iter()
+            .filter_map(|k| Some(format!(r#""{k}":{}"#, map.get(*k)?)))
+            .collect();
+        if !fields.is_empty() && fields.len() == map.len() {
             return Some(format!("{{{}}}", fields.join(",")));
         }
     }

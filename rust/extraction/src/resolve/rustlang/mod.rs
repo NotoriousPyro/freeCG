@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Rust paths, types and method calls, resolved the way rustc scopes them.
 //!
 //! `facts` reads each file once and stores scopes, declarations and typed

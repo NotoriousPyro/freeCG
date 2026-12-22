@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Share one Policy across the server. Construct principals only from verified
 //! server identities. Use canonical repository IDs, never client path prefixes.
 //! Hold a Connection until disconnect. Check every batch and cached response

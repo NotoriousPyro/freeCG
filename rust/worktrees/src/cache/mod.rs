@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Immutable, first-writer-wins baselines. The host supplies an existing private
 //! local directory outside all repositories, with no untrusted concurrent changes.
 //! Only cooperating writers may manage this namespace. Published directories

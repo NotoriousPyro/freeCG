@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 "use strict";
 // Local migration bridge. Read source bytes only from stdin, never from the
 // working tree. Match the TypeScript WASM oracle even when a kernel is present.
