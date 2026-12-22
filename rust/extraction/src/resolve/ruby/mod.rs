@@ -745,12 +745,12 @@ impl<'a> Index<'a> {
     }
 
     /// A call without a receiver in this scope.
-    fn bare(&self, (file, at): Id, single: bool, name: &str) -> Found<'a> {
+    fn bare(&self, (file, at): Id, single: bool, name: &str, inside: bool) -> Found<'a> {
         let own = &self.files[file];
         let mut missing = true;
         if let Some(module) = own.names[at].as_deref() {
             let mut found = self.method(module, name, single, 0);
-            if single && own.facts["scopes"][at]["k"] == "block" {
+            if single && (inside || own.facts["scopes"][at]["k"] == "block") {
                 // A test block such as `describe` runs its inner blocks in an instance.
                 found = match (self.method(module, name, false, 0), found) {
                     (Found::Missing, found) | (found, Found::Missing) => found,
@@ -962,7 +962,7 @@ impl<'a> Index<'a> {
                 let object = me(scope.1, &row[2]);
                 match (
                     text(&row[3]),
-                    self.bare(scope, row[2] == true, text(&row[3])),
+                    self.bare(scope, row[2] == true, text(&row[3]), row[4] == true),
                 ) {
                     ("new", Found::Missing | Found::Open) => match object {
                         Ty::Module(name) => Ty::Instance(name),
@@ -1112,7 +1112,7 @@ impl<'a> Index<'a> {
             "B" | "M" => {
                 let name = text(if row[0] == "B" { &row[3] } else { &row[2] });
                 let found = if row[0] == "B" {
-                    self.bare((file, number(&row[1])), row[2] == true, name)
+                    self.bare((file, number(&row[1])), row[2] == true, name, row[4] == true)
                 } else {
                     self.method_of(&self.ty((file, number(&row[1]))), name)
                 };

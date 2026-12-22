@@ -37,6 +37,8 @@ struct Facts<'s> {
     /// `class << self`, or after `module_function`.
     own: bool,
     function: bool,
+    /// In a block of a class body, which can run in an instance, as `before` does.
+    inside: bool,
     method: Option<String>,
     env: Env,
     depth: usize,
@@ -59,6 +61,7 @@ pub(crate) fn annotate(file: &mut Value, src: &str) {
         single: false,
         own: false,
         function: false,
+        inside: false,
         method: None,
         env: Env::new(),
         depth: 0,
@@ -205,6 +208,7 @@ impl<'s> Facts<'s> {
         place: Option<Place>,
     ) {
         let before = (self.scope, self.single, self.own, self.function, self.owner);
+        let inside = std::mem::take(&mut self.inside);
         let env = std::mem::take(&mut self.env);
         let method = self.method.take();
         (self.scope, self.single, self.own, self.function) = (index, single, own, false);
@@ -213,6 +217,7 @@ impl<'s> Facts<'s> {
             self.body(body);
         }
         (self.scope, self.single, self.own, self.function, self.owner) = before;
+        self.inside = inside;
         self.env = env;
         self.method = method;
     }
@@ -265,6 +270,7 @@ impl<'s> Facts<'s> {
         let single = self.static_method(object) || object.is_some() && !foreign;
         let place = self.t.position(node);
         let before = (self.single, self.function, self.depth, self.owner, self.own);
+        let inside = std::mem::take(&mut self.inside);
         let env = std::mem::take(&mut self.env);
         let returns = std::mem::take(&mut self.returns);
         let method = self.method.replace(name.to_owned());
@@ -290,6 +296,7 @@ impl<'s> Facts<'s> {
         }
         self.scope = scope;
         (self.single, self.function, self.depth, self.owner, self.own) = before;
+        self.inside = inside;
         self.env = env;
         self.method = method;
         if !foreign {
@@ -396,6 +403,9 @@ impl<'s> Facts<'s> {
                     "iv"
                 };
                 push(&mut self.scopes[self.scope][list], name, row.into());
+                if self.inside && list == "siv" {
+                    push(&mut self.scopes[self.scope]["iv"], name, row.into());
+                }
             }
             "constant" => {
                 let place = self.t.position(target);
@@ -404,6 +414,15 @@ impl<'s> Facts<'s> {
             "left_assignment_list" | "destructured_left_assignment" => {
                 for part in children(target) {
                     self.assign(part, 0);
+                }
+            }
+            "element_reference" => {
+                let rows: Vec<_> = children(target)
+                    .into_iter()
+                    .map(|n| self.visit(n))
+                    .collect();
+                if let Some(&object) = rows.first() {
+                    self.operation(target, object, "[]=");
                 }
             }
             "call" if target.child_by_field_name("receiver").is_some() => {
@@ -435,6 +454,18 @@ impl<'s> Facts<'s> {
                 self.visit(target);
             }
         }
+    }
+
+    /// Report an operator that a class of the project can define.
+    fn operation(&mut self, node: Node<'_>, object: usize, name: &'s str) -> usize {
+        if object <= NIL {
+            return 0;
+        }
+        let row = self.t.add(json!(["M", object, name]));
+        if !matches!(self.t.rows[object][0].as_str(), Some("K" | "A")) {
+            self.t.mark(node, "calls", name, row);
+        }
+        row
     }
 
     fn constant(&mut self, name: &str, row: usize, (line, column): Place) {
@@ -553,7 +584,9 @@ impl<'s> Facts<'s> {
     }
 
     fn block(&mut self, node: Node<'_>, known: &[usize]) -> usize {
-        self.repeated(node, |facts| {
+        let inside = self.inside || !self.function && self.single;
+        let inside = std::mem::replace(&mut self.inside, inside);
+        let row = self.repeated(node, |facts| {
             let parameters = node.child_by_field_name("parameters");
             // Parameters hide variables outside.
             let hidden: Vec<_> = parameters
@@ -582,6 +615,17 @@ impl<'s> Facts<'s> {
                 };
             }
             row
+        });
+        self.inside = inside;
+        row
+    }
+
+    /// Row of a call without a receiver.
+    fn bare(&mut self, name: &str) -> usize {
+        self.t.add(if self.inside {
+            json!(["B", self.scope, self.single, name, true])
+        } else {
+            json!(["B", self.scope, self.single, name])
         })
     }
 
@@ -626,7 +670,7 @@ impl<'s> Facts<'s> {
             }
         }
         let mut row = match object {
-            None => self.t.add(json!(["B", self.scope, self.single, name])),
+            None => self.bare(name),
             Some(0 | NIL) => 0,
             Some(object) => self.t.add(json!(["M", object, name])),
         };
@@ -862,12 +906,12 @@ impl<'s> Facts<'s> {
                 if name == "module_function" && !self.function {
                     self.scopes[self.scope]["both"] = true.into();
                 }
-                let row = self.t.add(json!(["B", self.scope, self.single, name]));
+                let row = self.bare(name);
                 self.t.fill(site, row);
                 row
             }
             "instance_variable" | "class_variable" => {
-                let single = self.single && node.kind() == "instance_variable";
+                let single = self.single && node.kind() == "instance_variable" && !self.inside;
                 self.t
                     .add(json!(["I", self.scope, single, self.t.text(node)]))
             }
@@ -888,7 +932,23 @@ impl<'s> Facts<'s> {
                 let row = self.visit(right);
                 if left.kind() == "left_assignment_list" && right.kind() == "right_assignment_list"
                 {
-                    children(left).into_iter().for_each(|n| self.assign(n, 0));
+                    let (left, right) = (children(left), children(right));
+                    let plain = left.len() == right.len()
+                        && left.iter().all(|n| n.kind() != "rest_assignment")
+                        && right.iter().all(|n| n.kind() != "splat_argument");
+                    // The values are visited already, and give the same rows again.
+                    let rows: Vec<_> = right
+                        .iter()
+                        .map(|n| match n.kind() {
+                            "identifier" | "constant" | "instance_variable" if plain => {
+                                self.visit(*n)
+                            }
+                            _ => 0,
+                        })
+                        .collect();
+                    for (at, target) in left.into_iter().enumerate() {
+                        self.assign(target, rows.get(at).copied().unwrap_or(0));
+                    }
                     return 0;
                 }
                 if left.kind() == "constant" && self.t.rows[row][0] == "mod" {
@@ -1072,8 +1132,23 @@ impl<'s> Facts<'s> {
                     }
                     _ => {
                         self.visit(right);
-                        0
+                        self.operation(node, first, operator)
                     }
+                }
+            }
+            "unary" => {
+                let row = node
+                    .child_by_field_name("operand")
+                    .map_or(0, |n| self.visit(n));
+                match node
+                    .child_by_field_name("operator")
+                    .map_or("", |n| self.text(n))
+                {
+                    "!" | "not" => self.operation(node, row, "!"),
+                    "-" => self.operation(node, row, "-@"),
+                    "+" => self.operation(node, row, "+@"),
+                    "~" => self.operation(node, row, "~"),
+                    _ => 0,
                 }
             }
             "array" => {
@@ -1084,8 +1159,8 @@ impl<'s> Facts<'s> {
             "element_reference" => {
                 let rows: Vec<_> = children(node).into_iter().map(|n| self.visit(n)).collect();
                 match rows[..] {
-                    [first, ..] if first > NIL => self.t.add(json!(["M", first, "[]"])),
-                    _ => 0,
+                    [first, ..] => self.operation(node, first, "[]"),
+                    [] => 0,
                 }
             }
             "string" | "integer" | "float" | "simple_symbol" | "delimited_symbol" | "regex"

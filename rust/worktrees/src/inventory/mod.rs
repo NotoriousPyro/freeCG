@@ -258,7 +258,7 @@ pub fn language(path: &str) -> Option<&'static str> {
         "dart" => Some("dart"),
         "scala" | "sc" => Some("scala"),
         "php" | "module" | "install" | "theme" | "inc" => Some("php"),
-        "rb" | "rake" => Some("ruby"),
+        "rb" | "rake" | "ru" | "gemspec" | "thor" => Some("ruby"),
         "r" => Some("r"),
         "lua" => Some("lua"),
         "yaml" | "yml" => Some("yaml"),
