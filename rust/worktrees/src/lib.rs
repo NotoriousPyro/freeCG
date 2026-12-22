@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Goal 05: read-only Git discovery and identity for worktrees.
 //!
 //! Discovery reads the on-disk layout. The optional inventory scan uses Git

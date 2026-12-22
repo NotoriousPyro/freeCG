@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Drives `freecg mcp` over stdio through an edit, a merge conflict, a linked
 //! worktree and malformed input.
 use serde_json::{json, Value};

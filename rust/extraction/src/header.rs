@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Match the reference's source-sensitive .h selection on the first 8192 UTF-16 units.
 use regex::Regex;
 use std::sync::LazyLock;

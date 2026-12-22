@@ -1,3 +1,9 @@
+-- Copyright 2026 NotoriousPyro
+--
+-- Use of this source code is governed by an MIT-style
+-- license that can be found in the LICENSE file or at
+-- https://opensource.org/licenses/MIT.
+
 -- Shared assertion helpers for the Goal 07 SQL tests. Loaded by each test
 -- script before its assertions. Tests are expected to run inside a
 -- transaction that is rolled back at the end, so they leave no data behind.

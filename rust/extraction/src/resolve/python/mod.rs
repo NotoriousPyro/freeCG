@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Python calls to same-file declarations and explicit `from` imports.
 //!
 //! The reference resolver never marks Python nodes as exported, so its import

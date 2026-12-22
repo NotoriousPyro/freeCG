@@ -1,4 +1,10 @@
-﻿"""Compare ordered, site-sensitive traversal output before calculating savings."""
+﻿# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
+"""Compare ordered, site-sensitive traversal output before calculating savings."""
 import json, math, mmap, os, shutil, sqlite3, statistics as st, subprocess as sp, sys, tempfile
 from pathlib import Path
 sys.path.insert(0,"node_modules/.baseline")

@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Resolve decoded references against one repository-relative, slash-separated snapshot.
 //! Results are deltas: keep extraction edges separately. Sites retain decoder order
 //! within each file, including repeated calls to the same target.

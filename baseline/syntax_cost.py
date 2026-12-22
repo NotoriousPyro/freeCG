@@ -1,3 +1,9 @@
+# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 """Windows paired extraction probe. Build syntax_cost in release mode first."""
 import argparse, hashlib, io, json, statistics, subprocess, sys, zipfile
 from pathlib import Path

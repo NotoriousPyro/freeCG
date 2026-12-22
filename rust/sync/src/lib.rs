@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 use freecg_contracts::{Edge, Error, Node, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

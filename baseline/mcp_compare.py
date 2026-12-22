@@ -1,3 +1,9 @@
+# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 """Run the same MCP calls against the TypeScript reference and `freecg mcp`.
 
 python baseline/mcp_compare.py REFERENCE_CLI.js FREECG_EXE REPO WORK_DIR [--only TOOL] [--diff FILE] [--shared] [--calls FILE]

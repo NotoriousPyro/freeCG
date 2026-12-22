@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Source text for framework patterns. The reference scans raw text, so routes
 //! in comments and strings become nodes. Here a match must start in code.
 use regex::Regex;

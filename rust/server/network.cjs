@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 const {randomBytes,createHash} = require("node:crypto");
 const {spawn} = require("node:child_process");
 const {once} = require("node:events");

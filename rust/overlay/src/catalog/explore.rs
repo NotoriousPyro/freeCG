@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Lookups for the explore tool. Each reads both sides of a view.
 use super::{rank, storage, symbol, Catalog, Filter, Private, Query, Symbol, COLUMNS};
 use crate::{check, checkout::Snapshot};

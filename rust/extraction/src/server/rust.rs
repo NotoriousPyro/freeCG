@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Actix, Rocket and Axum routes. Handler paths are expanded through `use`.
 use super::{re, units, Found, Source};
 use serde_json::json;

@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Preserve the original extraction output but prevent a bare method name
 //! from resolving to a project symbol when the receiver is a collection.
 use std::collections::{HashMap, HashSet};

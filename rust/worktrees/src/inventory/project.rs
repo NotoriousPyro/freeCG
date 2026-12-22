@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! The project's own index settings: `freecg.json` in the checkout root, or
 //! the reference's `spannercg.json` when that is absent. As in the reference,
 //! a bad file or entry is reported and skipped. It never stops indexing.

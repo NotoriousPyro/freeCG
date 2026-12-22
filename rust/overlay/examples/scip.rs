@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Probe committed native graph publication with optional SCIP evidence.
 use freecg_overlay::checkout::{bootstrap, bootstrap_scip, Extractor, ScipIndex};
 use std::{path::PathBuf, sync::atomic::AtomicBool};

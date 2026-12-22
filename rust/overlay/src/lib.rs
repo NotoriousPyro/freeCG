@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Full-inventory correctness oracle for private worktree deltas.
 //! The host assigns a unique edited View and a fresh private path per generation.
 //! Reader identities are authoritative. Never reuse a View for different content.

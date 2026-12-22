@@ -1,3 +1,9 @@
+-- Copyright 2026 NotoriousPyro
+--
+-- Use of this source code is governed by an MIT-style
+-- license that can be found in the LICENSE file or at
+-- https://opensource.org/licenses/MIT.
+
 -- Goal 07 test: duplicate edges are preserved (unlike the SQLite
 -- idx_edges_identity dedup, the v1 contracts require duplicates), and
 -- published generations are immutable. Run with:

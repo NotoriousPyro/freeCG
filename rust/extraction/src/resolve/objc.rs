@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Match whole Objective-C selectors including each argument label.
 use super::{file_path_hit, ranking, unique, Hit, Names};
 use serde_json::Value;

@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Stream the pinned local index into a new, transactionally published generation.
 //! Only fixed schema identifiers enter SQL. Content is sent using binary COPY.
 use super::{check, storage};

@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 // Remote mode of the freecg CLI against a running `freecg-server --listen`.
 // Needs the native fixture at generation 2. Run it before sync switches grants.
 const assert = require('node:assert/strict');

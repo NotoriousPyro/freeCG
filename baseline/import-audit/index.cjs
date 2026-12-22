@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 // Classify reference import edges against compiler alias symbols. Static only:
 // no project config is loaded and nothing is executed or written.
 const path = require('node:path');

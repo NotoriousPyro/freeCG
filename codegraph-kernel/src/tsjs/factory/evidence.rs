@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Receiver evidence from declared types and assignments. Nodes are inspected
 //! only when a call uses the binding, so the shared walk stays cheap.
 use super::{awaitable, bind, callee, literal_import, lookup, member, Binding, Factory, Scope};

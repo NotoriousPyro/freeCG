@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Links that need a framework to be read: route handlers, imports of component
 //! files and calls into native modules. The reference looks most of these up by
 //! name alone. Here the declaring file must be proven by an import, a lexical

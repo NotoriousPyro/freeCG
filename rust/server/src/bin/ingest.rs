@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Single trusted CI job. No request-supplied filesystem paths or database settings.
 use freecg_contracts::View;
 use freecg_overlay::checkout::{bootstrap, bootstrap_scip, ScipIndex};

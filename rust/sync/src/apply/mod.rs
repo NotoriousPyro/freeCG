@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 use super::{hash, Manifest, Patch, Snapshot, MAX_BYTES, VERSION};
 use freecg_contracts::{Error, Result};
 use rusqlite::{params, Connection, OpenFlags};

@@ -1,3 +1,9 @@
+# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 """Compare pinned TypeScript source graphs with native extraction and restart."""
 import argparse, hashlib, json, subprocess, tempfile, io, zipfile
 from collections import Counter

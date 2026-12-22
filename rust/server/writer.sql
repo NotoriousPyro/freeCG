@@ -1,3 +1,9 @@
+-- Copyright 2026 NotoriousPyro
+--
+-- Use of this source code is governed by an MIT-style
+-- license that can be found in the LICENSE file or at
+-- https://opensource.org/licenses/MIT.
+
 -- Service-owned publisher role for the two local migrations.
 GRANT USAGE ON SCHEMA public TO freecg_writer;
 GRANT SELECT, INSERT ON repositories, publication_receipts, files, nodes, edges,

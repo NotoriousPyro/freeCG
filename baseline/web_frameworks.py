@@ -1,3 +1,9 @@
+# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 """Compare JavaScript framework graphs with the reference through an edit and a rollback.
 
 python baseline/web_frameworks.py --reference DIST/bin/codegraph.js [--only vue] [--show]

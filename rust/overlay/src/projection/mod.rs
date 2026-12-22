@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Project decoded files and their resolved references into one immutable view.
 use crate::{check, storage};
 use freecg_contracts::{Direction, Edge, Error, Id, Node, Reader, Result, View};

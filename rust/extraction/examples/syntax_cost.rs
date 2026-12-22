@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Time native extraction with and without checkout-only syntax evidence.
 //! The resolve mode also times resolution of the complete file set.
 use freecg_extraction::local::Extractor;

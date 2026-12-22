@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Find calls whose target is chosen at run time, ported from
 //! src/mcp/dynamic-boundaries.ts. Offsets count UTF-16 units. The scan runs on
 //! a copy with one ASCII byte per unit, so a byte offset is a unit offset.

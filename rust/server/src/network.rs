@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Local TCP transport. Remote deployments must use a protected tunnel.
 //! Requests carry a random bearer token. The server stores only its digest.
 use super::{open_store, serve, PgStore, MAX_INPUT};

@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 // Syntactic origin of the receiver in a property-access call. Every result comes
 // from a fixed set, so it can be used as a tally key. Only the declaration site is
 // inspected: later reassignments and data flow are ignored.

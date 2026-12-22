@@ -1,4 +1,10 @@
-﻿"""Small Windows reader latency and process-memory probe, independent of JSON comparison."""
+﻿# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
+"""Small Windows reader latency and process-memory probe, independent of JSON comparison."""
 import json, pathlib, subprocess, sys, statistics
 sys.path.insert(0,"node_modules/.baseline")
 import psutil

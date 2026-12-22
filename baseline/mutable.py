@@ -1,4 +1,10 @@
-﻿"""Disposable mutable-store comparison. All timings in milliseconds."""
+﻿# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
+"""Disposable mutable-store comparison. All timings in milliseconds."""
 from contextlib import contextmanager
 import gzip, json, os, random, sqlite3, statistics, subprocess, sys, tempfile, threading, time
 from pathlib import Path

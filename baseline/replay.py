@@ -1,3 +1,9 @@
+# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
 """Run from repository root after npm build. Output directory must be new."""
 import gzip, hashlib, json, math, os, platform, shutil, sqlite3, statistics
 import subprocess as sp

@@ -1,3 +1,10 @@
+// Copyright 2026 Google LLC
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Queued jobs and events matched by type: Celery, Spring, MediatR, Sidekiq, Laravel.
 
 use super::text::{closing, end, get, is, re, start, Source};

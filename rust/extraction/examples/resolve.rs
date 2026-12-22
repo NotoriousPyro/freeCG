@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 fn main() -> Result<(), Box<dyn std::error::Error>> {

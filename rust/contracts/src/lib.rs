@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! FreeCG v1. Readers are immutable and permanently bound to one View.
 pub mod search;
 use std::sync::atomic::AtomicBool;

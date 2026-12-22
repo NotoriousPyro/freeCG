@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Read-only adapter for TypeScript graph databases and bounded Reader consumers.
 mod search;
 use freecg_contracts::{Direction, Edge, Error, Id, Node, Reader, Result, View};

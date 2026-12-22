@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Experimental local native source slice. Only the extraction
 //! cache is shared by writers. Every checkout has its own WAL database.
 use super::{check, key, populate, projection::NativeGraph, storage, Digests, OverlayReader};

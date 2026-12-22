@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Python views, followed through the module's own import statements.
 use super::{nodes, text, unique, Context, Found};
 use serde_json::Value;

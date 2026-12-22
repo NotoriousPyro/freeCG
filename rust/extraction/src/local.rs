@@ -1,3 +1,9 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
 //! Opt-in local migration adapter. The native kernel and server have no
 //! runtime dependency on Node. Never take an executable from a graph or repo.
 use serde_json::{json, Value};
