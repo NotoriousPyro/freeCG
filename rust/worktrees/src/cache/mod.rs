@@ -289,7 +289,9 @@ fn baselines(root: &Path, git: &GitIdentity) -> Result<Vec<GitIdentity>> {
         own.key.extraction = text("extraction")?.into();
         let same = text("clone")? == own.key.clone && data["schema"] == own.key.schema;
         let dir = location(root, &own).ok()?;
-        (same && dir.is_dir() && dir.with_extension("note") == strip_verbatim(path)).then_some(own)
+        // The root can have another spelling, such as a short name on Windows.
+        let named = dir.with_extension("note").file_name() == path.file_name();
+        (same && named && dir.is_dir()).then_some(own)
     };
     Ok(listed(root, "note")?
         .into_iter()
