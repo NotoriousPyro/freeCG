@@ -69,8 +69,12 @@ pub fn first(folder: &Path) -> Result<(PathBuf, String), String> {
     let names = names(folder)?;
     if names.is_empty() {
         let nested = nested(folder);
+        let none = match folder.join(FILE).is_file() {
+            true => format!("{none}. The {FILE} there has no list `checkouts`"),
+            false => none.to_owned(),
+        };
         return Err(match nested.is_empty() {
-            true => none.into(),
+            true => none,
             false => format!(
                 "{none}. Checkouts in it, to pass as projectPath: {}",
                 nested.join(", ")

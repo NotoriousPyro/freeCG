@@ -459,6 +459,9 @@ fn a_plain_folder_names_its_checkouts() {
     }
     let (text, error) = mcp.call("search", at("inApp", "other"));
     assert!(error && text.contains("one of the checkouts"), "{text}");
+    config(r#"{"checkout": "app"}"#);
+    let (text, error) = mcp.call("search", search("inApp"));
+    assert!(error && text.contains("has no list `checkouts`"), "{text}");
     config("{\"checkouts\": \"app\"}");
     let (text, error) = mcp.call("search", search("inApp"));
     assert!(error && text.contains("must be a list"), "{text}");
