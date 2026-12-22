@@ -33,10 +33,11 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - **Local verification** passed 340 workspace tests, 22 kernel tests and both SQLite fixture sets.
 - **Early graph comparison.** All 5,395 nodes matched, and Rust left out 1,586 [reference edges](baseline/source-graph.json). Their breakdown is under [verified differences](#verified-differences). Later work compares with compilers, see below.
 
-### Remaining work
+### After 1.0
 
-- Expand [language coverage](rust/extraction/language-audit/README.md) beyond samples, verify directory ordering and test real compiler data.
-- Keep the TypeScript reference executable.
+- Index SQL files ([#24](https://github.com/NotoriousPyro/freeCG/issues/24)) and type callback parameters from their context, as in Hono.
+- Raise Ruby, C++ and Kotlin above 90% found on held-out projects.
+- The TypeScript reference stays executable.
 
 ### Whole repository
 
@@ -95,7 +96,7 @@ Checked on 2026-12-22 with the examples in [its open issues](https://github.com/
 
 - Not present here, with [tests](rust/cli/tests/upstream.rs): a same-named function replacing an explicit Python import (36), tests in a root `tests/` folder being skipped (35) and Rust `impl` methods without callers (28).
 - Slow explore on a large repository (25) concerns Spanner. Here, five explore questions on VS Code, with 2.1 million links in local SQLite, took 0.5 to 4.2 s on a busy machine.
-- **Present here too:** calls written inside a Rust macro such as `format!` have no link (29). Being fixed.
+- **Present here too:** calls written inside a Rust macro such as `format!` had no link (29). Fixed since, checked with a call inside `format!`.
 - **Present here too:** functions loaded by name at run time are not linked (37). A name that comes from outside the code cannot be known from the source. A name written in the code, as in `import_module("calc")` or `getattr(calc, "double")`, is linked. For the others, the answer has a one-line note with the nearest such place.
 - 31 and 32 ask for new languages.
 
@@ -131,10 +132,10 @@ Checked on 2026-12-22 with the examples in [its open issues](https://github.com/
 
 ## Goal 12. Benchmarks and release
 
-- **CSR** can be switched on with `freecg mcp --traversal csr`. The default stays SQLite. Trial runs gave identical answers in all modes, including a one-file edit and two dirty worktrees. `freecg_status` reports how many reads each backend served. The server has the same switch, `FREECG_TRAVERSAL`. Both benchmarks, `baseline/traversal_bench.py` and `rust/postgres/traversal.cjs`, ran through once. Their timings on a quiet machine are still to come.
+- **CSR** can be switched on with `freecg mcp --traversal csr`. The default stays SQLite. Trial runs gave identical answers in all modes, including a one-file edit and two dirty worktrees. `freecg_status` reports how many reads each backend served. The server has the same switch, `FREECG_TRAVERSAL`. Timings on an idle machine are in the [report](docs/release-candidate.md#csr).
 - **Publishing a real repository** did not work before 2026-12-22. The first attempt with this repository (15,240 symbols, 51,878 links) hit the limit of 60 seconds per statement. The check of each link picked an index that reads a whole generation. Migration 003 reorders the indexes, and it now takes about 9 s.
 - **Publishing costs in proportion to the change** since migration 005. Rows carry the generations that have them, so a commit stores only the rows that differ. On TypeORM a commit of one file writes 2 MB instead of 482 MB, and 20 generations take 108 MB instead of 2.2 GB. Search, node and link queries stay as fast. `rust/postgres/examples/check.rs --generations` compares random publications, rollbacks and deletions with full copies. [Figures](docs/team-server.md#sizing).
-- **Agent benchmark.** [`baseline/agent-bench`](baseline/agent-bench/run.py) repeats the published CodeGraph benchmark with four arms: no tool, freeCG, SpannerCG and CodeGraph. Only a pilot on one small repository has run.
+- **Agent benchmark.** [`baseline/agent-bench`](baseline/agent-bench/run.py) repeats the published CodeGraph benchmark without a tool and with freeCG, SpannerCG, CodeGraph and Tectum. Results of all 120 runs are in the [report](docs/release-candidate.md#agent-benchmark).
 - **Edits and memory.** Decoded files stay in memory, only changed files are parsed, links are resolved on several threads and only rows that differ are written. No link is carried over from before the edit. 3,840 random edits, commits, branch switches and restarts gave the graph of a fresh index. All 128 scored projects have the same results as before. Medians of three alternating runs on TypeORM (3,620 files) on a busy machine:
 
   | | Before | After |

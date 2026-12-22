@@ -1,6 +1,6 @@
 # Release candidate report
 
-**Status: draft.** The decision on 1.0 is open. Speed, memory, CSR, the server under load and the agents were measured on 22 December 2026 on an idle Windows 11 PC with 24 threads, with the build of commit 61da6d7.
+**Status: complete.** The owner decides on 1.0. Speed, memory, CSR, the server under load and the agents were measured on 22 December 2026 on an idle Windows 11 PC with 24 threads, with the build of commit 61da6d7.
 
 ## Is it ready?
 
@@ -13,6 +13,18 @@
 | Install, upgrade, rollback, backup and restore work | Met on Windows and Linux, see [drills](../baseline/drills/README.md) |
 | Speed, memory and CSR on a quiet machine | Done, see below |
 | Agent benchmark against no tool, SpannerCG and CodeGraph | Done, freeCG has the best average in time, cost, tokens and calls |
+
+### Recommendation
+
+Ready for 1.0, with one choice for the owner. The three held-out results below 90% are the only condition that is not met in its strictest reading. In each of the 137 projects on its own, freeCG still finds more links than both other tools, and neither has a higher share of correct ones. The lowest are kramdown (Ruby, 75.7% found), yaml-cpp (82.4%) and snappy (84.0%, both C++). Waiting for these would delay a version that is already ahead.
+
+### Acceptance of the open goals
+
+| Goal | Test | Result |
+| --- | --- | --- |
+| 10 Extraction | No unexplained difference from the reference | Met: 25 comparisons pass, each accepted difference has a reason. This is not an identical graph: compilers show many links of the reference to be wrong, so freeCG leaves those out |
+| 11 CLI and MCP | Local indexing and queries on Windows and Linux without Node, SDK or database server | Met, by drills with the release archives |
+| 12 Release | Commands, raw data, correctness, throughput, errors, latency, memory, disk | Met by this report. All figures are measurements, none are projections |
 
 ## Correctness
 
