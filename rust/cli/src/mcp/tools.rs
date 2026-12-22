@@ -9,12 +9,12 @@
 //! servers can be compared directly. Only the tool prefix differs.
 use super::{explore, files, symbols};
 use crate::workspace::Workspace;
-use freecg_contracts::{Edge, Error, Node};
+use freecg_contracts::{Direction, Edge, Error, Node};
 use freecg_overlay::catalog::{Filter, Symbol};
 use freecg_sqlite::{callees, callers, impact};
 use serde_json::{json, Value};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     sync::atomic::AtomicBool,
 };
 
@@ -109,7 +109,7 @@ pub fn list() -> Vec<Value> {
         ),
         tool(
             "callers",
-            "List functions that call <symbol>.",
+            "List functions that call <symbol>, with the lines of the calls.",
             json!({
                 "symbol": text("Name of the function, method, or class to find callers for"),
                 "file": text(file),
@@ -322,6 +322,18 @@ pub(super) fn dynamic(e: &Edge) -> Option<String> {
     })
 }
 
+/// Where a caller uses the symbol, so that nobody has to search its body.
+fn used_on(lines: &BTreeSet<u32>) -> String {
+    const MOST: usize = 5;
+    let shown: Vec<_> = lines.iter().take(MOST).map(u32::to_string).collect();
+    match lines.len() {
+        0 => String::new(),
+        1 => format!(", used on line {}", shown[0]),
+        n if n <= MOST => format!(", used on lines {}", shown.join(", ")),
+        n => format!(", used on lines {} and {} more", shown.join(", "), n - MOST),
+    }
+}
+
 fn heading(group: &[Symbol]) -> String {
     let n = &group[0];
     format!(
@@ -420,11 +432,13 @@ impl Context<'_> {
         let (groups, unmatched) = symbols::group(nodes, file);
         let suffix = unmatched_note(symbol, file, unmatched);
         let collect = |group: &[Symbol]| -> Outcome<Vec<String>> {
-            let mut seen = HashSet::new();
-            let mut rows = Vec::new();
+            let mut seen: HashMap<String, usize> = HashMap::new();
+            let mut rows: Vec<String> = Vec::new();
+            let mut sites: Vec<BTreeSet<u32>> = Vec::new();
             for n in group {
                 for (other, edge) in self.near(&n.id, incoming)? {
-                    if seen.insert(other.id.clone()) {
+                    let row = *seen.entry(other.id.clone()).or_insert(rows.len());
+                    if row == rows.len() {
                         let via = relation(&edge)
                             .map(|l| format!(" — via {l}"))
                             .unwrap_or_default();
@@ -435,8 +449,24 @@ impl Context<'_> {
                             other.file,
                             at(other.line)
                         ));
+                        sites.push(BTreeSet::new());
                     }
                 }
+                if !incoming {
+                    continue;
+                }
+                // The walk above keeps one link per caller. Get the lines of all.
+                let ids = [n.id.clone()];
+                let reader = self.work.catalog.reader();
+                let links = reader.edges(&ids, Direction::Incoming, self.cancel)?;
+                for edge in links.into_iter().flatten().filter(|e| e.kind != "contains") {
+                    if let Some(row) = seen.get(&edge.source) {
+                        sites[*row].extend(edge.line);
+                    }
+                }
+            }
+            for (row, lines) in rows.iter_mut().zip(sites) {
+                row.push_str(&used_on(&lines));
             }
             Ok(rows)
         };

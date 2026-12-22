@@ -96,6 +96,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - **Where explore spends its time.** On a busy machine, edge reads were about 10% of a call. Finding candidates took 55%, flow 24%, ranking 5% and text 6%. `baseline/explore_profile.py` repeats this.
 - **What still depends on TypeScript** is listed in the [command line guide](rust/cli/README.md#compared-with-the-typescript-program).
 - **Report.** `freecg report FILE` writes one offline page about a checkout. `freecg dashboard` serves a local page with lists of repositories, branches and tags, and search. Checked in a browser and by `rust/cli/tests/dashboard.rs`. It does not show repositories that exist only on a team server yet.
+- **Later, optional.** A language server, so that editors such as VS Code can ask freeCG for definitions and references.
 - **Remaining** work includes faster updates after an edit.
 
 ## Goal 12. Benchmarks and release

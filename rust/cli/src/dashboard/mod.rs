@@ -25,7 +25,7 @@ use freecg_worktrees::{
 use http::{Reply, Request};
 use serde_json::{json, Value};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     net::{Ipv4Addr, TcpListener},
     path::{Path, PathBuf},
     sync::{
@@ -327,6 +327,41 @@ fn links(catalog: &Catalog, id: &str, direction: Direction) -> Result<Value, Err
     Ok(json!({"total": total, "rows": rows}))
 }
 
+/// Links that start in part of a file: line, name to look for there, target.
+fn references(
+    catalog: &Catalog,
+    path: &str,
+    (first, last): (usize, usize),
+) -> Result<Vec<Value>, Error> {
+    let cancel = AtomicBool::new(false);
+    let inside: Vec<_> = (catalog.in_file(path)?.into_iter())
+        .filter(|n| {
+            n.kind == "file" || (n.detail.end_line as usize >= first && n.line as usize <= last)
+        })
+        .map(|n| n.id)
+        .collect();
+    let mut found = BTreeSet::new();
+    for batch in inside.chunks(512) {
+        let edges = catalog
+            .reader()
+            .edges(batch, Direction::Outgoing, &cancel)?;
+        for e in edges.into_iter().flatten().filter(|e| e.kind != "contains") {
+            if let Some(line) = e.line.filter(|l| (first..=last).contains(&(*l as usize))) {
+                found.insert((line, e.target));
+            }
+        }
+    }
+    let ids: BTreeSet<_> = found.iter().map(|(_, id)| id.clone()).collect();
+    let nodes = catalog.get(&ids.into_iter().collect::<Vec<_>>(), &cancel)?;
+    Ok((found.iter())
+        .filter_map(|(line, id)| {
+            let n = nodes.get(id)?;
+            let to = format!("{} {}:{}", n.kind, n.file, n.line);
+            Some(json!({"line": line, "name": n.name, "id": id, "to": to}))
+        })
+        .collect())
+}
+
 fn symbol(view: &View, id: &str) -> Result<Option<Value>, Error> {
     let catalog = view.catalog();
     let mut found = catalog.get(&[id.to_owned()], &AtomicBool::new(false))?;
@@ -348,6 +383,7 @@ fn symbol(view: &View, id: &str) -> Result<Option<Value>, Error> {
     out["doc"] = json!(n.detail.docstring);
     out["end"] = json!(last);
     out["source"] = json!(source);
+    out["references"] = json!(references(catalog, &n.file, (first, last))?);
     out["incoming"] = links(catalog, id, Direction::Incoming)?;
     out["outgoing"] = links(catalog, id, Direction::Outgoing)?;
     Ok(Some(out))
@@ -363,7 +399,8 @@ fn file(view: &View, path: &str) -> Result<Option<Value>, Error> {
         .map(brief)
         .collect();
     Ok(Some(
-        json!({"path": path, "language": info.language, "symbols": symbols, "source": view.source(path)}),
+        json!({"path": path, "language": info.language, "symbols": symbols, "source": view.source(path),
+            "references": references(catalog, path, (1, usize::MAX))?}),
     ))
 }
 

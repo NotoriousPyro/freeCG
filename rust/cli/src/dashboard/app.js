@@ -203,17 +203,50 @@ function section(title, note, ...content) {
   return el('section', {}, el('h2', { textContent: title }, el('span', { textContent: note })), ...content);
 }
 
-function code(lines, first, marked) {
-  return el('pre', { className: 'code', tabIndex: 0 }, ...lines.map((line, i) =>
-    el('span', { textContent: line || ' ', className: marked?.has(first + i) ? 'on' : '', 'data-n': first + i })));
+const word = (c) => c !== undefined && /[\p{L}\p{N}_$]/u.test(c);
+
+// Make each known reference on this line a link to its definition.
+function linked(line, found) {
+  const spots = [];
+  for (const r of found) {
+    for (let at = line.indexOf(r.name); at >= 0; at = line.indexOf(r.name, at + 1)) {
+      const end = at + r.name.length;
+      if (!word(line[at - 1]) && !word(line[end])) spots.push({ at, end, r });
+    }
+  }
+  spots.sort((a, b) => a.at - b.at || b.end - a.end);
+  const nodes = [];
+  let done = 0;
+  for (const { at, end, r } of spots) {
+    if (at < done) continue;
+    nodes.push(line.slice(done, at), el('a', { textContent: r.name, title: r.to, href: '#', 'data-id': r.id }));
+    done = end;
+  }
+  return [...nodes, line.slice(done) || (done ? '' : ' ')];
+}
+
+function code(lines, first, references, marked) {
+  const at = Map.groupBy(references, (r) => r.line);
+  return el('pre', { className: 'code', tabIndex: 0 }, ...lines.map((line, i) => {
+    const n = first + i;
+    return el('span', { className: n === marked ? 'on' : '', 'data-n': n }, ...linked(line, at.get(n) ?? []));
+  }));
 }
 
 const none = (text) => el('p', { className: 'none', textContent: text });
 
-function links(title, found) {
+// A caller can be long, so offer the exact line as well as the symbol.
+function used(r, file) {
+  return el('div', { className: 'use' },
+    hit(r.symbol, r.link.replaceAll('_', ' ') + (r.count > 1 ? ` ×${r.count}` : '')),
+    r.at ? el('a', { href: '#', textContent: `line ${r.at}`, title: `Show ${file ?? r.symbol.file}:${r.at}`,
+      'data-file': file ?? r.symbol.file, 'data-line': r.at }) : null);
+}
+
+function links(title, found, file) {
   const shown = found.rows.length < found.total ? `first ${found.rows.length} of ${found.total}` : `${found.total}`;
   return section(title, shown, el('div', { className: 'list' }, ...(found.rows.length
-    ? found.rows.map((r) => hit(r.symbol, r.link.replaceAll('_', ' ') + (r.count > 1 ? ` ×${r.count}` : '')))
+    ? found.rows.map((r) => used(r, file))
     : [none('None found')])));
 }
 
@@ -226,8 +259,8 @@ async function content() {
         el('p', {}, el('code', { textContent: `${s.file}:${s.line}`, 'data-file': s.file, 'data-line': s.line }))),
       section('Source', `lines ${s.line}–${s.end}`,
         s.doc ? el('p', { className: 'doc', textContent: s.doc }) : null,
-        s.source ? code(s.source, s.line) : none('The file changed since it was indexed.')),
-      el('div', { className: 'pair' }, links('Used by', s.incoming), links('Uses', s.outgoing)),
+        s.source ? code(s.source, s.line, s.references) : none('The file changed since it was indexed.')),
+      el('div', { className: 'pair' }, links('Used by', s.incoming), links('Uses', s.outgoing, s.file)),
     ];
   }
   if (state.file) {
@@ -235,7 +268,7 @@ async function content() {
     return [
       section(f.path, f.language, f.source === null
         ? none('The file changed since it was indexed.')
-        : code(f.source.replace(/\n$/, '').split('\n'), 1, new Set([Number(state.line)]))),
+        : code(f.source.replace(/\n$/, '').split('\n'), 1, f.references, Number(state.line))),
       section('Symbols', String(f.symbols.length), el('div', { className: 'list' },
         ...(f.symbols.length ? f.symbols.map((s) => hit(s)) : [none('None')]))),
     ];
@@ -355,6 +388,7 @@ $('home').onclick = (e) => {
 $('view').onclick = (e) => {
   const target = e.target.closest('[data-id],[data-file]');
   if (!target) return;
+  e.preventDefault();
   const { id, file, line } = target.dataset;
   go(id ? { id, file: '', line: '' } : { file, line: line ?? '', id: '' });
   scrollTo(0, 0);

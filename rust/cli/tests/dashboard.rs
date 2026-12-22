@@ -166,8 +166,17 @@ fn browses_branches_tags_and_edits() {
     let symbol = app.get(&format!("/api/symbol?{topic}&id={at}"));
     assert_eq!(symbol["incoming"]["rows"][0]["symbol"]["name"], "run");
     assert!(symbol["source"][0].as_str().unwrap().contains("topicPrice"));
+    let run = encode(
+        symbol["incoming"]["rows"][0]["symbol"]["id"]
+            .as_str()
+            .unwrap(),
+    );
+    let caller = app.get(&format!("/api/symbol?{topic}&id={run}"));
+    assert_eq!(caller["references"][0]["line"], 2);
+    assert_eq!(caller["references"][0]["id"], hit["id"]);
     let file = app.get(&format!("/api/file?{tag}&path=a.ts"));
     assert_eq!(file["source"], source("oldPrice"));
+    assert_eq!(file["references"][0]["name"], "oldPrice");
     let overview = app.get(&format!("/api/overview?{tag}"));
     assert!(overview["html"].as_str().unwrap().contains("oldPrice"));
 

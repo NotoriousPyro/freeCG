@@ -171,10 +171,18 @@ fn changing_checkout(traversal: &str) {
         "No relevant code found for \"../../zzqq.txt\""
     );
 
-    // An unsaved-to-Git edit is visible at once, and only in its own worktree.
+    // An uncommitted edit is visible at once, and only in its own worktree.
     let edited = format!("// moved\n{}", source("1").replace("total", "renamed"));
-    fs::write(repo.join("a.ts"), edited).unwrap();
+    fs::write(
+        repo.join("a.ts"),
+        edited + "export function twice(){\n  sum(1);\n  return sum(2);\n}\n",
+    )
+    .unwrap();
     let callers = mcp.ok("callers", json!({"symbol":"sum"}));
+    assert!(
+        callers.contains("twice (function) - a.ts:4, used on lines 5, 6"),
+        "{callers}"
+    );
     assert!(
         callers.contains("renamed") && !callers.contains("total"),
         "{callers}"

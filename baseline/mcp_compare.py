@@ -114,6 +114,8 @@ def lines(text):
     # The native server never serves files that are not checked out, and says so.
     text = text.replace(" — from your working tree where it matches the index, and from the indexed as-built copy for files not checked out here.",
                         ", read from your working tree, uncommitted edits included.")
+    # Only the native caller list names the lines of the calls.
+    text = re.sub(r"(?m)^(- .*?), used on lines? \d[\d, ]*(?: and \d+ more)?(?= |$)", r"\1", text)
     return [line if re.match(r"\d+\t", line) else line.replace("spannercg_", "freecg_").replace("SpannerCG", "freeCG")
             for line in text.split("\n")]
 

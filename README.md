@@ -39,7 +39,7 @@ The [command line guide](rust/cli/README.md) lists every command, tool and setti
 
 ## See it in a browser
 
-`freecg dashboard` prints an address for a page on your own machine. Pick a repository, then a branch or tag, and search it. A result shows its source, what uses it and what it uses.
+`freecg dashboard` prints an address for a page on your own machine. Pick a repository, then a branch or tag, and search it. A result shows its source, what uses it and what it uses. Names in the source link to their definitions, and each use links to its exact line.
 
 <img src="assets/freecg-dashboard.png" alt="The dashboard with the repository freeCG and the branch origin/main selected. It shows the source of the function bootstrap_with, four places that use it and four things it uses">
 
