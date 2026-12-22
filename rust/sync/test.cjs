@@ -11,7 +11,7 @@ const path=require("node:path");
 const {once}=require("node:events");
 const {DatabaseSync}=require("node:sqlite");
 const {promisify}=require("node:util");
-const {correct}=require("../postgres/parity.cjs");
+const {added,correct}=require("../postgres/parity.cjs");
 const {execFile,spawn}=require("node:child_process");
 const exec=promisify(execFile);
 const {Client}=require("../../node_modules/.pgtest/node_modules/pg");
@@ -22,6 +22,7 @@ function compare(work,offline) {
         try {
             const graph=Object.fromEntries(["nodes","edges","files"].map(table=>[table,db.prepare("SELECT * FROM "+table).all()]));
             if(reference)correct(graph);
+            else graph.edges=graph.edges.filter(e=>!added("edges",e));
             return Object.entries(graph).map(([table,rows])=>rows.map(row=>{
                 for(const key of ["updated_at","modified_at","indexed_at"])delete row[key];
                 if(table==="edges")delete row.id;

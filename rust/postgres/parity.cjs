@@ -34,12 +34,24 @@ async function importGraph(client, repo, generation, graph) {
     }
 }
 
+// What the TypeScript reference does not record: uses of types and functions
+// outside calls, which carry no refName, and names known only at run time.
+// Tests in rust/extraction/src/resolve/uses cover them.
+function added(table,row) {
+    if(table==="unresolved_refs") return row.reference_name==="(run-time name)";
+    if(table!=="edges" || !row.metadata) return false;
+    const m=JSON.parse(row.metadata);
+    return m.confidence!==undefined && m.resolvedBy!==undefined && m.refName===undefined;
+}
+
 async function compare(client,repo,generation,graph) {
     const start=performance.now();
     for(const table of ['nodes','edges','files','unresolved_refs','scip_defs','scip_ext_refs']) {
         if(!graph[table])continue;
-        const rows=(await client.query('SELECT to_jsonb(t) AS data FROM '+table+
+        const all=(await client.query('SELECT to_jsonb(t) AS data FROM '+table+
             ' t WHERE repository=$1 AND generation=$2',[repo,generation])).rows;
+        assert(!graph[table].some(r=>added(table,r)));
+        const rows=all.filter(r=>!added(table,r.data));
         assert.equal(rows.length,graph[table].length);
         const normalize = r => {
             const result={};
@@ -107,3 +119,4 @@ module.exports=async function parity(client,other) {
 
 module.exports.compare = compare;
 module.exports.correct = correct;
+module.exports.added = added;
