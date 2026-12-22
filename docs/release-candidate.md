@@ -43,7 +43,7 @@ Against SpannerCG and CodeGraph: *pending*. In a trial, `impact` was slower in f
 
 ## Team server
 
-- One server on 2 CPUs and 4 GB answered 4 clients during a publication without an error, 668 answers per second, p95 21 ms. The whole group peaked at 1.2 GB. This is a [trial](../baseline/drills/load.json), the quiet run is *pending*.
+- One server on 2 CPUs and 4 GB answered 4 clients during a publication with 905 answers per second, p95 20 ms. Four requests were rejected at the switch to the new generation, which is intended, and the clients asked again. The whole group peaked at 662 MB. This is a [trial](../baseline/drills/load.json), the quiet run is *pending*.
 - The server answers 8 connections at a time. Up to 32 more wait, for 3 seconds at most. Any beyond that are refused.
 - Publishing a one-file commit of TypeORM writes about 2 MB, before 482 MB. 20 generations take 108 MB, before 2.2 GB. Generations that were published before the upgrade stay full copies until they are deleted.
 - SpannerCG's own server mode needs Google Spanner. No figures for it are published here.
