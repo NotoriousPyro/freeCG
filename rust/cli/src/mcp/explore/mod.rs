@@ -115,6 +115,12 @@ fn cut(text: String, most: usize) -> String {
     )
 }
 
+/// Names in a query that only symbols are spelled like.
+pub fn named_in(query: &str) -> impl Iterator<Item = &str> {
+    let words = query.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'));
+    words.filter(|w| text::spelled(w)).take(8)
+}
+
 pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
     let query = text::normalize(string(args, "query")?);
     let g = &Graph::new(catalog, read, cancel);

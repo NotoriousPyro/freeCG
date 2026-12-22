@@ -35,12 +35,19 @@ def graph(repo):
     finally:
         db.close()
 
+def added(edge):
+    """A use of a type or function outside a call. The TypeScript reference does
+    not record these, and they carry no refName. The tests in
+    rust/extraction/src/resolve/uses cover them."""
+    m = json.loads(edge["metadata"] or "{}")
+    return "resolvedBy" in m and "confidence" in m and "refName" not in m
+
 def normalize(data):
     nodes = []
     for n in data["nodes"]:
         nodes.append(dict(id=n["id"],kind=n["kind"],name=n["name"],file_path=n["file"],
                           start_line=n["line"],start_column=n["column"],**json.loads(n["attributes"])))
-    return nodes, data["edges"]
+    return nodes, [e for e in data["edges"] if not added(e)]
 
 def rows(items):
     return Counter(json.dumps(x,sort_keys=True) for x in items)

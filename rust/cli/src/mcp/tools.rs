@@ -179,7 +179,14 @@ pub fn list() -> Vec<Value> {
 pub fn run(work: &Workspace, name: &str, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
     let c = Context { work, cancel };
     match name.trim_start_matches("freecg_") {
-        "explore" => explore::run(&work.catalog, &|path| work.source(path), args, cancel),
+        "explore" => {
+            let text = explore::run(&work.catalog, &|path| work.source(path), args, cancel)?;
+            let mut named = Vec::new();
+            for name in explore::named_in(string(args, "query")?) {
+                named.extend(work.catalog.named(name)?);
+            }
+            Ok(text + &c.run_time_note(&named))
+        }
         "search" => c.search(args),
         "callers" => c.calls(args, true),
         "callees" => c.calls(args, false),
@@ -414,6 +421,11 @@ impl Context<'_> {
         Ok(truncate(lines.join("\n")))
     }
 
+    fn run_time_note(&self, symbols: &[Symbol]) -> String {
+        let note = self.work.run_time_note(symbols, self.cancel);
+        note.map_or_else(String::new, |note| format!("\n\n{note}"))
+    }
+
     fn near(&self, id: &str, incoming: bool) -> Outcome<Vec<(Node, Edge)>> {
         let walk = if incoming { callers } else { callees };
         Ok(walk(self.work.catalog.reader(), id, 1, self.cancel)?)
@@ -433,7 +445,10 @@ impl Context<'_> {
             return Ok(format!("Symbol \"{symbol}\" not found in the codebase"));
         }
         let (groups, unmatched) = symbols::group(nodes, file);
-        let suffix = unmatched_note(symbol, file, unmatched);
+        let mut suffix = unmatched_note(symbol, file, unmatched);
+        if incoming {
+            suffix += &self.run_time_note(&groups.concat());
+        }
         let collect = |group: &[Symbol]| -> Outcome<Vec<String>> {
             let mut seen: HashMap<String, usize> = HashMap::new();
             let mut rows: Vec<String> = Vec::new();
@@ -514,7 +529,8 @@ impl Context<'_> {
             return Ok(format!("Symbol \"{symbol}\" not found in the codebase"));
         }
         let (groups, unmatched) = symbols::group(nodes, file);
-        let suffix = unmatched_note(symbol, file, unmatched);
+        let suffix =
+            unmatched_note(symbol, file, unmatched) + &self.run_time_note(&groups.concat());
         let report = |title: &str, group: &[Symbol]| -> Outcome<String> {
             let mut seen = HashSet::new();
             let mut files: Vec<(String, Vec<String>)> = Vec::new();

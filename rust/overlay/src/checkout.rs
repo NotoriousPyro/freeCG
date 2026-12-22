@@ -19,6 +19,7 @@ use freecg_csr::{Layer, Usage};
 pub use freecg_extraction::local::Extractor;
 use freecg_extraction::{
     files::{Doc, Files},
+    resolve::RUN_TIME_NAME,
     value::Value as Facts,
 };
 use freecg_sqlite::SqliteReader;
@@ -955,7 +956,10 @@ impl Checkout {
                 self.known.get_or_init(|| known);
             }
             let rows = changes(self.known.get().ok_or(Error::Corrupt)?, &native, cancel)?;
-            let unlinked = native.unresolved.values().map(Vec::len).sum();
+            let sites = native.unresolved.values().flatten();
+            let unlinked = sites
+                .filter(|site| site["referenceName"].as_str() != Some(RUN_TIME_NAME))
+                .count();
             native.discard();
             Ok((rows, unlinked, parsed))
         })

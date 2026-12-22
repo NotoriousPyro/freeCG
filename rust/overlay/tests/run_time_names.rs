@@ -10,7 +10,13 @@ use std::{fs, process::Command, sync::atomic::AtomicBool};
 /// The list follows uncommitted edits, new files and deletions.
 #[test]
 fn run_time_names_follow_a_view() {
-    let root = std::env::temp_dir().join(format!("freecg-places-{}", std::process::id()));
+    // On macOS the temporary directory is behind a link, which a cache refuses.
+    let temp = std::env::temp_dir();
+    let temp = match cfg!(windows) {
+        true => temp,
+        false => temp.canonicalize().unwrap(),
+    };
+    let root = temp.join(format!("freecg-places-{}", std::process::id()));
     let repo = root.join("main");
     let cache = root.join("cache");
     fs::create_dir_all(&repo).unwrap();

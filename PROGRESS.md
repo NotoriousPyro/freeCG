@@ -80,10 +80,11 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 ### One rule for three tools
 
-- [128 projects in 15 languages](baseline/accuracy/README.md), judged by compilers. freeCG has the most correct links in every language, 99.6% to 100%.
-- CodeGraph finds more links in TypeScript, Rust, Go, Dart, Java and C#. SpannerCG finds slightly more in TypeScript. The missing links are mostly uses of types, and in Rust also calls.
-- **Condition for 1.0, set by the owner on 2026-12-22:** freeCG must beat both tools on correct and on found in every one of these languages.
-- Why freeCG missed 359,202 of 1,025,560 links: 76% were never recorded as a use, mostly of a type. 13% lead to a symbol that is not in the index. Only 11% were seen and left open for lack of certainty. 47% repeat a connection that freeCG already has from the same file to the same target.
+- [128 projects in 15 languages](baseline/accuracy/README.md), judged by compilers. freeCG has the most correct links in every language, 99.6% to 100%, and since 22 December 2026 also finds the most in every language, 76% to 99.5%. A second run on another build gave the same figures.
+- With the exact line required, CodeGraph is slightly ahead on correct in PHP (98.53% against 98.06%).
+- **Condition for 1.0, set by the owner on 2026-12-22:** freeCG must beat both tools on correct and on found in every one of these languages. The aim beyond that is 90% or more for both in all of them.
+- Still below 90% found: Java, Scala, C++, Objective-C, Ruby, C#, Dart, Rust and TypeScript. freeCG now misses 111,370 of 1,025,560 links, before 359,202. Of those, 47,460 lead to a symbol that is not in the index and 13,149 are in or lead to a file that is not.
+- The new links cost time and space. VS Code grew from 2.11 to 2.74 million links, its database from 2.2 to 2.5 GB, its index time from 292 to 335 s and its peak memory from 12.3 to 15.1 GB, measured once on a busy machine.
 - This rule counts every use that a compiler reports. The older audits counted the uses that freeCG's extractor reported, so their "found" figures are higher and cannot be compared with these.
 
 ### Bugs reported against SpannerCG
@@ -93,7 +94,7 @@ Checked on 2026-12-22 with the examples in [its open issues](https://github.com/
 - Not present here, with [tests](rust/cli/tests/upstream.rs): a same-named function replacing an explicit Python import (36), tests in a root `tests/` folder being skipped (35) and Rust `impl` methods without callers (28).
 - Slow explore on a large repository (25) concerns Spanner. Here, five explore questions on VS Code, with 2.1 million links in local SQLite, took 0.5 to 4.2 s on a busy machine.
 - **Present here too:** calls written inside a Rust macro such as `format!` have no link (29). Being fixed.
-- **Present here too:** functions loaded by name at run time are not linked (37). A name that comes from outside the code cannot be known from the source. A name written in the code, as in `import_module("calc")` or `getattr(calc, "double")`, can, and is planned. So is a note in the answer when code loads something by a name that freeCG cannot know.
+- **Present here too:** functions loaded by name at run time are not linked (37). A name that comes from outside the code cannot be known from the source. A name written in the code, as in `import_module("calc")` or `getattr(calc, "double")`, is linked. For the others, the answer has a one-line note with the nearest such place.
 - 31 and 32 ask for new languages.
 
 ### Performance
