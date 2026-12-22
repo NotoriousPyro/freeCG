@@ -2376,16 +2376,38 @@ impl<'a> Index<'a> {
                     return Rc::new(vec![found]);
                 }
             }
-            for level in self.levels(&call) {
+            let mut levels = self.levels(&call).into_iter();
+            while let Some(level) = levels.next() {
                 if level.is_empty() {
                     continue;
                 }
                 let found = self.pick(&call, level);
                 if java || !found.is_empty() {
+                    let kotlin = self.language(id.0) == "kotlin" && call.receiver != 0;
+                    if kotlin && matches!(&found[..], [only] if !self.certain(&call, only)) {
+                        // Nobody declares an extension that a member always hides.
+                        let mut later = levels.map(|level| self.pick(&call, level));
+                        if let Some(other) = later.find(|found| !found.is_empty()) {
+                            let certain = matches!(&other[..], [only] if self.certain(&call, only));
+                            return Rc::new(if certain {
+                                other
+                            } else {
+                                [found, other].concat()
+                            });
+                        }
+                    }
                     return Rc::new(found);
                 }
             }
             Rc::default()
+        })
+    }
+
+    /// Whether the arguments of a call are known to have the types of the parameters.
+    fn certain(&self, call: &Call<'_>, found: &Found) -> bool {
+        [false, true].iter().any(|&spread| {
+            let places = self.assign(found, call, spread);
+            places.is_some_and(|p| self.suits(call, found, &p, true, spread) == Fit::Yes)
         })
     }
 

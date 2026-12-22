@@ -6,6 +6,7 @@
 
 use crate::local::Extractor;
 use crate::resolve::java::tests::{calls, resolved};
+use crate::resolve::uses::tests::all;
 
 #[test]
 fn receivers_lambdas_and_extensions() {
@@ -315,6 +316,132 @@ public class Tools {
         [
             "2 imports lib.Tools.make > lib/Tools.java:3",
             "2 imports lib.Tools.make > lib/Tools.java:4",
+        ]
+    );
+}
+
+#[test]
+fn more_code_the_grammar_cannot_read() {
+    let main = "class Main {
+    context(_: Box)
+    private fun a(box: Box, any: Any, on: Boolean) {
+        val text = $$\"\"\"$a ${b} $$$box\"\"\"
+        listOf(box).forEach { annotation -> annotation.go() }
+        box.next().size = box.two()
+        box.next().size += box.two()
+        when (any) {
+            is Box if box.isOn() -> any.go()
+            else -> box.go()
+        }
+        when {
+            !isOff(1) || (on && isOff(2)) -> box.go()
+            (on) -> box.two()
+        }
+    }
+    val late: Box
+        by lazy { Box() }
+    fun isOff(i: Int) = true
+    fun z() = open(Box()).go()
+    fun open(box: Box) = box
+}
+class Box { fun go() {}
+    fun next() = this
+    fun two() = 2
+    fun isOn() = true
+    var size = 1 }
+";
+    let found = all(&[("a.kt", main)], "a.kt");
+    assert_eq!(
+        found,
+        [
+            "10 a > a.kt:Box::go",
+            "13 a > a.kt:Box::go",
+            "13 a > a.kt:Main::isOff",
+            "14 a > a.kt:Box::two",
+            "17 late > a.kt:Box",
+            "18 late > a.kt:Box",
+            "20 z > a.kt:Box",
+            "20 z > a.kt:Box::go",
+            "20 z > a.kt:Main::open",
+            "21 open > a.kt:Box",
+            "3 a > a.kt:Box",
+            "5 a > a.kt:Box::go",
+            "6 a > a.kt:Box::next",
+            "6 a > a.kt:Box::two",
+            "7 a > a.kt:Box::next",
+            "7 a > a.kt:Box::two",
+            "9 a > a.kt:Box",
+            "9 a > a.kt:Box::go",
+            "9 a > a.kt:Box::isOn"
+        ]
+    );
+}
+
+#[test]
+fn objects_are_values() {
+    let main = "@file:Mark(Other::class)
+package app
+fun use(a: Any, Local: Int) {
+    use(Empty, 1)
+    val same = a == Empty
+    val item = if (same) Empty else Color.RED
+    use(Local, 1); use(LIMIT, 1); use(Outside, 1)
+    when (a) { Empty -> Unit }
+}
+object Empty
+object Local
+class Other
+const val LIMIT = 1
+enum class Color { RED }
+annotation class Mark(val of: Any)
+";
+    let found = all(&[("a.kt", main)], "a.kt");
+    assert_eq!(
+        found,
+        [
+            "1 a.kt > a.kt:app::Mark",
+            "1 a.kt > a.kt:app::Other",
+            "4 use > a.kt:app::Empty",
+            "4 use > a.kt:app::use",
+            "5 use > a.kt:app::Empty",
+            "6 use > a.kt:app::Color",
+            "6 use > a.kt:app::Empty",
+            "7 use > a.kt:app::use",
+            "8 use > a.kt:app::Empty"
+        ]
+    );
+}
+
+#[test]
+fn an_extension_can_be_meant_instead_of_a_member() {
+    let main = "package app
+import other.Buffer
+class Box {
+    fun put(b: Buffer) {}
+    fun add(b: Buffer) {}
+    fun set(b: String) {}
+}
+fun Box.put(s: String) {}
+fun Box.set(s: String) {}
+fun use(box: Box, b: Buffer) {
+    box.put(\"\")
+    box.put(b)
+    box.put(b.text())
+    box.add(b.text())
+    box.set(\"\")
+}
+";
+    let found = calls(&[("a.kt", main)]);
+    assert_eq!(
+        found,
+        [
+            "11 box.put > a.kt:8",
+            "12 box.put > a.kt:4",
+            "13 box.put > -",
+            "13 b.text > -",
+            "14 box.add > a.kt:5",
+            "14 b.text > -",
+            "15 box.set > a.kt:6"
         ]
     );
 }

@@ -12,19 +12,30 @@ use std::ops::Range;
 
 /// Words, numbers, and single characters of the code. Text of strings and comments is
 /// left out, but code in string templates is not. Also the closing braces outside of
-/// strings.
-fn tokens(src: &str) -> (Vec<Range<usize>>, Vec<usize>) {
+/// strings, and the dollar signs that start no template of `$$".."`.
+fn tokens(src: &str) -> (Vec<Range<usize>>, Vec<usize>, Vec<usize>) {
     let bytes = src.as_bytes();
     let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b >= 0x80;
     let find = |from: usize, end: &str| src[from..].find(end).map(|n| from + n);
-    let (mut tokens, mut braces) = (Vec::new(), Vec::new());
-    // Open strings, by their quotes and the depth of brackets in their template.
-    let mut strings: Vec<(&str, usize)> = Vec::new();
+    let (mut tokens, mut braces, mut dollars) = (Vec::new(), Vec::new(), Vec::new());
+    // Open strings, by their quotes, the depth of brackets in their template and the
+    // dollar signs that start one.
+    let mut strings: Vec<(&str, usize, usize)> = Vec::new();
     let mut inside = false;
     let mut at = 0;
     while at < bytes.len() {
         if inside {
-            let quotes = strings.last().unwrap().0;
+            let (quotes, _, count) = *strings.last().unwrap();
+            let run = bytes[at..].iter().take_while(|b| **b == b'$').count();
+            if count > 1 && run > 0 {
+                let name = bytes.get(at + run).is_some_and(|b| word(*b) || *b == b'{');
+                let keep = usize::from(run >= count && name);
+                dollars.extend(at..at + run - keep);
+                at += run - keep;
+                if keep == 0 {
+                    continue;
+                }
+            }
             if bytes[at..].starts_with(quotes.as_bytes()) {
                 at += quotes.len();
                 // `""""` ends with a quote that is text.
@@ -72,9 +83,15 @@ fn tokens(src: &str) -> (Vec<Range<usize>>, Vec<usize>) {
             } else {
                 "\""
             };
+            let count = bytes[..start].iter().rev().take_while(|b| **b == b'$');
+            let count = count.count();
+            if count > 1 {
+                dollars.extend(start - count..start);
+                tokens.truncate(tokens.len() - count);
+            }
             tokens.push(start..start + quotes.len());
             at = start + quotes.len();
-            strings.push((quotes, 0));
+            strings.push((quotes, 0, count));
             inside = true;
         } else if rest[0] == b'\'' {
             let text = 1 + usize::from(rest.get(1) == Some(&b'\\'));
@@ -90,7 +107,7 @@ fn tokens(src: &str) -> (Vec<Range<usize>>, Vec<usize>) {
             }
             tokens.push(start..at);
         } else if !rest[0].is_ascii_whitespace() {
-            if let Some((_, depth)) = strings.last_mut() {
+            if let Some((_, depth, _)) = strings.last_mut() {
                 match rest[0] {
                     b'{' => *depth += 1,
                     b'}' if *depth == 0 => {
@@ -106,12 +123,15 @@ fn tokens(src: &str) -> (Vec<Range<usize>>, Vec<usize>) {
             tokens.push(start..at);
         }
     }
-    (tokens, braces)
+    (tokens, braces, dollars)
 }
 
 pub(crate) fn mend(src: &str) -> String {
-    let (tokens, braces) = tokens(src);
+    let (tokens, braces, dollars) = tokens(src);
     let mut out = src.as_bytes().to_vec();
+    for at in dollars {
+        out[at] = b' ';
+    }
     let text = |at: usize| tokens.get(at).map_or("", |t| &src[t.clone()]);
     let mut blanks: Vec<Range<usize>> = Vec::new();
     // Joins a token to the one before.
@@ -134,6 +154,67 @@ pub(crate) fn mend(src: &str) -> String {
             }
         }
     };
+    let name = |at: usize| text(at).starts_with(|c: char| c.is_alphabetic() || "_`".contains(c));
+    // Whether a declaration starts, possibly after modifiers and annotations.
+    let declares = |mut at: usize| loop {
+        match text(at) {
+            "fun" | "val" | "var" | "class" | "interface" => return true,
+            "@" => {
+                at += 2;
+                while text(at) == "." {
+                    at += 2;
+                }
+                if text(at) == "(" {
+                    at = after(at, "(", ")");
+                }
+            }
+            "private" | "protected" | "internal" | "public" | "override" | "inline" | "suspend"
+            | "operator" | "infix" | "open" | "abstract" | "final" | "tailrec" | "external"
+            | "actual" | "expect" => at += 1,
+            _ => return false,
+        }
+    };
+    // Whether a value is given to a member of a call.
+    let assigns = |at: usize| {
+        let joined = |a: usize| tokens[a].end == tokens[a + 1].start;
+        let mut last = at;
+        if at == 0 || text(at + 1) == "=" && joined(at) {
+            return false;
+        }
+        if joined(at - 1) && !name(at - 1) {
+            if !matches!(text(at - 1), "+" | "-" | "*" | "/" | "%") {
+                return false;
+            }
+            last -= 1;
+        }
+        let mut members = false;
+        while last > 2 && name(last - 1) && text(last - 2) == "." {
+            last -= 2;
+            members = true;
+            while last > 1 && matches!(text(last - 1), "?" | "!") {
+                last -= 1;
+            }
+        }
+        members && matches!(text(last - 1), ")" | "}")
+    };
+    // Whether an `if` is the guard of a branch of `when`.
+    let guards = |at: usize| {
+        let mut next = at + 1;
+        while next < tokens.len() {
+            let goes_on = matches!(text(next), "&" | "|" | "." | "?");
+            match text(next) {
+                "-" if text(next + 1) == ">" => return true,
+                "{" | "}" | ")" | "]" | ";" | "," | "else" | "return" => return false,
+                _ if starts(next) && !goes_on && !matches!(text(next - 1), "&" | "|") => {
+                    return false;
+                }
+                "(" => next = after(next, "(", ")"),
+                "[" => next = after(next, "[", "]"),
+                _ => next += 1,
+            }
+        }
+        false
+    };
     let mut at = 0;
     while at < tokens.len() {
         let here = at;
@@ -147,9 +228,58 @@ pub(crate) fn mend(src: &str) -> String {
             // Modifiers that are used as names.
             "annotation" | "data" | "enum" | "infix" | "inline" | "inner" | "open" | "operator"
             | "external" | "sealed" | "suspend" | "value"
-                if matches!(text(here + 1), "." | "?" | "=" | "[" | ")" | ",") =>
+                if matches!(text(here + 1), "." | "?" | "=" | "[" | ")" | "," | "-")
+                    || text(here + 1) == "(" && text(here) != "suspend" =>
             {
                 out[tokens[here].start] = b'x';
+            }
+            // `context(name: Type)` before a declaration.
+            "context" if text(here + 1) == "(" && declares(after(here + 1, "(", ")")) => {
+                let end = after(here + 1, "(", ")");
+                if (here + 2..end).any(|n| text(n) == ":") {
+                    blanks.push(tokens[here].start..tokens[end - 1].end);
+                }
+            }
+            // `call().name = value`, of which both sides are read as they are.
+            "=" if assigns(here) => {
+                let compound = matches!(text(here - 1), "+" | "-" | "*" | "/" | "%");
+                out[tokens[here].start] = if compound { b' ' } else { b';' };
+            }
+            // Another branch of `when` does not go on with the one before.
+            "else" | "(" if here > 0 && starts(here) => {
+                let next = match text(here) {
+                    "(" => after(here, "(", ")"),
+                    _ => here + 1,
+                };
+                let last = text(here - 1);
+                let ends = last.ends_with(|c: char| c.is_alphanumeric() || "_\"'`)]}".contains(c));
+                if ends && text(next) == "-" && text(next + 1) == ">" {
+                    out[tokens[here].start - 1] = b';';
+                }
+            }
+            // `is A if condition ->`
+            "if" if guards(here) => {
+                if here > 0 && text(here - 1) == "else" {
+                    blanks.push(tokens[here - 1].start..tokens[here].end);
+                } else {
+                    out[tokens[here].start] = b',';
+                    out[tokens[here].start + 1] = b' ';
+                }
+            }
+            // `!isEmpty` as a branch of `when`, which reads as `!is Empty`.
+            "!" if here > 0 && starts(here) => {
+                let word = text(here + 1);
+                if word.len() > 2 && (word.starts_with("is") || word.starts_with("in")) {
+                    out[tokens[here + 1].start] = b'x';
+                }
+            }
+            // The delegate of a property on its own line.
+            "by" if here > 0
+                && starts(here)
+                && name(here + 1)
+                && !matches!(text(here - 1), "{" | "}" | ";") =>
+            {
+                blanks.extend(join(here));
             }
             // `a, ->`
             "," if text(here + 1) == "-" && text(here + 2) == ">" => {
