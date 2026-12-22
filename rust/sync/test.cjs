@@ -11,21 +11,24 @@ const path=require("node:path");
 const {once}=require("node:events");
 const {DatabaseSync}=require("node:sqlite");
 const {promisify}=require("node:util");
+const {correct}=require("../postgres/parity.cjs");
 const exec=promisify(require("node:child_process").execFile);
 const {Client}=require("../../node_modules/.pgtest/node_modules/pg");
 
 function compare(work,offline) {
-    const sql=file=>{
+    const sql=(file,reference)=>{
         const db=new DatabaseSync(file,{readOnly:true});
         try {
-            return ["nodes","edges","files"].map(table=>db.prepare("SELECT * FROM "+table).all().map(row=>{
+            const graph=Object.fromEntries(["nodes","edges","files"].map(table=>[table,db.prepare("SELECT * FROM "+table).all()]));
+            if(reference)correct(graph);
+            return Object.entries(graph).map(([table,rows])=>rows.map(row=>{
                 for(const key of ["updated_at","modified_at","indexed_at"])delete row[key];
                 if(table==="edges")delete row.id;
                 return JSON.stringify(row);
             }).sort());
         } finally {db.close();}
     };
-    const fresh=sql(path.join(work,"clean"+offline.generation,".spannercg","spannercg.db"));
+    const fresh=sql(path.join(work,"clean"+offline.generation,".spannercg","spannercg.db"),true);
     const local=sql(offline.path);
     fresh.forEach((rows,i)=>{
         assert.equal(local[i].length,rows.length);

@@ -57,6 +57,20 @@ async function compare(client,repo,generation,graph) {
     console.log("compare",repo,generation,Math.round(performance.now()-start),"ms");
 }
 
+// Correct links that the TypeScript reference does not have. Remove one here
+// if the reference gains it. The comparison then fails.
+function correct(graph) {
+    // It leaves the module of "from py_a import calculate" unresolved.
+    const name=graph.edges.find(e=>e.source==="file:py_direct.py" && e.kind==="imports" && e.metadata?.includes('"refName":"calculate"'));
+    if(!name)return;
+    graph.edges.push({...name,target:"file:py_a.py",col:0,
+        metadata:name.metadata.replace("calculate","py_a").replace("exact-match","import")});
+    if(!graph.unresolved_refs)return;
+    const open=graph.unresolved_refs.findIndex(r=>r.file_path==="py_direct.py" && r.reference_name==="py_a");
+    assert.notEqual(open,-1);
+    graph.unresolved_refs.splice(open,1);
+}
+
 module.exports=async function parity(client,other) {
     const first=load('evidence','initial');
     const edited=load('evidence','sync');
@@ -86,3 +100,4 @@ module.exports=async function parity(client,other) {
 
 
 module.exports.compare = compare;
+module.exports.correct = correct;
