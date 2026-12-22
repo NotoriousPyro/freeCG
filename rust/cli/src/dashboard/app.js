@@ -202,9 +202,12 @@ function card(r) {
   ].filter(Boolean).join(' · ');
   const languages = Object.entries(index?.languages ?? {}).sort((a, b) => b[1] - a[1]);
   const more = languages.length > 3 ? ` +${languages.length - 3}` : '';
-  const unknown = index?.incomplete
-    ? el('small', { className: 'unknown', title: 'Files with errors. What could be read is indexed, and links may be missing. Open the repository for the list.',
-      textContent: `${count(index.incomplete)} incomplete ${index.incomplete === 1 ? 'file' : 'files'}` }) : null;
+  const unknown = [
+    index?.incomplete ? el('span', { title: 'Files with errors. What could be read is indexed, and links may be missing. Open the repository for the list.',
+      textContent: `${count(index.incomplete)} incomplete ${index.incomplete === 1 ? 'file' : 'files'}` }) : null,
+    index?.unlinked ? el('span', { title: 'Uses of a name that lead to nothing in this repository. Most belong to libraries or the language itself.',
+      textContent: `${count(index.unlinked)} external or unknown` }) : null,
+  ].filter(Boolean);
   return el('button', { className: 'repo', type: 'button', 'data-repo': r.id },
     el('div', {}, el('h2', {}, r.name, el('span', { className: `pill ${kind}`, title: hint, textContent: pill })),
       el('small', { textContent: r.path })),
@@ -212,7 +215,8 @@ function card(r) {
       el('div', {}, el('dt', { textContent: name }), el('dd', { textContent: count(n), title: n.toLocaleString('en') })))) : null,
     languages.length ? el('small', { textContent: languages.slice(0, 3).map(([l]) => spelled(l)).join(', ') + more }) : null,
     el('div', {}, el('div', { textContent: where }), time
-      ? el('small', { textContent: `Updated ${ago(time)}`, title: new Date(time * 1000).toLocaleString() }) : null, unknown));
+      ? el('small', { textContent: `Updated ${ago(time)}`, title: new Date(time * 1000).toLocaleString() }) : null,
+      unknown.length ? el('small', { className: 'unknown' }, ...unknown) : null));
 }
 
 function overview() {

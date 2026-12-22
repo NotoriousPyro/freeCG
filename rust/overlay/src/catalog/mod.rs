@@ -232,6 +232,14 @@ impl Catalog {
         Ok(files.into_values().collect())
     }
 
+    /// Uses at the commit that lead to no symbol of this repository. Most
+    /// of them belong to libraries or the language itself.
+    pub fn unlinked(&self) -> Result<usize> {
+        self.snapshot
+            .base
+            .query(|db| db.query_row("SELECT count(*) FROM unresolved_refs", [], |r| r.get(0)))
+    }
+
     pub fn totals(&self) -> Result<Totals> {
         let mask = self.private.as_ref().map_or("[]", |p| p.masked.as_str());
         let kinds = |db: &Connection, mask: &str| -> rusqlite::Result<Vec<(String, usize)>> {

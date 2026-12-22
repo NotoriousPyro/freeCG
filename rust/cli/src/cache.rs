@@ -135,7 +135,8 @@ pub fn summarize(cache: &Path, git: &GitIdentity, head: &str, catalog: &Catalog)
         "stamp": stamp, "time": now, "commit": head, "changed": changed.len(),
         "files": catalog.files().len(), "symbols": totals.nodes,
         "relationships": totals.edges, "languages": languages,
-        "incomplete": catalog.snapshot().degraded.len()}});
+        "incomplete": catalog.snapshot().degraded.len(),
+        "unlinked": catalog.unlinked().unwrap_or(0)}});
     // Another process may read or write the note at the same time.
     let part = dir.join(format!("{name}.{}.part", process::id()));
     if fs::write(&part, text.to_string()).is_ok() && fs::rename(&part, &file).is_err() {
