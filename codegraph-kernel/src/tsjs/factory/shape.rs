@@ -17,6 +17,7 @@
 //!   ["p",shape] promise                      ["e",shape] element
 //!   ["im",module] promise of a module        ["o",{name:shape}] object literal
 //!   ["q",module,name] type behind a module or namespace
+//!   ["y",name]  file-level type              ["im",module] also an imported module
 //!   ["|",shape,...] alternatives that must agree
 //!   []          known to be bound or reached through a value of unknown type
 use super::{
@@ -178,7 +179,7 @@ fn identifier(name: &str) -> bool {
 }
 
 /// JSON string literal.
-fn quote(text: &str) -> String {
+pub(super) fn quote(text: &str) -> String {
     let mut result = String::with_capacity(text.len() + 2);
     result.push('"');
     for c in text.chars() {
@@ -194,6 +195,11 @@ fn quote(text: &str) -> String {
 
 fn line(node: Node<'_>) -> usize {
     node.start_position().row + 1
+}
+
+/// Shape of a declaration: `c` for a class, `f` for others.
+pub(super) fn place(tag: &str, name: &str, node: Node<'_>) -> String {
+    format!("[\"{tag}\",{},{}]", quote(name), line(node))
 }
 
 fn has(node: Node<'_>, kind: &str) -> bool {
@@ -290,6 +296,24 @@ impl<'s, 'a> Shapes<'s, 'a> {
                 let (at, _) = lookup(self.scopes, scope, name)?;
                 (at != 0).then(|| (name.to_owned(), self.local(at, name)))
             }
+        }
+    }
+
+    /// Name and shape of a member that is read, not called.
+    pub(super) fn read(&mut self, scope: usize, node: Node<'a>) -> Option<(&'a str, String)> {
+        self.steps = 0;
+        let property = self.text(node.child_by_field_name("property")?);
+        let object = node.child_by_field_name("object")?;
+        if property == "constructor" {
+            return None;
+        }
+        if object.kind() == "this" {
+            let (_, this) = self.this(scope)?;
+            return Some((property, format!("[\"m\",{this},{}]", quote(property))));
+        }
+        match self.member(scope, node)? {
+            Shape::Of(shape) => Some((property, shape)),
+            Shape::Null => None,
         }
     }
 
@@ -834,8 +858,13 @@ mod tests {
             .unwrap();
         let tree = parser.parse(source, None).unwrap();
         assert!(!tree.root_node().has_error(), "{source}");
-        let mut rows =
-            super::super::factories(tree.root_node(), source, &mut Vec::new(), &mut Vec::new());
+        let mut rows = super::super::factories(
+            tree.root_node(),
+            source,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+        );
         rows.retain(|r| r.0 != 0 && r.2 == name && r.3.starts_with('['));
         rows.into_iter().map(|r| r.3).collect()
     }
@@ -956,8 +985,13 @@ mod tests {
             .unwrap();
         let source = "'\u{1f600}'; new A().m();";
         let tree = parser.parse(source, None).unwrap();
-        let rows =
-            super::super::factories(tree.root_node(), source, &mut Vec::new(), &mut Vec::new());
+        let rows = super::super::factories(
+            tree.root_node(),
+            source,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+        );
         assert!(rows.iter().any(|r| r.2 == "m" && r.1 == 6));
     }
 }

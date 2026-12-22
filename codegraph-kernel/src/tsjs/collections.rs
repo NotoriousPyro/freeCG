@@ -228,7 +228,13 @@ mod tests {
         let tree = parser.parse(source, None).unwrap();
         assert!(!tree.root_node().has_error());
         let mut sites = Vec::new();
-        super::super::factory::factories(tree.root_node(), source, &mut Vec::new(), &mut sites);
+        super::super::factory::factories(
+            tree.root_node(),
+            source,
+            &mut Vec::new(),
+            &mut sites,
+            &mut Vec::new(),
+        );
         sites
     }
     #[test]

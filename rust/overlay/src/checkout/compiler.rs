@@ -212,9 +212,14 @@ pub(super) fn persist(db: &Connection, overlay: &Overlay, cancel: &AtomicBool) -
 }
 
 pub(super) fn retain_imports(file: &mut Value) -> Result<()> {
+    let import =
+        |site: &Value| matches!(site["referenceKind"].as_str(), Some("imports" | "exports"));
     file["unresolvedReferences"]
         .as_array_mut()
         .ok_or(Error::Corrupt)?
-        .retain(|site| matches!(site["referenceKind"].as_str(), Some("imports" | "exports")));
+        .retain(import);
+    if let Some(uses) = file["uses"].as_array_mut() {
+        uses.retain(import);
+    }
     Ok(())
 }

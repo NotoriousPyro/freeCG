@@ -17,12 +17,15 @@
 //!   `Index::compute`. Row zero is unknown. Equal rows are shared, so a chain
 //!   of local variables costs one row per step.
 //!
-//! Sites get `rust`, the row of the path or method call that they name.
+//! Sites get `rust`, the row of the path or method call that they name. A place that no
+//! reference names becomes one of `file["uses"]`.
 
-use super::super::nodes;
+use super::super::{nodes, uses::Uses};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
+
+mod macros;
 
 type Sites<'s> = HashMap<(u64, u64, &'static str), Vec<(&'s str, usize)>>;
 
@@ -40,6 +43,10 @@ struct Facts<'s> {
     scope: usize,
     env: Vec<(&'s str, usize)>,
     sites: Sites<'s>,
+    /// Trees of macro arguments. `owned` tells nodes apart by their address.
+    trees: Vec<tree_sitter::Tree>,
+    /// Inside a macro that can give a bare name another meaning.
+    loose: bool,
 }
 
 fn children<'t>(node: Node<'t>) -> Vec<Node<'t>> {
@@ -95,6 +102,7 @@ pub(crate) fn annotate(file: &mut Value, src: &str) {
     facts.items(tree.root_node());
     let sites = std::mem::take(&mut facts.sites);
     let mut used: HashMap<_, usize> = HashMap::new();
+    let mut taken = HashSet::new();
     for site in file["unresolvedReferences"]
         .as_array_mut()
         .into_iter()
@@ -123,13 +131,32 @@ pub(crate) fn annotate(file: &mut Value, src: &str) {
         let nth = used.entry((line, column, name.to_owned())).or_default();
         let row = rows
             .iter()
-            .filter(|(own, _)| own.is_empty() || spells(name, own))
+            .enumerate()
+            .filter(|(_, (own, _))| own.is_empty() || kind == "use" || spells(name, own))
             .nth(*nth);
         *nth += 1;
-        if let Some((_, row)) = row.filter(|(_, row)| *row != 0) {
+        if let Some((at, (_, row))) = row.filter(|(_, (_, row))| *row != 0) {
             site["rust"] = (*row).into();
+            taken.insert((line, column, kind, at));
         }
     }
+    let mut uses = Uses::new(file);
+    let mut rest: Vec<_> = sites.into_iter().collect();
+    rest.sort();
+    for ((line, column, kind), rows) in rest {
+        let reference = match kind {
+            "calls" | "instantiates" => kind,
+            "type" | "value" => "references",
+            "use" => "imports",
+            _ => continue,
+        };
+        for (at, (name, row)) in rows.into_iter().enumerate() {
+            if row != 0 && !taken.contains(&(line, column, kind, at)) {
+                uses.add(reference, name, &[("rust", row.into())], (line, column));
+            }
+        }
+    }
+    uses.finish(file);
     // Re-exports can be followed only while their file still has nodes.
     if nodes(file).next().is_some() {
         file["rust"] = json!({"scopes":facts.scopes, "defs":facts.defs,
@@ -138,8 +165,9 @@ pub(crate) fn annotate(file: &mut Value, src: &str) {
 }
 
 impl<'s> Facts<'s> {
+    /// Text of a node, empty for what `macros` adds around a fragment.
     fn text(&self, node: Node<'_>) -> &'s str {
-        &self.src[node.byte_range()]
+        self.src.get(node.byte_range()).unwrap_or_default()
     }
 
     fn position(&self, node: Node<'_>) -> (u64, u64) {
@@ -257,6 +285,26 @@ impl<'s> Facts<'s> {
         }
     }
 
+    /// Types in front of the last name of a path, as `Shape` in `Shape::Circle`.
+    fn prefixes(&mut self, node: Node<'_>) {
+        let Some(path) = node.child_by_field_name("path") else {
+            return;
+        };
+        let name = match path.kind() {
+            "scoped_identifier" | "scoped_type_identifier" => {
+                self.prefixes(path);
+                path.child_by_field_name("name")
+            }
+            "identifier" | "type_identifier" => Some(path),
+            _ => None,
+        };
+        let Some(name) = name else { return };
+        if self.text(name).starts_with(char::is_uppercase) {
+            let row = self.named(path, vec![]);
+            self.site(name, "type", self.text(name))(self, row);
+        }
+    }
+
     /// Row of a type. References are transparent.
     fn ty(&mut self, node: Node<'_>) -> usize {
         match node.kind() {
@@ -267,6 +315,8 @@ impl<'s> Facts<'s> {
                 if let Some(path) = node.child_by_field_name("path") {
                     if path.kind() == "type_identifier" {
                         self.ty(path);
+                    } else {
+                        self.prefixes(node);
                     }
                 }
                 row
@@ -656,7 +706,8 @@ impl<'s> Facts<'s> {
             let path = path.strip_suffix("::self").unwrap_or(&path);
             let last = path.rsplit("::").next().unwrap_or(path);
             let row = facts.add(json!(["U", facts.scope, path]));
-            facts.site(at, "use", "")(facts, row);
+            let name = at.child_by_field_name("name").unwrap_or(at);
+            facts.site(at, "use", facts.text(name))(facts, row);
             facts.append(
                 facts.scope,
                 "use",
@@ -760,6 +811,8 @@ impl<'s> Facts<'s> {
                 // An uppercase name is a constant or a variant, not a binding.
                 if !name.starts_with(char::is_uppercase) {
                     self.env.push((plain(name), row));
+                } else if node.kind() == "identifier" {
+                    self.mention(node);
                 }
             }
             "mut_pattern" | "ref_pattern" | "reference_pattern" | "match_pattern" => {
@@ -811,6 +864,7 @@ impl<'s> Facts<'s> {
                     return;
                 };
                 let path = self.path(ty).or_else(|| self.path(ty.named_child(0)?));
+                self.mention(ty);
                 let parts: Vec<_> = children(node).into_iter().filter(|n| *n != ty).collect();
                 let rest = parts
                     .iter()
@@ -826,7 +880,11 @@ impl<'s> Facts<'s> {
                 }
             }
             "struct_pattern" => {
-                let path = node.child_by_field_name("type").and_then(|n| self.path(n));
+                let ty = node.child_by_field_name("type");
+                if let Some(ty) = ty {
+                    self.ty(ty);
+                }
+                let path = ty.and_then(|n| self.path(n));
                 for part in children(node)
                     .into_iter()
                     .filter(|n| n.kind() == "field_pattern")
@@ -842,7 +900,33 @@ impl<'s> Facts<'s> {
                     self.bind(part.child_by_field_name("pattern").unwrap_or(name), row);
                 }
             }
+            "scoped_identifier" => {
+                self.mention(node);
+            }
             _ => {}
+        }
+    }
+
+    /// A path that stands for a value or a constructor.
+    fn mention(&mut self, node: Node<'_>) -> usize {
+        let row = self.value(node);
+        let name = node.child_by_field_name("name").unwrap_or(node);
+        if !self.local(node) {
+            self.site(name, "value", self.text(name))(self, row);
+        }
+        row
+    }
+
+    /// The pattern of a match arm with its condition.
+    fn guarded(&mut self, pattern: Node<'_>, value: usize) {
+        let condition = pattern.child_by_field_name("condition");
+        for part in children(pattern) {
+            if Some(part) != condition {
+                self.bind(part, value);
+            }
+        }
+        if let Some(condition) = condition {
+            self.expr(condition);
         }
     }
 
@@ -865,6 +949,7 @@ impl<'s> Facts<'s> {
                 return self.add(json!(["Q", owner, name, via]));
             }
         }
+        self.prefixes(node);
         let Some(path) = self.path(node) else {
             return 0;
         };
@@ -1016,24 +1101,6 @@ impl<'s> Facts<'s> {
         result
     }
 
-    /// Type of the first element of `vec![Name { .. }, ..]`. Macro input is not
-    /// parsed, so only this shape is certain.
-    fn literal(&mut self, node: Node<'_>) -> usize {
-        let parts = child(node, "token_tree").map(children).unwrap_or_default();
-        match parts.as_slice() {
-            [name, fields, ..]
-                if name.kind() == "identifier"
-                    && fields.kind() == "token_tree"
-                    && self.text(*name).starts_with(char::is_uppercase)
-                    && self.text(*fields).starts_with('{')
-                    && name.end_byte() + 1 >= fields.start_byte() =>
-            {
-                self.named(*name, vec![])
-            }
-            _ => 0,
-        }
-    }
-
     /// Visit an expression, statement or item and return the row of its type.
     fn expr(&mut self, node: Node<'_>) -> usize {
         match node.kind() {
@@ -1146,15 +1213,7 @@ impl<'s> Facts<'s> {
                 {
                     let depth = self.env.len();
                     if let Some(pattern) = arm.child_by_field_name("pattern") {
-                        let condition = pattern.child_by_field_name("condition");
-                        for part in children(pattern) {
-                            if Some(part) != condition {
-                                self.bind(part, value);
-                            }
-                        }
-                        if let Some(condition) = condition {
-                            self.expr(condition);
-                        }
+                        self.guarded(pattern, value);
                     }
                     rows.push(self.field(arm, "value"));
                     self.env.truncate(depth);
@@ -1177,6 +1236,7 @@ impl<'s> Facts<'s> {
                 let fill = self.site(node, "instantiates", self.text(last));
                 let row = self.named(path, vec![]);
                 fill(self, row);
+                self.prefixes(path);
                 for field in node
                     .child_by_field_name("body")
                     .map(children)
@@ -1200,12 +1260,12 @@ impl<'s> Facts<'s> {
             }
             "identifier" | "self" => {
                 let row = self.value(node);
-                if !self.local(node) {
+                if node.kind() != "self" && !self.loose && !self.local(node) {
                     self.site(node, "value", self.text(node))(self, row);
                 }
                 row
             }
-            "scoped_identifier" => self.value(node),
+            "scoped_identifier" => self.mention(node),
             "generic_function" => {
                 if let Some(list) = node.child_by_field_name("type_arguments") {
                     for ty in children(list) {
@@ -1275,14 +1335,7 @@ impl<'s> Facts<'s> {
                 self.add(json!(["X", "[]", [element]]))
             }
             "string_literal" | "raw_string_literal" => self.add(json!(["X", "str", []])),
-            "macro_invocation" => match node.child_by_field_name("macro").map(|n| self.text(n)) {
-                Some("vec") => {
-                    let element = self.literal(node);
-                    self.add(json!(["X", "Vec", [element]]))
-                }
-                Some("format") => self.add(json!(["X", "String", []])),
-                _ => 0,
-            },
+            "macro_invocation" => self.macro_call(node),
             "token_tree" => 0,
             _ => {
                 self.all(node);

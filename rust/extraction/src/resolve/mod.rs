@@ -28,6 +28,10 @@ fn nodes(file: &Value) -> impl Iterator<Item = &Value> {
     file["nodes"].as_array().into_iter().flatten()
 }
 
+fn list(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten()
+}
+
 fn unique<T>(mut items: impl Iterator<Item = T>) -> Option<T> {
     let first = items.next()?;
     items.next().is_none().then_some(first)
@@ -377,13 +381,21 @@ mod python;
 mod rustlang;
 pub(crate) use rustlang::annotate as annotate_rust;
 mod dart;
+mod modules;
+mod runtime;
+pub use runtime::NAME as RUN_TIME_NAME;
 mod server;
 mod solidity;
 mod swift;
 mod terraform;
+mod uses;
+pub(crate) use modules::annotate as annotate_manifest;
+use modules::Modules;
+mod script;
 pub use factories::annotate_factories;
 pub(crate) use go::annotate as annotate_go;
 pub(crate) use python::annotate as annotate_python;
+pub(crate) use script::annotate as annotate_script;
 pub use terraform::annotate_terraform;
 mod forward;
 mod methods;
@@ -643,7 +655,7 @@ fn script_reference<'a>(
     shapes: &mut Shapes<'_, 'a>,
     bindings: &Bindings<'a>,
     names: &Names<'a>,
-    files: &'a Files,
+    files: &'a Modules<'a>,
     path: &str,
     language: &str,
     site: &'a Value,
@@ -659,6 +671,13 @@ fn script_reference<'a>(
         // even for subsequent imports of the same module.
         let import = nodes(file).find(|n| n["kind"] == "import" && n["name"] == name)?;
         return Some(Hit::qualified(import));
+    }
+    if kind == "imports" && !identifier(name) {
+        // A package of this repository, or an alias of a path.
+        let module = files.find(path, name, language)?;
+        return nodes(module)
+            .find(|n| n["kind"] == "file")
+            .map(Hit::imported);
     }
     let shape = site["shape"].as_str();
     if let Some(shape) = shape {
@@ -700,7 +719,7 @@ fn script_reference<'a>(
             if mode.type_only() {
                 return None;
             }
-            let module = script_module(files, path, import["name"].as_str()?, language)?;
+            let module = files.find(path, import["name"].as_str()?, language)?;
             let original = match mode {
                 Binding::Default => "default",
                 Binding::Namespace => member,
@@ -725,7 +744,7 @@ fn script_reference<'a>(
         }
         return receiver::resolve(names, path, language, site);
     }
-    if builtin(name)
+    if builtin(name) && !bindings.contains_key(name)
         || !identifier(name)
         || !matches!(
             kind,
@@ -751,7 +770,7 @@ fn script_reference<'a>(
                     && e["line"].as_u64().is_some_and(|l| l <= line)
                     && e["end"].as_u64().is_some_and(|l| l >= line)
             }))?;
-            let module = script_module(files, path, export["module"].as_str()?, language)?;
+            let module = files.find(path, export["module"].as_str()?, language)?;
             let (_, symbol) = forward::lookup(files, module, name, language)?;
             let hit = exact(names, files, path, language, site)?;
             return (hit.node["id"] == symbol["id"]).then_some(hit);
@@ -775,7 +794,7 @@ fn script_reference<'a>(
         return None;
     }
     let spec = import["name"].as_str()?;
-    let Some(target) = script_module(files, path, spec, language) else {
+    let Some(target) = files.find(path, spec, language) else {
         // Bare module names must have a matching ambient declaration.
         // Never use an arbitrary same-named project symbol for a package.
         if original != &name && matches!(mode, Binding::Value | Binding::Type) {
@@ -1072,9 +1091,10 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
     let dart_index = dart::index(files);
     let swift_index = swift::index(files);
     let jvm_index = java::Index::new(files);
-    let mut shapes = Shapes::new(&names, files);
+    let modules = Modules::new(files);
+    let mut shapes = Shapes::new(&names, &modules);
     let empty = Names::new();
-    let web = web::Index::new(files, &names, &indexes);
+    let web = web::Index::new(&modules, &names, &indexes);
     result.renames = web.renames();
     let mut shared_names = std::collections::BTreeSet::new();
     if !indexes.is_empty() || !go_index.names.is_empty() {
@@ -1107,14 +1127,13 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
             .and_then(|lang| indexes.get(lang))
             .unwrap_or(&empty);
         let bindings = bindings(file);
-        for site in file["unresolvedReferences"]
-            .as_array()
-            .into_iter()
-            .flatten()
-        {
-            let mut hit = match language {
+        let mut lookup = |site| -> Option<Hit<'_>> {
+            match language {
                 Some(lang @ ("typescript" | "tsx" | "javascript" | "jsx")) => {
-                    script_reference(&mut shapes, &bindings, &names, files, path, lang, site)
+                    if uses::is_use(site) {
+                        return script::resolve(&mut shapes, &modules, file, path, lang, site);
+                    }
+                    script_reference(&mut shapes, &bindings, &names, &modules, path, lang, site)
                 }
                 Some("nix") => nix_index
                     .as_ref()
@@ -1155,7 +1174,11 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                     .or_else(|| lexical::resolve(local, path, file, site)),
                 Some("r" | "astro" | "vue" | "svelte") => lexical::resolve(local, path, file, site),
                 _ => None,
-            };
+            }
+        };
+        let start = result.edges.len();
+        for site in list(&file["unresolvedReferences"]) {
+            let mut hit = lookup(site);
             // The reference counts candidates before filtering by language.
             // Keep foreign names out of target selection but account for ties.
             if let Some(h) = hit
@@ -1185,6 +1208,19 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                     .entry(path.clone())
                     .or_default()
                     .push(site.clone());
+            }
+        }
+        if let Some(unknown) = file["runtime"].as_array() {
+            let sites = result.unresolved.entry(path.clone()).or_default();
+            sites.extend(unknown.iter().cloned());
+        }
+        let mut seen = std::collections::HashSet::new();
+        for (at, site) in list(&file["uses"]).enumerate() {
+            if at == 0 {
+                seen.extend(result.edges[start..].iter().filter_map(uses::place));
+            }
+            if let Some(hit) = lookup(site) {
+                uses::edges(site, hit, &mut seen, &mut result.edges);
             }
         }
     }

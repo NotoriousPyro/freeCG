@@ -221,7 +221,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
         "liquid" => return liquid::extract(path, content),
         "razor" => return razor::extract(path, content),
         // Framework-specific symbols belong to a later resolution pass.
-        "yaml" | "twig" | "properties" => {
+        "yaml" | "json" | "twig" | "properties" => {
             return Ok(serde_json::json!({
                 "nodes":[],"edges":[],"unresolvedReferences":[],"errors":[]
             }))

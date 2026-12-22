@@ -100,7 +100,7 @@ pub(crate) fn annotate(file: &mut Value, src: &str, language: &str) {
 }
 
 impl<'s> Facts<'s> {
-    fn finish(self, file: &mut Value) {
+    fn finish(mut self, file: &mut Value) {
         let mut ids: HashMap<Place, &Value> = HashMap::new();
         let mut root = Value::Null;
         for node in nodes(file).filter(|n| n["kind"] != "import") {
@@ -146,6 +146,14 @@ impl<'s> Facts<'s> {
         if let Some(list) = file["unresolvedReferences"].as_array_mut() {
             list.extend(sites);
         }
+        self.t.uses(file, "cc", |kind| {
+            Some(match kind {
+                "calls" => "calls",
+                "new" => "instantiates",
+                "value" => "function_ref",
+                _ => "references",
+            })
+        });
         file["cc"] = json!({"macros":self.macros, "scopes":self.scopes,
                             "defs":self.defs, "exprs":self.t.rows, "cpp":self.cpp});
     }
@@ -219,7 +227,10 @@ impl<'s> Facts<'s> {
                     .flatten()
                     .map(|n| match n.kind() {
                         "type_descriptor" => self.descriptor(n),
-                        _ => 0,
+                        _ => {
+                            self.visit(n);
+                            0
+                        }
                     })
                     .collect();
                 (name.to_owned(), arguments)
@@ -269,12 +280,44 @@ impl<'s> Facts<'s> {
         };
         let row = self.t.add(row);
         self.t.fill(site, row);
+        self.owners(node);
+        let name = Self::last(node);
+        self.t.mark(name, "references", self.t.text(name), row);
         if self.signature {
             let name = Self::last(node);
             let place = self.t.position(name);
             self.typed.push((self.owner, place, self.text(name), row));
         }
         row
+    }
+
+    /// Mark the classes in front of `::`.
+    fn owners(&mut self, mut node: Node<'_>) {
+        let mut path: Option<String> = None;
+        while node.kind() == "qualified_identifier" {
+            let own = node.child_by_field_name("scope");
+            let name = own.map_or("", |n| self.text(Self::last(n)));
+            path = Some(match path {
+                Some(path) => format!("{path}::{name}"),
+                None => name.to_owned(),
+            });
+            if let Some(own) = own {
+                let row = self.t.add(json!(["T", self.scope, path, []]));
+                self.t.mark(Self::last(own), "references", name, row);
+            }
+            let Some(next) = node.child_by_field_name("name") else {
+                return;
+            };
+            node = next;
+        }
+    }
+
+    /// Mark a name that the grammar does not read as a type.
+    fn class_name(&mut self, node: Node<'_>) {
+        let (path, _) = self.path(node);
+        let row = self.t.add(json!(["T", self.scope, path, []]));
+        let name = Self::last(node);
+        self.t.mark(name, "references", self.t.text(name), row);
     }
 
     /// Row of `std::map<K, V>` in `std::map<K, V>::iterator`.
@@ -699,6 +742,22 @@ impl<'s> Facts<'s> {
                     self.append("short", json!([name, path]));
                 }
             }
+            "friend_declaration"
+                if node
+                    .named_child(0)
+                    .is_some_and(|n| n.kind() != "declaration") =>
+            {
+                let named = node
+                    .named_child(0)
+                    .filter(|n| n.kind() != "function_definition");
+                let name = named.map(|n| n.child_by_field_name("name").unwrap_or(n));
+                if let Some(name) = name.filter(|n| n.kind() == "type_identifier") {
+                    let row = self
+                        .t
+                        .add(json!(["T", self.scope, self.t.text(name), [], 1]));
+                    self.t.mark(name, "references", self.t.text(name), row);
+                }
+            }
             "friend_declaration" | "access_specifier" | "preproc_include" | "preproc_call" => {}
             "expression_statement" => {
                 self.visit(node);
@@ -931,6 +990,7 @@ impl<'s> Facts<'s> {
                 (named, def, locals, path)
             })
         });
+        self.owners(named.node);
         let (name, mut qualifier) = path;
         if let Some(place) = fixture(&name) {
             // The body is a method of a class that extends the fixture.
@@ -1042,6 +1102,7 @@ impl<'s> Facts<'s> {
                 "identifier" | "field_identifier" | "type_identifier"
             ) {
                 // Static members, `int Class::count = 0`.
+                self.owners(named.node);
                 if let Some(value) = declarator.child_by_field_name("value") {
                     self.visit(value);
                 }
@@ -1202,6 +1263,7 @@ impl<'s> Facts<'s> {
     }
 
     fn looked(&mut self, node: Node<'_>) -> usize {
+        self.owners(node);
         let (path, arguments) = self.path(node);
         if arguments.is_empty() {
             return self.t.add(json!(["I", self.scope, path]));
@@ -1276,6 +1338,14 @@ impl<'s> Facts<'s> {
                 self.t.add(json!(["V", row]))
             }
         };
+        // `Name(x)` can convert to a type.
+        let plain = matches!(
+            function.kind(),
+            "identifier" | "qualified_identifier" | "template_function"
+        );
+        if self.cpp && plain && self.local(self.t.text(function)).is_none() {
+            self.class_name(function);
+        }
         let arguments = self.arguments(node.child_by_field_name("arguments"));
         let row = self.t.add(json!(["K", callee, arguments]));
         self.t.fill(site, row);
@@ -1559,6 +1629,14 @@ impl<'s> Facts<'s> {
                     if inner.kind() == "type_descriptor" {
                         self.descriptor(inner);
                     } else {
+                        // `sizeof(name)` reads the same for a type and a variable.
+                        if let Some(name) = inner.named_child(0) {
+                            if name.kind() == "identifier"
+                                && self.local(self.t.text(name)).is_none()
+                            {
+                                self.class_name(name);
+                            }
+                        }
                         self.visit(inner);
                     }
                 }
@@ -1579,6 +1657,11 @@ impl<'s> Facts<'s> {
                 row
             }
             "field_initializer" => {
+                // The name can be one of a base class.
+                if let Some(name) = node.named_child(0).filter(|_| self.cpp) {
+                    self.owners(name);
+                    self.class_name(name);
+                }
                 for inner in children(node).into_iter().skip(1) {
                     self.arguments(Some(inner));
                 }

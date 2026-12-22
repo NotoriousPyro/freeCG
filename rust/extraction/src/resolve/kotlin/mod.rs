@@ -192,7 +192,19 @@ impl<'s> Reader<'_, 's> {
                 }
                 let mut at = vec![self.b.scope];
                 at.extend(arguments);
-                self.b.row(Op::Type, &path.join("."), at)
+                let row = self.b.row(Op::Type, &path.join("."), at);
+                let names = children(node).into_iter();
+                let names = names.filter(|n| n.kind() == "type_identifier");
+                for (part, name) in names.enumerate() {
+                    let own = if part + 1 == path.len() {
+                        row
+                    } else {
+                        let path = path[..=part].join(".");
+                        self.b.row(Op::Type, &path, vec![self.b.scope])
+                    };
+                    self.b.site(name, "type", self.b.text(name), own);
+                }
+                row
             }
             "function_type" => {
                 let (mut receiver, mut result, mut parameters) = (0, 0, None);
@@ -299,7 +311,10 @@ impl<'s> Reader<'_, 's> {
                     if let Some(list) = child(part, "value_arguments") {
                         self.all(list);
                     }
-                    continue;
+                    let Some(ty) = child(part, "user_type") else {
+                        continue;
+                    };
+                    ty
                 }
                 _ => continue,
             };
@@ -1317,12 +1332,24 @@ impl<'s> Reader<'_, 's> {
         let name = children(suffix)
             .last()
             .map_or("", |n| plain(self.b.text(*n)));
-        self.b.row(Op::Field, name, vec![value, self.b.scope])
+        let row = self.b.row(Op::Field, name, vec![value, self.b.scope]);
+        // A type inside of another one.
+        if let (Some(at), true) = (
+            children(suffix).last(),
+            name.starts_with(char::is_uppercase),
+        ) {
+            self.b.site(*at, "type", self.b.text(*at), row);
+        }
+        row
     }
 
     /// Value of the part before a dot.
     fn receiver(&mut self, node: Node<'_>) -> usize {
-        self.expression(node, 0)
+        let row = self.expression(node, 0);
+        if node.kind() == "simple_identifier" {
+            self.b.site(node, "type", self.b.text(node), row);
+        }
+        row
     }
 
     fn navigation(&mut self, node: Node<'_>, expected: usize) -> usize {
@@ -1331,9 +1358,6 @@ impl<'s> Reader<'_, 's> {
             return self.all(node);
         };
         let owner = self.receiver(*value);
-        if value.kind() == "simple_identifier" {
-            self.b.site(*value, "type", self.b.text(*value), owner);
-        }
         if self.b.text(*suffix).starts_with("::") {
             let Some(name) = children(*suffix).last().copied() else {
                 return self.b.row(Op::Class, "", vec![owner]);
@@ -1357,6 +1381,9 @@ impl<'s> Reader<'_, 's> {
         let name = parts.iter().rfind(|n| n.kind() == "simple_identifier");
         let Some(name) = name else {
             let ty = parts.first().map_or(0, |n| self.ty(*n));
+            if let Some(name) = parts.first().filter(|n| n.kind() == "type_identifier") {
+                self.b.site(*name, "type", self.b.text(*name), ty);
+            }
             return self.b.row(Op::Class, "", vec![ty]);
         };
         let owner = parts.first().filter(|n| n.id() != name.id());
