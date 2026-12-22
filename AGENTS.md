@@ -25,7 +25,7 @@ cargo clippy --manifest-path rust/Cargo.toml --workspace --all-features --all-ta
 ```
 
 - Format with `cargo fmt -p CRATE`, never `--all`.
-- A change to the graph needs a test with the source and the expected links, and a new version in `NATIVE_SCOPE`.
+- A change to the graph needs a test with the source and the expected links, and a new version in `NATIVE_SCOPE` and `RECOVERY_SCOPE`.
 - Leave a link out rather than guess. `python baseline/accuracy/score.py` compares links with a compiler.
 - New files carry the 2026 NotoriousPyro header. Ported files keep Google's notice as well.
 - Report measurements with the command that made them, also when they got worse.

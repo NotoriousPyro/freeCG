@@ -171,13 +171,13 @@ SELECT freecg_delete_generation('shop', 7);   -- or one by number
 - The visible generation is never deleted. You cannot roll back to a deleted one, so keep at least two.
 - A deleted number is spent and cannot be published again.
 - PostgreSQL uses the freed space for the next generations. `VACUUM FULL` gives it back to the system and locks the tables meanwhile.
-- Files in `bodies` stay. Nothing deletes them yet.
+- Files in `bodies` stay. Nothing deletes them yet. A file that did not change is a hard link to the one of the previous generation and takes no more space.
 - Rows that another generation still has stay. A deletion often frees little, because generations share most rows.
 - Deleting the newest generation after a rollback reads whole tables. Other deletions only read what they delete.
 
 ## Back up and restore
 
-Back up the database, the `bodies` directory, and the token, grant and source files. Use the `pg_dump` of your PostgreSQL version.
+Back up the database, the `bodies` directory, and the token, grant and source files. Copy `bodies` with a tool that keeps hard links, such as `tar` or `rsync -aH`, or the copy is much larger. Use the `pg_dump` of your PostgreSQL version.
 
 ```sh
 pg_dump -U freecg_owner --format=custom --file freecg.dump freecg
