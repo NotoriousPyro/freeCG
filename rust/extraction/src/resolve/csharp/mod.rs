@@ -181,9 +181,9 @@ pub(super) fn index(files: &Files) -> Index<'_> {
         is_static: own[3] == true,
         path: "",
     };
-    for file in 0..index.files.len() {
+    for (file, source) in index.files.iter().enumerate() {
         let mut uses = Vec::new();
-        for (at, own) in rows(&index.files[file].facts["uses"]).enumerate() {
+        for (at, own) in rows(&source.facts["uses"]).enumerate() {
             if own[4] == true {
                 global.push((file, at));
             }
