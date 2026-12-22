@@ -323,7 +323,9 @@ impl<'a> Rules<'a> for Libraries<'a> {
             if rows(&index.def(id)["g"]).any(|g| g[0] == name) {
                 return Val::Type(Ty::Param(id, name.to_owned()));
             }
-            if let Some(ty) = index.type_at(id).filter(|_| !types) {
+            // The name of a type is not its constructor.
+            let own = |ty: &usize| !types && index.types[*ty].name != name;
+            if let Some(ty) = index.type_at(id).filter(own) {
                 let found = index.own(ty, name);
                 if !found.is_empty() {
                     return index.group(found, ANY);

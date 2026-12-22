@@ -64,3 +64,4 @@ code[data-id]:hover,code[data-file]:hover{text-decoration:underline}
 [role=option]:hover,[role=option]:focus{background:var(--fill)}
 [role=option][aria-selected=true]::before{content:"✓";position:absolute;left:10px}
 @media(max-width:860px){.pair{grid-template-columns:1fr}nav label{flex:1}nav label select{width:100%}#version{position:static;flex:1.4;min-width:0}#ref{width:100%}#picker{top:68px;left:20px}}
+.home #status:empty{display:none}

@@ -21,7 +21,7 @@
 //! doc comments give types where declarations have none.
 
 use super::super::dynamic::table::{child, children, Table};
-use super::super::nodes;
+use super::super::{nodes, runtime};
 use crate::value::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use tree_sitter::Node;
@@ -85,6 +85,7 @@ pub(crate) fn annotate(file: &mut Value, src: &str) {
     facts.t.add(json!(["X"]));
     facts.block(tree.root_node());
     facts.finish(file);
+    runtime::record(file, runtime::find(tree.root_node(), src, "php"));
 }
 
 fn doc_of<'s>(facts: &Facts<'s>, node: Node<'_>) -> &'s str {
@@ -140,7 +141,7 @@ fn tags(doc: &str) -> Vec<(&str, String)> {
 }
 
 impl<'s> Facts<'s> {
-    fn finish(self, file: &mut Value) {
+    fn finish(mut self, file: &mut Value) {
         self.t.assign(file, "php", |kind| match kind {
             "calls" => "calls",
             "instantiates" => "new",
@@ -177,6 +178,13 @@ impl<'s> Facts<'s> {
         if let Some(list) = file["unresolvedReferences"].as_array_mut() {
             list.extend(added);
         }
+        // A text that is spelled like a function need not be its name.
+        self.t.uses(file, "php", |kind| match kind {
+            "calls" => Some("calls"),
+            "new" => Some("instantiates"),
+            "type" => Some("references"),
+            _ => None,
+        });
         file["php"] = json!({"classes":self.classes, "functions":self.functions, "aliases":self.aliases, "types":self.t.rows});
     }
 
@@ -281,7 +289,11 @@ impl<'s> Facts<'s> {
             "name" | "qualified_name" => {
                 let row = self.class_row(self.t.text(node));
                 let name = self.t.text(node).rsplit('\\').next().unwrap_or_default();
+                let own = matches!(name, "self" | "static" | "parent");
                 if sites {
+                    if !own {
+                        self.t.mark(node, "references", name, row);
+                    }
                     if row > SCALAR && self.t.rows[row][0] == "C" {
                         let place = self.t.position(node);
                         self.added

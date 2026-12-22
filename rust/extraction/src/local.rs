@@ -132,6 +132,9 @@ impl Extractor {
         if matches!(language, "dart" | "yaml") {
             crate::resolve::annotate_dart(&mut data, path, source);
         }
+        if language == "json" {
+            crate::resolve::annotate_manifest(&mut data, path, source);
+        }
         if language == "swift" {
             crate::resolve::annotate_swift(&mut data, path, source);
         }
@@ -183,6 +186,7 @@ impl Extractor {
             )?;
             let mut result = crate::decode::decode(path, language, &raw)?;
             crate::resolve::annotate_factories(&mut result, sites.factories);
+            crate::resolve::annotate_script(&mut result, sites.uses);
             if !sites.parameter_calls.is_empty() || !sites.collection_calls.is_empty() {
                 let collections: std::collections::BTreeSet<_> = sites
                     .collection_calls

@@ -1387,7 +1387,10 @@ impl<'s> Reader<'_, 's> {
             return self.b.row(op, &class, vec![self.b.scope]);
         }
         let owner = self.owner(value);
-        self.b.row(Op::Field, text, vec![owner, self.b.scope])
+        let row = self.b.row(Op::Field, text, vec![owner, self.b.scope]);
+        self.b.site(name, "type", self.b.text(name), row);
+        self.b.site(name, "read", self.b.text(name), row);
+        row
     }
 
     /// `f _` and names that can stand for a method.
@@ -1445,6 +1448,14 @@ impl<'s> Reader<'_, 's> {
             Some(value) if callee.kind() == "field_expression" => self.owner(value),
             _ => 0,
         };
+        if text.starts_with(char::is_uppercase) && is_name(callee.kind()) {
+            // `Name(x)` also names an object, if it calls its `apply`.
+            let object = self.b.row(Op::Name, plain(text), vec![self.b.scope]);
+            let object = self
+                .b
+                .row(Op::Object, plain(text), vec![self.b.scope, object, row]);
+            self.b.site(callee, "type", text, object);
+        }
         let mut at = vec![self.b.scope, owner, expected, types.len()];
         at.extend(types);
         at.extend(self.arguments(list, row));
@@ -1625,12 +1636,18 @@ impl<'s> Reader<'_, 's> {
             .iter()
             .map(|n| plain(self.b.text(*n)).to_owned())
             .collect();
-        self.climb(&operands, &names, expected)
+        self.climb(&operands, &operators, &names, expected)
     }
 
     /// Split at the weakest operator, for operators of the same strength at the last
     /// one, or at the first one if they end with a colon.
-    fn climb(&mut self, operands: &[Node<'_>], names: &[String], expected: usize) -> usize {
+    fn climb(
+        &mut self,
+        operands: &[Node<'_>],
+        operators: &[Node<'_>],
+        names: &[String],
+        expected: usize,
+    ) -> usize {
         let Some(least) = names.iter().map(|n| strength(n)).min() else {
             return operands.first().map_or(0, |n| self.part(*n, expected));
         };
@@ -1642,6 +1659,7 @@ impl<'s> Reader<'_, 's> {
         } else {
             places.next_back().unwrap_or(first)
         };
+        let at_of = at;
         let name = names[at].as_str();
         let row = self.b.reserve();
         let (left, rest) = operands.split_at(at + 1);
@@ -1652,8 +1670,9 @@ impl<'s> Reader<'_, 's> {
         );
         if right {
             // `a :: b` is `b.::(a)`.
-            let argument = self.climb(left, &names[..at], slot);
-            let owner = self.climb(rest, &names[at + 1..], 0);
+            let argument = self.climb(left, &operators[..at], &names[..at], slot);
+            let owner = self.climb(rest, &operators[at + 1..], &names[at + 1..], 0);
+            self.b.site(operators[at], "call", name, row);
             self.b.fill(
                 row,
                 Op::Call,
@@ -1662,9 +1681,9 @@ impl<'s> Reader<'_, 's> {
             );
             return row;
         }
-        let owner = self.climb(left, &names[..at], 0);
+        let owner = self.climb(left, &operators[..at], &names[..at], 0);
         if name == "->" {
-            let value = self.climb(rest, &names[at + 1..], 0);
+            let value = self.climb(rest, &operators[at + 1..], &names[at + 1..], 0);
             let pair = self.tuple(vec![owner, value]);
             self.b.fill(row, Op::Either, "", vec![pair]);
             return pair;
@@ -1679,7 +1698,7 @@ impl<'s> Reader<'_, 's> {
             }
             [only] if only.kind() == "unit" => {}
             [only] => arguments.push(self.part(*only, slot)),
-            _ => arguments.push(self.climb(rest, &names[at + 1..], slot)),
+            _ => arguments.push(self.climb(rest, &operators[at + 1..], &names[at + 1..], slot)),
         }
         if simple {
             let mut at = vec![owner];
@@ -1695,6 +1714,7 @@ impl<'s> Reader<'_, 's> {
         let mut at = vec![self.b.scope, owner, expected, 0];
         at.extend(arguments);
         self.b.fill(row, Op::Call, name, at);
+        self.b.site(operators[at_of], "call", name, row);
         row
     }
 
@@ -1763,7 +1783,8 @@ impl<'s> Reader<'_, 's> {
                 if text.starts_with(|c: char| c.is_lowercase() || c == '_') {
                     self.b.local(text, value);
                 } else {
-                    self.part(node, 0);
+                    let row = self.part(node, 0);
+                    self.b.site(node, "type", text, row);
                 }
             }
             "typed_pattern" => {
@@ -1793,7 +1814,17 @@ impl<'s> Reader<'_, 's> {
                 }
             }
             "case_class_pattern" => {
-                let ty = field(node, "type").map_or(0, |n| self.ty(n));
+                let name = field(node, "type");
+                let ty = name.map_or(0, |n| self.ty(n));
+                if let Some(mut name) = name {
+                    if name.kind().starts_with("stable") {
+                        name = children(name).last().copied().unwrap_or(name);
+                    }
+                    let object = self
+                        .b
+                        .row(Op::Object, self.b.text(name), vec![self.b.scope, ty]);
+                    self.b.resite(name, "type", self.b.text(name), object);
+                }
                 let own = self.b.row(Op::Narrow, "", vec![value, ty]);
                 let patterns: Vec<_> = fields(node, "pattern");
                 let patterns = patterns.into_iter().filter(|n| n.is_named());

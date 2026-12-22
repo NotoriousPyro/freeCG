@@ -78,6 +78,12 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - [Components](baseline/components.json), [markup](baseline/markup.json) and [Delphi forms](baseline/forms.json) cover templates, edits and rollback.
 - [Single](baseline/scip.json) and [multiple SCIP artifacts](baseline/scip-multi.json) passed SQLite, PostgreSQL and offline sync checks. Artifact-only updates parsed zero source files.
 
+### One rule for three tools
+
+- [128 projects in 15 languages](baseline/accuracy/README.md), judged by compilers. freeCG has the most correct links in every language, 99.6% to 100%.
+- CodeGraph finds more links in TypeScript, Rust, Go, Dart, Java and C#. SpannerCG finds slightly more in TypeScript. The missing links are mostly uses of types, and in Rust also calls.
+- This rule counts every use that a compiler reports. The older audits counted the uses that freeCG's extractor reported, so their "found" figures are higher and cannot be compared with these.
+
 ### Performance
 
 - The shared syntax walk was faster in [11 of 12 pairs against v21](baseline/syntax-v22.json) and [6 of 12 against v20](baseline/syntax-v20-v22.json). The v21 graph and hints were unchanged.

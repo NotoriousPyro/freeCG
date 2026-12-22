@@ -19,8 +19,10 @@
 //! `rows` are types and expressions. The first element is the operation, see
 //! `Index::compute`. Row zero is unknown. Equal rows are shared.
 //!
-//! Sites get `row`, the call, name or type that they refer to.
+//! Sites get `row`, the call, name or type that they refer to. A place that no reference
+//! names becomes one of `file["uses"]`.
 
+use crate::resolve::uses::Uses;
 use crate::value::{json, Value};
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
@@ -45,8 +47,7 @@ pub(in crate::resolve) struct Builder<'s> {
     pub def: Option<usize>,
     /// Local names, innermost last. Row zero hides an outer name.
     pub env: Vec<(&'s str, usize)>,
-    sites: Sites<'s>,
-    wanted: HashSet<(u64, u64)>,
+    pub sites: Sites<'s>,
 }
 
 pub(in crate::resolve) fn children<'t>(node: Node<'t>) -> Vec<Node<'t>> {
@@ -100,9 +101,7 @@ fn tail(name: &str) -> &str {
 }
 
 impl<'s> Builder<'s> {
-    pub fn new(src: &'s str, file: &Value) -> Self {
-        let sites = file["unresolvedReferences"].as_array();
-        let place = |s: &Value| Some((s["line"].as_u64()?, s["column"].as_u64()?));
+    pub fn new(src: &'s str) -> Self {
         Self {
             src,
             lines: std::iter::once(0)
@@ -114,7 +113,6 @@ impl<'s> Builder<'s> {
             def: None,
             env: Vec::new(),
             sites: Sites::new(),
-            wanted: sites.into_iter().flatten().filter_map(place).collect(),
         }
     }
 
@@ -157,14 +155,11 @@ impl<'s> Builder<'s> {
     ) -> impl Fn(&mut Self, usize) {
         let place = self.position(node);
         let key = (place.0, place.1, kind);
-        let mut at = None;
-        if self.wanted.contains(&place) {
-            let rows = self.sites.entry(key).or_default();
-            at = Some(rows.len());
-            rows.push((name, 0));
-        }
+        let rows = self.sites.entry(key).or_default();
+        let at = rows.len();
+        rows.push((name, 0));
         move |builder, row| {
-            if let (Some(at), Some(rows)) = (at, builder.sites.get_mut(&key)) {
+            if let Some(rows) = builder.sites.get_mut(&key) {
                 rows[at].1 = row;
             }
         }
@@ -210,6 +205,7 @@ impl<'s> Builder<'s> {
 
     pub fn finish(self, file: &mut Value) {
         let mut used: HashMap<(u64, u64, String), usize> = HashMap::new();
+        let mut taken = HashSet::new();
         let sites = file["unresolvedReferences"].as_array_mut();
         for site in sites.into_iter().flatten() {
             let (Some(line), Some(column), Some(name)) = (
@@ -230,17 +226,35 @@ impl<'s> Builder<'s> {
             let own = tail(name);
             let rows: Vec<_> = rows
                 .iter()
-                .filter(|r| r.0.is_empty() || r.0 == own)
-                .map(|r| r.1)
+                .enumerate()
+                .filter(|(_, r)| r.0.is_empty() || r.0 == own)
+                .map(|(at, r)| (at, r.1))
                 .collect();
             let nth = used.entry((line, column, name.to_owned())).or_default();
             // Some extractors visit a node twice.
             let row = rows.get(*nth % rows.len().max(1)).copied();
             *nth += 1;
-            if let Some(row) = row.filter(|&row| row != 0) {
+            if let Some((at, row)) = row.filter(|row| row.1 != 0) {
                 site["row"] = row.into();
+                taken.insert((line, column, kind, at));
             }
         }
+        let mut uses = Uses::new(file);
+        let mut rest: Vec<_> = self.sites.into_iter().collect();
+        rest.sort();
+        for ((line, column, kind), rows) in rest {
+            let reference = match kind {
+                "call" => "calls",
+                "name" => "references",
+                _ => continue,
+            };
+            for (at, (name, row)) in rows.into_iter().enumerate() {
+                if row != 0 && !taken.contains(&(line, column, kind, at)) {
+                    uses.add(reference, name, &[("row", row.into())], (line, column));
+                }
+            }
+        }
+        uses.finish(file);
         file["nominal"] = json!({"defs":self.defs, "rows":self.rows});
     }
 }

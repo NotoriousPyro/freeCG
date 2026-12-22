@@ -11,12 +11,9 @@ freeCG indexes a Git checkout into a graph of functions, types, files and the li
 
 It is one native program. It needs Git, and nothing else: no Node, no database server, no cloud account. Your code stays on your machine.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/report-dark.png">
-  <img src="assets/report-light.png" alt="A freeCG report about its own repository: 1,181 files in 40 languages, how each link was found, the most called functions and the languages">
-</picture>
+<img src="assets/overview.png" alt="The overview with six repositories. Each card shows files, symbols, links, languages, branch, commit and when it was updated. Five are up to date and one has new commits">
 
-<p align="center"><sub><code>freecg report report.html</code>, run on this repository</sub></p>
+<p align="center"><sub>The overview in <code>freecg dashboard</code></sub></p>
 
 ## Get started
 
@@ -31,8 +28,8 @@ Or install the [plugin](plugin/README.md) for Claude Code, Codex, Gemini CLI or 
 ```sh
 freecg index                 # build or update the index
 freecg search parseConfig    # find a symbol
-freecg report report.html    # the page shown above
-freecg dashboard             # browse and search in a web browser
+freecg report report.html    # one page about this checkout, to keep or send
+freecg dashboard             # the page shown above
 ```
 
 The [command line guide](rust/cli/README.md) lists every command, tool and setting.
@@ -41,7 +38,7 @@ The [command line guide](rust/cli/README.md) lists every command, tool and setti
 
 `freecg dashboard` prints an address for a page on your own machine. It starts with an overview of your repositories: when each was last updated, its size and its languages. Pick one, then a branch or tag, and search it. A result shows its source, what uses it and what it uses. Names in the source link to their definitions, and each use links to its exact line.
 
-<img src="assets/freecg-dashboard.png" alt="The dashboard with the repository freeCG and the branch origin/main selected. It shows the source of the function bootstrap_with, four places that use it and four things it uses">
+<img src="assets/freecg-dashboard.png" alt="The function bootstrap_with in the repository freeCG: its source with linked names, six places that use it and seven things it uses">
 
 - It lists every clone you have used freeCG in.
 - Any branch or tag in the clone works. freeCG reads it from Git and leaves your files alone. The first visit indexes it, and later visits reuse that.
@@ -51,29 +48,31 @@ The [command line guide](rust/cli/README.md) lists every command, tool and setti
 
 ## Why freeCG
 
-freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosystem/spannercg). The tables below compare the two.
+freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosystem/spannercg), which itself grew out of [CodeGraph](https://github.com/colbymchenry/codegraph). The tables below compare them.
 
-**The links are right.** freeCG follows imports, scopes and types. We check its links against the compiler or type checker of each language. A tool that matches by name finds many links too, but a large share of them point at the wrong code.
+**The links are right.** freeCG follows imports, scopes and types. We checked the links of all three tools against the compiler or type checker of each language, on 128 projects and with the same rule for each:
 
-| Language | Judge | freeCG correct | freeCG found | SpannerCG correct | SpannerCG found |
-| --- | --- | ---: | ---: | ---: | ---: |
-| TypeScript, JavaScript | TypeScript compiler | **99.98%** | **99.9%** | 57.9% | 94.8% |
-| Rust | rust-analyzer | **100%** | **99.9%** | 53.8% | 83.5% |
-| Go | go/types | **100%** | **99.7%** | 87.5% | 82.3% |
-| Python | pyright | **99.99%** | **99.5%** | 77.2% | 71.4% |
-| C | clang | **99.98%** | **97.8%** | 93.8% | 74.9% |
-| C++ | clang | **99.9%** | **97.9%** | 77.4% | 57.1% |
-| Java | javac | **99.99%** | **99.8%** | 70.3% | 72.6% |
-| Kotlin | Kotlin compiler | **99.9%** | **96.7%** | 60.6% | 59.9% |
-| Scala | Scala compiler | **99.95%** | **95.8%** | 58.2% | 60.4% |
-| C# | Roslyn | **99.8%** | **85.0%** | 67.8% | 56.3% |
-| Dart | Dart analyzer | **99.96%** | **98.6%** | 71.2% | 87.2% |
-| Swift | Swift compiler | **99.9%** | **98.2%** | 65.9% | 61.4% |
-| Objective-C | clang | **100%** | **96.1%** | 77.5% | 71.5% |
-| PHP | PHPStan | **100%** | **99.8%** | 93.6% | 84.1% |
-| Ruby | calls seen while its tests run | **99.98%** | **87.8%** | 83.9% | 58.8% |
+| Language (projects) | Judge | freeCG correct | SpannerCG correct | CodeGraph correct | freeCG found | SpannerCG found | CodeGraph found |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| TypeScript, JavaScript (4) | TypeScript compiler | **99.9%** | 71.4% | 97.5% | 63.2% | 65.6% | **72.7%** |
+| Rust (38) | rust-analyzer | **99.6%** | 65.7% | 95.0% | 50.9% | 41.6% | **70.1%** |
+| Go (12) | go/types | **100%** | 88.4% | 99.5% | 76.1% | 62.8% | **78.7%** |
+| Python (12) | pyright | **99.9%** | 80.6% | 98.7% | **77.1%** | 54.9% | 74.5% |
+| C (4) | clang | **99.9%** | 97.6% | 98.3% | **74.2%** | 57.8% | 60.5% |
+| C++ (6) | clang | **99.9%** | 84.2% | 96.1% | **57.9%** | 39.0% | 49.9% |
+| Java (9) | javac | **99.9%** | 72.9% | 96.4% | 66.9% | 49.3% | **67.5%** |
+| Kotlin (5) | Kotlin compiler | **99.9%** | 63.0% | 88.9% | **81.7%** | 51.2% | 64.8% |
+| Scala (5) | Scala compiler | **99.9%** | 62.0% | 83.4% | **51.6%** | 34.0% | 41.3% |
+| C# (9) | Roslyn | **99.7%** | 72.0% | 92.9% | 52.6% | 40.3% | **63.4%** |
+| Dart (6) | Dart analyzer | **99.9%** | 73.7% | 94.7% | 64.7% | 56.9% | **80.8%** |
+| Swift (6) | Swift compiler | **99.7%** | 74.2% | 90.5% | **66.9%** | 53.9% | 61.7% |
+| Objective-C (2) | clang | **100%** | 86.5% | 94.6% | **70.8%** | 61.1% | 62.8% |
+| PHP (5) | PHPStan | **100%** | 94.9% | 99.2% | **94.8%** | 79.6% | 85.8% |
+| Ruby (5) | calls seen while its tests run | **99.9%** | 85.3% | 96.6% | **35.1%** | 26.7% | 25.6% |
 
-"Correct" is the share of links that the judge confirms. "Found" is the share of the judge's links that are present. TypeScript and Rust were measured on this repository, Go and Python on 12 projects each, C# and Java on 9, and the rest on 2 to 6 projects per language. More than half of what C# misses is in one project, Polly, which keeps its imports in build files that freeCG does not read. We fixed mistakes found on many of these projects, so results on other code vary: on public TypeScript projects freeCG found 86% to 97%, and on unseen Rust crates its first runs were 94% to 99% correct. [Raw results](baseline) and [method](rust/extraction/README.md).
+"Correct" is the share of a tool's links that the judge confirms. "Found" is the share of the judge's links between a project's functions, types and files that the tool has. When freeCG cannot tell which of several targets is meant, it leaves the link out. That keeps wrong links rare, and it is one reason why CodeGraph 1.6.7 finds more in TypeScript, Rust, Go, Java, C# and Dart.
+
+We fixed mistakes in freeCG on many of these projects, so other code can score lower. In TypeScript and C++ about 40% of freeCG's links are in code that the compiler did not build, and they are not scored. [Rule, limits and every project](baseline/accuracy/README.md).
 
 **Answers are quick.** The same 108 questions about this repository, on one Windows machine:
 

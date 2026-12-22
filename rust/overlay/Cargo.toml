@@ -39,3 +39,6 @@ required-features = ["native"]
 [[test]]
 name = "incremental"
 required-features = ["native"]
+[[test]]
+name = "run_time_names"
+required-features = ["native"]

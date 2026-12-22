@@ -400,12 +400,13 @@ impl<'a> Index<'a> {
     /// The graph node of a declaration.
     pub fn node(&self, id: Id) -> Option<&'a Value> {
         let def = self.def(id);
-        let place = (
-            def["l"][0].as_u64()?,
-            def["l"][1].as_u64()?,
-            text(&def["n"]),
-        );
-        self.files[id.0].nodes.get(&place).copied()
+        let (line, column) = (def["l"][0].as_u64()?, def["l"][1].as_u64()?);
+        let name = text(&def["n"]);
+        let nodes = &self.files[id.0].nodes;
+        let found = nodes.get(&(line, column, name));
+        // A setter in Dart has the name of its getter.
+        let setter = || nodes.get(&(line, column, name.strip_suffix('=')?));
+        found.or_else(setter).copied()
     }
 
     /// The part of a type to link to: in the same file, in the file that is named after
@@ -985,6 +986,11 @@ impl<'a> Index<'a> {
             // The type of an expression as a type.
             "#" => Val::Type(self.ty(file, number(&row[1]))),
             "null" => Val::Inst(Ty::Null),
+            // Assigned name: setter, and what it is without one.
+            "=" => match self.eval((file, number(&row[1]))) {
+                Val::Group(found) => Val::Group(found),
+                _ => self.eval((file, number(&row[2]))),
+            },
             // Name: scope, name, number of type arguments.
             "N" => {
                 let arity = def(&row[3]).unwrap_or(ANY);

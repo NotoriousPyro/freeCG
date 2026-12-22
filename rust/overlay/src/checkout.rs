@@ -225,8 +225,10 @@ fn insert(db: &Connection, rows: &[Change], cancel: &AtomicBool) -> Result<()> {
 
 mod bootstrap;
 mod compiler;
+mod places;
 pub use bootstrap::{bootstrap, bootstrap_scip, bootstrap_with, committed};
 pub use compiler::ScipIndex;
+pub use places::RunTimeName;
 
 fn writable(path: &Path) -> Result<(Connection, bool)> {
     match database(path) {

@@ -9,6 +9,7 @@
 //! Results are deltas: keep extraction edges separately. Sites retain decoder order
 //! within each file, including repeated calls to the same target.
 
+use crate::files::FastSet;
 use crate::value::{json, Text, Value};
 use std::{
     borrow::Cow,
@@ -39,6 +40,10 @@ pub struct Links<'a> {
 
 fn nodes(file: &Value) -> impl Iterator<Item = &Value> {
     file["nodes"].as_array().into_iter().flatten()
+}
+
+fn list(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten()
 }
 
 fn unique<T>(mut items: impl Iterator<Item = T>) -> Option<T> {
@@ -415,13 +420,21 @@ mod python;
 mod rustlang;
 pub(crate) use rustlang::annotate as annotate_rust;
 mod dart;
+mod modules;
+mod runtime;
+pub use runtime::NAME as RUN_TIME_NAME;
 mod server;
 mod solidity;
 mod swift;
 mod terraform;
+mod uses;
+pub(crate) use modules::annotate as annotate_manifest;
+use modules::Modules;
+mod script;
 pub use factories::annotate_factories;
 pub(crate) use go::annotate as annotate_go;
 pub(crate) use python::annotate as annotate_python;
+pub(crate) use script::annotate as annotate_script;
 pub use terraform::annotate_terraform;
 mod forward;
 mod methods;
@@ -632,7 +645,7 @@ fn script_reference<'a>(
     shapes: &mut Shapes<'_, 'a>,
     bindings: &Bindings<'a>,
     names: &Names<'a>,
-    files: &'a Files,
+    files: &Modules<'a>,
     path: &str,
     language: &'a str,
     site: &'a Value,
@@ -648,6 +661,13 @@ fn script_reference<'a>(
         // even for subsequent imports of the same module.
         let mut imports = files.outline(file).imports(file).map(|(n, _)| n);
         return Some(Hit::qualified(imports.find(|n| n["name"] == name)?));
+    }
+    if kind == "imports" && !identifier(name) {
+        // A package of this repository, or an alias of a path.
+        let module = files.find(path, name, language)?;
+        return nodes(module)
+            .find(|n| n["kind"] == "file")
+            .map(Hit::imported);
     }
     let shape = site["shape"].as_str();
     if let Some(shape) = shape {
@@ -700,7 +720,7 @@ fn script_reference<'a>(
             if mode.type_only() {
                 return None;
             }
-            let module = script_module(files, path, import["name"].as_str()?, language)?;
+            let module = files.find(path, import["name"].as_str()?, language)?;
             let original = match mode {
                 Binding::Default => "default",
                 Binding::Namespace => member,
@@ -727,7 +747,7 @@ fn script_reference<'a>(
         }
         return receiver::resolve(names, path, language, site);
     }
-    if builtin(name)
+    if builtin(name) && !bindings.contains_key(name)
         || !identifier(name)
         || !matches!(
             kind,
@@ -753,7 +773,7 @@ fn script_reference<'a>(
                     && e["line"].as_u64().is_some_and(|l| l <= line)
                     && e["end"].as_u64().is_some_and(|l| l >= line)
             }))?;
-            let module = script_module(files, path, export["module"].as_str()?, language)?;
+            let module = files.find(path, export["module"].as_str()?, language)?;
             let (_, symbol) = forward::lookup(files, module, name, language)?;
             let hit = exact(names, files, path, language, site)?;
             return (hit.node["id"] == symbol["id"]).then_some(hit);
@@ -777,7 +797,7 @@ fn script_reference<'a>(
         return None;
     }
     let spec = import["name"].as_str()?;
-    let Some(target) = script_module(files, path, spec, language) else {
+    let Some(target) = files.find(path, spec, language) else {
         // Bare module names must have a matching ambient declaration.
         // Never use an arbitrary same-named project symbol for a package.
         if original != &name && matches!(mode, Binding::Value | Binding::Type) {
@@ -1138,11 +1158,8 @@ impl<'a> Snapshot<'a> {
             let form = file_node.and_then(|node| pascal_form(self.files, path, node));
             edges.extend(form.map(Link::from));
         }
-        for site in file["unresolvedReferences"]
-            .as_array()
-            .into_iter()
-            .flatten()
-        {
+        let start = edges.len();
+        for site in list(&file["unresolvedReferences"]) {
             let mut hit = find(path, file, language, site);
             // The reference counts candidates before filtering by language.
             // Keep foreign names out of target selection but account for ties.
@@ -1168,6 +1185,16 @@ impl<'a> Snapshot<'a> {
             match hit.and_then(|h| h.edge(file, site)) {
                 Some(edge) => edges.push(edge),
                 None => open.push(Cow::Borrowed(site)),
+            }
+        }
+        open.extend(list(&file["runtime"]).map(Cow::Borrowed));
+        let mut seen = FastSet::default();
+        for (at, site) in list(&file["uses"]).enumerate() {
+            if at == 0 {
+                seen.extend(edges[start..].iter().filter_map(uses::place));
+            }
+            if let Some(hit) = find(path, file, language, site) {
+                uses::edges(site, hit, &mut seen, &mut edges);
             }
         }
         (edges, open)
@@ -1246,13 +1273,14 @@ impl<'a> Snapshot<'a> {
         let tables = first.tables();
         let sites = |position: usize| {
             let (path, file) = self.files.at(position);
-            let sites = file["unresolvedReferences"].as_array();
-            (path, sites.map_or(&[][..], Vec::as_slice))
+            let own = |key| file[key].as_array().into_iter().flatten();
+            let sites = own("unresolvedReferences").chain(own("uses"));
+            (path, sites)
         };
         let new = || rustlang::Index::over(tables.clone());
         let mut found = parallel::map_with(list, new, |index, position| {
             let (path, sites) = sites(*position);
-            let hits = sites.iter().map(|site| {
+            let hits = sites.map(|site| {
                 let hit = index.resolve(self.files, local, path, site);
                 (hit, index.cyclic())
             });
@@ -1266,7 +1294,7 @@ impl<'a> Snapshot<'a> {
             let index = new();
             for (position, (hits, _)) in list.iter().zip(&mut found) {
                 let (path, sites) = sites(*position);
-                for (site, (hit, _)) in sites.iter().zip(hits).filter(|(_, h)| all || h.1) {
+                for (site, (hit, _)) in sites.zip(hits).filter(|(_, h)| all || h.1) {
                     *hit = index.resolve(self.files, local, path, site);
                 }
             }
@@ -1290,7 +1318,8 @@ fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
         indexes: language_indexes(files),
         empty: Names::default(),
     };
-    let web = web::Index::new(files, &snapshot.names, &snapshot.indexes);
+    let modules = Modules::new(files);
+    let web = web::Index::new(&modules, &snapshot.names, &snapshot.indexes);
     let list: Vec<usize> = (0..files.len()).collect();
     let index = rustlang::Index::new(files);
     let order = list.iter().map(|position| {
@@ -1328,7 +1357,8 @@ pub fn links(files: &Files) -> Links<'_> {
         empty: Names::default(),
     };
     let Snapshot { names, indexes, .. } = &snapshot;
-    let web = web::Index::new(files, names, indexes);
+    let modules = Modules::new(files);
+    let web = web::Index::new(&modules, names, indexes);
     let mut result = Links {
         renames: web.renames(),
         ..Links::default()
@@ -1354,7 +1384,7 @@ pub fn links(files: &Files) -> Links<'_> {
     tasks.extend(plain.chunks(8).map(|list| Task::Files(list.to_vec())));
     let done = parallel::map_with(
         &tasks,
-        || Shapes::new(names, files, &ambient),
+        || Shapes::new(names, &modules, &ambient),
         |shapes, task| match task {
             Task::Engine(engine, list) => snapshot.engine(&web, *engine, list),
             Task::Files(list) => list
@@ -1366,8 +1396,15 @@ pub fn links(files: &Files) -> Links<'_> {
                         let local = snapshot.of(lang);
                         match lang {
                             "typescript" | "tsx" | "javascript" | "jsx" => {
+                                if uses::is_use(site) {
+                                    return script::resolve(
+                                        shapes, &modules, file, path, lang, site,
+                                    );
+                                }
                                 let bindings = known.get_or_insert_with(|| bindings(files, file));
-                                script_reference(shapes, bindings, names, files, path, lang, site)
+                                script_reference(
+                                    shapes, bindings, names, &modules, path, lang, site,
+                                )
                             }
                             "nix" => nix.as_ref()?.resolve(files, path, site),
                             "erlang" => erlang::resolve(files, local, path, file, site),

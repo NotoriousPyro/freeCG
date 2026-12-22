@@ -6,6 +6,7 @@
 
 //! Declarations and typed expressions of a C# file, see `nominal::build`.
 
+use super::super::runtime;
 use super::nominal::build::{
     child, children, fields, has, parse, Builder, OPTIONAL, RECEIVER, VARIADIC,
 };
@@ -17,7 +18,7 @@ pub(super) fn annotate(file: &mut Value, src: &str) {
         return;
     };
     let mut reader = Reader {
-        b: Builder::new(src, file),
+        b: Builder::new(src),
         class: None,
         returns: Vec::new(),
         uses: Vec::new(),
@@ -26,6 +27,7 @@ pub(super) fn annotate(file: &mut Value, src: &str) {
     let uses = std::mem::take(&mut reader.uses);
     reader.b.finish(file);
     file["nominal"]["uses"] = uses.into();
+    runtime::record(file, runtime::find(tree.root_node(), src, "csharp"));
 }
 
 struct Reader<'s> {

@@ -17,11 +17,12 @@
 //!   rows are shared.
 //! - `bound`: names bound inside a declaration as (name, first line, last line).
 //!
-//! Sites get `go`, the row of the callee, type or value that they name.
+//! Sites get `go`, the row of the callee, type or value that they name. A place that no
+//! reference names becomes one of `file["uses"]`.
 
-use super::super::nodes;
+use super::super::{nodes, uses::Uses};
 use crate::value::{json, Value};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use tree_sitter::Node;
 
 type Slot = (u64, u64, u8);
@@ -97,10 +98,6 @@ pub(crate) fn annotate(file: &mut Value, src: &str) {
             slot(site["referenceKind"].as_str()?)?,
         ))
     };
-    let sites = file["unresolvedReferences"].as_array();
-    for site in sites.into_iter().flatten().filter_map(key) {
-        facts.sites.entry(site).or_default();
-    }
     let root = tree.root_node();
     let clause = children(root)
         .into_iter()
@@ -119,26 +116,48 @@ pub(crate) fn annotate(file: &mut Value, src: &str) {
         slots.dedup_by_key(|&mut (name, end, _)| (name, end));
     }
     let mut used: HashMap<(Slot, &str), usize> = HashMap::new();
+    let mut taken = HashSet::new();
     let sites = file["unresolvedReferences"].as_array_mut();
     for site in sites.into_iter().flatten() {
         let Some(at) = key(site) else { continue };
         let name = site["referenceName"].as_str().unwrap_or_default();
         let name = name.split('[').next().unwrap_or(name);
         let name = name.rsplit('.').next().unwrap_or(name);
-        let named = facts.sites[&at].iter().filter(|s| s.0 == name);
-        let named: Vec<_> = named.collect();
+        let Some(slots) = facts.sites.get(&at) else {
+            continue;
+        };
+        let named: Vec<_> = slots.iter().filter(|s| s.0 == name).collect();
         let Some(&&(name, _, _)) = named.first() else {
             continue;
         };
         let nth = used.entry((at, name)).or_default();
-        if let Some((_, _, row)) = named.get(*nth).filter(|s| s.2 != 0) {
+        if let Some((_, end, row)) = named.get(*nth).filter(|s| s.2 != 0) {
             site["go"] = (*row).into();
+            taken.insert((at, name, *end));
         }
         *nth += 1;
     }
     if nodes(file).next().is_none() {
         return;
     }
+    let mut uses = Uses::new(file);
+    let mut rest: Vec<_> = facts.sites.iter().collect();
+    rest.sort();
+    for (&at, slots) in rest {
+        let kind = match at.2 {
+            b'c' => "calls",
+            b'i' => "instantiates",
+            _ => "references",
+        };
+        for &(name, end, row) in slots {
+            // A variable has the row of its value.
+            let own = matches!(at.2, b'c' | b'i') || facts.names(row, name);
+            if row != 0 && own && !taken.contains(&(at, name, end)) {
+                uses.add(kind, name, &[("go", row.into())], (at.0, at.1));
+            }
+        }
+    }
+    uses.finish(file);
     let head = &src[..clause.start_byte()];
     let modern = head
         .lines()
@@ -173,12 +192,17 @@ impl<'s> Facts<'s> {
         index
     }
 
+    /// Whether a row is this name, not what a local name stands for.
+    fn names(&self, row: usize, name: &str) -> bool {
+        let row = &self.rows[row];
+        row[0] == "N" && row[1] == name || row[0] == "S" && row[2] == name
+    }
+
     fn site(&mut self, at: Node<'_>, kind: u8, name: Node<'_>, row: usize) {
         let (line, column) = self.position(at);
         let name = self.text(name);
-        if let Some(slots) = self.sites.get_mut(&(line, column, kind)) {
-            slots.push((name, at.end_byte(), row));
-        }
+        let slots = self.sites.entry((line, column, kind)).or_default();
+        slots.push((name, at.end_byte(), row));
     }
 
     fn bind(&mut self, name: Node<'_>, mut row: usize) {
@@ -375,6 +399,7 @@ impl<'s> Facts<'s> {
             def["on"] = self.text(ty).into();
             def["g"] = json!(arguments);
             let mut row = self.add(json!(["N", self.text(ty)]));
+            self.site(ty, b't', ty, row);
             if !arguments.is_empty() {
                 row = self.add(json!(["I", row, arguments]));
             }
@@ -564,7 +589,11 @@ impl<'s> Facts<'s> {
                     .child_by_field_name("operand")
                     .map_or(0, |n| self.walk(n));
                 match node.child_by_field_name("field") {
-                    Some(name) if operand != 0 => self.add(json!(["S", operand, self.text(name)])),
+                    Some(name) if operand != 0 => {
+                        let row = self.add(json!(["S", operand, self.text(name)]));
+                        self.site(name, b'v', name, row);
+                        row
+                    }
                     _ => 0,
                 }
             }

@@ -19,7 +19,7 @@ pub(super) fn annotate(file: &mut Value, src: &str) {
         return;
     };
     let mut reader = Reader {
-        b: Builder::new(src, file),
+        b: Builder::new(src),
         class: None,
         fixed: false,
         awaits: false,

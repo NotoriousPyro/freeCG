@@ -16,7 +16,7 @@
 //! - `types`: rows of expressions, see `Index::compute`.
 
 use super::super::dynamic::table::{child, children, Table};
-use super::super::nodes;
+use super::super::{nodes, runtime};
 use crate::value::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use tree_sitter::Node;
@@ -69,6 +69,7 @@ pub(crate) fn annotate(file: &mut Value, src: &str) {
     facts.t.add(json!(["X"]));
     facts.body(tree.root_node());
     facts.finish(file);
+    runtime::record(file, runtime::find(tree.root_node(), src, "ruby"));
 }
 
 fn push(value: &mut Value, key: &str, item: Value) {
@@ -83,7 +84,7 @@ fn last(name: &str) -> &str {
 }
 
 impl<'s> Facts<'s> {
-    fn finish(self, file: &mut Value) {
+    fn finish(mut self, file: &mut Value) {
         self.t.assign(file, "ruby", |kind| match kind {
             "calls" => "calls",
             "instantiates" => "new",
@@ -138,6 +139,13 @@ impl<'s> Facts<'s> {
         if let Some(list) = file["unresolvedReferences"].as_array_mut() {
             list.extend(added);
         }
+        self.t.uses(file, "ruby", |kind| {
+            Some(if kind == "calls" {
+                "calls"
+            } else {
+                "references"
+            })
+        });
         file["ruby"] = json!({"scopes":self.scopes, "types":self.t.rows});
     }
 
@@ -585,6 +593,18 @@ impl<'s> Facts<'s> {
                 .is_some_and(|body| child(body, "method").is_some())
     }
 
+    /// Mark each part of `A::B`.
+    fn constants(&mut self, node: Node<'_>) {
+        let name = node.child_by_field_name("name").unwrap_or(node);
+        if matches!(node.kind(), "constant" | "scope_resolution") {
+            let row = self.t.add(json!(["C", self.scope, self.t.text(node)]));
+            self.t.mark(name, "references", self.t.text(name), row);
+        }
+        if let Some(outer) = node.child_by_field_name("scope") {
+            self.constants(outer);
+        }
+    }
+
     fn call(&mut self, node: Node<'_>) -> usize {
         let receiver = node.child_by_field_name("receiver");
         let method = node.child_by_field_name("method");
@@ -828,6 +848,7 @@ impl<'s> Facts<'s> {
                 let place = self.t.position(node);
                 self.uses
                     .push((self.owner, place, "references", last(name).to_owned(), row));
+                self.constants(node);
                 row
             }
             "self" => self.me(),

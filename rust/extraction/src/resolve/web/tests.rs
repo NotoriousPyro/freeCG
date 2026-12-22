@@ -4,7 +4,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-use super::super::resolve;
+use super::super::{resolve, Files};
 use super::*;
 use crate::local::Extractor;
 

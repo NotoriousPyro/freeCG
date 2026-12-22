@@ -167,7 +167,7 @@ impl<'a> Index<'a> {
             rows.map(|&r| self.ty((id.0, r))).collect()
         };
         match row.op {
-            Op::Unknown | Op::Import => Ty::Unknown,
+            Op::Unknown | Op::Import | Op::Object => Ty::Unknown,
             Op::Type => self.declared(id),
             Op::Primitive if row.name == "null" => Ty::Null,
             Op::Primitive => primitive(&row.name),
@@ -921,6 +921,35 @@ impl<'a> Index<'a> {
             }
             _ => None,
         }
+    }
+
+    /// The Scala method without parameters that a name or `owner.name` calls.
+    pub(super) fn read(&self, id: Id) -> Option<Found> {
+        let row = self.row(id);
+        if row.op == Op::Name {
+            return match &self.mentioned(id, (id.0, row.at[0]))[..] {
+                [only] if matches!(self.den(id), Den::Value(_)) => Some(only.clone()),
+                _ => None,
+            };
+        }
+        let scope = (id.0, row.at[1]);
+        let ty = match self.den((id.0, row.at[0])) {
+            Den::Type(ty) => self.instance(&ty),
+            Den::Value(ty) => ty,
+            _ => return None,
+        };
+        let (mut found, _) = self.shown(&ty, &row.name, "method");
+        found.retain(|f| {
+            let member = self.member(f.member);
+            member.parameters.is_empty() || member.is("bare")
+        });
+        found.extend(self.shown(&ty, &row.name, "field").0);
+        let near = |f: &&Found| f.owner.and_then(|o| self.depth(&ty, o));
+        let found = found
+            .iter()
+            .filter(|f| self.accessible(f, scope))
+            .min_by_key(near)?;
+        (self.member(found.member).kind != "field").then(|| found.clone())
     }
 
     /// Place of a class among the supertypes of a type.
@@ -3026,7 +3055,7 @@ impl<'a> Index<'a> {
             found.retain(|f| !value(f) && !hidden);
             (hidden, self.visible(found, scope))
         };
-        if row.at[1] != 0 {
+        if row.op != Op::Name && row.at[1] != 0 {
             return match self.den((id.0, row.at[1])) {
                 Den::Type(ty) => of(&self.instance(&ty)).1,
                 Den::Value(ty) => of(&ty).1,

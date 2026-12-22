@@ -6,7 +6,7 @@
 
 // Check the TypeScript and JavaScript edges of two graphs against the compiler.
 //
-// node audit.cjs ROOT NATIVE.sqlite REFERENCE.db [--json OUT] [--list ENGINE/STATUS]
+// node audit.cjs ROOT NATIVE.sqlite REFERENCE.db [--json OUT] [--list ENGINE/STATUS] [--dump ROWS]
 //
 // ROOT is the indexed checkout with node_modules beside its package.json.
 // NATIVE.sqlite is baseline.sqlite from the `freecg` cache and REFERENCE.db is
@@ -18,6 +18,8 @@
 //   wrong      the compiler selects another declaration, also outside the graph
 //   unchecked  the compiler has no declaration (an `any` value or no such site)
 //   missed     the compiler selects a graph node and the engine has no edge
+//
+// --dump writes what every name denotes for ../accuracy/score.py and stops.
 const fs = require('node:fs');
 const path = require('node:path');
 const {DatabaseSync} = require('node:sqlite');
@@ -28,7 +30,7 @@ const option = name => {
     const at = args.indexOf(name);
     return at<0?undefined:args.splice(at,2)[1];
 };
-const output = option('--json'), list = option('--list');
+const output = option('--json'), list = option('--list'), dump = option('--dump');
 const [root,nativePath,referencePath] = args.map(a=>path.resolve(a));
 const ts = require(require.resolve('typescript',{paths:[root,__dirname]}));
 const LANGUAGES = new Set(['typescript','tsx','javascript','jsx']);
@@ -171,6 +173,69 @@ function location(declaration) {
     const source = declaration.getSourceFile();
     const {line} = source.getLineAndCharacterOfPosition(declaration.getStart(source));
     return relative(source.fileName)+':'+(line+1);
+}
+
+if (dump) {
+    const position = (source,at) => {
+        const {line,character} = source.getLineAndCharacterOfPosition(at);
+        return [line+1,[...source.text.slice(at-character,at)].length];
+    };
+    const target = declaration => {
+        const source = declaration.getSourceFile();
+        const file = relative(source.fileName);
+        if (file.startsWith('..') || file.includes('node_modules/')) return;
+        if (ts.isSourceFile(declaration)) return [file,1,0,''];
+        if (ts.isConstructorDeclaration(declaration)) declaration = declaration.parent;
+        const name = ts.getNameOfDeclaration(declaration);
+        return name && [file,...position(source,name.getStart(source)),ts.isStringLiteral(name)?name.text:name.getText(source)];
+    };
+    // A graph may place `const f: Type = () => {}` at its function, which can be lines below.
+    const value = declaration => {
+        const place = target(declaration), body = declaration.initializer;
+        return place && ts.isVariableDeclaration(declaration) && body && (ts.isFunctionLike(body) || ts.isClassLike(body))
+            ? [place,[place[0],...position(body.getSourceFile(),body.getStart()),place[3]]]:[place];
+    };
+    // `const {name} = await import('./file')` names what the module exports, as an import does.
+    const imported = symbol => {
+        const element = symbol?.declarations?.[0];
+        if (!element || !ts.isBindingElement(element) || !ts.isObjectBindingPattern(element.parent)) return symbol;
+        let from = element.parent.parent.initializer;
+        while (from && (ts.isAwaitExpression(from) || ts.isParenthesizedExpression(from) || ts.isAsExpression(from))) from = from.expression;
+        if (!from || !ts.isCallExpression(from) || !/^(require|import)$/.test(from.expression.getText())) return symbol;
+        const found = checker.getTypeAtLocation(element.parent).getProperty((element.propertyName??element.name).getText());
+        return found?.flags&ts.SymbolFlags.Alias?checker.getAliasedSymbol(found):found??symbol;
+    };
+    const own = node => ts.isVariableDeclaration(node) && !ts.isSourceFile(node.parent.parent.parent) || ts.isParameter(node) || ts.isBindingElement(node);
+    const rows = [JSON.stringify({files:paths})];
+    for (const file of paths) {
+        const source = program.getSourceFile(file);
+        const visit = node => {
+            let note = '', first = node, symbol, name = ts.isIdentifier(node) || ts.isPrivateIdentifier(node)?node.text:undefined;
+            if (ts.isStringLiteralLike(node) && (ts.isImportDeclaration(node.parent) || ts.isExportDeclaration(node.parent) || ts.isExternalModuleReference(node.parent)
+                || ts.isCallExpression(node.parent) && /^(require|import)$/.test(node.parent.expression.getText(source)))) {
+                [note,name,symbol] = ['include','',checker.getSymbolAtLocation(node)];
+                first = ts.findAncestor(node,ts.isStatement);
+            } else if (name!==undefined) {
+                const parent = node.parent;
+                if (parent.name===node && !ts.isPropertyAccessExpression(parent) && !ts.isImportOrExportSpecifier(parent) && !ts.isImportClause(parent)
+                    && !ts.isShorthandPropertyAssignment(parent)) name = undefined;
+                else {
+                    const access = ts.isPropertyAccessExpression(parent) && parent.name===node?parent:node;
+                    symbol = imported(symbolOf({name:node,call:ts.isCallExpression(access.parent) && access.parent.expression===access}));
+                    first = ts.findAncestor(node,n => ts.isImportDeclaration(n) || ts.isExportDeclaration(n))??access;
+                    if (ts.isNewExpression(first.parent) && first.parent.expression===first) first = first.parent;
+                }
+            }
+            const declarations = symbol?.declarations??[];
+            if (declarations.length) rows.push(JSON.stringify([file,position(source,first.getStart(source))[0],...position(source,node.getStart(source)),name,
+                declarations.flatMap(note?d => [target(d)]:value).filter(Boolean).map(t => note?[t[0],1,0,'']:t),note || (declarations.every(own)?'local':'')]));
+            ts.forEachChild(node,visit);
+        };
+        visit(source);
+    }
+    fs.writeFileSync(dump,rows.join('\n')+'\n');
+    console.log(paths.length+' files '+(rows.length-1)+' uses');
+    process.exit(0);
 }
 
 const verdicts = new Map();

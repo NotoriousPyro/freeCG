@@ -154,6 +154,8 @@ def report(rows):
     print("\nMean change against `none` over the repositories that both have:\n")
     for arm in dict.fromkeys(r["arm"] for r in rows if r["arm"] != "none"):
         both = [a for a in table.values() if arm in a and "none" in a]
+        if not both:
+            continue
         change = lambda f: 100 * (statistics.mean(a[arm][f] / a["none"][f] for a in both if a["none"][f]) - 1)
         print("- %s (%d): " % (arm, len(both)) + ", ".join("%s %+.0f%%" % (f, change(f)) for f in fields[:4] + ("context",)))
     spoiled = sum(bool(r["outside"]) for r in rows)

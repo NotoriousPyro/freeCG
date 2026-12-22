@@ -10,7 +10,7 @@
 //! name alone. Here the declaring file must be proven by an import, a lexical
 //! declaration or a registered module name, and the name only rates the link.
 
-use super::{forward, nodes, ranking, script_module, unique, Files, Hit, Link, Names};
+use super::{forward, modules::Modules, nodes, ranking, unique, Hit, Link, Names};
 use crate::value::Value;
 use crate::web::text::{statement, Import};
 use std::collections::BTreeMap;
@@ -62,7 +62,7 @@ fn middleware(name: &str) -> bool {
 }
 
 pub(super) struct Index<'s, 'a> {
-    files: &'a Files,
+    files: &'s Modules<'a>,
     names: &'s Names<'a>,
     indexes: &'s BTreeMap<&'a str, Names<'a>>,
     /// Import bindings of the files whose sites are resolved here.
@@ -73,19 +73,19 @@ pub(super) struct Index<'s, 'a> {
 
 impl<'s, 'a> Index<'s, 'a> {
     pub fn new(
-        files: &'a Files,
+        files: &'s Modules<'a>,
         names: &'s Names<'a>,
         indexes: &'s BTreeMap<&'a str, Names<'a>>,
     ) -> Self {
         let mut native: BTreeMap<_, Vec<_>> = BTreeMap::new();
-        for (path, file) in files {
+        for (path, file) in files.all() {
             let exports = &file["nativeExports"];
             if let Some(module) = exports["module"].as_str() {
                 native.entry(module).or_default().push((path, file));
             }
         }
         let mut imports = BTreeMap::new();
-        for (path, file) in files {
+        for (path, file) in files.all() {
             let statements = || nodes(file).filter(|n| n["kind"] == "import");
             let used = match language(file) {
                 Some(l) if component_file(l) => true,
@@ -150,7 +150,7 @@ impl<'s, 'a> Index<'s, 'a> {
         let sfc = component_file(language);
         let relative = spec.starts_with("./") || spec.starts_with("../");
         if relative && !sfc {
-            return script_module(self.files, path, spec, language);
+            return self.files.find(path, spec, language);
         }
         let mut bases = Vec::new();
         if relative {
@@ -483,8 +483,7 @@ impl<'s, 'a> Index<'s, 'a> {
                         .get(path)?
                         .get(owner)
                         .filter(|i| i.name == "default")?;
-                    script_module(self.files, path, &import.module, language)?["nativeDefault"]
-                        .as_str()?
+                    self.files.find(path, &import.module, language)?["nativeDefault"].as_str()?
                 }
             };
             (module, method)
@@ -549,6 +548,7 @@ impl<'s, 'a> Index<'s, 'a> {
         let mut prefixes = BTreeMap::new();
         let modules = || {
             self.files
+                .all()
                 .iter()
                 .filter(|(_, f)| f["nestModules"].is_object())
         };

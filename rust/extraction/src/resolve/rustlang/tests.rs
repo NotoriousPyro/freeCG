@@ -30,9 +30,10 @@ fn links(kind: &str, files: &[(&str, &str)]) -> Vec<String> {
     let mut found: Vec<_> = edges(files)
         .iter()
         .filter(|edge| edge["kind"] == kind)
-        .map(|edge| {
-            let name = edge["metadata"]["refName"].as_str().unwrap();
-            format!("{name} > {}", edge["target"].as_str().unwrap())
+        // Uses without a site of the kernel have no name, see `resolve/uses/tests.rs`.
+        .filter_map(|edge| {
+            let name = edge["metadata"]["refName"].as_str()?;
+            Some(format!("{name} > {}", edge["target"].as_str()?))
         })
         .collect();
     found.sort();

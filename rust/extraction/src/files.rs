@@ -157,6 +157,12 @@ impl Files {
         self.list.iter().map(|(p, doc)| (&**p, &doc.value))
     }
 
+    /// Files from a path onwards.
+    pub fn starting(&self, path: &str) -> impl Iterator<Item = (&str, &Value)> {
+        let start = self.list.partition_point(|(p, _)| **p < *path);
+        self.list[start..].iter().map(|(p, doc)| (&**p, &doc.value))
+    }
+
     pub fn keys(&self) -> impl Iterator<Item = &str> + Clone {
         self.iter().map(|(p, _)| p)
     }

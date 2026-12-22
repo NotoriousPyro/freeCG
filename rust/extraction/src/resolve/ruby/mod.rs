@@ -749,7 +749,15 @@ impl<'a> Index<'a> {
         let own = &self.files[file];
         let mut missing = true;
         if let Some(module) = own.names[at].as_deref() {
-            match self.method(module, name, single, 0) {
+            let mut found = self.method(module, name, single, 0);
+            if single && own.facts["scopes"][at]["k"] == "block" {
+                // A test block such as `describe` runs its inner blocks in an instance.
+                found = match (self.method(module, name, false, 0), found) {
+                    (Found::Missing, found) | (found, Found::Missing) => found,
+                    _ => Found::Open,
+                };
+            }
+            match found {
                 Found::Here(file, method) => return Found::Here(file, method),
                 Found::Open => missing = false,
                 Found::Missing => {}

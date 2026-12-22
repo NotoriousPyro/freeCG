@@ -6,8 +6,9 @@
 
 //! Rows and sites that the fact readers of C, PHP and Ruby share.
 
+use super::super::uses::Uses;
 use crate::value::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 /// Written names at one place, with their rows.
@@ -20,6 +21,10 @@ pub(in crate::resolve) struct Table<'s> {
     pub rows: Vec<Value>,
     seen: HashMap<String, usize>,
     sites: HashMap<(u64, u64, &'static str), Names<'s>>,
+    /// Sites that a reference of the kernel has.
+    taken: HashSet<(u64, u64, &'static str, usize)>,
+    /// Names at places that the kernel does not report.
+    marks: Vec<(u64, u64, &'static str, &'s str, usize)>,
 }
 
 /// A reserved place for the row of a site.
@@ -55,6 +60,8 @@ impl<'s> Table<'s> {
             rows: vec![Value::Null],
             seen: HashMap::new(),
             sites: HashMap::new(),
+            taken: HashSet::new(),
+            marks: Vec::new(),
         }
     }
 
@@ -103,9 +110,38 @@ impl<'s> Table<'s> {
         self.sites.insert((line, column, kind), vec![("", row)]);
     }
 
+    /// A name whose kind of reference is `kind`.
+    pub fn mark(&mut self, node: Node<'_>, kind: &'static str, name: &'s str, row: usize) {
+        if row != 0 && !name.is_empty() {
+            let (line, column) = self.position(node);
+            self.marks.push((line, column, kind, name, row));
+        }
+    }
+
+    /// Make `file["uses"]` of the marks, and of the sites that `assign` left over.
+    pub fn uses(&self, file: &mut Value, key: &str, kind: impl Fn(&str) -> Option<&'static str>) {
+        let mut all = self.marks.clone();
+        for (&(line, column, own), rows) in &self.sites {
+            let Some(kind) = kind(own) else { continue };
+            for (at, &(name, row)) in rows.iter().enumerate() {
+                let taken = self.taken.contains(&(line, column, own, at));
+                if row != 0 && !name.is_empty() && !taken {
+                    all.push((line, column, kind, name, row));
+                }
+            }
+        }
+        all.sort_unstable();
+        all.dedup();
+        let mut uses = Uses::new(file);
+        for (line, column, kind, name, row) in all {
+            uses.add(kind, name, &[(key, row.into())], (line, column));
+        }
+        uses.finish(file);
+    }
+
     /// Store the row of every site under `key`. Chained calls share a position,
     /// and both walks visit the outer one first.
-    pub fn assign(&self, file: &mut Value, key: &str, kind: impl Fn(&str) -> &'static str) {
+    pub fn assign(&mut self, file: &mut Value, key: &str, kind: impl Fn(&str) -> &'static str) {
         let mut used: HashMap<_, usize> = HashMap::new();
         let sites = file["unresolvedReferences"].as_array_mut();
         for site in sites.into_iter().flatten() {
@@ -125,10 +161,12 @@ impl<'s> Table<'s> {
                 .or_default();
             let row = rows
                 .iter()
-                .filter(|(own, _)| own.is_empty() || spells(name, own))
+                .enumerate()
+                .filter(|(_, (own, _))| own.is_empty() || spells(name, own))
                 .nth(*nth);
             *nth += 1;
-            if let Some((_, row)) = row.filter(|(_, row)| *row != 0) {
+            if let Some((at, (_, row))) = row.filter(|(_, (_, row))| *row != 0) {
+                self.taken.insert((line, column, own, at));
                 site[key] = (*row).into();
             }
         }

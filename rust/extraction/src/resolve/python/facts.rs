@@ -16,8 +16,10 @@
 //! - `names`: module names as (row at the end of the module, annotation).
 //! - `stars`: modules of star imports with their lines. `all` is `__all__`.
 //!
-//! Sites get `py`, the row of the name that they use.
+//! Sites get `py`, the row of the name that they use. A name that no site covers, such as
+//! one in an annotation, becomes one of `file["uses"]`.
 
+use super::super::{runtime, uses::Uses};
 use crate::value::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use tree_sitter::{Node, Parser};
@@ -101,6 +103,8 @@ struct Facts<'s, 't> {
     later: Vec<Later<'t>>,
     loops: Vec<Loop<'s>>,
     current: Current<'s>,
+    /// Bindings of the module, once all of it is read.
+    module: BTreeMap<&'s str, Vec<usize>>,
     /// Names that functions declare as global.
     globals: BTreeMap<&'s str, Vec<usize>>,
     stars: Vec<Value>,
@@ -110,6 +114,10 @@ struct Facts<'s, 't> {
     depth: usize,
     /// Reading a quoted annotation, which has positions of its own.
     quoted: bool,
+    /// Kind, name and row of each place that uses a name, except in quoted types.
+    names: BTreeMap<(u64, u64), (&'static str, &'s str, usize)>,
+    /// Modules and functions that are looked up by a name of the running program.
+    runtime: Vec<runtime::Place>,
     sites: HashMap<Slot, Vec<(&'s str, usize, usize)>>,
 }
 
@@ -201,6 +209,14 @@ pub(crate) fn annotate(file: &mut Value, src: &str) {
         }
         *nth += 1;
     }
+    let mut uses = Uses::new(file);
+    for (&place, &(kind, name, row)) in &facts.names {
+        if row != 0 {
+            uses.add(kind, name, &[("py", row.into())], place);
+        }
+    }
+    uses.finish(file);
+    runtime::record(file, std::mem::take(&mut facts.runtime));
     let frame = facts.frames.pop();
     let mut names = Map::new();
     for (name, rows) in frame.iter().flat_map(|f| &f.all) {
@@ -322,6 +338,24 @@ impl<'s, 't> Facts<'s, 't> {
             before.encode_utf16().count()
         };
         (row as u64 + 1, column as u64)
+    }
+
+    /// A name in an expression or type.
+    fn used(&mut self, node: Node<'_>, row: usize) {
+        if self.quoted {
+            return;
+        }
+        let (place, name) = (self.position(node), self.text(node));
+        self.names.entry(place).or_insert(("references", name, row));
+    }
+
+    /// A name in an import, unless the extractor reports it.
+    fn imported(&mut self, node: Node<'_>, row: usize) {
+        let ((line, column), name) = (self.position(node), self.text(node));
+        if !self.sites.contains_key(&(line, column, b'm')) {
+            let site = ("imports", name, row);
+            self.names.entry((line, column)).or_insert(site);
+        }
     }
 
     fn add(&mut self, row: Value) -> usize {
@@ -532,11 +566,14 @@ impl<'s, 't> Facts<'s, 't> {
                 field[name] = json!([value]);
             }
         }
+        let own = self.add(json!(["A", base, name]));
+        if let Some(name) = field(node, "attribute") {
+            self.used(name, own);
+        }
         if path(node) {
             let whole = self.text(node);
             self.forget(whole);
             if value != 0 || annotation == 0 {
-                let own = self.add(json!(["A", base, name]));
                 let row = self.add(json!(["K", own, value]));
                 self.state().paths.insert(whole, row);
             }
@@ -752,6 +789,7 @@ impl<'s, 't> Facts<'s, 't> {
     fn module(&mut self, root: Node<'t>) {
         self.open(Kind::Module, None);
         self.block(Some(root));
+        self.module.clone_from(&self.frames[0].all);
         let mut later = std::mem::take(&mut self.later);
         later.reverse();
         while let Some(next) = later.pop() {
@@ -1048,6 +1086,7 @@ impl<'s, 't> Facts<'s, 't> {
             let module = self.text(name);
             let row = self.add(json!(["M", module]));
             self.site(name, b'm', module, row);
+            self.imported(name, row);
             let first = module.split('.').next().unwrap_or(module).trim();
             match alias {
                 Some(alias) => self.bind(alias, row),
@@ -1065,6 +1104,9 @@ impl<'s, 't> Facts<'s, 't> {
         };
         let row = self.add(json!(["M", module]));
         self.site(node, b'm', module, row);
+        if let Some(name) = field(node, "module_name") {
+            self.imported(name, row);
+        }
         if children(node).iter().any(|n| n.kind() == "wildcard_import") {
             let line = node.start_position().row + 1;
             self.stars.push(json!([module, line]));
@@ -1076,6 +1118,7 @@ impl<'s, 't> Facts<'s, 't> {
             let text = self.text(local);
             self.site(local, b'm', text, row);
             self.site(item, b'm', text, row);
+            self.imported(name, row);
             self.bind(text, row);
         }
     }
@@ -1514,11 +1557,18 @@ impl<'s, 't> Facts<'s, 't> {
     }
 
     fn dotted(&mut self, node: Node<'t>) -> usize {
-        let mut parts = self.text(node).split('.').map(str::trim);
-        let first = parts.next().unwrap_or_default();
-        let mut row = self.name(first);
-        for part in parts {
-            row = self.add(json!(["A", row, part]));
+        let names = match node.kind() {
+            "identifier" => vec![node],
+            _ => children(node),
+        };
+        let mut row = 0;
+        for (at, part) in names.into_iter().enumerate() {
+            let name = self.text(part);
+            row = match at {
+                0 => self.name(name),
+                _ => self.add(json!(["A", row, name])),
+            };
+            self.used(part, row);
         }
         row
     }
@@ -1534,7 +1584,7 @@ impl<'s, 't> Facts<'s, 't> {
             "string" => {
                 let mut parts = children(node).into_iter();
                 let content = parts.find(|n| n.kind() == "string_content");
-                content.map_or(0, |n| self.quote(self.text(n)))
+                content.map_or(0, |n| self.quote(n))
             }
             "union_type" | "binary_operator" => {
                 let parts = children(node);
@@ -1579,8 +1629,12 @@ impl<'s, 't> Facts<'s, 't> {
             }
             "member_type" => {
                 let base = node.named_child(0).map_or(0, |n| self.annotation(n));
-                let name = node.named_child(1).map_or("", |n| self.text(n));
-                self.add(json!(["A", base, name]))
+                let Some(name) = node.named_child(1) else {
+                    return 0;
+                };
+                let row = self.add(json!(["A", base, self.text(name)]));
+                self.used(name, row);
+                row
             }
             "list" => {
                 let items: Vec<_> = children(node)
@@ -1593,7 +1647,8 @@ impl<'s, 't> Facts<'s, 't> {
         }
     }
 
-    fn quote(&mut self, content: &'s str) -> usize {
+    fn quote(&mut self, node: Node<'_>) -> usize {
+        let content = self.text(node);
         if self.depth > MAX_DEPTH || content.contains('\\') {
             return 0;
         }
@@ -1654,6 +1709,7 @@ impl<'s, 't> Facts<'s, 't> {
                 let name = self.text(node);
                 let row = self.name(name);
                 self.site(node, b'v', name, row);
+                self.used(node, row);
                 row
             }
             "attribute" => {
@@ -1669,6 +1725,7 @@ impl<'s, 't> Facts<'s, 't> {
                 }
                 self.site(node, b'v', text, row);
                 self.site(name, b'v', text, row);
+                self.used(name, row);
                 row
             }
             "call" => self.call(node),
@@ -1885,6 +1942,109 @@ impl<'s, 't> Facts<'s, 't> {
         row
     }
 
+    /// What a name of the module holds, when it is bound only once.
+    fn held(&self, row: usize) -> usize {
+        let ("G", Some(name)) = (
+            self.rows[row][0].as_str().unwrap_or(""),
+            self.rows[row][1].as_str(),
+        ) else {
+            return row;
+        };
+        match self.module.get(name).map(Vec::as_slice) {
+            Some(&[only]) if !self.src.contains(&format!("global {name}")) => only,
+            _ => row,
+        }
+    }
+
+    /// Text of a string, also of one that a name holds.
+    fn known(&self, mut row: usize) -> Option<String> {
+        for _ in 0..MAX_DEPTH {
+            row = self.held(row);
+            match self.rows[row][0].as_str()? {
+                "=" => row = self.rows[row][1].as_u64()? as usize,
+                "D" => {
+                    let def = &self.defs[self.rows[row][1].as_u64()? as usize];
+                    row = def["v"][0].as_u64()? as usize;
+                }
+                "constant" => return self.rows[row][1].as_str().map(str::to_owned),
+                _ => return None,
+            }
+        }
+        None
+    }
+
+    /// `import_module("name")` is the module and `getattr(object, "name")` the member.
+    fn looked_up(&mut self, node: Node<'t>, callee: usize, given: &[usize]) -> Option<usize> {
+        let of = self.rows[self.held(callee)].clone();
+        let list = field(node, "arguments")?;
+        let load = match (of[0].as_str()?, of[1].as_str()) {
+            ("M", Some("importlib")) if of[2] == "import_module" => "import_module",
+            ("A", _) if of[2] == "import_module" => {
+                let base = &self.rows[self.held(of[1].as_u64()? as usize)];
+                (base == &json!(["M", "importlib"])).then_some("import_module")?
+            }
+            ("G", Some("__import__")) => "__import__",
+            ("G", Some("getattr")) => "getattr",
+            _ => return None,
+        };
+        if load == "getattr" {
+            let (&object, &name) = (given.first()?, given.get(1)?);
+            let text = self.known(name);
+            let Some(text) = text.filter(|t| !t.is_empty() && !t.contains(['.', ' '])) else {
+                // Only what is called, or taken from a module, runs code by its name.
+                let called = node.parent().is_some_and(|p| {
+                    p.kind() == "call" && field(p, "function").is_some_and(|f| f.id() == node.id())
+                });
+                if (called || self.rows[self.held(object)][0] == "M") && !self.quoted {
+                    let (line, column) = self.position(node);
+                    self.runtime.push((line, column, "getattr"));
+                }
+                return None;
+            };
+            // With a default the member need not exist.
+            if given.len() > 2 && self.rows[self.held(object)][0] != "M" {
+                return None;
+            }
+            let row = self.add(json!(["A", object, text]));
+            self.spelled(children(list).get(1).copied(), "references", &text, row);
+            return Some(row);
+        }
+        let Some(name) = given.first().and_then(|&row| self.known(row)) else {
+            if !self.quoted {
+                let (line, column) = self.position(node);
+                self.runtime.push((line, column, load));
+            }
+            return None;
+        };
+        // A relative name needs the package that the second argument names.
+        if name.starts_with('.') {
+            return None;
+        }
+        let whole = self.add(json!(["M", name]));
+        self.spelled(children(list).first().copied(), "imports", &name, whole);
+        // `__import__("a.b")` gives `a`.
+        let first = name.split('.').next().unwrap_or_default();
+        Some(if load == "__import__" {
+            self.add(json!(["M", first]))
+        } else {
+            whole
+        })
+    }
+
+    /// The use of a name that a string holds.
+    fn spelled(&mut self, node: Option<Node<'t>>, kind: &'static str, name: &str, row: usize) {
+        let Some(node) = node.filter(|_| !self.quoted) else {
+            return;
+        };
+        let text = self.text(node);
+        // The name itself, or the variable that holds it.
+        let name = text
+            .find(name)
+            .map_or(text, |at| &text[at..at + name.len()]);
+        let place = self.position(node);
+        self.names.insert(place, (kind, name, row));
+    }
+
     fn call(&mut self, node: Node<'t>) -> usize {
         let Some(function) = field(node, "function") else {
             return 0;
@@ -1933,6 +2093,9 @@ impl<'s, 't> Facts<'s, 't> {
         if name == Some("super") && function.kind() == "identifier" {
             let first = self.current.receiver.map_or(0, |name| self.name(name));
             return self.add(json!(["super", self.current.class, first, positional]));
+        }
+        if let Some(row) = self.looked_up(node, callee, &positional) {
+            return row;
         }
         self.add(json!(["C", callee, positional, keywords, open]))
     }

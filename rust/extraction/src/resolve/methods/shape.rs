@@ -9,7 +9,10 @@
 //! alternatives that disagree, leave the call unresolved.
 use super::super::{
     factories::{self, Overrides},
-    forward, identifier, indexed, quoted, script_module, unique, Files, Imported, Names,
+    forward::{self, Want},
+    identifier, indexed,
+    modules::Modules,
+    quoted, unique, Files, Imported, Names,
 };
 use crate::value::Value;
 use std::collections::HashMap;
@@ -90,7 +93,7 @@ pub(in super::super) fn ambient(files: &Files) -> Ambient<'_> {
 
 pub(in super::super) struct Shapes<'n, 'a> {
     names: &'n Names<'a>,
-    files: &'a Files,
+    files: &'n Modules<'a>,
     pub overrides: Overrides<'a>,
     pub words: super::Words<'a>,
     ambient: &'n Ambient<'a>,
@@ -151,7 +154,7 @@ fn after_brackets(text: &str) -> Option<&str> {
 }
 
 impl<'n, 'a> Shapes<'n, 'a> {
-    pub fn new(names: &'n Names<'a>, files: &'a Files, ambient: &'n Ambient<'a>) -> Self {
+    pub fn new(names: &'n Names<'a>, files: &'n Modules<'a>, ambient: &'n Ambient<'a>) -> Self {
         Self {
             names,
             files,
@@ -195,8 +198,9 @@ impl<'n, 'a> Shapes<'n, 'a> {
         let node = self.file_node(file)?;
         let path = node["filePath"].as_str()?;
         // TypeScript can also load a CommonJS file at run time.
-        script_module(self.files, path, spec, node["language"].as_str()?)
-            .or_else(|| script_module(self.files, path, spec, "javascript"))
+        self.files
+            .find(path, spec, node["language"].as_str()?)
+            .or_else(|| self.files.find(path, spec, "javascript"))
     }
 
     fn owner(&self, node: &Value) -> Option<&'a Value> {
@@ -220,7 +224,7 @@ impl<'n, 'a> Shapes<'n, 'a> {
         let place = (self.owner(node)?, node);
         match node["kind"].as_str()? {
             "class" => Some(Val::Class(place)),
-            "function" | "constant" | "variable" | "interface" | "type_alias" => {
+            "function" | "constant" | "variable" | "interface" | "type_alias" | "enum" => {
                 Some(Val::Item(place))
             }
             _ => None,
@@ -235,22 +239,30 @@ impl<'n, 'a> Shapes<'n, 'a> {
         }
         // A cycle of imports has no declaration.
         self.lookups.insert(key.clone(), None);
-        let result = self.find(file, name);
+        let result = self.find(file, name, Want::Value);
         self.lookups.insert(key, result.clone());
         result
     }
 
-    fn find(&mut self, file: &'a Value, name: &str) -> Option<Val<'a>> {
+    /// A file-level type or import.
+    fn typed(&mut self, file: &'a Value, name: &str) -> Option<Val<'a>> {
+        let key = (std::ptr::from_ref(file), format!("type {name}"));
+        if let Some(found) = self.lookups.get(&key) {
+            return found.clone();
+        }
+        let result = self.find(file, name, Want::Type);
+        self.lookups.insert(key, result.clone());
+        result
+    }
+
+    fn find(&mut self, file: &'a Value, name: &str, want: Want) -> Option<Val<'a>> {
         let import = unique(self.files.outline(file).bound(file, name));
         let Some((import, original, mode)) = import else {
-            let mut local = self.within(file, name);
-            if local.len() > 1 {
-                local.retain(|n| !matches!(n["kind"].as_str(), Some("interface" | "type_alias")));
-            }
+            let local = self.within(file, name);
             if local.is_empty() && !file["spaces"][name].is_null() {
                 return Some(Val::Space(file, name.to_owned()));
             }
-            return self.node(unique(local.into_iter())?);
+            return self.node(forward::pick(file, local.into_iter(), want)?);
         };
         let spec = import["name"].as_str()?;
         let binding = Imported::new(original, mode);
@@ -261,8 +273,8 @@ impl<'n, 'a> Shapes<'n, 'a> {
             return self.node(self.ambient(spec, original)?);
         };
         match binding {
-            Imported::Named(original) => self.exported(module, original),
-            Imported::Default => self.exported(module, "default"),
+            Imported::Named(original) => self.exported(module, original, want),
+            Imported::Default => self.exported(module, "default", want),
             Imported::Namespace => Some(Val::Module(module)),
         }
     }
@@ -285,8 +297,12 @@ impl<'n, 'a> Shapes<'n, 'a> {
             .is_some_and(|line| self.files.outline(file).refers(line))
     }
 
-    fn exported(&self, module: &'a Value, name: &'a str) -> Option<Val<'a>> {
-        let (_, node) = forward::lookup(self.files, module, name, self.lang(module)?)?;
+    fn exported(&self, module: &'a Value, name: &'a str, want: Want) -> Option<Val<'a>> {
+        let language = self.lang(module)?;
+        let Some((_, node)) = forward::find(self.files, module, name, language, want) else {
+            let (file, name) = forward::space(self.files, module, name, language)?;
+            return Some(Val::Space(file, name.to_owned()));
+        };
         self.node(node)
     }
 
@@ -315,10 +331,18 @@ impl<'n, 'a> Shapes<'n, 'a> {
                 let erased = bound.any(|(.., mode)| mode.type_only());
                 (!erased).then_some(found)
             }
+            "y" => self.typed(file, shape[1].as_str()?),
             // A type can be read through a type-only import.
             "q" => {
-                let module = self.named(file, shape[1].as_str()?)?;
-                self.member(module, shape[2].as_str()?, next)
+                let name = shape[2].as_str()?;
+                match self.named(file, shape[1].as_str()?)? {
+                    Val::Module(module) => {
+                        let language = self.lang(module)?;
+                        let found = forward::find(self.files, module, name, language, Want::Type)?;
+                        self.node(found.1)
+                    }
+                    module => self.member(module, name, next),
+                }
             }
             "f" => Some(Val::Item(place(self, false)?)),
             "i" => Some(Val::Instance(place(self, true)?)),
@@ -483,8 +507,9 @@ impl<'n, 'a> Shapes<'n, 'a> {
             },
             Val::Class(class) => self.inherited(class, name, true),
             Val::Module(module) => {
-                let (_, node) = forward::lookup(self.files, module, name, self.lang(module)?)?;
-                self.node(node)
+                let language = self.lang(module)?;
+                let found = forward::lookup(self.files, module, name, language);
+                self.node(found?.1)
             }
             Val::Object(file, items) => {
                 let item = items.get(name)?;
@@ -756,6 +781,7 @@ impl<'n, 'a> Shapes<'n, 'a> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::super::Files;
     use super::*;
 
     fn project(files: &[(&str, &str)]) -> Files {

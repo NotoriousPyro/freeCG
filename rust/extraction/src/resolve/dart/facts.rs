@@ -20,7 +20,7 @@ pub(super) fn annotate(file: &mut Value, src: &str) {
         return;
     };
     let mut reader = Reader {
-        b: Builder::new(src, file),
+        b: Builder::new(src),
         class: None,
         returns: Vec::new(),
         uses: Vec::new(),
@@ -858,7 +858,10 @@ impl<'s> Reader<'s> {
             return self.visit(head, expected);
         }
         let mut name = "";
+        let before = &self.b.src[..head.start_byte()];
         let row = match head.kind() {
+            // `.name` of the expected type. The grammar does not know this form.
+            "identifier" if before.ends_with('.') && !before.ends_with("..") => 0,
             "identifier" => {
                 name = self.b.text(head);
                 let arguments = tails.first().and_then(|t| child(*t, "type_arguments"));
@@ -920,6 +923,35 @@ impl<'s> Reader<'s> {
             return (row, "");
         }
         (0, "")
+    }
+
+    /// The name that an assignment ends with means the setter, if there is one.
+    fn written(&mut self, target: Option<Node<'_>>) {
+        let mut name = target;
+        while let Some(node) = name.filter(|n| n.kind() != "identifier") {
+            if child(node, "index_selector").is_some() {
+                return;
+            }
+            name = children(node).last().copied();
+        }
+        let Some(name) = name else { return };
+        let (line, column) = self.b.position(name);
+        let sites = self.b.sites.get(&(line, column, "name"));
+        let Some(row) = sites.and_then(|s| s.last()).map(|s| s.1) else {
+            return;
+        };
+        let mut setter = self.b.rows[row].clone();
+        if setter[0] != "M" && setter[0] != "N" {
+            return;
+        }
+        setter[2] = format!("{}=", self.b.text(name)).into();
+        let setter = self.b.add(setter);
+        let row = self.b.add(json!(["=", setter, row]));
+        if let Some(site) = self.b.sites.get_mut(&(line, column, "name")) {
+            if let Some(last) = site.last_mut() {
+                last.1 = row;
+            }
+        }
     }
 
     fn call(&mut self, at: Node<'_>, part: Node<'_>, callee: usize, name: &'s str) -> usize {
@@ -1018,6 +1050,7 @@ impl<'s> Reader<'s> {
                 "unconditional_assignable_selector" | "conditional_assignable_selector" => {
                     (row, name) = self.access(part, row);
                 }
+                "=" => self.written(nodes[..at - 1].last().copied()),
                 _ if part.is_named() => {
                     let rest: Vec<_> = nodes[at - 1..]
                         .iter()
@@ -1384,7 +1417,11 @@ impl<'s> Reader<'s> {
                 self.known(vec![first, second])
             }
             "assignment_expression" => {
-                let left = self.list(&fields(node, "left"), 0);
+                let nodes = fields(node, "left");
+                let left = self.list(&nodes, 0);
+                if has(node, "=") {
+                    self.written(nodes.last().copied());
+                }
                 self.list(&fields(node, "right"), left);
                 left
             }

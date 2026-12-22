@@ -35,6 +35,8 @@ struct Facts<'s> {
     class: Option<(usize, bool)>,
     env: HashMap<String, usize>,
     owner: Option<Place>,
+    /// Left sides of assignments.
+    setters: HashSet<usize>,
     /// Type names, which the kernel reports only as receivers.
     uses: Vec<(Option<Place>, Place, String, usize)>,
 }
@@ -57,6 +59,7 @@ pub(crate) fn annotate(file: &mut Value, src: &str, language: &str) {
         class: None,
         env: HashMap::new(),
         owner: None,
+        setters: HashSet::new(),
         uses: Vec::new(),
     };
     facts.visit(tree.root_node());
@@ -64,7 +67,7 @@ pub(crate) fn annotate(file: &mut Value, src: &str, language: &str) {
 }
 
 impl<'s> Facts<'s> {
-    fn finish(self, file: &mut Value, language: &str) {
+    fn finish(mut self, file: &mut Value, language: &str) {
         self.t.assign(file, "objc", |kind| match kind {
             "calls" => "calls",
             "function_ref" => "value",
@@ -97,6 +100,13 @@ impl<'s> Facts<'s> {
         if let Some(list) = file["unresolvedReferences"].as_array_mut() {
             list.extend(added);
         }
+        if language == "objc" {
+            self.t.uses(file, "objc", |kind| match kind {
+                "calls" => Some("calls"),
+                "type" => Some("references"),
+                _ => None,
+            });
+        }
         file["objc"] = json!({"classes":self.classes, "functions":self.functions, "macros":self.macros,
                               "typedefs":self.typedefs, "types":self.t.rows});
     }
@@ -120,6 +130,7 @@ impl<'s> Facts<'s> {
                 let row = self.t.add(json!(["C", name]));
                 let place = self.t.position(node);
                 self.uses.push((self.owner, place, name.to_owned(), row));
+                self.t.mark(node, "references", name, row);
                 row
             }
             "generic_specifier" => {
@@ -133,6 +144,7 @@ impl<'s> Facts<'s> {
                 for name in children(node) {
                     let row = self.t.add(json!(["R", self.t.text(name)]));
                     let place = self.t.position(name);
+                    self.t.mark(name, "references", self.t.text(name), row);
                     self.uses
                         .push((self.owner, place, self.t.text(name).to_owned(), row));
                 }
@@ -218,6 +230,10 @@ impl<'s> Facts<'s> {
         };
         let place = self.t.position(node);
         let mut class = json!({"n":self.text(*name), "k":kind, "l":[place.0, place.1]});
+        if matches!(kind, "category" | "extension") {
+            let row = self.t.add(json!(["C", self.t.text(*name)]));
+            self.t.mark(*name, "references", self.t.text(*name), row);
+        }
         let owner = self.owner.replace(place);
         if let Some(base) = node.child_by_field_name("superclass") {
             class["sup"] = self.text(base).into();
@@ -496,6 +512,9 @@ impl<'s> Facts<'s> {
         }
         let row = self.t.add(json!(["M", row, selector]));
         self.t.fill(site, row);
+        if let Some(word) = words.first() {
+            self.t.mark(*word, "calls", self.t.text(*word), row);
+        }
         row
     }
 
@@ -544,7 +563,14 @@ impl<'s> Facts<'s> {
                 } else {
                     "D"
                 };
-                self.t.add(json!([kind, row, field]))
+                let row = self.t.add(json!([kind, row, field]));
+                if let Some(name) = node.child_by_field_name("field").filter(|_| kind == "D") {
+                    // `object.name = value` sends `setName:`, which is not written here.
+                    if !self.setters.contains(&node.id()) {
+                        self.t.mark(name, "calls", field, row);
+                    }
+                }
+                row
             }
             "parenthesized_expression" => children(node)
                 .into_iter()
@@ -587,6 +613,9 @@ impl<'s> Facts<'s> {
                 result
             }
             "assignment_expression" => {
+                if let Some(left) = node.child_by_field_name("left") {
+                    self.setters.insert(left.id());
+                }
                 let row = node.child_by_field_name("left").map_or(0, |n| self.row(n));
                 if let Some(right) = node.child_by_field_name("right") {
                     self.row(right);

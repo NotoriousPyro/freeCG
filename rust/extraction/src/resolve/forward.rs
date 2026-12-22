@@ -5,7 +5,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-use super::{identifier, script_module, unique, Imported};
+use super::{identifier, list, modules::Modules, nodes, unique, Imported};
 use crate::value::{json, Value};
 use regex::Regex;
 use std::{collections::BTreeSet, sync::LazyLock};
@@ -14,10 +14,8 @@ use std::{collections::BTreeSet, sync::LazyLock};
 const LIMIT: usize = 256;
 
 static FORWARD: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(
-        r#"(?m)^[\t ]*export\s+(?:type\s+)?\{([^{};]+)\}\s*from\s*['"](\.\.?(?:/[^'"\r\n]*)?)['"]"#,
-    )
-    .unwrap()
+    Regex::new(r#"(?m)^[\t ]*export\s+(?:type\s+)?\{([^{};]+)\}\s*from\s*['"]([^'"\r\n]+)['"]"#)
+        .unwrap()
 });
 
 /// `export { a as b };` for names of this file.
@@ -131,11 +129,110 @@ pub fn annotate_exports(file: &mut Value, source: &str) {
     }
 }
 
+/// Whether a name stands for a type or for a value. A type and a value can share one.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Want {
+    Type,
+    Value,
+}
+
+/// Whether a declaration is inside a namespace.
+fn in_space(file: &Value, node: &Value) -> bool {
+    let spaces = file["spaces"]
+        .as_object()
+        .into_iter()
+        .flat_map(|s| s.values());
+    spaces.flat_map(list).any(|s| {
+        node["startLine"].as_u64() >= s[0].as_u64() && node["endLine"].as_u64() <= s[1].as_u64()
+    })
+}
+
+/// The declaration that a name means among those of one file. Members of a namespace
+/// have no owner in their name, so the ones outside are preferred.
+pub(super) fn pick<'a>(
+    file: &Value,
+    found: impl Iterator<Item = &'a Value>,
+    want: Want,
+) -> Option<&'a Value> {
+    let mut found: Vec<_> = found.collect();
+    if let [only] = found[..] {
+        return Some(only);
+    }
+    let outside = |n: &&Value| !in_space(file, n);
+    if found.iter().any(outside) {
+        found.retain(outside);
+    }
+    let kind = |n: &Value, kinds: &[&str]| n["kind"].as_str().is_some_and(|k| kinds.contains(&k));
+    let of = |wanted: &dyn Fn(&Value) -> bool| {
+        let fits: Vec<_> = found.iter().copied().filter(|n| wanted(n)).collect();
+        match fits[..] {
+            [only] => Some(only),
+            // Declarations of one interface.
+            [first, ..] if fits.iter().all(|n| n["kind"] == "interface") => Some(first),
+            _ => None,
+        }
+    };
+    match want {
+        Want::Type => of(&|n| kind(n, &["class", "interface", "type_alias", "enum"])),
+        Want::Value if found.iter().any(|n| !kind(n, &["interface", "type_alias"])) => {
+            of(&|n| !kind(n, &["interface", "type_alias"]))
+        }
+        Want::Value => of(&|_| true),
+    }
+}
+
+/// The file whose namespace a module offers under this name. Namespaces have no node.
+pub(super) fn space<'a>(
+    files: &Modules<'a>,
+    file: &'a Value,
+    name: &'a str,
+    language: &str,
+) -> Option<(&'a Value, &'a str)> {
+    let mut pending = vec![(file, name)];
+    let mut visited = BTreeSet::new();
+    let mut found = None;
+    while let Some((file, name)) = pending.pop() {
+        if !visited.insert((std::ptr::from_ref(file), name)) || visited.len() > LIMIT {
+            continue;
+        }
+        if !file["spaces"][name].is_null() {
+            if found.replace((file, name)).is_some() {
+                return None;
+            }
+            continue;
+        }
+        let path = nodes(file).find(|n| n["kind"] == "file")?["filePath"].as_str()?;
+        let mut links = list(&file["forwarded"])
+            .filter(|e| e["alias"] == name)
+            .peekable();
+        if links.peek().is_some() {
+            let link = unique(links)?;
+            let next = files.find(path, link["module"].as_str()?, language)?;
+            pending.push((next, link["name"].as_str()?));
+            continue;
+        }
+        for spec in list(&file["stars"]).filter_map(Value::as_str) {
+            pending.extend(files.find(path, spec, language).map(|next| (next, name)));
+        }
+    }
+    found
+}
+
 pub(super) fn lookup<'a: 'q, 'q>(
-    files: &'a super::Files,
+    files: &Modules<'a>,
     file: &'a Value,
     name: &'q str,
     language: &str,
+) -> Option<(&'a Value, &'a Value)> {
+    find(files, file, name, language, Want::Value)
+}
+
+pub(super) fn find<'a: 'q, 'q>(
+    files: &Modules<'a>,
+    file: &'a Value,
+    name: &'q str,
+    language: &str,
+    want: Want,
 ) -> Option<(&'a Value, &'a Value)> {
     // A diamond can expose the same declaration twice. Two distinct
     // declarations are ambiguous even when one path is shorter.
@@ -149,9 +246,12 @@ pub(super) fn lookup<'a: 'q, 'q>(
             continue;
         }
         let outline = files.outline(file);
-        let mut direct = outline.declared(file, name).peekable();
+        let mut direct = outline
+            .declared(file, name)
+            .filter(|n| !in_space(file, n))
+            .peekable();
         if direct.peek().is_some() {
-            let node = unique(direct)?;
+            let node = pick(file, direct, want)?;
             // An inline default class name is local to its declaring
             // module. A star never exposes that name by itself.
             if !std::ptr::eq(file, origin)
@@ -189,7 +289,7 @@ pub(super) fn lookup<'a: 'q, 'q>(
         if let Some(local) = listed {
             let mut own = outline.declared(file, local).peekable();
             if own.peek().is_some() {
-                let node = unique(own)?;
+                let node = pick(file, own, want)?;
                 if found.is_some_and(|(_, prev)| !std::ptr::eq(prev, node)) {
                     return None;
                 }
@@ -197,7 +297,7 @@ pub(super) fn lookup<'a: 'q, 'q>(
                 continue;
             }
             let (import, original, mode) = unique(outline.bound(file, local))?;
-            let next = script_module(files, path, import["name"].as_str()?, language)?;
+            let next = files.find(path, import["name"].as_str()?, language)?;
             match Imported::new(original, mode) {
                 Imported::Named(original) => pending.push((next, original)),
                 Imported::Default => pending.push((next, "default")),
@@ -213,14 +313,14 @@ pub(super) fn lookup<'a: 'q, 'q>(
             .peekable();
         if links.peek().is_some() {
             let link = unique(links)?;
-            let next = script_module(files, path, link["module"].as_str()?, language)?;
+            let next = files.find(path, link["module"].as_str()?, language)?;
             pending.push((next, link["name"].as_str()?));
         } else if name != "default" {
             for spec in file["stars"].as_array().into_iter().flatten() {
                 if pending.len() >= remaining {
                     return None;
                 }
-                pending.push((script_module(files, path, spec.as_str()?, language)?, name));
+                pending.push((files.find(path, spec.as_str()?, language)?, name));
             }
         }
         remaining -= 1;
@@ -233,6 +333,7 @@ pub(super) fn lookup<'a: 'q, 'q>(
 
 #[cfg(test)]
 mod tests {
+    use super::super::modules::Modules;
     use super::*;
 
     #[test]
@@ -274,7 +375,7 @@ mod tests {
             ("leaf.ts".into(), leaf("leaf.ts")),
         ]);
         let resolve = |files: &super::super::Files| {
-            lookup(files, &files["root.ts"], "X", "typescript")
+            lookup(&Modules::new(files), &files["root.ts"], "X", "typescript")
                 .map(|(_, node)| node["filePath"].clone())
         };
         assert_eq!(resolve(&files), Some(json!("leaf.ts")));
@@ -299,13 +400,15 @@ mod tests {
         let a = barrel("a.ts", "export { x as y } from './b';", "x");
         let b = barrel("b.ts", "export { y as x } from './a';", "y");
         let mut files = super::super::Files::from([("a.ts".into(), a), ("b.ts".into(), b)]);
-        assert!(lookup(&files, &files["a.ts"], "y", "typescript").is_none());
+        assert!(lookup(&Modules::new(&files), &files["a.ts"], "y", "typescript").is_none());
         files.insert(
             "b.ts".into(),
             json!({"nodes":[{"kind":"class","qualifiedName":"x","isExported":true}]}),
         );
         assert_eq!(
-            lookup(&files, &files["a.ts"], "y", "typescript").unwrap().1["qualifiedName"],
+            lookup(&Modules::new(&files), &files["a.ts"], "y", "typescript")
+                .unwrap()
+                .1["qualifiedName"],
             "x"
         );
     }
