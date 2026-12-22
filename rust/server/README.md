@@ -23,7 +23,8 @@ token with the assigned bearer credential. Clients need no checkout.
 ```
 
 The service accepts eight concurrent TCP connections, 256 frames per
-connection and 16 KiB per frame. Each frame has ten seconds to arrive.
+connection and 16 KiB per frame. Up to 32 more connections wait for one of
+these to end, first come first served, for at most three seconds. Each frame has ten seconds to arrive.
 Queries accept up to 50 search hits or 64 node IDs. Edge batches above
 256 rows fail rather than silently truncating. The response check is
 256 KiB after serialization. The five-second application deadline is
@@ -60,8 +61,8 @@ recovered, unless the job has a SCIP artifact, which needs every file intact.
 Keep its repository namespace separate from completed v10 imports.
 
 The version of the extractor is part of cache keys and publication
-fingerprints. The first generation after an upgrade therefore sends every
-file again. Keep full v10 imports separate. Add --js to the --ingest --sync integration run to test
+fingerprints. The first generation after an upgrade therefore compares every
+file again, and stores the rows that changed. Keep full v10 imports separate. Add --js to the --ingest --sync integration run to test
 mixed committed sources, fresh TypeScript parity and a private JSX overlay.
 Add --polyglot for Python direct imports and Go package calls, --jrust for Rust and Java, --cfamily for C, C++ and C#, --eight for the eight same-name helpers, --markup for templates and file-only formats, --components for Svelte, Vue, Astro and XML and --loaders for a typed dynamic import.
 
