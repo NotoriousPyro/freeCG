@@ -342,6 +342,7 @@ fn imported<'a>(import: &'a Value, local: &str) -> Option<Imported<'a>> {
 }
 
 mod ccpp;
+pub(crate) use ccpp::{annotate as annotate_ccpp, prepare as prepare_ccpp};
 mod csharp;
 mod dynamic;
 mod erlang;
@@ -358,8 +359,13 @@ mod arkts;
 mod cobol;
 pub(crate) use arkts::annotate as annotate_arkts;
 mod objc;
+pub(crate) use objc::annotate as annotate_objc;
 mod pascal;
+mod php;
+pub(crate) use php::annotate as annotate_php;
+mod ruby;
 pub(crate) use pascal::annotate as annotate_pascal;
+pub(crate) use ruby::annotate as annotate_ruby;
 mod nix_options;
 mod python;
 mod rustlang;
@@ -1051,6 +1057,10 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
         .unwrap_or_default();
     let nix_index = indexes.contains_key("nix").then(|| nix::Index::new(files));
     let rust_index = rustlang::Index::new(files);
+    let cc_index = ccpp::Index::new(files);
+    let objc_index = objc::Index::new(files);
+    let php_index = php::Index::new(files);
+    let ruby_index = ruby::Index::new(files);
     let mut shapes = Shapes::new(&names, files);
     let empty = Names::new();
     let web = web::Index::new(files, &names, &indexes);
@@ -1114,20 +1124,21 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                 ),
                 Some("cobol") => copybooks.resolve(local, path, site),
                 Some("arkts") => arkts::resolve(local, path, file, site),
-                Some("objc") => objc::resolve(local, path, site),
+                Some("objc") => objc_index.resolve(files, local, path, site),
                 Some("vbnet") => vbnet::resolve(files, local, path, file, site),
                 Some("pascal") => pascal::resolve(files, local, path, file, site),
                 Some("solidity") => solidity::resolve(files, local, path, file, site),
                 Some("terraform") => terraform_index.resolve(path, site),
                 Some("csharp") => csharp::resolve(files, local, path, file, site),
-                Some("c" | "cpp") => ccpp::resolve(files, local, path, file, site),
+                Some("c" | "cpp") => cc_index.resolve(files, local, path, site),
                 Some("java") => java::resolve(files, local, path, file, site),
                 Some("rust") => rust_index.resolve(files, local, path, site),
                 Some("python") => python_index.resolve(files, local, path, site),
                 Some("go") => go_index.resolve(path, site),
                 Some("luau") => luau(files, path, file, site),
                 Some("kotlin" | "swift" | "dart") => typed::resolve(files, local, path, file, site),
-                Some("ruby" | "php") => dynamic::resolve(files, local, path, file, site),
+                Some("php") => php_index.resolve(files, local, path, site),
+                Some("ruby") => ruby_index.resolve(files, local, path, site),
                 Some("lua") => luau(files, path, file, site)
                     .or_else(|| lexical::resolve(local, path, file, site)),
                 Some("r" | "scala" | "astro" | "vue" | "svelte") => {

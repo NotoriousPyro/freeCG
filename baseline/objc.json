@@ -1,6 +1,16 @@
 {
   "initial": {
-    "alias_edges": [],
+    "alias_edges": [
+      {
+        "kind": "references",
+        "source": "function:73dd9ca849ed365b777420c9e006c5e3",
+        "target": "class:a1431bae96e894efb8a4ce6ec79b3452",
+        "line": 2,
+        "column": 12,
+        "provenance": null,
+        "metadata": "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"Brush\"}"
+      }
+    ],
     "parsed": 3,
     "restart_parsed": 0,
     "targets": [
@@ -38,7 +48,7 @@
       "edges": {
         "expected": 10,
         "missing": 0,
-        "extra": 0
+        "extra": 1
       }
     },
     "sync": {
@@ -55,7 +65,17 @@
     }
   },
   "edits": {
-    "alias_edges": [],
+    "alias_edges": [
+      {
+        "kind": "references",
+        "source": "function:73dd9ca849ed365b777420c9e006c5e3",
+        "target": "class:a1431bae96e894efb8a4ce6ec79b3452",
+        "line": 2,
+        "column": 12,
+        "provenance": null,
+        "metadata": "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"Brush\"}"
+      }
+    ],
     "parsed": 1,
     "restart_parsed": 0,
     "targets": [
@@ -93,7 +113,7 @@
       "edges": {
         "expected": 10,
         "missing": 0,
-        "extra": 0
+        "extra": 1
       }
     },
     "sync": {
@@ -110,7 +130,17 @@
     }
   },
   "rollback": {
-    "alias_edges": [],
+    "alias_edges": [
+      {
+        "kind": "references",
+        "source": "function:73dd9ca849ed365b777420c9e006c5e3",
+        "target": "class:a1431bae96e894efb8a4ce6ec79b3452",
+        "line": 2,
+        "column": 12,
+        "provenance": null,
+        "metadata": "{\"confidence\":0.4,\"resolvedBy\":\"exact-match\",\"refName\":\"Brush\"}"
+      }
+    ],
     "parsed": 0,
     "restart_parsed": 0,
     "targets": [
@@ -148,7 +178,7 @@
       "edges": {
         "expected": 10,
         "missing": 0,
-        "extra": 0
+        "extra": 1
       }
     },
     "sync": {

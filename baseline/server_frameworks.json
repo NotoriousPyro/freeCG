@@ -628,8 +628,8 @@
     },
     "edges": {
      "reference": 32,
-     "native": 26,
-     "equal": 26
+     "native": 33,
+     "equal": 31
     }
    },
    "differences": {
@@ -638,12 +638,9 @@
    },
    "changed": [],
    "ordinaryDifferences": [
-    "-imports file web.php (routes/web.php:1) -> class HealthController (app/Http/Controllers/HealthController.php:5) [6:0 qualified-name 0.95]",
-    "-imports file web.php (routes/web.php:1) -> class PhotoController (app/Http/Controllers/PhotoController.php:5) [5:0 qualified-name 0.95]",
-    "-imports file web.php (routes/web.php:1) -> class ReportController (app/Http/Controllers/Admin/ReportController.php:5) [4:0 qualified-name 0.95]",
-    "-imports file web.php (routes/web.php:1) -> class UserController (app/Http/Controllers/UserController.php:7) [3:0 qualified-name 0.95]",
-    "-imports namespace App\\Http\\Controllers (app/Http/Controllers/UserController.php:3) -> class User (app/Models/User.php:5) [5:0 qualified-name 0.95]",
-    "-references file web.php (routes/web.php:1) -> method index (app/Http/Controllers/UserController.php:9) [9:45 function-ref 0.9]"
+    "-references file web.php (routes/web.php:1) -> method index (app/Http/Controllers/UserController.php:9) [9:45 function-ref 0.9]",
+    "+references file web.php (routes/web.php:1) -> method index (app/Http/Controllers/Admin/ReportController.php:7) [11:49 function-ref 0.95]",
+    "+references file web.php (routes/web.php:1) -> method index (app/Http/Controllers/UserController.php:9) [9:45 function-ref 0.95]"
    ]
   },
   "edits": {
@@ -667,15 +664,14 @@
     },
     "edges": {
      "reference": 25,
-     "native": 23,
-     "equal": 23
+     "native": 26,
+     "equal": 25
     }
    },
    "differences": {},
    "changed": [],
    "ordinaryDifferences": [
-    "-imports file web.php (routes/web.php:1) -> class ReportController (app/Http/Controllers/ReportController.php:5) [3:0 qualified-name 0.95]",
-    "-imports namespace App\\Http\\Controllers (app/Http/Controllers/UserController.php:3) -> class User (app/Models/User.php:5) [5:0 qualified-name 0.95]"
+    "+references file web.php (routes/web.php:1) -> method index (app/Http/Controllers/ReportController.php:7) [6:54 function-ref 0.95]"
    ]
   },
   "rollback": {
