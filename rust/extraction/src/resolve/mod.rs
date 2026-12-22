@@ -551,6 +551,8 @@ fn exact<'a>(
         .iter()
         .copied()
         .filter(|n| reachable(files, path, site, n))
+        // A bare name never means a member of an interface or of an ambient class.
+        .filter(|n| n["kind"] != "method" || !receiver::declared(names, n))
         .collect();
     let (node, confidence) = ranking::choose(path, language, site, &candidates)?;
     Some(Hit {

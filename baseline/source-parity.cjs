@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const {execFileSync} = require('node:child_process');
 const fs = require('node:fs');
 const {isDeepStrictEqual} = require('node:util');
+const signatures = require('./signatures.cjs');
 process.env.SPANNERCG_KERNEL='0';
 const {initGrammars,loadGrammarsForLanguages}=require('../dist/extraction/grammars');
 const {extractFromSource}=require('../dist/extraction/tree-sitter');
@@ -43,7 +44,7 @@ async function main(){
     assert.equal(results.length,rows.length);
     await initGrammars();
     await loadGrammarsForLanguages(['typescript']);
-    const report={revision,files:rows.length,matched:0,deferred:{},differences:{},totals:{}};
+    const report={revision,files:rows.length,matched:0,deferred:{},differences:{},added:{},totals:{}};
     for(const [i,[path,language,text]] of rows.entries()){
         const expected=normalize(extractFromSource(path,text,language));
         for(const [k,v] of Object.entries(expected)) if(Array.isArray(v))
@@ -58,7 +59,7 @@ async function main(){
             report.deferred[path]={reason:results[i].failure,recovered:true};
             continue;
         }
-        const actual=normalize(results[i]);
+        const actual=signatures.withoutMembers(normalize(results[i]),expected,signatures.read(path,text),report.added);
         if(isDeepStrictEqual(actual,expected)){report.matched++;continue;}
         const diff=report.differences[path]={};
         for(const key of new Set([...Object.keys(expected),...Object.keys(actual)])){

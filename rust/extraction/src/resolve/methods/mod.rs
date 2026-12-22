@@ -95,7 +95,9 @@ pub(super) fn corroborated(
     let mut methods = candidates
         .iter()
         .copied()
-        .filter(|n| n["kind"] == "method" && n["language"] == lang);
+        .filter(|n| n["kind"] == "method" && n["language"] == lang)
+        // Declarations without a body do not make a method less certain.
+        .filter(|n| std::ptr::eq(*n, verified) || !super::receiver::declared(names, n));
     let first = methods.next()?;
     if methods.clone().next().is_none() {
         return std::ptr::eq(first, verified).then_some(0.7);

@@ -195,6 +195,14 @@ impl<'t> Walker<'t> {
         if self.variant == super::Variant::Arkts {
             return None;
         }
+        // In `stmt: { close(): void }`, `close` is no member of the interface around it.
+        let owner = node.parent()?.parent()?.kind();
+        if !matches!(
+            owner,
+            "interface_declaration" | "class_declaration" | "abstract_class_declaration" | "class"
+        ) {
+            return None;
+        }
         let name_node = node.child_by_field_name("name")?;
         if name_node.kind() == "computed_property_name" {
             return None;
@@ -223,7 +231,13 @@ impl<'t> Walker<'t> {
             is_static: self.is_static(node),
             ..Extra::default()
         };
-        self.create_node("method", &name, node, extra)
+        let known = self.defined_fn_names.contains(&name);
+        let row = self.create_node("method", &name, node, extra);
+        if !known {
+            // A bare name never means a member of an interface.
+            self.defined_fn_names.remove(&name);
+        }
+        row
     }
 
     // --- extractInterface / extractEnum / members -----------------------------------

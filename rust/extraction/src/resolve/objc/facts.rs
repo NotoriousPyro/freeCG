@@ -199,7 +199,10 @@ impl<'s> Facts<'s> {
                 {
                     self.ty(list);
                 }
-                self.inside(node);
+                // A function enters its own parameters.
+                if node.kind() != "function_definition" {
+                    self.inside(node);
+                }
                 row
             }
             None => 0,

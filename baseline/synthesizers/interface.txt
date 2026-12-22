@@ -87,3 +87,9 @@ missing initial interface-impl store.ts:constructor -> store.ts:constructor: a c
 missing initial interface-impl store.ts:create -> store.ts:create: `create` is static
 missing edit interface-impl store.ts:constructor -> store.ts:constructor: a constructor is not dispatched through its base class
 missing edit interface-impl store.ts:create -> store.ts:create: `create` is static
+extra initial interface-impl store.ts:load -> store.ts:load: `DiskStore` implements `Store`. The reference does not record members of an interface
+extra initial interface-impl store.ts:open -> store.ts:open: `DiskStore` overrides an abstract method. The reference does not record methods without a body
+extra initial interface-impl src/codec.rs:encode -> src/codec.rs:encode: `Json` is a unit struct, which the reference does not record, and implements `Codec`
+extra edit interface-impl store.ts:load -> store.ts:load: `DiskStore` implements `Store`. The reference does not record members of an interface
+extra edit interface-impl store.ts:open -> store.ts:open: `DiskStore` overrides an abstract method. The reference does not record methods without a body
+extra edit interface-impl src/codec.rs:encode -> src/codec.rs:encode: `Json` is a unit struct, which the reference does not record, and implements `Codec`
