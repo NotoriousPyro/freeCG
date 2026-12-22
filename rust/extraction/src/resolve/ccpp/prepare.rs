@@ -248,6 +248,22 @@ impl Reader<'_> {
         false
     }
 
+    /// `Type name;` or `Type *name;` starts here.
+    fn variable(&self, mut at: usize) -> bool {
+        let mut words = 0;
+        while self.word(at) && !statement(self.text(at)) {
+            if words == 0 && qualifier(self.text(at)) {
+                return false;
+            }
+            words += 1;
+            at += 1;
+        }
+        if self.text(at) == "*" {
+            return words > 0 && self.word(at + 1) && self.text(at + 2) == ";";
+        }
+        words > 1 && self.text(at) == ";"
+    }
+
     /// Whether a declaration or statement can start here.
     fn starts(&self, at: usize) -> bool {
         at == 0
@@ -339,7 +355,7 @@ impl Reader<'_> {
                 && (self.word(at - 1) && !statement(previous)
                     || matches!(previous, "*" | ">" | "&"));
             // `API int name(`. `HANDLE name(` has a type in capitals.
-            let leads = self.starts(at) && self.declares(end);
+            let leads = self.starts(at) && (self.declares(end) || !call && self.variable(end));
             // `int API name(` and `int API (name)(`.
             let between = !call && typed && self.word(at + 1) && self.text(at + 2) == "(";
             // `f(int) NOTHROW {` and `int x GUARDED_BY(lock);`
@@ -588,6 +604,8 @@ mod tests {
                 "struct Shape final {};",
             ),
             ("LIB_API int area(int x);", "int area(int x);"),
+            ("LIB_API Shape *first;", "Shape *first;"),
+            ("LIB_API HANDLER on_close;", "HANDLER on_close;"),
             (
                 "static LIB_INLINE Shape *next(void) {}",
                 "static Shape *next(void) {}",
@@ -614,6 +632,8 @@ mod tests {
         for src in [
             "HANDLE open_file(int x);",
             "class FILE_LIST items;",
+            "HANDLE const file;",
+            "HANDLE file;",
             "int f() { return LIMIT; }",
             "void f() { CHECK(x); CHECK_EQ(a, b); }",
             "TEST(Suite, Name) { run(); }",
