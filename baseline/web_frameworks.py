@@ -139,6 +139,16 @@ REASONS = [
      r"^nestjs\|calls src/users/users.controller.ts:\d+ method (findAll|create) -> src/users/users\.(controller|service)\.ts:\d+ method \1 "),
     # These carry no refName. The tests in rust/extraction/src/resolve/uses cover them.
     ("a use of a type or function outside a call", "native_only", r"\|(imports|references) .* (import|exact-match) 0.9 use$"),
+    ("a member of a TypeScript interface, which the reference does not record", "native_only",
+     r"^fabric\|(node|contains src/RateViewNativeComponent.ts:3 interface NativeProps ->) src/RateViewNativeComponent.ts:5 method onRate( @None:None extraction )?$|"
+     r"^react-native\|(node|contains src/NativeClock.ts:3 interface Spec ->) src/NativeClock.ts:4 method readClock( @None:None extraction )?$"),
+    # The macros define methods of the class. The reference parses `clear` as a function
+    # called `(clear)`, ends the class there and does not see the method behind it.
+    ("methods that React Native macros define, and the class around them", "native_only",
+     r"^react-native\|(node|contains ios/RNThing.m:2 class RNThing ->) ios/RNThing.m:(4 method pingDevice:|[45] method locateWith:|6 method clear|8 method helper)( @None:None extraction )?$"),
+    ("a macro is no function, and does not end its class", "reference_only",
+     r"^react-native\|(node|contains ios/RNThing.m:1 file RNThing.m ->) ios/RNThing.m:6 function \(clear\)"),
+    ("a macro is no function, and does not end its class", "reference_only native_only", r"^react-native\|node ios/RNThing.m:2 class RNThing$"),
     ("Swift calls inside a trailing closure", "reference_only", r"definition -> .* method run"),
     ("Kotlin and Objective-C import nodes", "reference_only", r"\|imports \S+\.(kt|mm?):1 file .* qualified-name 0.95$"),
 ]

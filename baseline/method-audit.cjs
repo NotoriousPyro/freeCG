@@ -29,7 +29,11 @@ for (const file of paths) {
             ts.isIdentifier(node.expression))) {
             const {line,character} = source.getLineAndCharacterOfPosition(node.getStart(source));
             const key = [file,line+1,character,node.expression.name?.text??node.expression.text].join('|');
-            calls.set(key,calls.has(key)?null:node);
+            // `a.child(0).child(1)` has two calls of `child` at one place. They are one
+            // site as long as both call the same declaration.
+            const same=!calls.has(key) || calls.get(key) &&
+                checker.getResolvedSignature(calls.get(key))?.getDeclaration()===checker.getResolvedSignature(node)?.getDeclaration();
+            calls.set(key,same?node:null);
         }
         ts.forEachChild(node,visit);
     }
@@ -50,7 +54,11 @@ function classifyBinding(node) {
 for (const site of [...sites,...otherCalls]) {
     const {group,confidence,file,line,column,name,target,start,startColumn,end} = site;
     const node = name && calls.get([file,line,column,name.split('.').at(-1)].join('|'));
-    const declaration = node && checker.getResolvedSignature(node)?.getDeclaration();
+    let declaration = node && checker.getResolvedSignature(node)?.getDeclaration();
+    // `run: () => void` in an interface declares the property, not its type.
+    if (declaration && ts.isFunctionTypeNode(declaration) && ts.isPropertySignature(declaration.parent)) {
+        declaration = declaration.parent;
+    }
     let status=!name?'synthetic':node===null?'duplicate_site':node?'no_signature':'missing_site', location=null;
     if (declaration) {
         const source=declaration.getSourceFile();

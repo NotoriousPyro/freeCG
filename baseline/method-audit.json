@@ -25,7 +25,16 @@
       "standard_library": 9
     },
     "extra/0.9": {
-      "same_declaration": 298
+      "same_declaration": 1309
+    },
+    "extra/0.7": {
+      "same_declaration": 324
+    },
+    "extra/0.65": {
+      "same_declaration": 9
+    },
+    "extra/0.8": {
+      "same_declaration": 4
     }
   },
   "examples": {

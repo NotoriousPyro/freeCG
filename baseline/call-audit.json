@@ -14,10 +14,9 @@
       "same_declaration": 57
     },
     "missing/exact-match": {
-      "standard_library": 362,
+      "standard_library": 363,
       "other_declaration": 820,
-      "no_signature": 101,
-      "duplicate_site": 1
+      "no_signature": 101
     },
     "missing/fuzzy": {
       "other_declaration": 39
@@ -29,8 +28,11 @@
       "synthetic": 6
     },
     "extra/exact-match": {
-      "same_declaration": 4,
+      "same_declaration": 8,
       "other_declaration": 1
+    },
+    "extra/import": {
+      "same_declaration": 2
     }
   },
   "examples": {
@@ -104,16 +106,6 @@
       "startColumn": 13,
       "location": "lib.es5.d.ts:1275"
     },
-    "missing/exact-match/duplicate_site": {
-      "file": "src/extraction/tree-sitter.ts",
-      "line": 4571,
-      "column": 22,
-      "name": "get",
-      "target": "src/resolution/lru-cache.ts",
-      "start": 37,
-      "startColumn": 2,
-      "location": null
-    },
     "missing/interface-impl/synthetic": {
       "file": "src/errors.ts",
       "line": 59,
@@ -159,7 +151,7 @@
     },
     "missing/exact-match/standard_library": {
       "Parameter": 36,
-      "member": 326
+      "member": 327
     },
     "missing/exact-match/other_declaration": {
       "member": 695,
@@ -177,15 +169,15 @@
     "missing/import/standard_library": {
       "member": 4
     },
-    "missing/exact-match/duplicate_site": {
-      "unknown": 1
-    },
     "missing/interface-impl/synthetic": {
       "unknown": 6
     },
     "extra/exact-match/same_declaration": {
-      "VariableDeclaration": 1,
-      "member": 3
+      "member": 7,
+      "VariableDeclaration": 1
+    },
+    "extra/import/same_declaration": {
+      "member": 2
     },
     "extra/exact-match/other_declaration": {
       "member": 1
@@ -231,7 +223,7 @@
   },
   "memberOrigins": {
     "missing/exact-match": {
-      "property": 323,
+      "property": 324,
       "new-RegExp": 1,
       "call-result": 2
     },
@@ -262,7 +254,7 @@
   },
   "collections": {
     "missing": {
-      "Map": 175,
+      "Map": 176,
       "Set": 23,
       "WeakMap": 8
     }

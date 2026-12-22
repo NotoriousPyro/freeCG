@@ -32,6 +32,62 @@ def digest(rows):
 def types(diff):
     return dict(Counter(json.loads(row)["kind"] for row,count in diff.items() for _ in range(count)))
 
+def without_members(repo,paths,oracle,actual):
+    """Native records members without a body, as in an interface. The reference does not.
+    The compiler's parser says where they are (signatures.cjs). Exactly these nodes are
+    set aside, with the edge from their owner. A type in a signature goes back to the
+    owner, where the reference has it. The type checker confirms each dynamic call from a
+    member to its implementation. Links to the members stay, for the audits."""
+    said=json.loads(subprocess.run([r.node,str(Path("baseline/signatures.cjs").resolve())],cwd=repo,
+        input=json.dumps(paths),capture_output=True,encoding="utf8",timeout=60,check=True).stdout)
+    where=said["files"]
+    implemented={(tuple(a),tuple(b)) for a,b in said["implementations"]}
+    wanted={(path,m["name"],m["line"],m["column"]):m for path,found in where.items() for m in found["members"]}
+    known={n["id"] for n in oracle[0]}
+    names={n["id"]:n for n in actual[0]}
+    added={n["id"]:wanted.pop((n["file_path"],n["name"],n["start_line"],n["start_column"]))
+           for n in actual[0] if n["id"] not in known}
+    assert not wanted,wanted
+    assert all(names[i]["kind"]=="method" for i in added)
+    owners={e["target"]:e["source"] for e in actual[1] if e["kind"]=="contains" and e["target"] in added}
+    assert owners.keys()==added.keys()
+    assert all(names[o]["name"]==added[i]["owner"] for i,o in owners.items())
+    recorded=r.rows(oracle[1])
+    place=lambda n: (n["file_path"],n["name"],n["start_line"],n["start_column"])
+    edges,counts=[],Counter(members=len(added))
+    for e in actual[1]:
+        if owners.get(e["target"])==e["source"] and e["kind"]=="contains":
+            continue
+        if e["source"] in added and json.loads(e["metadata"] or "{}").get("synthesizedBy")=="interface-impl":
+            assert (place(names[e["source"]]),place(names[e["target"]])) in implemented,(e,names[e["target"]])
+            counts["implementations"]+=1
+            continue
+        if e["source"] in added:
+            moved,own=dict(e,source=owners[e["source"]]),added[e["source"]]
+            if json.dumps(moved,sort_keys=True) not in recorded:
+                assert e["kind"]=="references",e
+                target=names[e["target"]]["name"]
+                if target in own["queries"]:
+                    counts["values in a signature"]+=1
+                    continue
+                if own["abstract"]:
+                    counts["types of abstract methods"]+=1
+                    continue
+                # Any other one stays a difference, reported at the owner.
+            e=moved
+        edges.append(e)
+    # `interface A extends B`: an `extends` edge next to the reference's own row.
+    parents=Counter((path,p["owner"],p["name"],p["line"],p["column"]) for path,found in where.items() for p in found["parents"])
+    found=Counter()
+    for e in list(edges):
+        source=names[e["source"]]
+        if e["kind"]=="extends" and source["kind"]=="interface":
+            found[source["file_path"],source["name"],names[e["target"]]["name"],e["line"],e["column"]]+=1
+            edges.remove(e)
+    assert not found-parents,found-parents
+    counts["parents of interfaces"]=found.total()
+    return ([n for n in actual[0] if n["id"] not in added],edges),dict(sorted(counts.items()))
+
 with tempfile.TemporaryDirectory() as tmp:
     root=Path(tmp)
     repo=root/"main"
@@ -56,8 +112,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert first["parsed"]==len(paths) and second["parsed"]==0 and second["reused"]
     assert all(first[k]==second[k] for k in ["nodes","edges","incoming","key"])
     assert r.rows(first["incoming"])==r.rows(first["edges"])
-    actual=r.normalize(first)
-    report=dict(revision=revision,extractor="native",files=len(paths),restart_parsed=second["parsed"],**r.compare(oracle,actual))
+    complete=r.normalize(first)
+    actual,added=without_members(repo,paths,oracle,complete)
+    report=dict(revision=revision,extractor="native",files=len(paths),restart_parsed=second["parsed"],added=added,**r.compare(oracle,actual))
     left,right=r.rows(oracle[1]),r.rows(actual[1])
     report["edge_sha256"]={"reference":digest(left),"native":digest(right)}
     report["missing_by_kind"]=types(left-right)
@@ -83,7 +140,7 @@ with tempfile.TemporaryDirectory() as tmp:
         return {"confidence":dict(sorted(counts.items())),"frequent":[list(item) for item in sorted(receivers.items(),key=lambda item:(-item[1],item[0]))[:15]]}
     report["missing_methods"]=methods(left-right)
     report["matched_methods"]=methods(left&right)
-    nodes={node["id"]:node for node in oracle[0]}
+    nodes={node["id"]:node for node in complete[0]}
     calls=[]
     sites=[]
     imports=[]
@@ -125,7 +182,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert sum(sum(t.values()) for t in audit["counts"].values())==len(sites)
     evidence("method-audit",dict(revision=revision,**audit))
     print(audit["counts"])
-    names={node["id"]:node["file_path"] for node in oracle[0]}
+    names={node["id"]:node["file_path"] for node in complete[0]}
     for label,delta in [("missing",left-right),("extra",right-left)]:
         examples={}
         for row in sorted(delta):

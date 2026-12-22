@@ -48,6 +48,14 @@ fn selectors_need_all_labels_and_a_known_receiver() {
 }
 
 #[test]
+fn a_parameter_type_is_one_link_of_its_function() {
+    let user = "void run(Brush *b) {}\n";
+    let found = links("references", &[("Brush.m", BRUSH), ("run.m", user)]);
+    let own = found.iter().filter(|l| l.starts_with("run.m"));
+    assert_eq!(own.collect::<Vec<_>>(), ["run.m:1 Brush > Brush.m Brush"]);
+}
+
+#[test]
 fn super_categories_and_macros() {
     let source = "#define same(x) equal(x)\n@interface A : NSObject\n@end\n@implementation A\n- (void)go {}\n@end\n@interface B : A\n@end\n@implementation B\n- (void)go { [super go]; [self extra]; }\n@end\n@implementation B (More)\n- (void)extra {}\n- (A *(^)(int))same { return nil; }\n- (void)use { self.same(1); }\n@end\n";
     assert_eq!(

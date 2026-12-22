@@ -202,17 +202,22 @@
   "initial": {
    "nodes": {
     "reference": 36,
-    "native": 35,
+    "native": 36,
     "equal": 35,
     "reference_only": {
      "text in a comment, a string or a template is not code": [
       "node ios/RCTChartManager.m:6 property commented"
      ]
+    },
+    "native_only": {
+     "a member of a TypeScript interface, which the reference does not record": [
+      "node src/RateViewNativeComponent.ts:5 method onRate"
+     ]
     }
    },
    "edges": {
     "reference": 30,
-    "native": 27,
+    "native": 28,
     "equal": 25,
     "reference_only": {
      "Kotlin and Objective-C import nodes": [
@@ -228,6 +233,9 @@
      ]
     },
     "native_only": {
+     "a member of a TypeScript interface, which the reference does not record": [
+      "contains src/RateViewNativeComponent.ts:3 interface NativeProps -> src/RateViewNativeComponent.ts:5 method onRate @None:None extraction "
+     ],
      "a use of a type or function outside a call": [
       "imports src/App.tsx:1 file App.tsx -> src/RateViewNativeComponent.ts:1 file RateViewNativeComponent.ts @2:21 import 0.9 use",
       "references src/RateViewNativeComponent.ts:1 file RateViewNativeComponent.ts -> src/RateViewNativeComponent.ts:3 interface NativeProps @9:38 exact-match 0.9 use"
@@ -527,18 +535,36 @@
   "initial": {
    "nodes": {
     "reference": 36,
-    "native": 35,
-    "equal": 35,
+    "native": 39,
+    "equal": 33,
     "reference_only": {
+     "a macro is no function, and does not end its class": [
+      "node ios/RNThing.m:2 class RNThing",
+      "node ios/RNThing.m:6 function (clear)"
+     ],
      "text in a comment, a string or a template is not code": [
       "node ios/RNThing.m:7 method commentedOut"
+     ]
+    },
+    "native_only": {
+     "a macro is no function, and does not end its class": [
+      "node ios/RNThing.m:2 class RNThing"
+     ],
+     "a member of a TypeScript interface, which the reference does not record": [
+      "node src/NativeClock.ts:4 method readClock"
+     ],
+     "methods that React Native macros define, and the class around them": [
+      "node ios/RNThing.m:4 method pingDevice:",
+      "node ios/RNThing.m:5 method locateWith:",
+      "node ios/RNThing.m:6 method clear",
+      "node ios/RNThing.m:8 method helper"
      ]
     }
    },
    "edges": {
     "reference": 41,
-    "native": 39,
-    "equal": 37,
+    "native": 43,
+    "equal": 36,
     "reference_only": {
      "Kotlin and Objective-C import nodes": [
       "imports ios/Clock.mm:1 file Clock.mm -> ios/Clock.mm:1 import Clock.h @1:0 qualified-name 0.95",
@@ -547,14 +573,26 @@
      "TypeScript default and namespace imports": [
       "imports src/index.ts:1 file index.ts -> src/NativeClock.ts:1 file NativeClock.ts @2:7 import 0.9"
      ],
+     "a macro is no function, and does not end its class": [
+      "contains ios/RNThing.m:1 file RNThing.m -> ios/RNThing.m:6 function (clear) @None:None extraction "
+     ],
      "the name alone does not prove a link": [
       "calls src/index.ts:9 function drop -> ios/RNThing.m:6 method clear @9:32 framework 0.6"
      ]
     },
     "native_only": {
+     "a member of a TypeScript interface, which the reference does not record": [
+      "contains src/NativeClock.ts:3 interface Spec -> src/NativeClock.ts:4 method readClock @None:None extraction "
+     ],
      "a use of a type or function outside a call": [
       "imports src/index.ts:1 file index.ts -> src/NativeClock.ts:1 file NativeClock.ts @2:24 import 0.9 use",
       "references src/NativeClock.ts:1 file NativeClock.ts -> src/NativeClock.ts:3 interface Spec @6:48 exact-match 0.9 use"
+     ],
+     "methods that React Native macros define, and the class around them": [
+      "contains ios/RNThing.m:2 class RNThing -> ios/RNThing.m:4 method pingDevice: @None:None extraction ",
+      "contains ios/RNThing.m:2 class RNThing -> ios/RNThing.m:5 method locateWith: @None:None extraction ",
+      "contains ios/RNThing.m:2 class RNThing -> ios/RNThing.m:6 method clear @None:None extraction ",
+      "contains ios/RNThing.m:2 class RNThing -> ios/RNThing.m:8 method helper @None:None extraction "
      ]
     }
    }
@@ -562,12 +600,20 @@
   "edits": {
    "nodes": {
     "reference": 27,
-    "native": 27,
-    "equal": 27
+    "native": 29,
+    "equal": 27,
+    "native_only": {
+     "a member of a TypeScript interface, which the reference does not record": [
+      "node src/NativeClock.ts:4 method readClock"
+     ],
+     "methods that React Native macros define, and the class around them": [
+      "node ios/RNThing.m:4 method locateWith:"
+     ]
+    }
    },
    "edges": {
     "reference": 26,
-    "native": 25,
+    "native": 27,
     "equal": 23,
     "reference_only": {
      "Kotlin and Objective-C import nodes": [
@@ -579,11 +625,17 @@
      ]
     },
     "native_only": {
+     "a member of a TypeScript interface, which the reference does not record": [
+      "contains src/NativeClock.ts:3 interface Spec -> src/NativeClock.ts:4 method readClock @None:None extraction "
+     ],
      "a renamed iOS method is the same export": [
       "calls src/index.ts:3 function locate -> ios/RNThing.m:4 method currentPosition @3:34 framework 0.6"
      ],
      "a use of a type or function outside a call": [
       "references src/NativeClock.ts:1 file NativeClock.ts -> src/NativeClock.ts:3 interface Spec @6:48 exact-match 0.9 use"
+     ],
+     "methods that React Native macros define, and the class around them": [
+      "contains ios/RNThing.m:2 class RNThing -> ios/RNThing.m:4 method locateWith: @None:None extraction "
      ]
     }
    }

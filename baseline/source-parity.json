@@ -4,6 +4,12 @@
   "matched": 218,
   "deferred": {},
   "differences": {},
+  "added": {
+    "members": 380,
+    "parents of interfaces": 2,
+    "types of abstract methods": 1,
+    "values in a signature": 3
+  },
   "totals": {
     "nodes": 5395,
     "edges": 6103,

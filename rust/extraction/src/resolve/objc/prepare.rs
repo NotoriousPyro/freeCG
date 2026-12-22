@@ -8,7 +8,8 @@
 //!
 //! One `API_AVAILABLE(ios(10))` behind a property can cost all classes of a file. Such
 //! annotations become spaces, `typedef NS_ENUM(NSInteger, Name) {` becomes `enum Name {`
-//! and `@available(iOS 10, *)` a number. Every byte keeps its position.
+//! and `@available(iOS 10, *)` a number. `RCT_EXPORT_METHOD(run:(id)x)` becomes the method
+//! `- (void)run:(id)x` that it defines. Every byte keeps its position.
 
 use crate::resolve::ccpp::tokens::{shouts, statement, tokens, Kind, Token};
 use std::borrow::Cow;
@@ -57,6 +58,20 @@ impl Reader<'_> {
         (written && whole && self.text(name + 2) == "{").then_some(name)
     }
 
+    /// `RCT_EXPORT_METHOD(name:(Type)x) {` of React Native defines a method. Returns the
+    /// places of its selector and of the closing parenthesis.
+    fn exported(&self, at: usize) -> Option<(usize, usize)> {
+        let start = match self.text(at) {
+            "RCT_EXPORT_METHOD" | "RCT_EXPORT_BLOCKING_SYNCHRONOUS_METHOD" => at + 2,
+            // The first name is the one in JavaScript.
+            "RCT_REMAP_METHOD" if self.text(at + 3) == "," => at + 4,
+            _ => return None,
+        };
+        let end = self.after(at + 1);
+        let whole = self.text(at + 1) == "(" && self.word(start) && self.text(end) == "{";
+        whole.then_some((start, end - 1))
+    }
+
     fn scan(&mut self) {
         let mut braces = 0usize;
         // The end of the last hidden macro, so that several can follow each other.
@@ -83,6 +98,13 @@ impl Reader<'_> {
                 "{" => braces += 1,
                 "}" => braces = braces.saturating_sub(1),
                 _ => {}
+            }
+            if let Some((start, close)) = self.exported(at).filter(|_| braces == 0) {
+                let blocking = text.contains("SYNCHRONOUS");
+                self.hide(at, start, if blocking { "- (id)" } else { "- (void)" });
+                self.hide(close, close + 1, "");
+                at = start;
+                continue;
             }
             // Inside of bodies a macro can be code.
             if braces > 0 || !shouts(text) || !text.contains('_') {
@@ -169,6 +191,14 @@ mod tests {
             (
                 "typedef NS_ENUM(NSInteger, Kind) {\n  KindA,\n};",
                 "enum                       Kind  {\n  KindA,\n};",
+            ),
+            (
+                "RCT_EXPORT_MODULE()\nRCT_EXPORT_METHOD(go:(id)x) {}",
+                "                   \n- (void)          go:(id)x  {}",
+            ),
+            (
+                "RCT_REMAP_METHOD(find, locate) {}",
+                "- (void)               locate  {}",
             ),
             (
                 "void f() { if (@available(iOS 10, *)) { g(); } }",

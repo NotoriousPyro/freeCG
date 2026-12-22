@@ -180,6 +180,26 @@ function run(d: Door, w: Wall, u: any) {
 }
 
 #[test]
+fn typescript_overloads_and_bare_names() {
+    // Only the arguments tell the overloads of `on` apart. `open()` is the function.
+    let source =
+        "interface Door {\n  on(a: number): void;\n  on(a: string): void;\n  open(): void;\n}\n\
+                  function open() {}\n\
+                  function run(d: Door) { d.on(1); d.open(); }\n\
+                  function other() { open(); }\n";
+    assert_eq!(lines(&[("a.ts", source)]), [(7, 4), (8, 6)]);
+}
+
+#[test]
+fn typescript_members_of_a_nested_object_type() {
+    // `close` belongs to `d.lock`, not to `d`.
+    let source = "interface Door {\n  lock: { close(): void };\n  open(): void;\n}\n\
+                  function run(d: Door) { d.open(); d.close(); d.lock.close(); }\n";
+    let found = of_run(&[("a.ts", source)], "a.ts");
+    assert_eq!(found, ["5 run > a.ts:Door", "5 run > a.ts:Door::open"]);
+}
+
+#[test]
 fn typescript_interfaces_of_other_files_are_private() {
     // Nothing imports `Door`, so an equal name in another file is not that interface.
     let user = ("b.ts", "function run(d: Door) { d.open(); }\n");

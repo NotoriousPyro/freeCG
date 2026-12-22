@@ -65,7 +65,7 @@ for (const [path,language,sample] of [
 ]) cases.push({path,language,sample,native:true});
 cases.push({path:"Comment.cobol",language:"cobol",native:true,sample:"       IDENTIFICATION DIVISION.\n       PROGRAM-ID. TESTCOMMENT.\n       AUTHOR. TEST.\n       PROCEDURE DIVISION.\n           STOP RUN.\n"});
 cases.push({path:"broken.ets",language:"arkts",native:false,sample:"@Component struct Broken { build("});
-cases.push({path:"Macro.h",language:"objc",native:false,sample:"NS_ASSUME_NONNULL_BEGIN\n@interface Canvas : NSObject\n@end\nNS_ASSUME_NONNULL_END\n"});
+cases.push({path:"Macro.h",language:"objc",native:true,symbol:"Canvas",macro:"NS_ASSUME_NONNULL_END",parent:"NSObject",sample:"NS_ASSUME_NONNULL_BEGIN\n@interface Canvas : NSObject\n@end\nNS_ASSUME_NONNULL_END\n"});
 cases.push({path:"broken.m",language:"objc",native:false,sample:"@interface Greeter : ("});
 cases.push({path:"broken.cbl",language:"cobol",native:false,sample:"       IDENTIFICATION DIVISION.\n       PROGRAM-ID. (("});
 cases.push({path:"broken.vb",language:"vbnet",native:false,sample:"Class Greeter\n Public Function Greet("});
@@ -112,6 +112,15 @@ async function main(){
         const oracle=normalized(extractFromSource(c.path,c.sample,c.language));
         if(actual.failure){ console.error(c.language,actual.failure);failed++;continue;}
         const native=normalized(actual);
+        if(c.macro){
+            // The reference records the macro as a variable and loses the class before it.
+            const brief=graph=>[graph.nodes.map(n=>n.kind+" "+n.name),graph.edges.length,
+                graph.unresolvedReferences.map(r=>r.referenceKind+" "+r.referenceName)];
+            assert.deepEqual(brief(oracle),[["file "+c.path,"variable "+c.macro],1,[]]);
+            assert.deepEqual(brief(native),[["file "+c.path,"class "+c.symbol],1,["extends "+c.parent]]);
+            passed++;
+            continue;
+        }
         if(!isDeepStrictEqual(native,oracle)){
             failed++;
             for(const key of Object.keys(oracle)){
