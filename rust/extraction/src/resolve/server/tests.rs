@@ -514,3 +514,19 @@ fn unresolved_sites_lose_internal_hints() {
     // The result depends on the snapshot alone.
     assert_eq!(resolve(&files), result);
 }
+
+#[test]
+fn swift_calls_do_not_reach_extensions_of_outside_types() {
+    let source = "import SwiftUI\nextension Data { func hex() {} }\nstruct Row: View {}\n\
+        struct V: View {\n    var body: some View { Data() }\n    \
+        var other: some View { Row() }\n}\n";
+    let files = load(&[("App/V.swift", source)]);
+    let target = |line: u64| {
+        let mut nodes = crate::resolve::nodes(&files["App/V.swift"]);
+        nodes.find(|n| n["startLine"] == line).unwrap()["id"].clone()
+    };
+    let (data, row) = (target(2), target(3));
+    let edges = resolve(&files).edges;
+    assert!(edges.iter().any(|e| e["target"] == row));
+    assert!(edges.iter().all(|e| e["target"] != data), "{edges:?}");
+}

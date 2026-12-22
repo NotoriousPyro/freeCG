@@ -311,9 +311,18 @@ impl<'a> Context<'a> {
         }
     }
 
+    /// An extension has the kind of a class, but its type can be outside.
+    fn extends(&self, node: &Value) -> bool {
+        let file = self.files.get(text(node, "filePath"));
+        let defs = file.and_then(|f| f["nominal"]["defs"].as_array());
+        defs.into_iter().flatten().any(|d| {
+            d["k"] == "ext" && d["l"][0] == node["startLine"] && d["l"][1] == node["startColumn"]
+        })
+    }
+
     /// `HomeView()` builds the one type of that name.
     fn view(&self, path: &str, site: &Value, name: &str) -> Found<'a> {
-        let types = || self.named(name, "swift").filter(|n| is_type(n));
+        let types = self.named(name, "swift").filter(|n| is_type(n));
         if !name.starts_with(|c: char| c.is_ascii_uppercase())
             || !["swiftui", "uikit", "vapor"]
                 .iter()
@@ -321,7 +330,7 @@ impl<'a> Context<'a> {
         {
             return None;
         }
-        let only = unique(types())?;
+        let only = unique(types.filter(|n| !self.extends(n)))?;
         if only["qualifiedName"] != name || only["kind"] == "protocol" {
             return None;
         }
