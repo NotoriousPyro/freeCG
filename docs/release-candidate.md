@@ -65,7 +65,7 @@ Medians of 5 rounds with a new index each, and the tool order rotated. All tools
 - freeCG waits for its index, so no answer is out of date. The others answer at once from the old index, and the table counts those answers.
 - SpannerCG and CodeGraph ran without their background service, so that every round started fresh.
 - Tectum on TypeORM: 12.2 s for its first map, 1.6 GB, 37 MB on disk, 1.1 s for a question and 12.4 s for one after an edit. It starts a new process for each command.
-- [Raw data](../baseline/release) with Hono and the 95th percentiles.
+- [Raw data](../baseline/final) with Hono and the 95th percentiles.
 
 ## CSR
 
