@@ -15,7 +15,7 @@ PROJECTS.tsv has a line `language name` per project, RESULTS has language-name.j
 import json, os, re, statistics, subprocess, sys
 
 TOOLS = ("freecg", "spannercg", "codegraph")
-VERSIONS = {"freecg": "commit 12ddab8", "spannercg": "0.1.19 as the TypeScript reference, src last changed in commit 4334a25", "codegraph": "1.6.7"}
+VERSIONS = {"freecg": "commit 7b266d7", "spannercg": "0.1.19 as the TypeScript reference, src last changed in commit 4334a25", "codegraph": "1.6.7"}
 SUMS = ("confirmed", "wrong", "wrong_overload", "wrong_override", "links", "links_found", "links_outside_imports", "links_found_outside_imports",
         "unjudged", "unjudged_file", "unjudged_line", "unjudged_name", "unjudged_module", "missed_no_node", "missed_file_not_indexed",
         "files_not_indexed", "synthesised_left_out", "own_import_nodes_left_out")
