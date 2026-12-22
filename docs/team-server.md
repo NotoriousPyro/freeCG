@@ -45,6 +45,7 @@ Set these for the server and start it. Only its account may read them.
 | `FREECG_TOKENS` | Path of the token file |
 | `FREECG_GRANTS` | Path of the grant file |
 | `FREECG_BODIES` | Optional. Absolute path of the source directory |
+| `FREECG_ANSWERS_MB` | Optional. Memory for answers that are given again to the same question, 64 without a value. 0 turns it off |
 
 ```sh
 freecg-server --listen 7000

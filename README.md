@@ -128,7 +128,7 @@ Other tools win in places: `impact` on TypeORM takes 9 ms in freeCG and 2 to 3 m
 
 The questions and the ranking have the same author, so small differences mean little. SpannerCG is better on 6 of all 98 questions. [Questions and results](baseline/explore-eval/README.md).
 
-**Edits show up at once.** Answers include uncommitted changes. You never run a sync command.
+**Answers are never out of date.** freeCG looks for changes before every answer, so an edit is in the next one, committed or not. You never run a sync command. A team server checks with every request that you ask about the current publication, also when it gives an answer again that it has kept.
 
 **Worktrees share the work.** Ten agents in ten worktrees use one index of the common commit. Each adds only its own edits, which the others never see.
 

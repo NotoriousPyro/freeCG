@@ -10,7 +10,8 @@
 //
 // CHECKOUT is a clean clone. It is published to a new loopback cluster, which
 // is deleted afterwards. Every run starts a new server process and the mode
-// order alternates. Requests are the same in all modes, and answers must be
+// order alternates. The mode `answers` reads directly and keeps answers. The
+// others keep none. FREECG_SERVER names another server program. Requests are the same in all modes, and answers must be
 // equal before any time is reported. Times are seen by a client on the same
 // machine and include the checks of token, grants and visible generation.
 const assert=require("node:assert/strict");
@@ -58,10 +59,11 @@ async function session(port,token) {
 }
 
 async function measure(mode,work,reader,token,requests) {
-    const env={...process.env,FREECG_TRAVERSAL:mode,FREECG_DATABASE:reader,
+    // Kept answers would hide the backend, so only their own mode has them.
+    const env={...process.env,FREECG_TRAVERSAL:mode==="answers"?"direct":mode,FREECG_ANSWERS_MB:mode==="answers"?"64":"0",FREECG_DATABASE:reader,
         FREECG_GRANTS:path.join(work,"grants.json"),FREECG_TOKENS:path.join(work,"tokens.json")};
     const begin=performance.now();
-    const server=spawn(release("freecg-server"),["--listen","0"],{windowsHide:true,stdio:["ignore","pipe","inherit"],env});
+    const server=spawn(process.env.FREECG_SERVER??release("freecg-server"),["--listen","0"],{windowsHide:true,stdio:["ignore","pipe","inherit"],env});
     const closed=once(server,"close");
     try {
         const [line]=await once(createInterface({input:server.stdout}),"line");
@@ -76,6 +78,13 @@ async function measure(mode,work,reader,token,requests) {
             const reply=await one.ask(request);
             samples.push(performance.now()-start);
             assert.ok(!reply.includes('"error"'),reply);
+            hash.update(reply);
+        }
+        const again=[];
+        for(const request of requests) {
+            const start=performance.now();
+            const reply=await one.ask(request);
+            again.push(performance.now()-start);
             hash.update(reply);
         }
         // Four clients at the same time, each with its own order.
@@ -93,7 +102,7 @@ async function measure(mode,work,reader,token,requests) {
         one.close();
         const memory=run("powershell",["-NoProfile","-c",`$p=Get-Process -Id ${server.pid}; "$($p.PeakWorkingSet64) $($p.PrivateMemorySize64)"`]);
         const [peakBytes,privateBytes]=memory.trim().split(" ").map(Number);
-        return {mode,firstMs,samples,perSecond,peakBytes,privateBytes,traversal,answers:hash.digest("hex")};
+        return {mode,firstMs,samples,again,perSecond,peakBytes,privateBytes,traversal,answers:hash.digest("hex")};
     } finally {
         server.kill();
         await closed;
@@ -164,14 +173,14 @@ async function main() {
         const {rows:[size]}=await db.query("SELECT (SELECT count(*)::int FROM nodes) AS nodes,(SELECT count(*)::int FROM edges) AS edges,pg_database_size('postgres')::bigint::text AS bytes");
         await db.end();
 
-        const modes=["direct","csr","csr-wait"],runs=[];
+        const modes=["direct","csr","csr-wait","answers"],runs=[];
         for(let i=0;i<rounds;i++) {
             for(const mode of i%2?[...modes].reverse():modes)runs.push(await measure(mode,work,login("freecg_reader",reader),token,requests));
         }
         assert.equal(new Set(runs.map(r=>r.answers)).size,1,"answers differ");
         const summary=modes.map(mode=>{
             const mine=runs.filter(r=>r.mode===mode),all=mine.flatMap(r=>r.samples),mid=key=>at(mine.map(r=>r[key]),.5);
-            return {mode,p50:round(at(all,.5)),p95:round(at(all,.95)),perSecondWithFourClients:round(mid("perSecond")),firstMs:round(mid("firstMs")),
+            return {mode,p50:round(at(all,.5)),p95:round(at(all,.95)),againP50:round(at(mine.flatMap(r=>r.again),.5)),againP95:round(at(mine.flatMap(r=>r.again),.95)),perSecondWithFourClients:round(mid("perSecond")),firstMs:round(mid("firstMs")),
                 peakMiB:round(mid("peakBytes")/2**20),privateMiB:round(mid("privateBytes")/2**20),traversal:mine.at(-1).traversal};
         });
         const report={platform:`${os.type()} ${os.release()}`,processors:os.cpus().length,commit,nodes:size.nodes,edges:size.edges,

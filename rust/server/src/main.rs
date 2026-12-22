@@ -4,6 +4,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
+mod answers;
 mod network;
 mod transfer;
 mod traversal;
@@ -259,45 +260,52 @@ fn serve(
                 repository: repository.clone(),
                 generation: *generation,
             };
+            // This also checks that the generation is visible, so it comes first.
             let reader = store.pin(view.clone()).map_err(|_| "view")?;
-            let mut edge_count = None;
-            let rows = match req {
-                Request::Search { query, limit, .. } => reader
-                    .search(&view, &query, limit)
-                    .map_err(|_| "search")?
-                    .into_iter()
-                    .map(|(id, score)| json!({"id":id,"score":score}))
-                    .collect::<Vec<_>>(),
-                Request::Nodes { ids, .. } => reader
-                    .nodes(&ids, &cancel)
-                    .map_err(|_| "nodes")?
-                    .into_iter()
-                    .map(|slot| {
-                        json!(slot.map(|n| json!({"id":n.id,"kind":n.kind,"name":n.name,
+            if let Some(answer) = answers::get(reader.published(), input) {
+                budget.charge(0, 0, answer.len()).map_err(|_| "limit")?;
+                answer.to_string()
+            } else {
+                let mut edge_count = None;
+                let rows = match req {
+                    Request::Search { query, limit, .. } => reader
+                        .search(&view, &query, limit)
+                        .map_err(|_| "search")?
+                        .into_iter()
+                        .map(|(id, score)| json!({"id":id,"score":score}))
+                        .collect::<Vec<_>>(),
+                    Request::Nodes { ids, .. } => reader
+                        .nodes(&ids, &cancel)
+                        .map_err(|_| "nodes")?
+                        .into_iter()
+                        .map(|slot| {
+                            json!(slot.map(|n| json!({"id":n.id,"kind":n.kind,"name":n.name,
                         "file":n.file,"line":n.line,"column":n.column})))
-                    })
-                    .collect(),
-                Request::Edges { ids, incoming, .. } => {
-                    let direction = if incoming {
-                        Direction::Incoming
-                    } else {
-                        Direction::Outgoing
-                    };
-                    let slots = traversal::edges(&reader, &ids, direction, &cancel, 256)
-                        .map_err(|_| "edges")?;
-                    edge_count = Some(slots.iter().map(Vec::len).sum());
-                    slots.into_iter().map(|slot|serde_json::Value::Array(
+                        })
+                        .collect(),
+                    Request::Edges { ids, incoming, .. } => {
+                        let direction = if incoming {
+                            Direction::Incoming
+                        } else {
+                            Direction::Outgoing
+                        };
+                        let slots = traversal::edges(&reader, &ids, direction, &cancel, 256)
+                            .map_err(|_| "edges")?;
+                        edge_count = Some(slots.iter().map(Vec::len).sum());
+                        slots.into_iter().map(|slot|serde_json::Value::Array(
                         slot.into_iter().map(|e|json!({"source":e.source,"target":e.target,
                             "kind":e.kind,"line":e.line,"column":e.column,"provenance":e.provenance})).collect()
                     )).collect()
-                }
-                _ => unreachable!(),
-            };
-            let encoded = serde_json::to_string(&rows)?;
-            budget
-                .charge(0, edge_count.unwrap_or(rows.len()), encoded.len())
-                .map_err(|_| "limit")?;
-            encoded
+                    }
+                    _ => unreachable!(),
+                };
+                let encoded = serde_json::to_string(&rows)?;
+                budget
+                    .charge(0, edge_count.unwrap_or(rows.len()), encoded.len())
+                    .map_err(|_| "limit")?;
+                answers::put(reader.published(), input, &encoded);
+                encoded
+            }
         }
     };
     if std::fs::read(&path)? != snapshot

@@ -31,6 +31,7 @@ const check = async (work, reader, config, traversal) => {
         const port=Number(line);
         // Before sync, which rewrites the grants.
         await require("../cli/tests/network/index.cjs")({port,token,otherToken});
+        await require("./tests/network/answers.cjs")({port,token,grants,config});
         if(traversal==="direct"&&process.argv.includes("--sync")) {
             const saved=fs.readFileSync(grants);
             try {await require("../sync/test.cjs")({work,port,token,grants,config});}
