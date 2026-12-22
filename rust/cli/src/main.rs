@@ -2,6 +2,7 @@ mod cache;
 mod mcp;
 mod query;
 mod remote;
+mod watch;
 mod workspace;
 
 use cache::{child, existing};

@@ -28,7 +28,7 @@ use crate::cache::Inventory;
 use crate::GitIdentity;
 use freecg_contracts::{Error, Result};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
@@ -318,12 +318,24 @@ fn classify_entry(raw: &[u8]) -> Result<Option<String>> {
 /// (reparse point) in every component. `Ok(None)` means a tracked file
 /// deleted from the working tree, or a file that is itself a symlink, whose
 /// target may be outside the checkout. A non-regular final entry (for example a
-/// gitlink directory) is an unsupported input.
-fn locate(root: &Path, name: &str) -> Result<Option<PathBuf>> {
+/// gitlink directory) is an unsupported input. `checked` holds directories
+/// already verified in this scan.
+fn locate(
+    root: &Path,
+    name: &str,
+    checked: &mut HashSet<String>,
+) -> Result<Option<(PathBuf, fs::Metadata)>> {
     let mut full = root.to_path_buf();
     let mut meta = None;
+    let mut end = 0;
     for part in name.split('/') {
         full.push(part);
+        end += part.len();
+        let directory = name.get(..end).filter(|_| end < name.len());
+        end += 1;
+        if directory.is_some_and(|d| checked.contains(d)) {
+            continue;
+        }
         let m = match full.symlink_metadata() {
             Ok(m) => m,
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
@@ -331,7 +343,7 @@ fn locate(root: &Path, name: &str) -> Result<Option<PathBuf>> {
         };
         if m.is_symlink() {
             // Only the last component. Git never lists files below a link.
-            return if full == root.join(name) {
+            return if directory.is_none() {
                 Ok(None)
             } else {
                 Err(Error::Corrupt)
@@ -344,12 +356,18 @@ fn locate(root: &Path, name: &str) -> Result<Option<PathBuf>> {
                 return Err(Error::Corrupt);
             }
         }
-        meta = Some(m);
+        match directory {
+            Some(d) => {
+                checked.insert(d.into());
+            }
+            None => meta = Some(m),
+        }
     }
-    if !meta.ok_or(Error::Unsupported)?.is_file() {
+    let meta = meta.ok_or(Error::Unsupported)?;
+    if !meta.is_file() {
         return Err(Error::Unsupported);
     }
-    Ok(Some(full))
+    Ok(Some((full, meta)))
 }
 
 /// The bytes that `expected` identifies, if `raw` is that content apart from
@@ -414,8 +432,9 @@ pub fn scan_against(
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
-    let scope = Scope::new(&match locate(root, ".gitignore")? {
-        Some(path) => fs::read(path).map_err(|e| io("gitignore", e))?,
+    let mut checked = HashSet::new();
+    let scope = Scope::new(&match locate(root, ".gitignore", &mut checked)? {
+        Some((path, _)) => fs::read(path).map_err(|e| io("gitignore", e))?,
         None => Vec::new(),
     })?;
     let mut inventory = Inventory::new();
@@ -433,10 +452,9 @@ pub fn scan_against(
         if scope.excludes(&name) || inventory.contains_key(&name) {
             continue;
         }
-        let Some(full) = locate(root, &name)? else {
+        let Some((full, meta)) = locate(root, &name, &mut checked)? else {
             continue;
         };
-        let meta = fs::metadata(&full).map_err(|e| io("source", e))?;
         if meta.len() > MAX_FILE_SIZE {
             continue;
         }

@@ -233,7 +233,7 @@ impl Server {
         // A file saved during the call would mix two states. Start over then.
         for _ in 0..3 {
             match tools::run(&self.open[i].1, name, args, cancel) {
-                Err(tools::Failure::Changed) => self.open[i].1.refresh(cancel)?,
+                Err(tools::Failure::Changed) => self.open[i].1.refresh(true, cancel)?,
                 Err(tools::Failure::Message(m)) => return Err(m),
                 Ok(text) => return Ok(text),
             }
@@ -249,7 +249,7 @@ impl Server {
         if let Some(i) = self.open.iter().position(|(path, _)| *path == root) {
             let mut entry = self.open.remove(i);
             // A failed refresh drops the entry, so the next call starts clean.
-            entry.1.refresh(cancel)?;
+            entry.1.refresh(false, cancel)?;
             self.open.push(entry);
         } else {
             let workspace = Workspace::open(&self.cache, &root, cancel)?;

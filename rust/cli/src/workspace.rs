@@ -1,5 +1,5 @@
 //! One local checkout, kept current between queries.
-use crate::cache;
+use crate::{cache, watch::Watch};
 use freecg_contracts::Error;
 use freecg_overlay::{
     catalog::Catalog,
@@ -21,6 +21,7 @@ pub struct Workspace {
     /// Files parsed to build the committed baseline. Zero when it was reused.
     pub base_parsed: usize,
     pub catalog: Catalog,
+    watch: Option<Watch>,
 }
 
 fn explain(step: &str, e: Error) -> String {
@@ -49,6 +50,8 @@ impl Workspace {
         {
             return Err("cache must be outside the checkout and Git metadata".into());
         }
+        // Before the first scan, so that no later change is missed.
+        let watch = Watch::start(&git);
         let root = cache::child(cache, "freecg-local-v1", true)?;
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let scratch = cache.join(format!(
@@ -78,11 +81,28 @@ impl Workspace {
             root: git.checkout_root,
             base_parsed,
             catalog,
+            watch,
         })
     }
 
-    /// Bring the view up to date with the files on disk and with HEAD.
-    pub fn refresh(&mut self, cancel: &AtomicBool) -> Result<(), String> {
+    /// Bring the view up to date with the files on disk and with HEAD. `force`
+    /// scans even if the file watcher saw no change.
+    pub fn refresh(&mut self, force: bool, cancel: &AtomicBool) -> Result<(), String> {
+        if let Some(watch) = &mut self.watch {
+            let git = discover(&self.root, &Extractor::Recovering.config())
+                .map_err(|e| explain("Git checkout", e))?;
+            if watch.quiet(&git) && git.head == self.head && !force {
+                return Ok(());
+            }
+        }
+        let result = self.scan(cancel);
+        if let (Err(_), Some(watch)) = (&result, &mut self.watch) {
+            watch.expire();
+        }
+        result
+    }
+
+    fn scan(&mut self, cancel: &AtomicBool) -> Result<(), String> {
         match self.checkout.unchanged(self.catalog.snapshot(), cancel) {
             Ok(true) => Ok(()),
             Ok(false) => {
