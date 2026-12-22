@@ -14,7 +14,7 @@ cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-cli
 
 ## Use it from an agent
 
-Add this server to your agent's MCP settings. freeCG never edits them for you.
+Add this server to your agent's MCP settings. freeCG never edits them for you. [Connect your agent](../../docs/agents.md) has the format for each one.
 
 ```json
 {"mcpServers": {"freecg": {"command": "freecg", "args": ["mcp"]}}}

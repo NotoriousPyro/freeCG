@@ -23,7 +23,7 @@ freeCG is in beta. Download [a release](https://github.com/NotoriousPyro/freeCG/
 {"mcpServers": {"freecg": {"command": "freecg", "args": ["mcp"]}}}
 ```
 
-Or install the [plugin](plugin/README.md) for Claude Code, Codex, Gemini CLI or Antigravity. It also works from a shell:
+Or install the [plugin](plugin/README.md) for Claude Code, Codex, Gemini CLI or Antigravity. [Connect your agent](docs/agents.md) has the settings for others and a prompt that lets the agent set itself up. freeCG also works from a shell:
 
 ```sh
 freecg index                 # build or update the index
