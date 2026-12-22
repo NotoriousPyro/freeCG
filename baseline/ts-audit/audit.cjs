@@ -213,7 +213,9 @@ for (const engine of Object.values(engines)) for (const s of [...engine.sites,..
     all.set(keyOf(s),s);
 }
 const summary = {compiler:ts.version,files:paths.length,sites:all.size};
+const confirmed = {};
 for (const [label,engine] of Object.entries(engines)) {
+    confirmed[label] = new Set();
     const edges = new Map();
     for (const e of engine.edges) if (all.has(keyOf(e))) edges.set(keyOf(e),e);
     const counts = {confirmed:0,wrong:0,unchecked:0,missed:0};
@@ -237,6 +239,7 @@ for (const [label,engine] of Object.entries(engines)) {
         if (edge) {
             status = targets.includes(edge.target)?'confirmed':v.declarations.length?'wrong':'unchecked';
             tally(status);
+            if (status==='confirmed') confirmed[label].add(key);
             if (status!=='confirmed') {
                 const row = reasons[edge.by]??={wrong:0,unchecked:0};
                 row[status]++;
@@ -253,5 +256,7 @@ for (const [label,engine] of Object.entries(engines)) {
         kinds,unconfirmedBy:reasons,
         missedByCause:Object.fromEntries(Object.entries(causes).sort((a,b)=>b[1]-a[1]||(a[0]<b[0]?-1:1)))};
 }
+// What the reference gets right and native lacks.
+summary.confirmedOnlyByReference = [...confirmed.reference].filter(key=>!confirmed.native.has(key));
 if (output) fs.writeFileSync(output,JSON.stringify(summary,null,2)+'\n');
 if (!list) console.log(JSON.stringify(summary,null,2));
