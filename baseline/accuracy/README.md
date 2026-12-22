@@ -1,0 +1,146 @@
+# One accuracy rule for three code graphs
+
+`score.py` compares the graphs of freeCG, SpannerCG and CodeGraph 1.6.7 with what a compiler (for Ruby, a traced test run) says. All three get the same rule. [summary.json](summary.json) has the counts, commits, versions, index times and database sizes.
+
+The other audits in `baseline/*-audit` ask about the uses that freeCG's extractor reported. This one asks about every use the compiler reports, so "found" is lower here for every tool.
+
+## Results
+
+Each cell is correct / found in percent. "Pooled" adds up all links of all projects, "median" is the project in the middle.
+
+| Language | Projects | freeCG pooled | freeCG median | SpannerCG pooled | SpannerCG median | CodeGraph pooled | CodeGraph median |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| TypeScript/JavaScript | 4 | 99.93 / 63.2 | 99.97 / 64.0 | 71.44 / 65.6 | 76.28 / 64.7 | 97.45 / 72.7 | 97.90 / 74.0 |
+| Rust | 38 | 99.60 / 50.9 | 100.00 / 46.1 | 65.68 / 41.6 | 70.20 / 39.6 | 95.02 / 70.1 | 96.04 / 64.7 |
+| Go | 12 | 100.00 / 76.1 | 100.00 / 79.8 | 88.44 / 62.8 | 92.04 / 62.2 | 99.48 / 78.7 | 99.78 / 80.5 |
+| Python | 12 | 99.96 / 77.1 | 100.00 / 77.9 | 80.59 / 54.9 | 83.33 / 57.5 | 98.74 / 74.5 | 99.48 / 75.5 |
+| C | 4 | 99.90 / 74.2 | 99.96 / 78.0 | 97.56 / 57.8 | 98.60 / 59.8 | 98.33 / 60.5 | 98.85 / 61.9 |
+| C++ | 6 | 99.88 / 57.9 | 99.92 / 59.1 | 84.19 / 39.0 | 80.48 / 43.6 | 96.12 / 49.9 | 94.73 / 53.2 |
+| Java | 9 | 99.94 / 66.9 | 100.00 / 78.8 | 72.87 / 49.3 | 72.39 / 54.5 | 96.44 / 67.5 | 97.82 / 67.2 |
+| Kotlin | 5 | 99.95 / 81.7 | 99.95 / 81.1 | 62.98 / 51.2 | 66.26 / 55.5 | 88.90 / 64.8 | 93.08 / 73.1 |
+| Scala | 5 | 99.90 / 51.6 | 100.00 / 51.4 | 62.04 / 34.0 | 61.86 / 34.7 | 83.40 / 41.3 | 85.48 / 43.2 |
+| C# | 9 | 99.71 / 52.6 | 99.94 / 70.2 | 72.00 / 40.3 | 72.81 / 50.8 | 92.86 / 63.4 | 90.07 / 62.4 |
+| Dart | 6 | 99.93 / 64.7 | 99.97 / 75.1 | 73.73 / 56.9 | 71.48 / 67.5 | 94.69 / 80.8 | 96.44 / 81.6 |
+| Swift | 6 | 99.67 / 66.9 | 99.83 / 67.0 | 74.18 / 53.9 | 81.77 / 55.7 | 90.52 / 61.7 | 89.83 / 60.2 |
+| Objective-C | 2 | 100.00 / 70.8 | 100.00 / 69.4 | 86.50 / 61.1 | 85.78 / 57.4 | 94.62 / 62.8 | 93.57 / 59.1 |
+| PHP | 5 | 100.00 / 94.8 | 100.00 / 96.9 | 94.94 / 79.6 | 93.79 / 84.5 | 99.17 / 85.8 | 99.13 / 85.1 |
+| Ruby | 5 | 99.99 / 35.1 | 100.00 / 52.4 | 85.32 / 26.7 | 78.35 / 35.5 | 96.59 / 25.6 | 97.14 / 46.5 |
+
+## The rule
+
+A link is a source file, the line of the use and the declaration it leads to (file, name, line). Its kind, column and written name are ignored. `contains` edges are left out.
+
+- **found**: of the compiler's links into the project, the share the graph has. It counts links to functions, types and files. Links to fields, constants and enum members are in `found_with_data` of `score.py`. The kind of a declaration is decided once for all tools.
+- **correct**: of the graph's links that can be judged, the share the compiler confirms. A link to a project declaration is wrong if the compiler binds the name to something outside the project.
+- **unjudged**: the file was not compiled, the compiler has nothing on that line, or it does not say what the name on that line means. These links are counted, and are in neither figure.
+
+Which node is the declaration:
+
+- The innermost node of that name around the compiler's line, or one that starts up to 3 lines below it. Tools start a node at its annotations, its keyword or its value.
+- A type and its constructors stand for each other. So do a C struct and its typedef, the parts of an Objective-C class, and a Swift type and its extensions in the project.
+- PHP names match in any letter case.
+
+Which line is the use:
+
+- Any line from the start of the expression to the name counts. An import counts on every line of its statement, an `extends` link also at the head of its declaration.
+- A link without a line is judged over the lines of the declaration it comes from.
+
+Left out for every tool:
+
+- edges with `provenance` `heuristic` or with `synthesizedBy`, and edges of `route` nodes
+- edges to an import statement's own node
+- parameters, local variables and modules in front of a name
+- members a compiler generates, inferred `var` types, names from inside a macro, and names in comments
+
+A pytest fixture linked from a parameter of its name is unjudged, because the type checker cannot see that pytest connects them.
+
+## How much the choices matter
+
+"Same line" accepts only the line of the name itself. "Kin accepted" also counts another overload, the same method in a super- or subtype, or the companion of a type as correct.
+
+| Language | freeCG same line | SpannerCG same line | CodeGraph same line | freeCG correct, kin accepted | SpannerCG | CodeGraph |
+| --- | --- | --- | --- | --- | --- | --- |
+| TypeScript/JavaScript | 99.16 / 62.7 | 71.05 / 65.2 | 96.74 / 72.1 | 99.94 | 72.46 | 98.59 |
+| Rust | 97.96 / 50.0 | 64.37 / 40.7 | 93.76 / 69.1 | 99.77 | 71.37 | 96.26 |
+| Go | 98.65 / 74.9 | 87.89 / 62.3 | 98.20 / 77.5 | 100.00 | 90.43 | 99.69 |
+| Python | 99.90 / 77.1 | 80.54 / 54.9 | 98.73 / 74.5 | 99.99 | 83.67 | 99.15 |
+| C | 99.90 / 74.2 | 97.56 / 57.8 | 95.41 / 60.5 | 99.93 | 98.13 | 98.98 |
+| C++ | 99.84 / 57.8 | 84.13 / 38.9 | 96.07 / 49.9 | 99.89 | 93.81 | 99.22 |
+| Java | 98.52 / 65.9 | 72.65 / 49.1 | 96.00 / 67.2 | 99.95 | 85.13 | 98.94 |
+| Kotlin | 81.17 / 68.3 | 58.20 / 48.9 | 80.04 / 60.5 | 99.97 | 69.56 | 93.90 |
+| Scala | 98.47 / 50.7 | 61.98 / 33.9 | 82.26 / 40.6 | 99.90 | 78.23 | 87.67 |
+| C# | 95.41 / 50.1 | 71.97 / 40.3 | 92.81 / 63.4 | 99.74 | 81.05 | 97.93 |
+| Dart | 99.93 / 64.7 | 73.73 / 56.9 | 94.69 / 80.8 | 99.93 | 75.43 | 95.01 |
+| Swift | 97.86 / 65.5 | 73.07 / 53.0 | 89.33 / 60.8 | 99.73 | 79.85 | 95.15 |
+| Objective-C | 99.64 / 70.5 | 86.13 / 60.9 | 94.24 / 62.5 | 100.00 | 89.05 | 94.84 |
+| PHP | 98.06 / 91.8 | 94.33 / 78.5 | 98.53 / 84.6 | 100.00 | 96.57 | 99.66 |
+| Ruby | 99.94 / 35.1 | 85.31 / 26.7 | 96.55 / 25.5 | 99.99 | 86.97 | 96.76 |
+
+Unjudged links, and their share of the graph's links:
+
+| Language | freeCG | SpannerCG | CodeGraph |
+| --- | --- | --- | --- |
+| TypeScript/JavaScript | 40428 (39%) | 60828 (41%) | 53917 (42%) |
+| Rust | 10543 (17%) | 14016 (18%) | 14275 (16%) |
+| Go | 1064 (2%) | 1004 (2%) | 1135 (2%) |
+| Python | 210 (0%) | 5857 (12%) | 4137 (8%) |
+| C | 2530 (15%) | 2191 (16%) | 2415 (16%) |
+| C++ | 21248 (41%) | 26126 (52%) | 23948 (46%) |
+| Java | 4740 (2%) | 8323 (4%) | 8527 (4%) |
+| Kotlin | 7314 (10%) | 10825 (14%) | 8715 (13%) |
+| Scala | 1244 (17%) | 960 (13%) | 1859 (24%) |
+| C# | 3719 (4%) | 4609 (5%) | 5875 (5%) |
+| Dart | 2961 (8%) | 3439 (8%) | 10309 (18%) |
+| Swift | 3027 (14%) | 4362 (19%) | 2850 (14%) |
+| Objective-C | 256 (12%) | 633 (25%) | 553 (23%) |
+| PHP | 388 (1%) | 1826 (6%) | 1778 (6%) |
+| Ruby | 1331 (16%) | 1311 (19%) | 1168 (20%) |
+
+SpannerCG's figures in the main README, against this rule:
+
+| Language | Correct | Found |
+| --- | --- | --- |
+| TypeScript/JavaScript | 57.9 → 71.4 (+13.5) | 94.8 → 65.6 (-29.2) |
+| Rust | 53.8 → 65.7 (+11.9) | 83.5 → 41.6 (-41.9) |
+| Go | 87.5 → 88.4 (+0.9) | 82.3 → 62.8 (-19.5) |
+| Python | 77.2 → 80.6 (+3.4) | 71.4 → 54.9 (-16.5) |
+| C | 93.8 → 97.6 (+3.8) | 74.9 → 57.8 (-17.1) |
+| C++ | 77.4 → 84.2 (+6.8) | 57.1 → 39.0 (-18.1) |
+| Java | 70.3 → 72.9 (+2.6) | 72.6 → 49.3 (-23.3) |
+| Kotlin | 60.6 → 63.0 (+2.4) | 59.9 → 51.2 (-8.7) |
+| Scala | 58.2 → 62.0 (+3.8) | 60.4 → 34.0 (-26.4) |
+| C# | 67.8 → 72.0 (+4.2) | 56.3 → 40.3 (-16.0) |
+| Dart | 71.2 → 73.7 (+2.5) | 87.2 → 56.9 (-30.3) |
+| Swift | 65.9 → 74.2 (+8.3) | 61.4 → 53.9 (-7.5) |
+| Objective-C | 77.5 → 86.5 (+9.0) | 71.5 → 61.1 (-10.4) |
+| PHP | 93.6 → 94.9 (+1.3) | 84.1 → 79.6 (-4.5) |
+| Ruby | 83.9 → 85.3 (+1.4) | 58.8 → 26.7 (-32.1) |
+
+## Check by hand
+
+One person's reading, by an AI agent, of the source behind sampled judgements (`sample.py`):
+
+1. First round, 15 wrong and 15 missed links per tool and language where there were that many. 90 of 614 "wrong" judgements (14.7%) and 19 of 675 "missed" (2.8%) were unfair. Each cause was corrected in the rule for all tools.
+2. New sample after those corrections, 6 wrong and 4 missed. 5 of 248 "wrong" (2.0%) and 1 of 180 "missed" (0.6%) were unfair. All 5 were against freeCG. Four of the six causes were then corrected too; two remain, `require` of a file that assigns `module.exports`, and calls of Scala's `apply` that are not written.
+
+About 45 of the 248 are open to debate and stay wrong: code for another platform or build option, a name defined twice in an `if`, an overriding method, a Scala companion. 135 links counted as confirmed (one project per language, three per tool) were read too, by source line and target: none looked wrong.
+
+## Limits
+
+- Code that the compiler did not build is unjudged. That is most of the unjudged TypeScript (tests of typeorm) and C++.
+- Compiler rows have gaps: Kotlin type names in signatures, Java fields after a dot, Swift initialisers and subscripts. These links are missing from "found" for every tool.
+- Ruby covers only lines that its tests ran. Its links are what happened in that run.
+- The Rust crates are the newest versions on crates.io, because the ones of the earlier audit were not recorded.
+- Files above about 1 MB are not indexed by freeCG and SpannerCG: one in picocli and one in http (Dart). They count as missed.
+- Index times are from one run on a busy machine.
+
+## Run it
+
+```sh
+python baseline/accuracy/neutral.py jvm REPO rows.jsonl oracle.tsv
+python baseline/accuracy/score.py java REPO rows.jsonl freecg=baseline.sqlite spannercg=spannercg.db codegraph=codegraph.db --out java-gson.json --judged judged.jsonl
+python baseline/accuracy/sample.py REPO=judged.jsonl --tool freecg --state wrong
+python baseline/accuracy/summarize.py PROJECTS.tsv RESULTS REPOS TIMES summary.json
+```
+
+`neutral.py` turns the output of the oracles in `baseline/*-audit` into one format. For TypeScript, `ts-audit/audit.cjs --dump rows.jsonl` writes it directly.

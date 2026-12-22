@@ -1,0 +1,441 @@
+# Copyright 2026 NotoriousPyro
+#
+# Use of this source code is governed by an MIT-style
+# license that can be found in the LICENSE file or at
+# https://opensource.org/licenses/MIT.
+
+"""Turn what a compiler said about a project into the neutral rows that score.py reads.
+
+python baseline/accuracy/neutral.py FORMAT REPO OUT.jsonl ORACLE...
+
+FORMAT names the audit whose oracle wrote ORACLE: jvm, clang, php, ruby, lsp (Go and
+Python), dotnet (also Dart and Swift) or rust (PREFIX=INDEX.scip). REPO is the checkout that
+the oracle read. TypeScript rows come from `ts-audit/audit.cjs --dump OUT.jsonl`.
+
+The first line of OUT holds the files that the compiler read. Each other line is one use:
+
+    [file, first line, line, column, name, [[file, line, column, name]...], note]
+
+Columns count characters from 0. `line` holds the name and `first line` the start of the
+expression that the name ends, `a` in `a.b().name()`, or of the import statement that it is
+listed in. Targets are declarations in the project, by the place of their name. A target without a name is a whole file, one without a line is found by its name. No target
+means that the name is bound to something that is not in the project. A name that the
+compiler could not bind has no row. A note says more about a target:
+
+    local    a parameter or local variable
+    macro    a C macro, which has no place in the oracle
+    include  an import of a whole file
+    open     clang saw a declaration without a definition
+    A B|sel  an Objective-C message `sel` for a receiver of class A, whose superclass is B
+
+Names in comments are left out, also when a compiler reads references in them.
+"""
+import bisect, collections, importlib.util, json, os, re, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+HASH = (".py", ".pyw", ".rb", ".php", ".rake", ".gemspec", ".ru")
+STRINGS = r"""(?:"{3}.*?"{3}|'{3}.*?'{3}|"(?:\\.|[^"\\\n])*"|%s)"""
+QUOTED, CHARACTER = r"'(?:\\.|[^'\\\n])*'", r"'(?:\\[^'\n]*|[^'\\\n])'"
+OPEN, CLOSE = {"(": ")", "[": "]", "{": "}"}, {")", "]", "}"}
+LINKS = {".", "?.", "->", "?->", "::", "&.", "!!.", "!."}
+
+
+def lexer(path):
+    hashes = path.endswith(HASH)
+    single = QUOTED if hashes or path.endswith((".dart", ".js", ".ts")) else CHARACTER
+    comments = r"\#[^\n]*|" if hashes and not path.endswith(".php") else r"//[^\n]*|/\*.*?\*/|" + (r"\#(?!\[)[^\n]*|" if hashes else "")
+    return re.compile(r"\s+|" + comments + STRINGS % single + r"|`[^`\n]+`|[^\W\d][\w$]*|\d\w*|\?->|\?\.|!!\.|!\.|&\.|->|::|.", re.S)
+
+
+class Source:
+    """A file with its tokens. Offsets count characters."""
+    def __init__(self, repo, path):
+        self.path = path
+        with open(os.path.join(repo, path), "rb") as f:
+            self.data = f.read()
+        self.text = self.data.decode("utf-8", "surrogateescape")
+        self.starts = [0] + [m.end() for m in re.finditer("\n", self.text)]
+        self.ascii = self.text.isascii()
+        self.lexed = None
+
+    def line(self, offset):
+        return bisect.bisect_right(self.starts, offset)
+
+    def at(self, line, column, units="utf-16-le"):
+        start = self.starts[min(line, len(self.starts)) - 1]
+        if self.ascii:
+            return start + column
+        size = 2 if units == "utf-16-le" else 1
+        row = self.text[start:start + column].encode(units, "surrogatepass" if size == 2 else "surrogateescape")
+        return start + len(row[:column * size].decode(units, "ignore"))
+
+    def of_units(self, offset, units):
+        """Character offset of an offset in bytes or UTF-16 units of the file."""
+        if self.ascii:
+            return offset
+        if units == "bytes":
+            return len(self.data[:offset].decode("utf-8", "surrogateescape"))
+        if not hasattr(self, "wide"):
+            self.wide = [i for i, c in enumerate(self.text) if c > "\uffff"]
+        return offset - sum(1 for n, i in enumerate(self.wide) if i + n < offset)
+
+    def place(self, offset):
+        line = self.line(offset)
+        return line, offset - self.starts[line - 1]
+
+    def tokens(self):
+        if self.lexed is None:
+            found, partner, stack, self.comments, self.around = [], {}, [], [], []
+            for m in lexer(self.path).finditer(self.text):
+                text = m.group()
+                if text[0].isspace() or text.startswith(("//", "/*")) or text[0] == "#" and len(text) > 1:
+                    if not text[0].isspace():
+                        self.comments.append((m.start(), m.end()))
+                    continue
+                if text in OPEN:
+                    stack.append(len(found))
+                elif text in CLOSE:
+                    if stack and OPEN[found[stack[-1]][1]] == text:
+                        partner[len(found)] = stack[-1]
+                        partner[stack.pop()] = len(found)
+                self.around.append(stack[-1] if stack and stack[-1] != len(found) else stack[-2] if len(stack) > 1 else None)
+                found.append((m.start(), text))
+            self.lexed = found, [t[0] for t in found], partner
+        return self.lexed
+
+    def in_comment(self, offset):
+        self.tokens()
+        i = bisect.bisect_right(self.comments, (offset, float("inf"))) - 1
+        return i >= 0 and self.comments[i][0] <= offset < self.comments[i][1]
+
+    def word(self, offset):
+        found = re.compile(r"`[^`\n]+`|~?[\w$]+").match(self.text, offset)
+        return found.group().strip("`") if found else ""
+
+    def first(self, offset):
+        """Line where the expression starts that ends with the name at `offset`."""
+        tokens, starts, partner = self.tokens()
+        i = bisect.bisect_right(starts, offset) - 1
+        if i < 0 or starts[i] != offset:
+            return self.line(offset)  # inside a string
+        opened = self.around[i]
+        while opened is not None and tokens[opened][1] != "[":  # import (a, b) and use a::{b, c}
+            row = self.starts[self.line(tokens[opened][0]) - 1]
+            if re.match(r"\s*(pub\S*\s+|export\s+)?(use|import|from)\b[^;=]*$", self.text[row:tokens[opened][0]]):
+                return self.line(row)
+            opened = self.around[opened]
+        while i > 0:
+            before = tokens[i - 1][1]
+            if before in ("new", "@", "\\"):
+                i -= 1
+                continue
+            if before not in LINKS:
+                break
+            i -= 1
+            j = i  # the operand in front of the dot
+            while j > 0:
+                text = tokens[j - 1][1]
+                if text in CLOSE and j - 1 in partner:
+                    j = partner[j - 1]
+                    previous = tokens[j - 1] if j else (0, "")
+                    if not (re.match(r"[\w`$\])}>]", previous[1]) and (self.line(previous[0]) == self.line(tokens[j][0]) or
+                            tokens[j][1] == "{" and self.path.endswith(".cs"))):  # new Builder NEWLINE { Name = 1 }.Build()
+                        break
+                elif re.match(r"[\w`$\"']", text):
+                    j -= 1
+                    break
+                elif text == ">" and (start := self.generic(j - 1)):
+                    j = start  # Policy.Handle<Error>().Retry()
+                elif text in "?!":
+                    j -= 1
+                else:
+                    break
+            if j == i:
+                break
+            i = j
+        return self.line(tokens[i][0])
+
+    def generic(self, close):
+        """Index of the name or `::` in front of the type arguments that end at `close`."""
+        tokens, depth = self.tokens()[0], 0
+        for k in range(close, max(0, close - 200), -1):
+            text = tokens[k][1]
+            depth += (text == ">") - (text == "<")
+            if not depth:
+                return k - (tokens[k - 1][1] == "::") if re.match(r"[\w`]|::", tokens[k - 1][1]) else 0
+            if not re.match(r"[\w`.,?&\[\]:*'()<>]|::|->", text):
+                return 0
+        return 0
+
+    def ends(self, offset, name, called):
+        """Offsets of `name` in the expression that starts at `offset`."""
+        tokens, starts, partner = self.tokens()
+        i, found, any_name = bisect.bisect_left(starts, offset), [], []
+        while i < len(tokens):
+            at, text = tokens[i]
+            if text.strip("`") == name:
+                any_name.append(at)
+                if not called or i + 1 < len(tokens) and tokens[i + 1][1] in ("(", "{", "[", "<", '"'):
+                    found.append(at)
+                if not called:
+                    break
+            if text in OPEN and i in partner:
+                i = partner[i] + 1
+                continue
+            if text in CLOSE or text in (";", ",", "=") or len(any_name) > 40:
+                break
+            i += 1
+        return found or any_name or [offset]
+
+
+class Rows:
+    def __init__(self, repo):
+        self.repo, self.sources, self.files, self.rows = repo, {}, set(), set()
+
+    def source(self, path):
+        if path not in self.sources:
+            self.sources[path] = Source(self.repo, path)
+        return self.sources[path]
+
+    def exists(self, path):
+        return os.path.isfile(os.path.join(self.repo, path))
+
+    def use(self, path, first, line, column, name, targets, note=""):
+        self.files.add(path)
+        self.rows.add((path, min(first, line), line, column, name, tuple(sorted(set(targets), key=str)), note))
+
+    def named(self, path, offset, targets, note="", name=None):
+        source = self.source(path)
+        if source.in_comment(offset):
+            return
+        self.use(path, source.first(offset), *source.place(offset), source.word(offset) if name is None else name, targets, note)
+
+    def write(self, out):
+        with open(out, "w", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps({"files": sorted(self.files)}) + "\n")
+            for row in sorted(self.rows, key=str):
+                f.write(json.dumps(row) + "\n")
+        print(len(self.files), "files", len(self.rows), "uses")
+
+
+def jvm(rows, oracles):
+    """Rows start where the expression starts. Several calls can start at one place."""
+    for oracle in oracles:
+        found, bound = collections.defaultdict(set), collections.defaultdict(set)
+        with open(oracle, encoding="utf-8", newline="\n") as f:
+            for row in f:
+                path, kind, line, column, name, *target, known = row.rstrip("\r\n").split("\t")
+                rows.files.add(path)
+                if known == "1":
+                    found[path, int(line), int(column), kind, name.strip("`")].add(tuple(target))
+        for (path, line, column, kind, name), targets in found.items():
+            source = rows.source(path)
+            at = source.at(line, column) if kind == "import" else source.ends(source.at(line, column), name, kind == "call")[-1]
+            place = source.place(at)
+            if source.in_comment(at):
+                continue
+            for file, at, own in targets:
+                if file:
+                    there = rows.source(file)
+                    rows.use(path, line, *place, name, [(file, *there.place(there.of_units(int(at), "utf-16")), own.strip("`"))])
+                else:
+                    rows.use(path, line, *place, name, [])
+
+
+def clang(rows, oracles):
+    with open(oracles[0], encoding="utf-8") as f:
+        oracle = json.load(f)
+    supers = oracle.get("supers", {})
+    rows.files |= set(oracle["uses"]) | set(oracle["files"])
+
+    def declared(key):
+        path, offset = key.rsplit("@", 1)
+        source = rows.source(path)
+        at = source.of_units(int(offset), "bytes")
+        name = source.word(at)
+        if name == "operator" or not name:
+            name = re.match(r"(?:operator\s*(?:\(\)|\[\]|[^\s(]+))?", source.text[at:at + 60]).group()
+        if source.text[at:at + 1] in "-+":  # an Objective-C method
+            name = ""
+        return path, *source.place(at), name
+
+    for path, here in oracle["uses"].items():
+        source = rows.source(path)
+        for offset, symbols in here.items():
+            at = source.of_units(int(offset), "bytes")
+            targets, notes, message = [], set(), None
+            for symbol in symbols:
+                if symbol.startswith("local receiver "):
+                    message = symbol.split(" ", 3)[2:]
+                elif symbol.startswith("local "):
+                    notes.add("local")
+                elif symbol.startswith("file "):
+                    targets.append((symbol[5:], 1, 0, ""))
+                elif symbol.startswith("external macro "):
+                    notes.add("macro")
+                elif symbol.startswith("external"):
+                    pass
+                elif symbol == "undefined %s@%s" % (path, offset):
+                    continue  # a name in a template that clang cannot bind yet
+                elif symbol.startswith("undefined "):
+                    targets.append(declared(symbol[10:]))
+                    notes.add("open")
+                else:
+                    targets.append(declared(symbol))
+            if not targets and symbols == ["undefined %s@%s" % (path, offset)]:
+                continue
+            if source.text[at:at + 1] == "[":
+                # The first part of the selector follows the receiver.
+                tokens, starts, partner = source.tokens()
+                i = bisect.bisect_left(starts, at) + 1
+                i = partner.get(i, i) + 1
+                selector = message[1] if message else ""
+                if not targets and not selector:
+                    continue  # clang does not know the method
+                name = tokens[i][1] if i < len(tokens) and i - 1 < len(tokens) else ""
+                chain, own = [], message and message[0]
+                while own and own not in chain:
+                    chain.append(own)
+                    own = supers.get(own)
+                # A property that is read as `a.b` has the place of its class.
+                rows.use(path, source.line(at), *source.place(tokens[min(i, len(tokens) - 1)][0]), name, targets, " ".join(chain) + "|" + selector)
+            elif re.match(r"#", source.text[at:at + 1]):
+                rows.use(path, source.line(at), *source.place(at), "", targets, "include")
+            else:
+                rows.named(path, at, targets, "open" if "open" in notes else "local" if "local" in notes else "macro" if "macro" in notes else "")
+
+
+def php(rows, oracles):
+    with open(oracles[0], encoding="utf-8") as f:
+        oracle = json.load(f)
+    for path, offset, kind, name, contexts in oracle["sites"]:
+        rows.files.add(path)
+        targets = [t for c in contexts for t in c or ()]
+        if targets:
+            source = rows.source(path)
+            at = source.of_units(offset, "bytes")
+            # A qualified name ends with the name of the class.
+            whole = re.compile(r"\\?[\w\\]*").match(source.text, at).group()
+            last = at + whole.rfind("\\") + 1
+            rows.named(path, last, [(p, line, None, own.split("\\")[-1]) for p, line, own in targets if p], name=name.split("\\")[-1])
+
+
+def ruby(rows, oracles):
+    """Calls are known by line. A method is known to lead to all that ran and what they override."""
+    with open(oracles[0], encoding="utf-8") as f:
+        oracle = json.load(f)
+    for path, line, kind, name, contexts, above in oracle["calls"]:
+        if not rows.exists(path):  # code from a string
+            continue
+        source = rows.source(path)
+        if line > len(source.starts):  # code from a string with a made-up line
+            continue
+        targets = [(p, l, None, n) for c in contexts for p, l, n in c or () if p and rows.exists(p)]
+        extra = [(p, l, None, n) for p, l, n in above if p and rows.exists(p)] if targets else []
+        written = "new" if kind == "new" else name.rstrip("=")
+        row = source.text[source.starts[line - 1]:source.starts[line] if line < len(source.starts) else None]
+        spots = [m.start() for m in re.finditer(r"(?<![\w$])%s(?!\w)" % re.escape(written), row)]
+        first = min([source.first(source.starts[line - 1] + s) for s in spots], default=line)
+        rows.use(path, first, line, spots[0] if len(spots) == 1 else None, name, targets + extra)
+    for path, offset, _, name, contexts, _ in oracle["consts"]:
+        targets = [t for c in contexts for t in c or ()]
+        if targets:
+            rows.named(path, rows.source(path).of_units(offset, "bytes"), [(p, l, None, n) for p, l, n in targets if p], name=name)
+
+
+def lsp(rows, oracles):
+    """go/types and pyright. `call` and `expr` rows repeat an `id` row."""
+    with open(oracles[0], encoding="utf-8") as f:
+        for kind, path, line, column, name, targets in map(json.loads, f):
+            rows.files.add(path)
+            if kind not in ("id", "module") or not targets:
+                continue
+            inside = []
+            for p, l, c, n in (t for t in targets if isinstance(t, list)):
+                there = rows.source(p)
+                # go/types counts bytes, pyright UTF-16 units.
+                inside.append((p, l, c if there.ascii else there.at(l, c, "utf-8" if p.endswith(".go") else "utf-16-le") - there.starts[l - 1], n))
+            source = rows.source(path)
+            if kind == "module":
+                rows.use(path, line, line, None, "", inside, "include")
+            else:
+                at = source.at(line, column, "utf-8")
+                if source.text.startswith("\ufeff") and line == 1:
+                    at += 1
+                rows.named(path, at, inside, name=name)
+
+
+def dotnet(rows, oracles):
+    with open(oracles[0], encoding="utf-8") as f:
+        oracle = json.load(f)
+    for path, found in oracle.items():
+        if not rows.exists(path):
+            continue
+        rows.files.add(path)
+        for kind, line, column, name, definitions, symbol in found:
+            here = [d for d in definitions if rows.exists(d[0])]
+            if kind == "import":
+                if path.endswith(".dart"):
+                    rows.use(path, line, line, None, "", [(p, 1, 0, "") for p, _, _ in here], "include")
+                continue
+            if kind != "id":
+                continue
+            if path.endswith(".swift") and name != "Self" and re.match(r"\w", name):
+                # The index also puts the members that fulfil a protocol at its name.
+                own = symbol.split(" ", 1)[-1].split("(")[0].strip("`")
+                if re.match(r"\w", own) and own != name:
+                    continue
+            targets = []
+            for p, l, c in here:
+                there = rows.source(p)
+                at = there.at(l, c)
+                at += there.text.startswith("\ufeff") and l == 1
+                own = re.compile(r"[`@~]?([\w$]+(?:\.[\w$]+)*)").match(there.text, at)
+                own = own.group(1) if own else there.text[at:at + 2].strip()
+                targets.append((p, l, at - there.starts[l - 1], own if symbol.startswith("Namespace") else own.split(".")[0]))
+            source = rows.source(path)
+            at = source.at(line, column) + (source.text.startswith("\ufeff") and line == 1)
+            note = "local" if re.match(r"(?i)local|parameter|label|range", symbol) else ""
+            rows.named(path, at, targets, note, name=name)
+
+
+def rust(rows, oracles):
+    spec = importlib.util.spec_from_file_location("rust_audit", os.path.join(HERE, "../rust-audit/audit.py"))
+    audit = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(audit)
+    _, definitions, uses = audit.load_scip(rows.repo, oracles)
+    types = collections.defaultdict(set)
+    for symbol, places in definitions.items():
+        if match := re.search(r"(\w+)`?#$", symbol):
+            types[match[1]] |= places
+    word = re.compile(r"(r#)?(\w+)")
+    for path, here in uses.items():
+        rows.files.add(path)
+        source = rows.source(path)
+        for offset, symbols in here.items():
+            targets, local = [], False
+            for symbol in symbols:
+                local |= " local " in symbol or symbol.startswith("local")
+                for file, at in definitions[symbol]:
+                    there = rows.source(file)
+                    own = word.match(there.text, at)
+                    # A module is defined by its whole file, a type `Self` by an impl block.
+                    if symbol.endswith("/") and not re.search(r"\bmod\s+$", there.text[max(0, at - 20):at]):
+                        targets.append((file, 1, 0, ""))
+                    elif own and own.group(2) not in ("impl", "unsafe"):
+                        targets.append((file, *there.place(at), own.group(2)))
+                if match := re.search(r"impl#\[`?(\w+)", symbol) if source.word(offset) == "Self" else None:
+                    places = types[match[1]]
+                    if len({p for p, _ in places} & {path}) == 1:
+                        places = {p for p in places if p[0] == path}
+                    targets += [(p, *rows.source(p).place(at), match[1]) for p, at in places]
+            if source.word(offset) == "Self" and not targets:
+                continue
+            rows.named(path, offset, targets, "local" if local else "", name=source.word(offset).removeprefix("r#"))
+
+
+if __name__ == "__main__":
+    kind, repo, out, *oracles = sys.argv[1:]
+    table = Rows(repo)
+    globals()[kind](table, oracles)
+    table.write(out)
