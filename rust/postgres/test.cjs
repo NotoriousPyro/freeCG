@@ -43,6 +43,7 @@ async function main() {
             console.log('PASS',f);
         }
         await client.query(sql("002_publication_receipts.sql"));
+        await client.query(sql("003_generation_indexes.sql"));
         if(process.argv.includes("--ingest")) await require("../server/ingest.cjs")(work,config,client);
         const other=new Client(config);
         await other.connect();

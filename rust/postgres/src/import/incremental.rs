@@ -375,6 +375,7 @@ fn publish(
         return Err(Error::WrongView);
     }
     tx.commit().map_err(pg_error)?;
+    analyze(client);
     Ok(update)
 }
 

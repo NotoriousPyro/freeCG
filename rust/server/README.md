@@ -16,7 +16,7 @@ separate one-request and stdio session benchmark.
 
 ## Query service
 
-Apply PostgreSQL migrations 001 and 002 in order in a dedicated database.
+Apply PostgreSQL migrations 001, 002 and 003 in order in a dedicated database.
 Create a freecg_reader login with a connection limit of eight and apply
 reader.sql as the database owner. Create the separate freecg_writer login
 and apply writer.sql only for the trusted publisher. The database roles

@@ -136,7 +136,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             &project,
         ),
     }
-    .map_err(|_| "index")?;
+    .map_err(|e| format!("index: {e:?}"))?;
     if pin.key.commit != job.commit || !authorized() {
         return Err("changed".into());
     }
@@ -198,7 +198,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         &cancel,
         authorized,
     )
-    .map_err(|_| "publication")?;
+    .map_err(|e| format!("publish: {e:?}"))?;
     println!(
         "{}",
         json!({"repository":view.repository,"generation":view.generation,"commit":job.commit,
@@ -207,8 +207,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 fn main() {
-    if run().is_err() {
-        eprintln!("publication rejected");
+    if let Err(e) = run() {
+        // Only the operator of this host sees it.
+        eprintln!("publication rejected: {e}");
         std::process::exit(1);
     }
 }

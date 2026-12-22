@@ -22,8 +22,12 @@ pub struct PgReader {
     generation: i64,
 }
 
-fn storage(e: impl std::fmt::Display) -> Error {
-    Error::Storage(e.to_string())
+/// Keeps the cause as well: a PostgreSQL error displays only "db error".
+fn storage(e: impl std::error::Error) -> Error {
+    match e.source() {
+        Some(cause) => Error::Storage(format!("{e}: {cause}")),
+        None => Error::Storage(e.to_string()),
+    }
 }
 
 fn check(cancel: &AtomicBool) -> Result<()> {
@@ -110,7 +114,7 @@ impl PgStore {
         let version = db
             .query_one("SELECT max(version) FROM schema_migrations", &[])
             .map_err(storage)?;
-        if !matches!(field::<Option<i32>>(&version, 0)?, Some(1 | 2)) {
+        if !matches!(field::<Option<i32>>(&version, 0)?, Some(1..=3)) {
             return Err(Error::Unsupported);
         }
         let visible = db

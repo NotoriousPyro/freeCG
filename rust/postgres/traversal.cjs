@@ -117,10 +117,12 @@ async function main() {
         pg("pg_ctl","-D",data,"-l",path.join(work,"log"),"-o","-h 127.0.0.1 -p "+port,"-w","start");
         running=true;
         const db=new Client({user:"postgres",database:"postgres",host:"127.0.0.1",port,password:admin});
+        db.on("error",()=>{}); // the cluster may stop first after a failure
         await db.connect();
         const sql=file=>db.query(fs.readFileSync(path.join(__dirname,file),"utf8").replace(/^\uFEFF/,""));
         await sql("schema/001_initial_schema.sql");
         await sql("schema/002_publication_receipts.sql");
+        await sql("schema/003_generation_indexes.sql");
         await db.query(`CREATE ROLE freecg_writer LOGIN PASSWORD '${writer}'`);
         await db.query(`CREATE ROLE freecg_reader LOGIN CONNECTION LIMIT 8 PASSWORD '${reader}'`);
         await sql("../server/writer.sql");
@@ -143,7 +145,7 @@ async function main() {
         // Busy symbols first, then an even sample of all. A reply holds 256 edges.
         const requests=[];
         for(const [incoming,end] of [[false,"source"],[true,"target"]]) {
-            const {rows}=await db.query(`SELECT ${end} AS id,count(*)::int AS n FROM edges GROUP BY 1 ORDER BY 2 DESC,1 COLLATE "C"`);
+            const {rows}=await db.query(`SELECT ${end} AS id,count(*)::int AS n FROM edges GROUP BY 1 ORDER BY 2 DESC,${end} COLLATE "C"`);
             const fits=rows.filter(r=>r.n<=256);
             const spread=Array.from({length:1600},(_,i)=>fits[Math.floor(i*fits.length/1600)]);
             const add=rows=>requests.push({op:"edges",repository:"bench",generation:1,ids:[...new Set(rows.map(r=>r.id))],incoming});
@@ -174,6 +176,9 @@ async function main() {
             databaseBytes:Number(size.bytes),publishMs:round(publishMs),requests:requests.length,rounds,summary};
         fs.writeFileSync(out,JSON.stringify({...report,runs},null,1)+"\n");
         console.log(JSON.stringify(report,null,1));
+    } catch(e) {
+        if(running)console.error(fs.readFileSync(path.join(work,"log"),"utf8").slice(-3000));
+        throw e;
     } finally {
         if(running)pg("pg_ctl","-D",data,"-m","fast","-w","stop");
         fs.rmSync(work,{recursive:true,force:true});
