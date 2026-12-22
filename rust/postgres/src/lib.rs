@@ -50,10 +50,11 @@ mod queries;
 use queries::{INCOMING, NODES, OUTGOING};
 
 /// Resolve only repositories authorized by the caller in one statement.
-/// Unknown names and repositories without visible data are omitted.
-pub fn discover(db: &mut postgres::Client, allowed: &[String]) -> Result<Vec<View>> {
+/// Unknown names and repositories without visible data are omitted. Each comes
+/// with its time of publication in milliseconds since 1970.
+pub fn discover(db: &mut postgres::Client, allowed: &[String]) -> Result<Vec<(View, i64)>> {
     db.query(
-        r#"SELECT p.repository, p.visible_generation FROM publications p
+        r#"SELECT p.repository, p.visible_generation, coalesce(p.published_at,0) FROM publications p
         JOIN generations g ON g.repository=p.repository AND g.generation=p.visible_generation
         WHERE p.repository=ANY($1::text[]) AND g.state='published'
         ORDER BY p.repository COLLATE "C""#,
@@ -62,10 +63,11 @@ pub fn discover(db: &mut postgres::Client, allowed: &[String]) -> Result<Vec<Vie
     .map_err(storage)?
     .iter()
     .map(|r| {
-        Ok(View {
+        let view = View {
             repository: field(r, 0)?,
             generation: field::<i64>(r, 1)?.try_into().map_err(|_| Error::Corrupt)?,
-        })
+        };
+        Ok((view, field(r, 2)?))
     })
     .collect()
 }
@@ -102,7 +104,7 @@ impl PgStore {
             .map_err(storage)
     }
 
-    pub fn discover(&self, allowed: &[String]) -> Result<Vec<View>> {
+    pub fn discover(&self, allowed: &[String]) -> Result<Vec<(View, i64)>> {
         let mut db = self.0.get().map_err(storage)?;
         discover(&mut db, allowed)
     }

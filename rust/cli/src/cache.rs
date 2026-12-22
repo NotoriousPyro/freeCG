@@ -5,9 +5,16 @@
 // https://opensource.org/licenses/MIT.
 
 //! Private cache locations.
+use freecg_overlay::catalog::Catalog;
 use freecg_worktrees::{discover, extraction_key, GitIdentity};
 use serde_json::{json, Value};
-use std::{env, fs, path::Path, path::PathBuf};
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    path::{Path, PathBuf},
+    process,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 const REPOSITORIES: &str = "freecg-repositories-v1";
 
@@ -94,9 +101,64 @@ pub fn remember(cache: &Path, git: &GitIdentity) {
     }
 }
 
+/// Seconds between notes about edits. A new commit is noted at once.
+const EDITS: u64 = 60;
+
+/// Note what the index of this clone holds now, for the dashboard. Counting
+/// takes a moment in a large repository, so an unchanged index is skipped.
+pub fn summarize(cache: &Path, git: &GitIdentity, head: &str, catalog: &Catalog) {
+    let Ok(dir) = child(cache, REPOSITORIES, true) else {
+        return;
+    };
+    let name = extraction_key(&json!(git.key.clone));
+    let file = dir.join(format!("{name}.json"));
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    let changed = &catalog.snapshot().changed;
+    let edits: Vec<_> = (changed.iter())
+        .map(|path| (path, catalog.snapshot().files.get(path)))
+        .collect();
+    let stamp = extraction_key(&json!([git.checkout_root, head, edits]));
+    if let Some(Value::Object(old)) = note(&file).map(|mut n| n["index"].take()) {
+        let recent = now.saturating_sub(old["time"].as_u64().unwrap_or(0)) < EDITS;
+        if old["stamp"] == json!(stamp) || (old["commit"] == head && recent) {
+            return;
+        }
+    }
+    let Ok(totals) = catalog.totals() else { return };
+    let mut languages = BTreeMap::<&str, usize>::new();
+    for f in catalog.files() {
+        *languages.entry(&f.language).or_default() += 1;
+    }
+    let text = json!({"clone": git.key.clone, "checkout": git.checkout_root, "index": {
+        "stamp": stamp, "time": now, "commit": head, "changed": changed.len(),
+        "files": catalog.files().len(), "symbols": totals.nodes,
+        "relationships": totals.edges, "languages": languages}});
+    // Another process may read or write the note at the same time.
+    let part = dir.join(format!("{name}.{}.part", process::id()));
+    if fs::write(&part, text.to_string()).is_ok() && fs::rename(&part, &file).is_err() {
+        let _ = fs::remove_file(&part);
+    }
+}
+
+fn note(file: &Path) -> Option<Value> {
+    serde_json::from_slice(&fs::read(file).ok()?).ok()
+}
+
+/// What `summarize` noted last about this clone.
+pub fn summary(cache: &Path, git: &GitIdentity) -> Option<Value> {
+    let name = extraction_key(&json!(git.key.clone));
+    let mut found = note(&cache.join(REPOSITORIES).join(format!("{name}.json")))?;
+    Some(found["index"].take()).filter(Value::is_object)
+}
+
 /// The clone in a note, if a checkout of it still exists.
 fn recorded(file: &Path) -> Option<GitIdentity> {
-    let note: Value = serde_json::from_slice(&fs::read(file).ok()?).ok()?;
+    if file.extension()? != "json" {
+        return None;
+    }
+    let note = note(file)?;
     let clone = note["clone"].as_str()?;
     // The noted checkout may be a linked worktree that is gone by now.
     let found = [

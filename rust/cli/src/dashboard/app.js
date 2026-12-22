@@ -11,6 +11,8 @@ const KINDS = ['function', 'method', 'class', 'interface', 'struct', 'enum', 'tr
   'variable', 'constant', 'property', 'field', 'module', 'namespace', 'route', 'component'];
 
 let refs = [];
+let repositories = [];
+let first = null;
 let stamp = null;
 let ready = false;
 // Replies to an older request are dropped.
@@ -50,6 +52,13 @@ function status(text, bad) {
   $('status').textContent = text;
   $('status').className = bad ? 'bad' : '';
 }
+
+const guard = (run) => (...args) => Promise.resolve(run(...args)).catch((e) => {
+  ready = false;
+  $('view').classList.remove('old');
+  status(e.message === 'Failed to fetch' ? 'freecg dashboard has stopped.'
+    : e.message + (/^team server/.test(e.message) ? '. Reload the page to try again.' : ''), true);
+});
 
 const selected = () => refs.find((r) => r.key === state.ref);
 const where = () => ({ repo: state.repo, view: selected()?.view ?? '' });
@@ -123,26 +132,112 @@ async function loadRefs() {
   return before !== selected()?.view;
 }
 
-async function start() {
-  if (!token) return status('Open the address that freecg dashboard printed.', true);
-  const { repositories, start: first, warning } = await api('repositories');
-  if (warning) $('warning').textContent = `${warning}. Its repositories are missing from the list.`;
-  if (!repositories.length) {
-    return status('No repositories yet. Run "freecg index" in a checkout, then reload.');
-  }
-  if (!repositories.some((r) => r.id === state.repo)) {
-    const id = repositories.some((r) => r.id === first) ? first : repositories[0].id;
-    go({ repo: id, ref: '', id: '', file: '' }, true);
-  }
+async function loadRepositories() {
+  const found = await api('repositories');
+  $('warning').textContent = found.warning ? `${found.warning}. Its repositories are missing from the list.` : '';
+  first = found.start;
+  repositories = found.repositories;
   const names = repositories.map((r) => r.name);
-  fill($('repo'), repositories.map((r) => ({
+  fill($('repo'), [{ key: '', name: 'All repositories' }, ...repositories.map((r) => ({
     key: r.id,
     title: r.path,
     name: names.filter((n) => n === r.name).length > 1 ? `${r.name} (${r.path})` : r.name,
-  })), state.repo);
-  await loadRefs();
-  await open();
+  }))], state.repo ?? '');
 }
+
+async function start() {
+  if (!token) return status('Open the address that freecg dashboard printed.', true);
+  await loadRepositories();
+  if (state.repo && !repositories.some((r) => r.id === state.repo)) {
+    go({ repo: '', ref: '', id: '', file: '', line: '' }, true);
+    $('repo').value = '';
+  }
+  await enter();
+}
+
+// The overview, or the chosen repository.
+async function enter() {
+  document.body.classList.toggle('home', !state.repo);
+  $('q').placeholder = state.repo ? 'Search symbols and files  ( / )' : 'Find a repository  ( / )';
+  $('q').ariaLabel = $('q').placeholder;
+  $('q').value = state.q ?? '';
+  if (state.repo) {
+    await loadRefs();
+    return open();
+  }
+  turn++;
+  ready = false;
+  refs = [];
+  overview();
+}
+
+const count = (n) => n.toLocaleString('en', { notation: n >= 1e5 ? 'compact' : 'standard', maximumFractionDigits: 1 });
+
+function ago(seconds) {
+  const passed = Math.max(0, Date.now() / 1000 - seconds);
+  const format = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+  for (const [unit, size] of [['year', 31536e3], ['month', 2592e3], ['day', 86400], ['hour', 3600], ['minute', 60]]) {
+    if (passed >= size) return format.format(-Math.floor(passed / size), unit);
+  }
+  return 'just now';
+}
+
+const SPELLED = { javascript: 'JavaScript', typescript: 'TypeScript', jsx: 'JSX', tsx: 'TSX', cpp: 'C++', csharp: 'C#',
+  objc: 'Objective-C', php: 'PHP', xml: 'XML', yaml: 'YAML', vbnet: 'VB.NET', cobol: 'COBOL', cfml: 'CFML', arkts: 'ArkTS' };
+const spelled = (name) => SPELLED[name] ?? name[0].toUpperCase() + name.slice(1);
+
+// Every note that a card shows comes from the last time freeCG used that clone.
+function card(r) {
+  const { index } = r;
+  let [pill, kind, hint] = ['Open to index', 'new', 'Nothing is known about an index of this version of freeCG'];
+  if (r.versions) [pill, kind, hint] = ['Published', '', 'Served by the team server'];
+  else if (index && index.commit === r.head) [pill, kind, hint] = ['Up to date', '', 'The index holds the current commit'];
+  else if (index) [pill, kind, hint] = ['New commits', 'old', 'The next question or visit updates the index'];
+  const time = index?.time ?? r.published;
+  const where = [
+    r.versions ? `${r.versions} ${r.versions === 1 ? 'version' : 'versions'}` : r.branch ?? (r.head ? 'detached HEAD' : null),
+    index ? index.commit.slice(0, 7) : null,
+    index?.changed ? `${index.changed} uncommitted ${index.changed === 1 ? 'file' : 'files'}` : null,
+    r.checkouts > 1 ? `${r.checkouts} checkouts` : null,
+  ].filter(Boolean).join(' · ');
+  const languages = Object.entries(index?.languages ?? {}).sort((a, b) => b[1] - a[1]);
+  const more = languages.length > 3 ? ` +${languages.length - 3}` : '';
+  return el('button', { className: 'repo', type: 'button', 'data-repo': r.id },
+    el('div', {}, el('h2', {}, r.name, el('span', { className: `pill ${kind}`, title: hint, textContent: pill })),
+      el('small', { textContent: r.path })),
+    index ? el('dl', {}, ...[['Files', index.files], ['Symbols', index.symbols], ['Links', index.relationships]].map(([name, n]) =>
+      el('div', {}, el('dt', { textContent: name }), el('dd', { textContent: count(n), title: n.toLocaleString('en') })))) : null,
+    languages.length ? el('small', { textContent: languages.slice(0, 3).map(([l]) => spelled(l)).join(', ') + more }) : null,
+    el('div', {}, el('div', { textContent: where }), time
+      ? el('small', { textContent: `Updated ${ago(time)}`, title: new Date(time * 1000).toLocaleString() }) : null));
+}
+
+function overview() {
+  $('view').classList.remove('old');
+  if (!repositories.length) {
+    $('view').replaceChildren();
+    return status('No repositories yet. Run "freecg index" in a checkout, then reload.');
+  }
+  const wanted = (state.q ?? '').toLowerCase();
+  const time = (r) => r.index?.time ?? r.published ?? 0;
+  const shown = repositories.filter((r) => `${r.name} ${r.path}`.toLowerCase().includes(wanted))
+    .sort((a, b) => time(b) - time(a));
+  const sum = (key) => repositories.reduce((n, r) => n + (r.index?.[key] ?? 0), 0);
+  const totals = [['repositories', repositories.length], ['files', sum('files')], ['symbols', sum('symbols')], ['links', sum('relationships')]];
+  status(wanted ? `${shown.length} of ${repositories.length} repositories` : '');
+  $('view').replaceChildren(
+    el('div', { className: 'cards' }, ...totals.map(([name, n]) => el('div', {}, el('b', { textContent: count(n) }), name))),
+    shown.length ? el('div', { className: 'repos' }, ...shown.map(card)) : none('Nothing matches.'));
+}
+
+const visit = guard(async (repo) => {
+  refs = [];
+  go({ repo, ref: '', q: '', kind: '', id: '', file: '', line: '' });
+  $('repo').value = repo;
+  scrollTo(0, 0);
+  if (!repo) await loadRepositories();
+  await enter();
+});
 
 async function open() {
   const mine = ++turn;
@@ -182,7 +277,15 @@ function describe(reply) {
 
 // Follow edits and moved branches while the page is visible.
 async function follow() {
-  if (document.hidden || !ready) return;
+  if (document.hidden) return;
+  if (!state.repo && token) {
+    const before = JSON.stringify(repositories);
+    await loadRepositories();
+    // Leave the page alone while nothing changed, so that focus stays.
+    if (!state.repo && before !== JSON.stringify(repositories)) overview();
+    return;
+  }
+  if (!ready) return;
   const mine = turn;
   if (await loadRefs()) return open();
   const reply = await api('open', where());
@@ -296,6 +399,7 @@ async function content() {
 }
 
 async function show() {
+  if (!state.repo) return overview();
   const mine = turn;
   const asked = JSON.stringify(state);
   if (document.activeElement !== $('q')) $('q').value = state.q ?? '';
@@ -314,22 +418,10 @@ async function show() {
   $('view').querySelector('.on')?.scrollIntoView({ block: 'center' });
 }
 
-const guard = (run) => (...args) => Promise.resolve(run(...args)).catch((e) => {
-  ready = false;
-  $('view').classList.remove('old');
-  status(e.message === 'Failed to fetch' ? 'freecg dashboard has stopped.'
-    : e.message + (/^team server/.test(e.message) ? '. Reload the page to try again.' : ''), true);
-});
-
 fill($('kind'), [{ key: '', name: 'Any kind' },
   ...KINDS.map((k) => ({ key: k, name: k.replaceAll('_', ' ') }))], state.kind ?? '');
 
-$('repo').onchange = guard(async () => {
-  refs = [];
-  go({ repo: $('repo').value, ref: '', id: '', file: '', line: '' });
-  await loadRefs();
-  await open();
-});
+$('repo').onchange = () => visit($('repo').value);
 // Symbol IDs can differ between versions. The search stays.
 const pick = guard(async (key) => {
   picker(false);
@@ -388,14 +480,13 @@ $('kind').onchange = () => query();
 $('find').onsubmit = (e) => { e.preventDefault(); query(true); };
 $('home').onclick = (e) => {
   e.preventDefault();
-  $('q').value = '';
-  go({ q: '', kind: '', id: '', file: '', line: '' });
-  guard(show)();
+  visit('');
 };
 $('view').onclick = (e) => {
-  const target = e.target.closest('[data-id],[data-file]');
+  const target = e.target.closest('[data-id],[data-file],[data-repo]');
   if (!target) return;
   e.preventDefault();
+  if (target.dataset.repo) return visit(target.dataset.repo);
   const { id, file, line } = target.dataset;
   go(id ? { id, file: '', line: '' } : { file, line: line ?? '', id: '' });
   scrollTo(0, 0);
@@ -413,10 +504,9 @@ onpopstate = guard(async () => {
   Object.assign(state, Object.fromEntries(new URLSearchParams(location.search)));
   $('q').value = state.q ?? '';
   if (JSON.stringify([state.repo, state.ref]) === before) return show();
-  $('repo').value = state.repo;
+  $('repo').value = state.repo ?? '';
   refs = [];
-  await loadRefs();
-  await open();
+  await enter();
 });
 
 setInterval(guard(follow), 5000);

@@ -158,7 +158,7 @@ fn serve(
             serde_json::to_string(
                 &views
                     .iter()
-                    .map(|v| json!({"repository":v.repository,"generation":v.generation}))
+                    .map(|(v, time)| json!({"repository":v.repository,"generation":v.generation,"published":time}))
                     .collect::<Vec<_>>(),
             )?
         }

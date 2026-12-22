@@ -173,6 +173,7 @@ impl Workspace {
             Traversal::CsrWait => checkout.with_csr(true),
         };
         let catalog = current(&checkout, &git.checkout_root, cancel)?;
+        cache::summarize(cache, &git, &git.head, &catalog);
         Ok(Self {
             cache: cache.into(),
             traversal,
@@ -216,6 +217,9 @@ impl Workspace {
             Ok(true) => Ok(()),
             Ok(false) => {
                 self.catalog = current(&self.checkout, &self.root, cancel)?;
+                if let Ok(git) = discover(&self.root, &Value::Null) {
+                    cache::summarize(&self.cache, &git, &self.head, &self.catalog);
+                }
                 Ok(())
             }
             // HEAD moved, so a different baseline applies.

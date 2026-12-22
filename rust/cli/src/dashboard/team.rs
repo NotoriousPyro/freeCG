@@ -22,6 +22,8 @@ const CACHE: &str = "freecg-team-v1";
 pub struct Published {
     pub name: String,
     pub generation: u64,
+    /// Milliseconds since 1970. Older servers do not send it.
+    pub time: Option<u64>,
 }
 
 pub fn list(port: u16) -> Result<Vec<Published>, String> {
@@ -32,6 +34,7 @@ pub fn list(port: u16) -> Result<Vec<Published>, String> {
             Some(Published {
                 name: row["repository"].as_str()?.into(),
                 generation: row["generation"].as_u64()?,
+                time: row["published"].as_u64(),
             })
         })
         .collect::<Option<_>>()

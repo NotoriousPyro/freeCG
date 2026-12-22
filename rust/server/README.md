@@ -62,6 +62,14 @@ frame ends the connection. Replace the token or grant file atomically
 to revoke future access. The service rechecks both before returning data.
 No guarantee of interrupting a statement already running is made.
 
+FREECG_TRAVERSAL chooses how edges are read: `direct` from PostgreSQL, which
+is the default, `csr` from a snapshot in memory once it is built, or
+`csr-wait`, which builds it first. The last two are experimental. A process
+keeps the snapshots of its four most recent generations. The request
+`{"op":"traversal","repository":"project","generation":2}` tells which one
+served a generation. `node rust/postgres/traversal.cjs CHECKOUT OUT.json`
+compares the three.
+
 For a trusted local launcher, omit --listen and supply FREECG_PRINCIPAL
 and FREECG_GRANTS. The default stdio mode accepts one inner request.
 --session accepts up to 256. Never let untrusted clients set the process
@@ -88,15 +96,17 @@ Pass the job on stdin through a trusted launcher.
 
 The checkout must already contain the approved commit. The publisher reads
 Git objects and accepts no job-supplied paths, URLs or database settings.
-The native path covers the TS, JS, TSX, JSX, Luau, Python, Go, Rust and Java slice described in
-../overlay/README.md. Keep its repository namespace separate from completed
-v10 imports. The server-side approval file must be updated for each new
-commit and revision. There is no automatic fetch or CI hook.
+It indexes the languages that the freecg command indexes and applies the
+freecg.json of the commit. A file with syntax errors keeps what could be
+recovered, unless the job has a SCIP artifact, which needs every file intact.
+Keep its repository namespace separate from completed v10 imports. The
+server-side approval file must be updated for each new commit and revision.
+There is no automatic fetch or CI hook. A rejected job exits with an error
+and writes its reason to standard error.
 
-The native scope native-source-v14 participates in cache keys and
-publication fingerprints. A new native generation after the earlier
-three-language receipt invalidates prior file fingerprints. Keep full v10
-imports separate. Add --js to the --ingest --sync integration run to test
+The version of the extractor is part of cache keys and publication
+fingerprints. The first generation after an upgrade therefore sends every
+file again. Keep full v10 imports separate. Add --js to the --ingest --sync integration run to test
 mixed committed sources, fresh TypeScript parity and a private JSX overlay.
 Add --polyglot for Python direct imports and Go package calls, --jrust for Rust and Java, --cfamily for C, C++ and C#, --eight for the eight same-name helpers, --markup for templates and file-only formats, --components for Svelte, Vue, Astro and XML and --loaders for a typed dynamic import.
 
