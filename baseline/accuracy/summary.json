@@ -1,7 +1,7 @@
 {
  "tools": {
   "freecg": "commit 39fe8245",
-  "spannercg": "0.1.19 as the TypeScript reference, commit 6c5177f1",
+  "spannercg": "0.1.19 as the TypeScript reference, src last changed in commit 4334a25",
   "codegraph": "1.6.7"
  },
  "note": "found counts links to calls, types and files. Milliseconds are from one run on a busy machine.",
