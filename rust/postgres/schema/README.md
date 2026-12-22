@@ -9,6 +9,8 @@ connects to a database, and no database was contacted while writing it.
 
 - `001_initial_schema.sql` - migration 001: full schema plus the repository /
   generation / publication model.
+- `002` to `005` - later migrations, applied in order. Since 005 a generation
+  stores only the rows that it changes. The head of that file explains how.
 - `tests/harness.sql` - assertion helpers (`test_assert`, `test_assert_count`,
   `test_assert_sqlstate`).
 - `tests/test_01_two_repository_isolation.sql` - two repositories in one
@@ -18,6 +20,8 @@ connects to a database, and no database was contacted while writing it.
 - `tests/test_03_publication_cas_and_rollback.sql` - atomic compare-and-swap
   publication, conflict on stale expected generation, publication rollback,
   staged-generation discard.
+- `tests/test_05_changed_rows.sql` - what may be added, closed and deleted
+  since migration 005. Tests 01 to 03 are for migration 001 alone.
 
 ## Applying the migration
 
@@ -36,7 +40,7 @@ is non-destructive and can run against a shared scratch database:
 
 ```sh
 psql -v ON_ERROR_STOP=1 -d <scratch_db> -f rust/postgres/schema/001_initial_schema.sql
-for t in rust/postgres/schema/tests/test_*.sql; do
+for t in rust/postgres/schema/tests/test_0[123]_*.sql; do
   psql -v ON_ERROR_STOP=1 -d <scratch_db> -f "$t" || exit 1
 done
 ```
@@ -46,6 +50,10 @@ Astra runs these shared tests against a real PostgreSQL; they have not been
 executed locally in this worktree (no database connection was made).
 
 ## Mapping to rust/contracts and src/db/schema.sql
+
+This describes migration 001. Migration 005 replaced the `generation` column of
+the content tables with `since` and `until`, and the foreign keys to `nodes`
+with checks of a whole statement in `freecg_guard_added()` and `freecg_publish()`.
 
 - `View{repository, generation}` becomes the leading `(repository,
   generation)` key of every content table. Readers pin both columns:

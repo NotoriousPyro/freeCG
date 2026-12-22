@@ -9,12 +9,12 @@
    "steps": [
     {
      "step": "roles, database, migrations and grants",
-     "migrations": "4"
+     "migrations": "5"
     },
     {
      "step": "first publication",
      "files": 1282,
-     "ms": 11612,
+     "ms": 8367,
      "repeated_job_is_a_replay": true
     },
     {
@@ -26,7 +26,7 @@
     },
     {
      "step": "monitoring queries",
-     "database": "107 MB",
+     "database": "81 MB",
      "reader_connections": 3
     },
     {
@@ -44,8 +44,8 @@
       "resumed": 0,
       "wire": 46813826
      },
-     "fetch_ms": 13518,
-     "refresh_ms": 13917,
+     "fetch_ms": 12354,
+     "refresh_ms": 11208,
      "offline_search": "found"
     },
     {
@@ -54,7 +54,7 @@
      "search": "found"
     }
    ],
-   "seconds": 53.5
+   "seconds": 47.3
   },
   "7 schema upgrade": {
    "result": "pass",
@@ -62,7 +62,8 @@
     {
      "step": "release with migrations 1 and 2",
      "published_whole_repository": false,
-     "nodes": 5395
+     "generations": 2,
+     "nodes": 10792
     },
     {
      "step": "new client, old server",
@@ -81,34 +82,39 @@
      "offline_search": "ok, with either program"
     },
     {
-     "step": "migration 3 with readers connected",
-     "ms": 93,
+     "step": "migrations 3 to 5 with readers connected",
+     "ms": 866,
      "answers_equal": true,
-     "answers": 148,
+     "answers": 332,
      "rejected_and_asked_again": 0,
-     "longest_gap_ms": 43,
+     "longest_gap_ms": 108,
      "generations_seen": [
-      1
+      2
      ]
     },
     {
      "step": "apply again",
      "reader_and_writer_sql": "no change",
-     "migration_3": "refused, nothing changed: function \"freecg_analyze\" already exists with same argument types"
+     "migration_5": "refused, nothing changed: duplicate key value violates unique constraint \"schema_migrations_pkey\""
+    },
+    {
+     "step": "roll back to a generation from before the migrations",
+     "answers": "equal"
     },
     {
      "step": "publish after the upgrade",
-     "first_reused_nodes": 0,
-     "second_reused_nodes": 5777
+     "nodes": 5781,
+     "first_reused_nodes": 5397,
+     "second_reused_nodes": 5779
     },
     {
-     "step": "old programs on schema 3",
+     "step": "old programs on schema 5",
      "list": "answers",
      "search": "rejected",
      "publisher": "rejected: publication rejected"
     }
    ],
-   "seconds": 41.8
+   "seconds": 66.2
   },
   "8 backup and restore": {
    "result": "pass",
@@ -121,9 +127,9 @@
     {
      "step": "pg_dump and pg_restore",
      "method": "pg_dump --format=custom of the same version",
-     "dump_ms": 381,
-     "restore_ms": 1691,
-     "dump_megabytes": 5.3,
+     "dump_ms": 367,
+     "restore_ms": 815,
+     "dump_megabytes": 4.7,
      "answers_compared": 89,
      "identical": true
     },
@@ -132,7 +138,7 @@
      "replay": true
     }
    ],
-   "seconds": 7.8
+   "seconds": 5.6
   },
   "9 bad publication and revocation": {
    "result": "pass",
@@ -141,10 +147,10 @@
      "step": "publish and roll back under load",
      "clients": 4,
      "reused_nodes": 23226,
-     "publish_ms": 12164,
-     "answers": 3670,
-     "rejected_and_asked_again": 28,
-     "longest_gap_ms": 30,
+     "publish_ms": 7455,
+     "answers": 2325,
+     "rejected_and_asked_again": 16,
+     "longest_gap_ms": 21,
      "generations_seen": [
       1,
       2
@@ -154,7 +160,7 @@
      "step": "publish the next generation",
      "expected": 1,
      "generation": 3,
-     "reused_nodes": 23226,
+     "reused_nodes": 23228,
      "refused": {
       "expected 1, generation 2": "publication rejected: publish: Conflict",
       "expected 2, generation 3": "publication rejected: publish: Conflict"
@@ -162,8 +168,8 @@
     },
     {
      "step": "old generations",
-     "megabytes_with_one": 111.9,
-     "megabytes_with_two": 207.5,
+     "megabytes_with_one": 85.1,
+     "megabytes_with_two": 85.1,
      "deleting_rows": "refused by the schema, also for the owner"
     },
     {
@@ -177,7 +183,7 @@
      "server": "answers again without a restart"
     }
    ],
-   "seconds": 32.8
+   "seconds": 19.9
   }
  }
 }

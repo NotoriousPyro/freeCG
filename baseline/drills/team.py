@@ -270,7 +270,7 @@ def bad_publication(cluster, server, publisher, checkout, reader, author):
     assert once(server.port, reader, "search", repository=NAME, generation=3, query="drillFixed", limit=1)
     report.note("publish the next generation", expected=1, generation=3, reused_nodes=third["reused_nodes"], refused=failures)
     try:
-        cluster.sql(f"DELETE FROM nodes WHERE repository='{NAME}' AND generation=2")
+        cluster.sql(f"DELETE FROM nodes WHERE repository='{NAME}' AND since=2")
         raise AssertionError("deleted rows of a generation")
     except AssertionError as error:
         assert "immutable" in str(error), error
@@ -334,11 +334,14 @@ def schema_upgrade():
         publisher.publish(0, 1)
     reader = server.allow("reader", NAME)
     server.start()
-    view = {"repository": NAME, "generation": 1}
+    first = probe(server.port, reader, 1)
+    commit(checkout, "drill_second.ts", "export function drillSecond(){ return 1 }\n")
+    publisher.publish(1, 2)
+    view = {"repository": NAME, "generation": 2}
     ask = lambda port: once(port, reader, "search", **view, query="extractFromSource", limit=5)
     answer = ask(server.port)
     report.note("release with migrations 1 and 2", published_whole_repository=whole,
-                nodes=int(cluster.sql("SELECT count(*) FROM nodes")))
+                generations=2, nodes=int(cluster.sql("SELECT count(*) FROM nodes")))
 
     env = {**private_env(work / "home old", git_only(work)), "FREECG_TOKEN": reader}
 
@@ -346,7 +349,7 @@ def schema_upgrade():
         """A client of one release with the server of the other."""
         cache = fresh(work / label)
         for args in (["list", "--port", str(server.port)],
-                     ["fetch", "--cache", cache, "--repository", NAME, "--port", str(server.port), "--generation", "1"]):
+                     ["fetch", "--cache", cache, "--repository", NAME, "--port", str(server.port), "--generation", "2"]):
             must([exe, *args], env=env, cwd=work)
         found = json.loads(must([exe, "search", "extractFromSource", "--cache", cache, "--repository", NAME], env=env, cwd=work))
         assert any(n["name"] == "extractFromSource" for n in found["nodes"]), found
@@ -359,7 +362,7 @@ def schema_upgrade():
             # The old program refuses the newer layout until it fetches again.
             refused = subprocess.run([str(x) for x in search], env=env, cwd=work, capture_output=True, text=True)
             assert refused.returncode and not refused.stdout.strip(), refused
-            must([other, "refresh", "--cache", cache, "--repository", NAME, "--port", str(server.port), "--generation", "1"], env=env, cwd=work)
+            must([other, "refresh", "--cache", cache, "--repository", NAME, "--port", str(server.port), "--generation", "2"], env=env, cwd=work)
             assert json.loads(must(search, env=env, cwd=work))["nodes"]
             then = "ok, the old program first needs `freecg refresh`"
         report.note(label, list="ok", fetch="ok", offline_search=then)
@@ -372,41 +375,51 @@ def schema_upgrade():
     assert ask(server.port) == answer
     report.note("new server on the old schema", answers="equal")
     fetch(old[""], "old client, new server")
-    before = probe(server.port, reader, 1)
+    before = probe(server.port, reader, 2)
     watch, started = Watch(server.port, reader), time.perf_counter()
-    cluster.apply(MIGRATIONS[2], *ROLES)
+    cluster.apply(*MIGRATIONS[2:], *ROLES)
     took = round((time.perf_counter() - started) * 1000)
     during = watch.finish()
-    assert during["rejected_and_asked_again"] == 0, watch.failed[:3]
-    assert probe(server.port, reader, 1) == before
-    report.note("migration 3 with readers connected", ms=took, answers_equal=True, **during)
+    # A request that began on the old tables is rejected once.
+    assert during["rejected_and_asked_again"] <= 4, watch.failed[:9]
+    assert probe(server.port, reader, 2) == before
+    report.note("migrations 3 to 5 with readers connected", ms=took, answers_equal=True, **during)
     cluster.apply(*ROLES)
-    done = cluster.tool("psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", "freecg", "-f", MIGRATIONS[2])
-    assert done.returncode and cluster.sql("SELECT count(*) FROM schema_migrations") == "3"
-    assert probe(server.port, reader, 1) == before
-    report.note("apply again", reader_and_writer_sql="no change", migration_3="refused, nothing changed: " + done.stderr.split("ERROR:")[1].strip().splitlines()[0])
+    done = cluster.tool("psql", "-X", "-q", "-v", "ON_ERROR_STOP=1", "-d", "freecg", "-f", MIGRATIONS[4])
+    assert done.returncode and cluster.sql("SELECT count(*) FROM schema_migrations") == "5"
+    assert probe(server.port, reader, 2) == before
+    report.note("apply again", reader_and_writer_sql="no change", migration_5="refused, nothing changed: " + done.stderr.split("ERROR:")[1].strip().splitlines()[0])
+    # The older of the two generations survived the migration as well.
+    cluster.sql(f"SELECT freecg_rollback_publication('{NAME}', 2, 1)", user="freecg_writer")
+    again = probe(server.port, reader, 1)
+    for listed in (first, again):
+        [r.pop("published", None) for r in listed["list"]]  # The old server does not tell the time.
+    assert again == first
+    report.note("roll back to a generation from before the migrations", answers="equal")
     publisher.exe = new["-ingest"]
     commit(checkout, "drill_next.ts", "export function drillNext(){ return 1 }\n")
-    second = publisher.publish(1, 2)
+    third = publisher.publish(1, 3)
     commit(checkout, "drill_last.ts", "export function drillLast(){ return 1 }\n")
-    third = publisher.publish(2, 3)
-    assert second["reused_nodes"] == 0 and third["reused_nodes"] > 0, (second, third)
-    report.note("publish after the upgrade", first_reused_nodes=0, second_reused_nodes=third["reused_nodes"])
+    fourth = publisher.publish(3, 4)
+    nodes = int(cluster.sql("SELECT count(*) FROM nodes WHERE since <= 4 AND until > 4"))
+    # Only the new file and its one function are new.
+    assert fourth["reused_nodes"] == nodes - 2, (third, fourth, nodes)
+    report.note("publish after the upgrade", nodes=nodes, first_reused_nodes=third["reused_nodes"], second_reused_nodes=fourth["reused_nodes"])
 
     # What happens to somebody who goes back to the old programs now.
     server.stop()
     server.exe = old["-server"]
     server.start()
     assert once(server.port, reader, "list")
-    assert denied(server.port, reader, "search", repository=NAME, generation=3, query="extractFromSource", limit=5)
+    assert denied(server.port, reader, "search", repository=NAME, generation=4, query="extractFromSource", limit=5)
     try:
         commit(checkout, "drill_back.ts", "export function drillBack(){ return 1 }\n")
-        publisher.publish(3, 4, exe=old["-ingest"])
-        raise AssertionError("the old publisher accepted schema 3")
+        publisher.publish(4, 5, exe=old["-ingest"])
+        raise AssertionError("the old publisher accepted schema 5")
     except Rejected as error:
         message = str(error)
     server.stop()
-    report.note("old programs on schema 3", list="answers", search="rejected", publisher="rejected: " + message)
+    report.note("old programs on schema 5", list="answers", search="rejected", publisher="rejected: " + message)
 
 
 def chain():
