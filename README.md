@@ -137,7 +137,7 @@ Storage and graph traversal sit behind [one interface](rust/contracts), so a new
 ## What it does not do yet
 
 - **Other languages.** 41 languages are indexed. VB.NET still links mostly by name and has not been measured. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository stays unlinked.
-- **Very large repositories.** VS Code (21,743 files) takes about a minute and a half and 3 GB of memory to index, and 4 GB of disk. The first answer after an edit takes about 3 s there. In a repository of 3,600 files it takes 0.3 s.
+- **Very large repositories.** VS Code (21,743 files) takes about a minute and 3 GB of memory to index, and 2 GB of disk. The first answer after an edit takes about 3 s there. In a repository of 3,600 files it takes 0.3 s.
 
 [The progress tracker](PROGRESS.md) has the current state, including results that went against us.
 

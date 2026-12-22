@@ -138,8 +138,8 @@ Checked on 2026-12-22 with the examples in [its open issues](https://github.com/
 
   | | Before | After |
   | --- | --- | --- |
-  | Index | 8.7 s | 4.0 s |
-  | Peak memory of an index | 886 MB | 325 MB |
-  | First answer after an edit | 6.1 s | 0.30 s |
+  | Index | 8.7 s | 2.9 s |
+  | Peak memory of an index | 886 MB | 229 MB |
+  | First answer after an edit | 6.1 s | 0.28 s |
 
-- **Large repositories.** VS Code (21,743 files, 16,868 indexed) takes 94 s and peaks at 3.1 GB, before 335 s and 15.1 GB. An edit takes 3.1 s, the first one in a process 6.3 s, and the server process peaked at 3.0 GB. The cache takes 4 GB of disk: 2.5 GB for the graph and 1.4 GB for parsed files. These are single runs on a busy machine.
+- **Large repositories.** VS Code (21,743 files, 16,868 indexed) takes 53 s and peaks at 3.0 GB, before 335 s and 15.1 GB. An edit takes 2.8 s, the first one in a process 6.4 s, and the server process peaked at 3.0 GB. The cache takes 2 GB of disk: 0.6 GB for the graph and 1.4 GB for parsed files. These are single runs on a busy machine.
