@@ -102,9 +102,25 @@ pub(super) fn listen(port: &str) -> Result<()> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port.parse::<u16>()?))?;
     println!("{}", listener.local_addr()?.port());
     io::stdout().flush()?;
+    accept(listener.incoming(), move |socket| {
+        let _ = connection(socket, store.clone());
+    });
+    Ok(())
+}
+
+/// Serve up to eight connections at a time and close the others. One that
+/// cannot be accepted, for example without a free file descriptor, must not end
+/// the service for everybody.
+fn accept(
+    incoming: impl Iterator<Item = io::Result<TcpStream>>,
+    handle: impl Fn(TcpStream) + Clone + Send + 'static,
+) {
     let active = Arc::new(AtomicUsize::new(0));
-    for socket in listener.incoming() {
-        let socket = socket?;
+    for socket in incoming {
+        let Ok(socket) = socket else {
+            std::thread::sleep(Duration::from_millis(50));
+            continue;
+        };
         if active
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
                 (n < 8).then_some(n + 1)
@@ -114,11 +130,30 @@ pub(super) fn listen(port: &str) -> Result<()> {
             continue;
         }
         let slot = Slot(active.clone());
-        let db = store.clone();
-        std::thread::Builder::new().spawn(move || {
+        let handle = handle.clone();
+        // Without a thread the connection is closed and its slot is free again.
+        let _ = std::thread::Builder::new().spawn(move || {
             let _slot = slot;
-            let _ = connection(socket, db);
-        })?;
+            handle(socket);
+        });
     }
-    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc;
+
+    #[test]
+    fn a_failed_accept_does_not_end_the_service() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let failed = Err(io::Error::other("too many open files"));
+        let (sent, served) = mpsc::channel();
+        accept([failed, Ok(listener.accept().unwrap().0)].into_iter(), {
+            move |socket| sent.send(socket.peer_addr().unwrap()).unwrap()
+        });
+        let peer = served.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(peer, client.local_addr().unwrap());
+    }
 }
