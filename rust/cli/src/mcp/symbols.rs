@@ -82,9 +82,9 @@ fn candidates(catalog: &Catalog, symbol: &str) -> Outcome<Vec<Symbol>> {
     Ok(rows.into_iter().map(|(n, _)| n).collect())
 }
 
-/// Background files come after generated ones, and those after all others.
+/// Files set aside come after generated ones, and those after all others.
 pub fn last(catalog: &Catalog, path: &str) -> (bool, bool) {
-    (catalog.background().holds(path), generated(path))
+    (catalog.aside().holds(path), generated(path))
 }
 
 /// Every definition of a name, for `node`. Empty when nothing matches.

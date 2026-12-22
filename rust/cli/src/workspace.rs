@@ -418,7 +418,7 @@ fn catalog(
     project: &Project,
     cancel: &AtomicBool,
 ) -> freecg_contracts::Result<Catalog> {
-    Ok(Catalog::new(snapshot, root, cancel)?.with_background(project.background()?))
+    Ok(Catalog::new(snapshot, root, cancel)?.with_aside(project.aside()?))
 }
 
 /// An editor can save a file during the scan. Try again before giving up.

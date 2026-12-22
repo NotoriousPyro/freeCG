@@ -12,7 +12,7 @@
 //! are scored with the baseline's corpus statistics.
 use crate::{checkout::Snapshot, storage, OverlayReader};
 use freecg_contracts::{Edge, Error, Node, Reader, Result};
-use freecg_worktrees::inventory::Background;
+use freecg_worktrees::inventory::Aside;
 use rusqlite::{params_from_iter, types::Value as Sql, Connection, Row};
 use serde::Deserialize;
 use std::{
@@ -162,7 +162,7 @@ pub struct Catalog {
     busiest: OnceLock<Vec<(String, usize)>>,
     /// Words of the changed files.
     own_words: OnceLock<words::Words>,
-    background: Background,
+    aside: Aside,
 }
 
 impl Catalog {
@@ -179,26 +179,26 @@ impl Catalog {
             names: OnceLock::new(),
             busiest: OnceLock::new(),
             own_words: OnceLock::new(),
-            background: Background::default(),
+            aside: Aside::default(),
         };
         catalog.files = catalog.list_files()?;
         Ok(catalog)
     }
 
     /// Name the files that answers show last.
-    pub fn with_background(mut self, background: Background) -> Self {
-        self.background = background;
+    pub fn with_aside(mut self, aside: Aside) -> Self {
+        self.aside = aside;
         self
     }
 
-    pub fn background(&self) -> &Background {
-        &self.background
+    pub fn aside(&self) -> &Aside {
+        &self.aside
     }
 
-    /// Whether a query names a background file or folder.
-    pub fn asks_for_background(&self, query: &str) -> bool {
+    /// Whether a query names a file or folder set aside.
+    pub fn asks_for_aside(&self, query: &str) -> bool {
         let files = self.files.iter().map(|f| f.path.as_str());
-        self.background.named_in(query, files)
+        self.aside.named_in(query, files)
     }
 
     pub fn snapshot(&self) -> &Snapshot {

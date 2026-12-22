@@ -57,15 +57,15 @@ fn matches(rules: &Gitignore, path: &str) -> bool {
 }
 
 /// Files that a project wants to see last, such as an old implementation.
-pub struct Background(Gitignore);
+pub struct Aside(Gitignore);
 
-impl Default for Background {
+impl Default for Aside {
     fn default() -> Self {
         Self(Gitignore::empty())
     }
 }
 
-impl Background {
+impl Aside {
     pub(super) fn new(patterns: &[String]) -> Result<Self> {
         matcher(patterns.iter().map(String::as_str)).map(Self)
     }

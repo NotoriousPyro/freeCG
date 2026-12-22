@@ -120,7 +120,7 @@ type Links = RefCell<HashMap<String, Rc<[Link]>>>;
 pub struct Graph<'a> {
     pub catalog: &'a Catalog,
     pub cancel: &'a AtomicBool,
-    /// Whether background files make room for others.
+    /// Whether files set aside make room for others.
     apart: bool,
     read: Read<'a>,
     nodes: RefCell<HashMap<String, Node>>,
@@ -146,7 +146,7 @@ impl<'a> Graph<'a> {
         Self {
             catalog,
             cancel,
-            apart: !catalog.background().is_empty() && !catalog.asks_for_background(query),
+            apart: !catalog.aside().is_empty() && !catalog.asks_for_aside(query),
             read,
             nodes: Default::default(),
             incoming: Default::default(),
@@ -167,10 +167,10 @@ impl<'a> Graph<'a> {
 
     /// Whether a file is shown only if nothing else answers the query.
     pub fn last(&self, file: &str) -> bool {
-        self.apart && self.catalog.background().holds(file)
+        self.apart && self.catalog.aside().holds(file)
     }
 
-    /// Drop background symbols if others remain.
+    /// Drop symbols set aside if others remain.
     fn prefer(&self, rows: &mut Vec<Symbol>) {
         if self.apart && rows.iter().any(|n| !self.last(&n.file)) {
             rows.retain(|n| !self.last(&n.file));
@@ -202,7 +202,7 @@ impl<'a> Graph<'a> {
             kinds: kinds.iter().map(|k| k.to_string()).collect(),
             languages: vec![],
         };
-        // Leave room for what the background would displace.
+        // Leave room for what is set aside.
         let most = if self.apart { limit * 4 } else { limit };
         let mut rows = self.catalog.search(query, most, &filter)?;
         if self.apart && rows.iter().any(|(n, _)| !self.last(&n.file)) {

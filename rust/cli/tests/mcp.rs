@@ -358,8 +358,8 @@ fn explore_shows_exact_lines_and_names_the_gaps() {
 }
 
 #[test]
-fn background_files_give_way_to_the_rest() {
-    let root = std::env::temp_dir().join(format!("freecg-background-{}", std::process::id()));
+fn files_set_aside_give_way_to_the_rest() {
+    let root = std::env::temp_dir().join(format!("freecg-aside-{}", std::process::id()));
     let (repo, cache) = (root.join("main"), root.join("cache"));
     fs::create_dir_all(repo.join("new")).unwrap();
     fs::create_dir(repo.join("old")).unwrap();
@@ -384,7 +384,7 @@ fn background_files_give_way_to_the_rest() {
     assert!(ask("explore", "openStore").contains("old/parcel.ts"));
 
     // The running server applies the setting to its next answer.
-    fs::write(repo.join("freecg.json"), r#"{"background": ["old/"]}"#).unwrap();
+    fs::write(repo.join("freecg.json"), r#"{"aside": ["old/"]}"#).unwrap();
     for query in [question, "openStore"] {
         let answer = ask("explore", query);
         assert!(answer.contains("new/parcel.rs"), "{answer}");

@@ -63,10 +63,10 @@ Worktrees of one clone share the index of a commit. Each keeps its own changes p
 An optional `freecg.json` in the checkout root adjusts what is indexed and shown first:
 
 ```json
-{"extensions": {".tpl": "php"}, "exclude": ["static/"], "include": ["Tools/"], "background": ["old/"]}
+{"extensions": {".tpl": "php"}, "exclude": ["static/"], "include": ["Tools/"], "aside": ["old/"]}
 ```
 
-`extensions` maps a file extension to a supported language. `exclude` drops files that Git tracks. `include` adds files that Git ignores. Patterns use `.gitignore` syntax. `background` names code that stays indexed but gives way to the rest, such as an old implementation or vendored code. Answers show it if the question names its path, or if nothing else fits. Callers and other links are complete either way, and a change to this setting needs no new index. Built-in exclusions such as `node_modules` cannot be included. `freecg_status` reports entries it ignored.
+`extensions` maps a file extension to a supported language. `exclude` drops files that Git tracks. `include` adds files that Git ignores. Patterns use `.gitignore` syntax. `aside` names code that stays indexed but gives way to the rest, such as an old implementation or vendored code. Answers show it if the question names its path, or if nothing else fits. Callers and other links are complete either way, and a change to this setting needs no new index. Built-in exclusions such as `node_modules` cannot be included. `freecg_status` reports entries it ignored.
 
 ## Move from spannercg
 

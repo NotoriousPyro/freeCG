@@ -402,7 +402,7 @@ impl Context<'_> {
         };
         let limit = count(args, "limit", 10, 100);
         let catalog = &self.work.catalog;
-        let apart = !catalog.background().is_empty();
+        let apart = !catalog.aside().is_empty();
         let most = if apart { limit * 4 } else { limit };
         let mut rows = catalog.search(query, most, &filter)?;
         if rows.is_empty() {
