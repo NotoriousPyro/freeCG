@@ -1,0 +1,124 @@
+//! One local checkout, kept current between queries.
+use crate::cache;
+use freecg_contracts::Error;
+use freecg_overlay::{
+    catalog::Catalog,
+    checkout::{bootstrap_with, Checkout, Extractor},
+};
+use freecg_worktrees::{discover, inventory, Status};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process,
+    sync::atomic::{AtomicBool, AtomicU64, Ordering},
+};
+
+pub struct Workspace {
+    cache: PathBuf,
+    checkout: Checkout,
+    pub root: PathBuf,
+    pub head: String,
+    /// Files parsed to build the committed baseline. Zero when it was reused.
+    pub base_parsed: usize,
+    pub catalog: Catalog,
+}
+
+fn explain(step: &str, e: Error) -> String {
+    match e {
+        Error::Cancelled => "cancelled".into(),
+        Error::Conflict => format!("{step}: files kept changing while they were read"),
+        Error::WrongView => format!("{step}: the Git checkout moved or changed"),
+        Error::Unsupported => format!("{step}: nothing here can be indexed"),
+        Error::Corrupt => format!("{step}: inconsistent data"),
+        Error::Storage(detail) => format!("{step}: {detail}"),
+    }
+}
+
+impl Workspace {
+    /// Index the checkout containing `repo`, reusing the committed baseline of
+    /// any linked worktree at the same commit.
+    pub fn open(cache: &Path, repo: &Path, cancel: &AtomicBool) -> Result<Self, String> {
+        let config = Extractor::Recovering.config();
+        let git = discover(repo, &config).map_err(|e| explain("Git checkout", e))?;
+        if git.status == Status::Ambiguous {
+            return Err("Git checkout: this worktree was moved. Run `git worktree repair`".into());
+        }
+        if [&git.checkout_root, &git.common_dir, &git.admin_dir]
+            .iter()
+            .any(|dir| cache.starts_with(dir))
+        {
+            return Err("cache must be outside the checkout and Git metadata".into());
+        }
+        let root = cache::child(cache, "freecg-local-v1", true)?;
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let scratch = cache.join(format!(
+            "freecg-build-{}-{}",
+            process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        ));
+        fs::create_dir(&scratch).map_err(|e| format!("scratch: {e}"))?;
+        let built = bootstrap_with(
+            &root,
+            &git.checkout_root,
+            &scratch.join("base.db"),
+            &config,
+            cancel,
+            &Extractor::Recovering,
+        );
+        fs::remove_dir_all(&scratch).map_err(|e| format!("scratch cleanup: {e}"))?;
+        let (_pin, base_parsed) = built.map_err(|e| explain("index", e))?;
+        let checkout = Checkout::open(&root, &git.checkout_root, &git.checkout_root, &config)
+            .and_then(|c| c.with_extractor(Extractor::Recovering))
+            .map_err(|e| explain("open", e))?;
+        let catalog = current(&checkout, &git.checkout_root, cancel)?;
+        Ok(Self {
+            cache: cache.into(),
+            checkout,
+            head: git.head,
+            root: git.checkout_root,
+            base_parsed,
+            catalog,
+        })
+    }
+
+    /// Bring the view up to date with the files on disk and with HEAD.
+    pub fn refresh(&mut self, cancel: &AtomicBool) -> Result<(), String> {
+        match self.checkout.unchanged(self.catalog.snapshot(), cancel) {
+            Ok(true) => Ok(()),
+            Ok(false) => {
+                self.catalog = current(&self.checkout, &self.root, cancel)?;
+                Ok(())
+            }
+            // HEAD moved, so a different baseline applies.
+            Err(Error::WrongView) => {
+                *self = Self::open(&self.cache, &self.root, cancel)?;
+                Ok(())
+            }
+            Err(e) => Err(explain("sync", e)),
+        }
+    }
+
+    /// Text of an indexed file, or `None` if it changed after this view was
+    /// made. Line endings are normalized to LF.
+    pub fn source(&self, path: &str) -> Option<String> {
+        let expected = self.catalog.snapshot().files.get(path)?;
+        let raw = fs::read(self.root.join(path)).ok()?;
+        let bytes = inventory::matching(raw, expected)?;
+        Some(String::from_utf8_lossy(&bytes).replace("\r\n", "\n"))
+    }
+}
+
+/// An editor can save a file during the scan. Try again before giving up.
+fn current(checkout: &Checkout, root: &Path, cancel: &AtomicBool) -> Result<Catalog, String> {
+    let mut attempts = 0;
+    loop {
+        attempts += 1;
+        match checkout.sync(cancel) {
+            Err(Error::Conflict) if attempts < 4 => {}
+            Err(e) => return Err(explain("sync", e)),
+            Ok(snapshot) => {
+                return Catalog::new(snapshot, root, cancel).map_err(|e| explain("catalog", e))
+            }
+        }
+    }
+}

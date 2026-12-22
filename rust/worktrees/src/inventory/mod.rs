@@ -28,11 +28,13 @@ use crate::cache::Inventory;
 use crate::GitIdentity;
 use freecg_contracts::{Error, Result};
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, SystemTime};
 
 use scope::{Scope, MAX_FILE_SIZE};
 
@@ -77,7 +79,7 @@ pub fn committed(
     mut consume: impl FnMut(&str, &[u8]) -> Result<()>,
 ) -> Result<()> {
     use std::io::{BufRead, BufReader, Read, Write};
-    if git.status != crate::Status::Stable
+    if git.status == crate::Status::Ambiguous
         || !matches!(git.head.len(), 40 | 64)
         || !git.head.bytes().all(|b| b.is_ascii_hexdigit())
         || git.key.commit != git.head
@@ -370,16 +372,30 @@ pub fn matching(raw: Vec<u8>, expected: &str) -> Option<Vec<u8>> {
     (digest(&unix) == expected).then_some(unix)
 }
 
+/// Digests from earlier scans in this process, trusted while the size and
+/// modification time stay the same. A rewrite that keeps both goes unseen, so
+/// a new process always starts from an empty map and reads every file.
+#[derive(Default)]
+pub struct Seen(HashMap<String, (u64, SystemTime, String)>);
+
+/// Coarse file clocks could hide a second write soon after the first.
+const SETTLED: Duration = Duration::from_secs(2);
+
 /// Scan the supported source slice of the worktree identified by
 /// `git` and return path-to-SHA256 inventory. Read-only apart from running
 /// `git ls-files`; cooperatively cancellable via `cancel`.
 pub fn scan(git: &GitIdentity, cancel: &AtomicBool) -> Result<Inventory> {
-    scan_against(git, &Inventory::new(), cancel)
+    scan_against(git, &Inventory::new(), &mut Seen::default(), cancel)
 }
 
 /// As `scan`, but a file that differs from `base` only by CRLF line endings
-/// keeps its `base` digest.
-pub fn scan_against(git: &GitIdentity, base: &Inventory, cancel: &AtomicBool) -> Result<Inventory> {
+/// keeps its `base` digest. `seen` must always be used with the same `base`.
+pub fn scan_against(
+    git: &GitIdentity,
+    base: &Inventory,
+    seen: &mut Seen,
+    cancel: &AtomicBool,
+) -> Result<Inventory> {
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
@@ -419,15 +435,32 @@ pub fn scan_against(git: &GitIdentity, base: &Inventory, cancel: &AtomicBool) ->
         let Some(full) = locate(root, &name)? else {
             continue;
         };
-        if fs::metadata(&full).map_err(|e| io("source", e))?.len() > MAX_FILE_SIZE {
+        let meta = fs::metadata(&full).map_err(|e| io("source", e))?;
+        if meta.len() > MAX_FILE_SIZE {
             continue;
         }
+        let modified = meta.modified().map_err(|e| io("source", e))?;
+        if let Some((size, time, digest)) = seen.0.get(&name) {
+            if (*size, *time) == (meta.len(), modified) {
+                if inventory.insert(name, digest.clone()).is_some() {
+                    return Err(Error::Corrupt);
+                }
+                continue;
+            }
+        }
+        let read = SystemTime::now();
         let bytes = fs::read(&full).map_err(|e| io("source", e))?;
         let mut digest = format!("{:x}", Sha256::digest(&bytes));
         if let Some(expected) = base.get(&name).filter(|e| **e != digest) {
             if matching(bytes, expected).is_some() {
                 digest.clone_from(expected);
             }
+        }
+        if read.duration_since(modified).is_ok_and(|d| d > SETTLED) {
+            seen.0
+                .insert(name.clone(), (meta.len(), modified, digest.clone()));
+        } else {
+            seen.0.remove(&name);
         }
         if inventory.insert(name, digest).is_some() {
             return Err(Error::Corrupt);

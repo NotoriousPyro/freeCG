@@ -285,8 +285,10 @@ version = "0.1.0"
 dependencies = [
  "freecg-contracts",
  "freecg-overlay",
+ "freecg-sqlite",
  "freecg-sync",
  "freecg-worktrees",
+ "regex",
  "serde_json",
 ]
 
@@ -328,7 +330,9 @@ dependencies = [
  "freecg-extraction",
  "freecg-sqlite",
  "freecg-worktrees",
+ "regex",
  "rusqlite",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
 ]

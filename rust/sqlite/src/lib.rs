@@ -164,6 +164,16 @@ impl SqliteReader {
         Ok(slots)
     }
 
+    /// Run read-only SQL against the pinned snapshot. For catalog queries that
+    /// the `Reader` contract does not cover.
+    pub fn query<T>(&self, run: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> Result<T> {
+        let db = self
+            .db
+            .lock()
+            .map_err(|_| Error::Storage("reader lock poisoned".into()))?;
+        run(&db).map_err(storage)
+    }
+
     pub fn ids(&self, cancel: &AtomicBool) -> Result<Vec<Id>> {
         check(cancel)?;
         let db = self
@@ -311,6 +321,8 @@ fn chain(
 #[derive(Default, Debug, PartialEq, Eq)]
 pub struct Impact {
     pub nodes: HashMap<Id, Node>,
+    /// Node IDs in discovery order.
+    pub order: Vec<Id>,
     pub edges: Vec<Edge>,
     pub roots: Vec<Id>,
 }
@@ -327,6 +339,7 @@ pub fn impact(
         return Ok(graph);
     };
     graph.roots.push(node.id.clone());
+    graph.order.push(node.id.clone());
     graph.nodes.insert(node.id.clone(), node);
     let mut wave = vec![(root.to_owned(), 0usize)];
     let mut visited = HashSet::new();
@@ -389,6 +402,7 @@ pub fn impact(
                     wave.push((id.to_owned(), depths[parent] + usize::from(!children)));
                 }
                 if let Some(node) = new {
+                    graph.order.push(node.id.clone());
                     graph.nodes.insert(node.id.clone(), node);
                 }
                 graph.edges.push(edge);

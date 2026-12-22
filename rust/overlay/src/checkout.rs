@@ -20,7 +20,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
-        Mutex,
+        Arc, Mutex,
     },
     time::Duration,
 };
@@ -32,11 +32,12 @@ pub struct Checkout {
     git: GitIdentity,
     _pin: Option<Pin>,
     inventory: Inventory,
-    base: SqliteReader,
+    base: Arc<SqliteReader>,
     private: PathBuf,
+    seen: Mutex<inventory::Seen>,
 }
 
-pub struct Snapshot<'a> {
+pub struct Snapshot {
     pub parsed: usize,
     pub changed: Vec<String>,
     pub reused: bool,
@@ -45,15 +46,17 @@ pub struct Snapshot<'a> {
     pub ids: Vec<Id>,
     /// Files with incomplete results in this view, with the reason.
     pub degraded: BTreeMap<String, String>,
-    base: &'a SqliteReader,
-    overlay: Option<OverlayReader<'a>>,
+    /// Content digests of every indexed file in this view.
+    pub files: Inventory,
+    pub(crate) base: Arc<SqliteReader>,
+    pub(crate) overlay: Option<OverlayReader<'static>>,
 }
 
-impl Snapshot<'_> {
+impl Snapshot {
     pub fn reader(&self) -> &dyn Reader {
         match &self.overlay {
             Some(r) => r,
-            None => self.base,
+            None => &*self.base,
         }
     }
 }
@@ -359,8 +362,9 @@ impl Checkout {
             git,
             inventory: pin.files.clone(),
             _pin: Some(pin),
-            base,
+            base: Arc::new(base),
             private,
+            seen: Mutex::default(),
         })
     }
 
@@ -388,8 +392,9 @@ impl Checkout {
             git,
             _pin: None,
             inventory,
-            base,
+            base: Arc::new(base),
             private,
+            seen: Mutex::default(),
         })
     }
 
@@ -409,14 +414,21 @@ impl Checkout {
     fn scan(&self, cancel: &AtomicBool) -> Result<Inventory> {
         check(cancel)?;
         let now = discover(&self.git.checkout_root, &self.config)?;
-        if now.status != Status::Stable
+        if now.status == Status::Ambiguous
             || now.key != self.git.key
             || now.admin_dir != self.git.admin_dir
             || now.checkout_root != self.git.checkout_root
         {
             return Err(Error::WrongView);
         }
-        inventory::scan_against(&now, &self.inventory, cancel)
+        let mut seen = self.seen.lock().map_err(storage)?;
+        inventory::scan_against(&now, &self.inventory, &mut seen, cancel)
+    }
+
+    /// Whether the checkout still matches `snapshot`. After the first scan
+    /// this reads only files whose size or modification time changed.
+    pub fn unchanged(&self, snapshot: &Snapshot, cancel: &AtomicBool) -> Result<bool> {
+        Ok(self.scan(cancel)? == snapshot.files)
     }
 
     fn verify(&self, files: &Inventory, cancel: &AtomicBool) -> Result<()> {
@@ -483,8 +495,8 @@ impl Checkout {
         Ok(parsed)
     }
 
-    fn recover<'a>(&'a self, view: &View, cancel: &AtomicBool) -> Result<OverlayReader<'a>> {
-        let reader = OverlayReader::pin(database(&self.private)?, &self.base, view)?;
+    fn recover(&self, view: &View, cancel: &AtomicBool) -> Result<OverlayReader<'static>> {
+        let reader = OverlayReader::pin(database(&self.private)?, self.base.clone(), view)?;
         {
             let db = reader.db.lock().map_err(storage)?;
             let sum: String = db
@@ -529,7 +541,7 @@ impl Checkout {
         Ok(found)
     }
 
-    pub fn sync(&self, cancel: &AtomicBool) -> Result<Snapshot<'_>> {
+    pub fn sync(&self, cancel: &AtomicBool) -> Result<Snapshot> {
         if !config_matches(&self.config, &self.extractor) {
             return Err(Error::WrongView);
         }
@@ -550,7 +562,8 @@ impl Checkout {
                 ids: ids.into_iter().collect(),
                 changed: vec![],
                 degraded: self.degraded(&files)?,
-                base: &self.base,
+                files,
+                base: self.base.clone(),
                 overlay: None,
             });
         }
@@ -587,7 +600,7 @@ impl Checkout {
                 CREATE TABLE integrity(id INTEGER PRIMARY KEY,checksum TEXT NOT NULL)").map_err(storage)?;
                 populate(
                     &tx,
-                    &self.base,
+                    &*self.base,
                     &native,
                     &ids.iter().cloned().collect::<Vec<_>>(),
                     &native.ids(),
@@ -599,7 +612,7 @@ impl Checkout {
                 self.verify(&files, cancel)?;
                 tx.commit().map_err(storage)?;
                 let reader = if volatile {
-                    OverlayReader::pin(db, &self.base, &view)?
+                    OverlayReader::pin(db, self.base.clone(), &view)?
                 } else {
                     self.recover(&view, cancel)?
                 };
@@ -629,7 +642,8 @@ impl Checkout {
             ids: ids.into_iter().collect(),
             changed: changed.into_iter().collect(),
             degraded: self.degraded(&files)?,
-            base: &self.base,
+            files,
+            base: self.base.clone(),
             overlay: Some(overlay),
         })
     }

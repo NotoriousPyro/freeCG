@@ -145,19 +145,23 @@ fn build(
     let tx = dest.transaction().map_err(storage)?;
     tx.execute_batch(include_str!("../../../../src/db/schema.sql"))
         .map_err(storage)?;
-    let ids = graph.ids();
+    // The reference inserts in path and extraction order, and row order breaks
+    // search ties. It also keeps the nodes of one file on neighbouring pages.
+    let mut rest: BTreeSet<Id> = graph.ids().into_iter().collect();
+    let mut ids = Vec::with_capacity(rest.len());
+    for node in files
+        .values()
+        .filter_map(|f| f["nodes"].as_array())
+        .flatten()
+    {
+        if let Some(id) = node["id"].as_str().and_then(|id| rest.take(id)) {
+            ids.push(id);
+        }
+    }
+    ids.extend(rest);
     for batch in ids.chunks(256) {
         for node in graph.nodes(batch, cancel)? {
-            let n = node.ok_or(Error::Corrupt)?;
-            tx.prepare_cached("INSERT INTO nodes(id,kind,name,file_path,start_line,start_column,
-                qualified_name,language,end_line,end_column,docstring,signature,visibility,is_exported,
-                is_async,is_static,is_abstract,decorators,type_parameters,return_type,updated_at)
-                VALUES (?1,?2,?3,?4,?5,?6,
-                ?7->>'qualified_name',?7->>'language',?7->>'end_line',?7->>'end_column',
-                ?7->>'docstring',?7->>'signature',?7->>'visibility',?7->>'is_exported',
-                ?7->>'is_async',?7->>'is_static',?7->>'is_abstract',?7->>'decorators',
-                ?7->>'type_parameters',?7->>'return_type',0)").map_err(storage)?
-                .execute(params![n.id,n.kind,n.name,n.file,n.line,n.column,n.attributes]).map_err(storage)?;
+            crate::catalog::insert(&tx, &node.ok_or(Error::Corrupt)?).map_err(storage)?;
         }
     }
     for batch in ids.chunks(256) {

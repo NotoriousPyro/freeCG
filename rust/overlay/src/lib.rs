@@ -3,6 +3,8 @@
 //! Reader identities are authoritative. Never reuse a View for different content.
 #![forbid(unsafe_code)]
 #[cfg(feature = "native")]
+pub mod catalog;
+#[cfg(feature = "native")]
 pub mod checkout;
 pub mod invalidation;
 #[cfg(feature = "native")]
@@ -14,7 +16,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Mutex,
+    Arc, Mutex,
 };
 
 #[derive(Default, Debug, PartialEq, Eq)]
@@ -204,7 +206,7 @@ fn populate(
 }
 
 pub struct OverlayReader<'a> {
-    base: &'a dyn Reader,
+    base: Arc<dyn Reader + 'a>,
     view: View,
     db: Mutex<Connection>,
 }
@@ -213,10 +215,10 @@ impl<'a> OverlayReader<'a> {
     pub fn open(path: impl AsRef<Path>, base: &'a dyn Reader, expected: &View) -> Result<Self> {
         let db =
             Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(storage)?;
-        Self::pin(db, base, expected)
+        Self::pin(db, Arc::new(base), expected)
     }
 
-    fn pin(db: Connection, base: &'a dyn Reader, expected: &View) -> Result<Self> {
+    fn pin(db: Connection, base: Arc<dyn Reader + 'a>, expected: &View) -> Result<Self> {
         db.execute_batch("PRAGMA query_only=ON; BEGIN")
             .map_err(storage)?;
         let (version, original, edited): (u32, String, String) = db
@@ -455,7 +457,7 @@ mod tests {
                 adjacency: 3
             }
         );
-        let first = OverlayReader::pin(db, &base, edited.view()).unwrap();
+        let first = OverlayReader::pin(db, Arc::new(&base), edited.view()).unwrap();
         let (db, stats) = build(&base, &other);
         assert_eq!(
             stats,
@@ -465,7 +467,7 @@ mod tests {
                 adjacency: 3
             }
         );
-        let second = OverlayReader::pin(db, &base, other.view()).unwrap();
+        let second = OverlayReader::pin(db, Arc::new(&base), other.view()).unwrap();
         let ids = ["gone", "caller", "missing", "caller", "keep", "new", "gone"].map(String::from);
         let cancel = AtomicBool::new(false);
         for (reader, expected) in [(&first, &edited), (&second, &other)] {
@@ -498,11 +500,11 @@ mod tests {
         let (db, stats) = build(&base, &edited);
         assert_eq!(stats, Stats::default());
         assert!(matches!(
-            OverlayReader::pin(db, &wrong, edited.view()),
+            OverlayReader::pin(db, Arc::new(&wrong), edited.view()),
             Err(Error::WrongView)
         ));
         assert!(matches!(
-            OverlayReader::pin(build(&base, &edited).0, &base, wrong.view()),
+            OverlayReader::pin(build(&base, &edited).0, Arc::new(&base), wrong.view()),
             Err(Error::WrongView)
         ));
         let mut db = Connection::open_in_memory().unwrap();
