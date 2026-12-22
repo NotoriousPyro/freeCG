@@ -6,6 +6,7 @@
 // https://opensource.org/licenses/MIT.
 
 //! Match the reference's source-sensitive .h selection on the first 8192 UTF-16 units.
+//! A longer one is C++ if its code further down can be nothing else.
 //! Words like `(Class)class from:(id)x` do not make an Objective-C header one of C++.
 use regex::Regex;
 use std::sync::LazyLock;
@@ -46,6 +47,8 @@ pub fn language(source: &str) -> &'static str {
         "cpp"
     } else if OBJC.is_match(sample) {
         "objc"
+    } else if source.len() > end && crate::resolve::later_cpp(source) {
+        "cpp"
     } else {
         "c"
     }
@@ -72,5 +75,28 @@ mod tests {
             language(&format!("{} namespace", "\u{1f600}".repeat(4092))),
             "c"
         );
+    }
+
+    #[test]
+    fn reads_the_code_after_a_long_head() {
+        let head = "// about the licence and the namespace of this file\n".repeat(200);
+        let plain = "int add(int a, int b);\n".repeat(400);
+        assert_eq!(
+            language(&format!("{plain}namespace a {{\nint b;\n}}\n")),
+            "cpp"
+        );
+        assert_eq!(
+            language(&format!("{plain}template <typename T> T max(T a);\n")),
+            "cpp"
+        );
+        assert_eq!(
+            language(&format!("{plain}class Later {{ int b; }};\n")),
+            "cpp"
+        );
+        let source = head.replace("namespace", "name") + "int class;\n// class Shape {\n";
+        assert_eq!(language(&source), "c");
+        // C compilers do not see this part.
+        let both = "#ifdef __cplusplus\nclass Shape {};\n#endif\n";
+        assert_eq!(language(&format!("{plain}{both}")), "c");
     }
 }
