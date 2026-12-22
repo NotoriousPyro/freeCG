@@ -28,6 +28,7 @@ use serde_json::{json, Value};
 use std::{
     env,
     ffi::OsString,
+    io::{self, Write},
     path::{Path, PathBuf},
     process,
     str::FromStr,
@@ -354,7 +355,8 @@ fn main() {
     }
     match run() {
         Ok(Value::Null) => {}
-        Ok(result) => println!("{result}"),
+        // Not println, which panics when the reader has gone, as in `| head`.
+        Ok(result) => drop(writeln!(io::stdout(), "{result}")),
         Err(message) => {
             eprintln!("freecg: {message}");
             process::exit(1)

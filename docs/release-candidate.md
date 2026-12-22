@@ -9,6 +9,7 @@
 | More correct and more found than SpannerCG and CodeGraph in every measured language | Met over all projects of each language |
 | Over 90% found and correct in every language | Met over all projects. On held-out projects alone, Ruby (89.8%), C++ (88.2%) and Kotlin (87.5%) miss it |
 | A commit does not write a new index | Met: 0.1 to 0.2 MB for a one-file commit in TypeORM, before 242 MB |
+| The same on the team server | Met: about 2 MB for a one-file commit in TypeORM, before 482 MB |
 | Install, upgrade, rollback, backup and restore work | Met on Windows and Linux, see [drills](../baseline/drills/README.md) |
 | Speed, memory and CSR on a quiet machine | *Pending* |
 | Agent benchmark against no tool, SpannerCG and CodeGraph | *Pending* |
@@ -43,7 +44,8 @@ Against SpannerCG and CodeGraph: *pending*. In a trial, `impact` was slower in f
 ## Team server
 
 - One server on 2 CPUs and 4 GB answered 4 clients during a publication without an error, 668 answers per second, p95 21 ms. The whole group peaked at 1.2 GB. This is a [trial](../baseline/drills/load.json), the quiet run is *pending*.
-- The server accepts 8 connections at a time. More clients get refused connections and have to try again.
+- The server answers 8 connections at a time. Up to 32 more wait, for 3 seconds at most. Any beyond that are refused.
+- Publishing a one-file commit of TypeORM writes about 2 MB, before 482 MB. 20 generations take 108 MB, before 2.2 GB. Generations that were published before the upgrade stay full copies until they are deleted.
 - SpannerCG's own server mode needs Google Spanner. No figures for it are published here.
 
 ## What still needs TypeScript
