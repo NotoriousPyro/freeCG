@@ -8,14 +8,21 @@
 //! The project's own index settings: `freecg.json` in the checkout root, or
 //! the reference's `spannercg.json` when that is absent. As in the reference,
 //! a bad file or entry is reported and skipped. It never stops indexing.
-use super::language;
+use super::{language, Aside};
 use serde_json::{json, Map, Value};
 use std::{collections::BTreeMap, fs, path::Path};
 
 pub const FILES: [&str; 2] = ["freecg.json", "spannercg.json"];
 const MAX_SIZE: u64 = 1024 * 1024;
+const KEYS: [&str; 5] = [
+    "extensions",
+    "exclude",
+    "include",
+    "aside",
+    "includeIgnored",
+];
 
-const LANGUAGES: [&str; 41] = [
+const LANGUAGES: [&str; 42] = [
     "typescript",
     "tsx",
     "javascript",
@@ -47,6 +54,7 @@ const LANGUAGES: [&str; 41] = [
     "vbnet",
     "solidity",
     "erlang",
+    "lean",
     "terraform",
     "twig",
     "pascal",
@@ -66,6 +74,7 @@ pub struct Project {
     extensions: BTreeMap<String, &'static str>,
     pub(super) exclude: Vec<String>,
     pub(super) include: Vec<String>,
+    aside: Vec<String>,
     pub warnings: Vec<String>,
 }
 
@@ -89,6 +98,26 @@ fn patterns(value: &Value, key: &str, warnings: &mut Vec<String>) -> Vec<String>
     }
 }
 
+/// Settings that have no effect here, such as a misspelled name.
+fn unknown(value: &Value) -> Vec<String> {
+    let Some(settings) = value.as_object() else {
+        return vec!["must be an object with settings".into()];
+    };
+    let plain = |key: &str| key.to_lowercase().trim_end_matches('s').to_owned();
+    (settings.keys())
+        .filter(|key| !KEYS.contains(&key.as_str()) && !key.starts_with('$'))
+        .map(|key| {
+            if key == "checkouts" {
+                return "checkouts: only works in a folder outside a Git checkout".into();
+            }
+            match KEYS.iter().find(|known| plain(known) == plain(key)) {
+                Some(known) => format!("{key:?}: unknown setting. Did you mean {known:?}?"),
+                None => format!("{key:?}: unknown setting"),
+            }
+        })
+        .collect()
+}
+
 impl Project {
     pub fn load(root: &Path) -> Self {
         for name in FILES {
@@ -105,7 +134,7 @@ impl Project {
                 Err(_) => continue,
             }
             let mut project = match fs::read(&path).map(|raw| serde_json::from_slice(&raw)) {
-                Ok(Ok(value)) => Self::parse(&value),
+                Ok(Ok(value)) => Self::read(name, &value),
                 _ => Self {
                     warnings: vec!["not valid JSON".into()],
                     ..Self::default()
@@ -128,7 +157,7 @@ impl Project {
             };
             let value = serde_json::from_slice(&raw).ok();
             let mut project = match value.filter(|_| raw.len() as u64 <= MAX_SIZE) {
-                Some(value) => Self::parse(&value),
+                Some(value) => Self::read(name, &value),
                 None => Self {
                     warnings: vec!["not valid JSON of at most 1 MB".into()],
                     ..Self::default()
@@ -141,6 +170,15 @@ impl Project {
             return Ok(project);
         }
         Ok(Self::default())
+    }
+
+    fn read(name: &str, value: &Value) -> Self {
+        let mut project = Self::parse(value);
+        // The reference's file has settings that do not concern freeCG.
+        if name == FILES[0] {
+            project.warnings.extend(unknown(value));
+        }
+        project
     }
 
     pub fn parse(value: &Value) -> Self {
@@ -159,6 +197,7 @@ impl Project {
         }
         let exclude = patterns(value, "exclude", &mut warnings);
         let include = patterns(value, "include", &mut warnings);
+        let aside = patterns(value, "aside", &mut warnings);
         if !patterns(value, "includeIgnored", &mut warnings).is_empty() {
             warnings.push(
                 "includeIgnored: nested Git repositories are separate checkouts. Query them by path"
@@ -170,8 +209,14 @@ impl Project {
             extensions,
             exclude,
             include,
+            aside,
             warnings,
         }
+    }
+
+    /// Files that answers show last. They are indexed like all others.
+    pub fn aside(&self) -> freecg_contracts::Result<Aside> {
+        Aside::new(&self.aside)
     }
 
     /// Settings that change which files are indexed or how. Empty by default.
@@ -211,6 +256,7 @@ mod tests {
             "extensions": {".Dota_Lua": "lua", "tpl": "php", ".d.ts": "lua", ".q": "klingon", ".h": "cpp"},
             "exclude": ["static/", " ", 7],
             "include": "Tools/",
+            "aside": ["old/", ""],
             "includeIgnored": ["services/"],
             "spanner": {}
         }));
@@ -222,8 +268,28 @@ mod tests {
         );
         assert_eq!(p.language("x.q"), None);
         assert_eq!((p.exclude.len(), p.include.len()), (1, 0));
-        assert_eq!(p.warnings.len(), 6, "{:?}", p.warnings);
+        assert_eq!(p.warnings.len(), 7, "{:?}", p.warnings);
+        // Showing files last does not need a new index.
         assert_eq!(p.settings().len(), 2);
+        let aside = p.aside().unwrap();
+        assert!(aside.holds("old/a/b.ts") && !aside.holds("new/old.ts"));
         assert!(Project::default().settings().is_empty());
+    }
+
+    #[test]
+    fn reports_unknown_settings_of_its_own_file_only() {
+        let value = json!({"$schema": "x", "exclude": [], "excludes": ["a/"], "Aside": [], "colour": 1, "checkouts": []});
+        let own = Project::read("freecg.json", &value).warnings.join("\n");
+        for part in [
+            "\"excludes\": unknown setting. Did you mean \"exclude\"?",
+            "\"Aside\": unknown setting. Did you mean \"aside\"?",
+            "\"colour\": unknown setting",
+            "checkouts: only works in a folder outside a Git checkout",
+        ] {
+            assert!(own.contains(part), "{part}: {own}");
+        }
+        assert_eq!(own.lines().count(), 4, "{own}");
+        assert_eq!(Project::read("freecg.json", &json!([])).warnings.len(), 1);
+        assert!(Project::read("spannercg.json", &value).warnings.is_empty());
     }
 }

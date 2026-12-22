@@ -475,6 +475,7 @@ fn neighbours(g: &Graph, query: &str, page: &Page, targets: &[Node]) -> Outcome<
         .filter(|(_, n)| callable(&n.kind) || type_like(&n.kind))
         .filter(|(_, n)| length(n) <= LONG_NEIGHBOUR && !generated(&n.file))
         .filter(|(_, n)| tests || !is_test_file(&n.file))
+        .filter(|(_, n)| !g.last(&n.file))
         .filter(|(_, n)| !page.covers(n))
         .collect();
     list.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.id.cmp(&b.1.id)));

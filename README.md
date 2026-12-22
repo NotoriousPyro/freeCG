@@ -23,7 +23,7 @@ freeCG is in beta. Download [a release](https://github.com/NotoriousPyro/freeCG/
 {"mcpServers": {"freecg": {"command": "freecg", "args": ["mcp"]}}}
 ```
 
-Or install the [plugin](plugin/README.md) for Claude Code, Codex, Gemini CLI or Antigravity. It also works from a shell:
+Or install the [plugin](plugin/README.md) for Claude Code, Codex, Gemini CLI or Antigravity. [Connect your agent](docs/agents.md) has the settings for others and a prompt that lets the agent set itself up. freeCG also works from a shell:
 
 ```sh
 freecg index                 # build or update the index
@@ -76,6 +76,8 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 "Correct" is the share of a tool's links that the judge confirms. "Found" is the share of the judge's links between a project's functions, types and files that the tool has. freeCG leads on both in every language, and finds at least 90% in each. On the projects that we never tuned for, Ruby, C++ and Kotlin are just below that, at 88% to 90%.
 
 Some code picks what to call only while it runs, for example by a name from a file. No index can link that, so freeCG adds a short note to the answer instead of staying silent.
+
+Lean 4 is indexed as well, which the other two do not do. On projects that we had not looked at before, [99.2% of its links were correct and 88% were found](baseline/accuracy/README.md#lean).
 
 We fixed mistakes in freeCG on many of these projects, so other code can score lower. In TypeScript and C++ about 40% of freeCG's links are in code that the compiler did not build, and they are not scored. [Rule, limits and every project](baseline/accuracy/README.md).
 
@@ -170,7 +172,7 @@ Storage and graph traversal sit behind [one interface](rust/contracts), so a new
 
 ## What it does not do yet
 
-- **Other languages.** 41 languages are indexed. For VB.NET, most links to fields and constants are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository stays unlinked.
+- **Other languages.** 42 languages are indexed. For VB.NET, most links to fields and constants are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository stays unlinked.
 - **Very large repositories.** VS Code (21,743 files) takes 46 s and 3 GB of memory to index, and 2 GB of disk. An answer after an edit takes 2.5 s there, and 5.9 s for the first edit after a start. In a repository of 3,600 files it takes 0.3 s.
 
 [The progress tracker](PROGRESS.md) has the current state, including results that went against us.

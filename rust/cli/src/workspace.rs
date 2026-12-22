@@ -11,7 +11,7 @@ use crate::watch::Watch;
 use freecg_contracts::Error;
 use freecg_overlay::{
     catalog::{Catalog, Symbol},
-    checkout::{committed, config, Checkout, Extractor, RunTimeName},
+    checkout::{committed, config, Checkout, Extractor, RunTimeName, Snapshot},
 };
 use freecg_worktrees::{
     discover,
@@ -245,7 +245,7 @@ impl Workspace {
             Traversal::Csr => checkout.with_csr(false),
             Traversal::CsrWait => checkout.with_csr(true),
         };
-        let catalog = current(cache, &checkout, &git.checkout_root, cancel)?;
+        let catalog = current(cache, &checkout, &git.checkout_root, &project, cancel)?;
         let run_time = checkout.run_time_names(catalog.snapshot(), cancel);
         let run_time = run_time.map_or(0, |places| places.len());
         cache::summarize(cache, &git, &git.head, &catalog, run_time);
@@ -307,9 +307,15 @@ impl Workspace {
         match changed {
             Ok(snapshot) => {
                 self.catalog = match snapshot {
-                    Some(snapshot) => Catalog::new(snapshot, &self.root, cancel)
+                    Some(snapshot) => catalog(snapshot, &self.root, &self.project, cancel)
                         .map_err(|e| explain(&self.cache, "catalog", e))?,
-                    None => current(&self.cache, &self.checkout, &self.root, cancel)?,
+                    None => current(
+                        &self.cache,
+                        &self.checkout,
+                        &self.root,
+                        &self.project,
+                        cancel,
+                    )?,
                 };
                 self.summarize(cancel);
                 Ok(())
@@ -318,7 +324,13 @@ impl Workspace {
             Err(Error::WrongView) => {
                 if self.checkout.follow(cancel).unwrap_or(false) {
                     self.head = self.checkout.head().into();
-                    self.catalog = current(&self.cache, &self.checkout, &self.root, cancel)?;
+                    self.catalog = current(
+                        &self.cache,
+                        &self.checkout,
+                        &self.root,
+                        &self.project,
+                        cancel,
+                    )?;
                     self.summarize(cancel);
                     return Ok(());
                 }
@@ -400,11 +412,21 @@ fn family(language: &str) -> &str {
     }
 }
 
+fn catalog(
+    snapshot: Snapshot,
+    root: &Path,
+    project: &Project,
+    cancel: &AtomicBool,
+) -> freecg_contracts::Result<Catalog> {
+    Ok(Catalog::new(snapshot, root, cancel)?.with_aside(project.aside()?))
+}
+
 /// An editor can save a file during the scan. Try again before giving up.
 fn current(
     cache: &Path,
     checkout: &Checkout,
     root: &Path,
+    project: &Project,
     cancel: &AtomicBool,
 ) -> Result<Catalog, String> {
     let mut attempts = 0;
@@ -414,7 +436,7 @@ fn current(
             Err(Error::Conflict) if attempts < 4 => {}
             Err(e) => return Err(explain(cache, "sync", e)),
             Ok(snapshot) => {
-                return Catalog::new(snapshot, root, cancel)
+                return catalog(snapshot, root, project, cancel)
                     .map_err(|e| explain(cache, "catalog", e))
             }
         }

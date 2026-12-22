@@ -82,6 +82,11 @@ fn candidates(catalog: &Catalog, symbol: &str) -> Outcome<Vec<Symbol>> {
     Ok(rows.into_iter().map(|(n, _)| n).collect())
 }
 
+/// Files set aside come after generated ones, and those after all others.
+pub fn last(catalog: &Catalog, path: &str) -> (bool, bool) {
+    (catalog.aside().holds(path), generated(path))
+}
+
 /// Every definition of a name, for `node`. Empty when nothing matches.
 pub fn definitions(catalog: &Catalog, symbol: &str) -> Outcome<Vec<Symbol>> {
     let mut found = if qualified(symbol) {
@@ -96,7 +101,7 @@ pub fn definitions(catalog: &Catalog, symbol: &str) -> Outcome<Vec<Symbol>> {
         }
         exact
     };
-    found.sort_by_key(|n| generated(&n.file));
+    found.sort_by_key(|n| last(catalog, &n.file));
     Ok(found)
 }
 
@@ -127,7 +132,7 @@ pub fn all(catalog: &Catalog, symbol: &str) -> Outcome<(Vec<Symbol>, String)> {
     if rows.len() <= 1 {
         return Ok((rows, String::new()));
     }
-    rows.sort_by_key(|n| generated(&n.file));
+    rows.sort_by_key(|n| last(catalog, &n.file));
     let places: Vec<String> = rows
         .iter()
         .map(|n| format!("{} at {}:{}", n.kind, n.file, n.line))

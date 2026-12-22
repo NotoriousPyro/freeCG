@@ -400,6 +400,7 @@ mod java;
 mod kotlin;
 mod scala;
 pub(crate) use java::annotate as annotate_jvm;
+mod lean;
 mod lexical;
 mod nix;
 mod vbnet;
@@ -430,6 +431,7 @@ mod terraform;
 mod uses;
 pub(crate) use modules::annotate as annotate_manifest;
 use modules::Modules;
+pub(crate) use uses::Uses;
 mod script;
 pub use factories::annotate_factories;
 pub(crate) use go::annotate as annotate_go;
@@ -1379,6 +1381,9 @@ pub fn links(files: &Files) -> Links<'_> {
     };
     let copybooks = cobol::Copybooks::new(snapshot.of("cobol"));
     let nix = indexes.contains_key("nix").then(|| nix::Index::new(files));
+    let lean = indexes
+        .contains_key("lean")
+        .then(|| lean::Index::new(files));
     let terraform = terraform::Index::new(files);
     let ambient = methods::ambient(files);
 
@@ -1420,6 +1425,7 @@ pub fn links(files: &Files) -> Links<'_> {
                                     shapes, bindings, names, &modules, path, lang, site,
                                 )
                             }
+                            "lean" => lean.as_ref()?.resolve(path, site),
                             "nix" => nix.as_ref()?.resolve(files, path, site),
                             "erlang" => erlang::resolve(files, local, path, file, site),
                             "cfml" => {

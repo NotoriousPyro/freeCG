@@ -56,6 +56,51 @@ fn matches(rules: &Gitignore, path: &str) -> bool {
         || rules.matched(path, false).is_ignore()
 }
 
+/// Files that a project wants to see last, such as an old implementation.
+pub struct Aside(Gitignore);
+
+impl Default for Aside {
+    fn default() -> Self {
+        Self(Gitignore::empty())
+    }
+}
+
+impl Aside {
+    pub(super) fn new(patterns: &[String]) -> Result<Self> {
+        matcher(patterns.iter().map(String::as_str)).map(Self)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn holds(&self, path: &str) -> bool {
+        !self.is_empty() && matches(&self.0, path)
+    }
+
+    /// Whether a query names a path in here, so that it is meant.
+    pub fn named_in<'f>(&self, query: &str, files: impl Iterator<Item = &'f str> + Clone) -> bool {
+        if self.is_empty() {
+            return false;
+        }
+        let words = query.split(|c: char| c.is_whitespace() || "`'\"()[]<>,;?!".contains(c));
+        words.map(|w| w.trim_end_matches(['.', ':'])).any(|word| {
+            let path = word.replace('\\', "/");
+            let path = path.trim_start_matches("./");
+            if path.contains('/') {
+                let folder = path.trim_end_matches('/');
+                return self.holds(path) || self.0.matched(folder, true).is_ignore();
+            }
+            // A file name without its folder counts if only this code has it.
+            let tail = format!("/{path}");
+            let mut found = (files.clone())
+                .filter(|f| path.contains('.') && (*f == path || f.ends_with(&tail)))
+                .peekable();
+            found.peek().is_some() && found.all(|f| self.holds(f))
+        })
+    }
+}
+
 impl Scope {
     pub(super) fn new(gitignore: &[u8], project: &Project) -> Result<Self> {
         let mut defaults: Vec<_> = DIRECTORIES

@@ -45,6 +45,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 pub use project::{Project, FILES as PROJECT_FILES};
+pub use scope::Aside;
 use scope::{Scope, MAX_FILE_SIZE};
 
 /// Directory names excluded from the slice in any path component.
@@ -352,6 +353,7 @@ pub fn language(path: &str) -> Option<&'static str> {
         "vb" => Some("vbnet"),
         "sol" => Some("solidity"),
         "erl" | "hrl" | "escript" => Some("erlang"),
+        "lean" => Some("lean"),
         ext if ext.eq_ignore_ascii_case("app")
             || (ext.eq_ignore_ascii_case("src")
                 && Path::new(path)
@@ -731,6 +733,7 @@ mod tests {
             Some("deep/nested/mod.luau")
         );
         for (path, expected) in [
+            ("Main.lean", "lean"),
             ("main.erl", "erlang"),
             ("types.hrl", "erlang"),
             ("demo.escript", "erlang"),

@@ -1,0 +1,243 @@
+{
+ "note": "Commands and rule: README.md, section Lean. blind is the first result of a project that was not looked at before. Neither SpannerCG 0.1.19 nor CodeGraph 1.6.7 indexes .lean files.",
+ "projects": {
+  "batteries": {
+   "name": "Batteries",
+   "revision": "208461c",
+   "role": "tuned",
+   "files": 206,
+   "uses": 102371,
+   "links": {
+    "file": 373,
+    "type": 919,
+    "call": 6785,
+    "data": 1269
+   },
+   "correct": 99.96,
+   "found": 90.5,
+   "found_with_data": 84.76,
+   "confirmed": 7922,
+   "wrong": 3,
+   "unjudged": 1103
+  },
+  "aesop": {
+   "name": "Aesop",
+   "revision": "f87ccd5",
+   "role": "tuned",
+   "files": 132,
+   "uses": 44462,
+   "links": {
+    "file": 261,
+    "type": 1922,
+    "call": 3633,
+    "data": 2967
+   },
+   "correct": 100.0,
+   "found": 86.97,
+   "found_with_data": 69.77,
+   "confirmed": 6128,
+   "wrong": 0,
+   "unjudged": 1184
+  },
+  "importGraph": {
+   "name": "importGraph",
+   "revision": "f056aa7",
+   "role": "tuned",
+   "files": 42,
+   "uses": 13903,
+   "links": {
+    "call": 908,
+    "file": 81,
+    "type": 543,
+    "data": 714
+   },
+   "correct": 100.0,
+   "found": 75.91,
+   "found_with_data": 68.7,
+   "confirmed": 1543,
+   "wrong": 0,
+   "unjudged": 501
+  },
+  "plausible": {
+   "name": "Plausible",
+   "revision": "727982a",
+   "role": "tuned",
+   "files": 13,
+   "uses": 5914,
+   "links": {
+    "file": 20,
+    "data": 279,
+    "call": 283,
+    "type": 212
+   },
+   "correct": 99.86,
+   "found": 97.86,
+   "found_with_data": 91.94,
+   "confirmed": 730,
+   "wrong": 1,
+   "unjudged": 337
+  },
+  "mathlib-tune": {
+   "name": "Mathlib, 1 of 14 files",
+   "revision": "3b556f8",
+   "role": "tuned",
+   "files": 626,
+   "uses": 674725,
+   "links": {
+    "type": 24512,
+    "data": 14898,
+    "call": 98043,
+    "file": 1685
+   },
+   "correct": 99.58,
+   "found": 91.46,
+   "found_with_data": 89.4,
+   "confirmed": 124393,
+   "wrong": 524,
+   "unjudged": 1711319
+  },
+  "mathlib-held": {
+   "name": "Mathlib, 1 of 14 other files",
+   "revision": "3b556f8",
+   "role": "held out",
+   "files": 629,
+   "uses": 713720,
+   "links": {
+    "data": 15448,
+    "call": 107455,
+    "file": 1692,
+    "type": 25659
+   },
+   "correct": 99.34,
+   "found": 91.79,
+   "found_with_data": 89.66,
+   "confirmed": 134722,
+   "wrong": 898,
+   "unjudged": 1700616,
+   "blind": {
+    "correct": 99.31,
+    "found": 90.81,
+    "found_with_data": 88.33,
+    "confirmed": 132718,
+    "wrong": 921,
+    "unjudged": 1680613
+   }
+  },
+  "cslib": {
+   "name": "CSLib",
+   "revision": "b4c4db6",
+   "role": "held out",
+   "files": 354,
+   "uses": 215749,
+   "links": {
+    "file": 979,
+    "type": 6252,
+    "call": 16820,
+    "data": 5631
+   },
+   "correct": 99.77,
+   "found": 93.18,
+   "found_with_data": 88.35,
+   "confirmed": 26223,
+   "wrong": 61,
+   "unjudged": 3159,
+   "blind": {
+    "correct": 99.53,
+    "found": 92.17,
+    "found_with_data": 87.06,
+    "confirmed": 25840,
+    "wrong": 122,
+    "unjudged": 3155
+   }
+  },
+  "verso": {
+   "name": "Verso",
+   "revision": "6cf0abc",
+   "role": "held out",
+   "files": 693,
+   "uses": 351936,
+   "links": {
+    "file": 2301,
+    "call": 30482,
+    "data": 17263,
+    "type": 8288
+   },
+   "correct": 99.37,
+   "found": 86.17,
+   "found_with_data": 70.26,
+   "confirmed": 40983,
+   "wrong": 261,
+   "unjudged": 1089,
+   "blind": {
+    "correct": 98.87,
+    "found": 79.03,
+    "found_with_data": 64.63,
+    "confirmed": 37806,
+    "wrong": 433,
+    "unjudged": 865
+   }
+  },
+  "lean4lean": {
+   "name": "lean4lean",
+   "revision": "d0d21c1",
+   "role": "held out",
+   "files": 89,
+   "uses": 230187,
+   "links": {
+    "file": 156,
+    "call": 24234,
+    "type": 3651,
+    "data": 10399
+   },
+   "correct": 99.89,
+   "found": 68.44,
+   "found_with_data": 59.31,
+   "confirmed": 22797,
+   "wrong": 25,
+   "unjudged": 9529,
+   "blind": {
+    "correct": 99.16,
+    "found": 67.08,
+    "found_with_data": 57.45,
+    "confirmed": 22085,
+    "wrong": 186,
+    "unjudged": 9927
+   }
+  },
+  "core": {
+   "name": "Lean 4.38.0-rc2 itself",
+   "revision": "toolchain",
+   "role": "held out, second round",
+   "files": 2890,
+   "uses": 2852473,
+   "links": {
+    "file": 12901,
+    "call": 437646,
+    "type": 216442,
+    "data": 208314
+   },
+   "correct": 99.24,
+   "found": 88.39,
+   "found_with_data": 79.47,
+   "confirmed": 695576,
+   "wrong": 5323,
+   "unjudged": 2108,
+   "blind": {
+    "correct": 99.24,
+    "found": 88.31,
+    "found_with_data": 79.4,
+    "confirmed": 695010,
+    "wrong": 5351,
+    "unjudged": 2114
+   }
+  }
+ },
+ "tuned": {
+  "correct": 99.63,
+  "found": 91.07
+ },
+ "held": {
+  "correct": 99.29,
+  "found": 88.3
+ }
+}

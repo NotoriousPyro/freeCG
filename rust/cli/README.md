@@ -14,7 +14,7 @@ cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-cli
 
 ## Use it from an agent
 
-Add this server to your agent's MCP settings. freeCG never edits them for you.
+Add this server to your agent's MCP settings. freeCG never edits them for you. [Connect your agent](../../docs/agents.md) has the format for each one.
 
 ```json
 {"mcpServers": {"freecg": {"command": "freecg", "args": ["mcp"]}}}
@@ -60,13 +60,23 @@ Worktrees of one clone share the index of a commit. Each keeps its own changes p
 
 ## Project settings
 
-An optional `freecg.json` in the checkout root adjusts what is indexed:
+An optional `freecg.json` in the checkout root adjusts what is indexed and shown first:
 
 ```json
-{"extensions": {".tpl": "php"}, "exclude": ["static/"], "include": ["Tools/"]}
+{"extensions": {".tpl": "php"}, "exclude": ["static/"], "include": ["Tools/"], "aside": ["old/"]}
 ```
 
-`extensions` maps a file extension to a supported language. `exclude` drops files that Git tracks. `include` adds files that Git ignores. Patterns use `.gitignore` syntax. Built-in exclusions such as `node_modules` cannot be included. `freecg_status` reports entries it ignored.
+`extensions` maps a file extension to a supported language. `exclude` drops files that Git tracks. `include` adds files that Git ignores. Patterns use `.gitignore` syntax. `aside` names code that stays indexed but gives way to the rest, such as an old implementation or vendored code. Answers show it if the question names its path, or if nothing else fits. Callers and other links are complete either way, and a change to this setting needs no new index. Built-in exclusions such as `node_modules` cannot be included. `freecg_status` reports entries it ignored and settings it does not know.
+
+### A folder with several checkouts
+
+If the client's workspace folder is not in a Git checkout, its `freecg.json` can name the checkouts to use:
+
+```json
+{"checkouts": ["app", "services/api", "../shared-lib"]}
+```
+
+Paths are relative to that folder or absolute. The MCP server answers from the first one that exists. If there are several, each such answer says which one it used and names the others, and an agent can pass a name from the list as `projectPath`. One call always answers from one checkout. Without the setting, the error names the checkouts directly in the folder. Inside a Git checkout `checkouts` has no effect, so a cloned project cannot lead to other folders.
 
 ## Move from spannercg
 

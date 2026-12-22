@@ -27,7 +27,8 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 ### Current results
 
 - **Extraction** matched [218/218 pinned files](baseline/source-parity.json) natively. Restart parsed zero files.
-- **Coverage** includes 41 languages in the [inventory](rust/extraction/coverage/coverage.json). All 41 inventory samples ran natively. Across the full suite 206 matched natively and 15 matched through fallback.
+- **Coverage** includes 42 languages in the [inventory](rust/extraction/coverage/coverage.json). All inventory samples ran natively. Lean is not in the reference. Across the full suite 206 matched natively and 15 matched through fallback.
+- **Lean 4** has its own scanner, because its syntax is not fixed. On projects not looked at before, 99.2% of its links were correct and 88% were found, from 67% to 92% per project ([accuracy](baseline/accuracy/README.md#lean)). It is below the 90% of the other languages.
 - **Typed map cost** split [12 paired runs](baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
 - **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.
 - **Local verification** passed 340 workspace tests, 22 kernel tests and both SQLite fixture sets.
@@ -126,7 +127,7 @@ Checked on 2026-12-22 with the examples in [its open issues](https://github.com/
 - **Report.** `freecg report FILE` writes one offline page about a checkout. `freecg dashboard` serves a local page with an overview of all repositories, lists of branches and tags, and search. Checked in a browser and by `rust/cli/tests/dashboard.rs`. With `--server` it also browses the repositories of a team server, checked against the real server by `rust/sync/test.cjs`.
 - **Later, optional.** A language server, so that editors such as VS Code can ask freeCG for definitions and references.
 - **Remaining** work includes faster updates after an edit.
-- **Drills.** Clean install, upgrade, rollback, backup and restore, damaged and killed indexes pass on Windows and Linux with the published beta and a newer build. On Linux the same holds for a team server, with a schema upgrade under load, dump and restore, rollback of a bad publication and token revocation. [Results](baseline/drills/README.md), [upgrade guide](docs/upgrading.md), [team server guide](docs/team-server.md).
+- **Drills.** Clean install, upgrade, rollback, backup and restore, damaged and killed indexes pass on Windows and Linux, from the published 0.3.0-beta.1 to the published 0.3.0-beta.2 and back. On Linux the same holds for a team server, with a schema upgrade under load, dump and restore, rollback of a bad publication and token revocation. [Results](baseline/drills/README.md), [upgrade guide](docs/upgrading.md), [team server guide](docs/team-server.md).
 - **Found by the drills and fixed:** killed builds left files behind, one failed connection ended the server, errors about a damaged cache gave no remedy, old generations could not be deleted, the server logged nothing and the release archive had no SQL files.
 - **Not tested:** upgrades on macOS, Windows as a team server host, a tunnel, two servers on one database.
 

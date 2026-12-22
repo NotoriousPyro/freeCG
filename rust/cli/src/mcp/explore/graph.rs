@@ -120,6 +120,8 @@ type Links = RefCell<HashMap<String, Rc<[Link]>>>;
 pub struct Graph<'a> {
     pub catalog: &'a Catalog,
     pub cancel: &'a AtomicBool,
+    /// Whether files set aside make room for others.
+    apart: bool,
     read: Read<'a>,
     nodes: RefCell<HashMap<String, Node>>,
     incoming: Links,
@@ -140,10 +142,11 @@ pub fn inherits(e: &Edge) -> bool {
 }
 
 impl<'a> Graph<'a> {
-    pub fn new(catalog: &'a Catalog, read: Read<'a>, cancel: &'a AtomicBool) -> Self {
+    pub fn new(catalog: &'a Catalog, read: Read<'a>, query: &str, cancel: &'a AtomicBool) -> Self {
         Self {
             catalog,
             cancel,
+            apart: !catalog.aside().is_empty() && !catalog.asks_for_aside(query),
             read,
             nodes: Default::default(),
             incoming: Default::default(),
@@ -162,6 +165,18 @@ impl<'a> Graph<'a> {
         Ok(())
     }
 
+    /// Whether a file is shown only if nothing else answers the query.
+    pub fn last(&self, file: &str) -> bool {
+        self.apart && self.catalog.aside().holds(file)
+    }
+
+    /// Drop symbols set aside if others remain.
+    fn prefer(&self, rows: &mut Vec<Symbol>) {
+        if self.apart && rows.iter().any(|n| !self.last(&n.file)) {
+            rows.retain(|n| !self.last(&n.file));
+        }
+    }
+
     /// Share one copy of a node that a catalog query returned.
     pub fn adopt(&self, n: Symbol) -> Node {
         let mut nodes = self.nodes.borrow_mut();
@@ -175,7 +190,8 @@ impl<'a> Graph<'a> {
 
     pub fn named(&self, name: &str) -> Outcome<Vec<Node>> {
         self.check()?;
-        let rows = self.catalog.named(name)?;
+        let mut rows = self.catalog.named(name)?;
+        self.prefer(&mut rows);
         Ok(rows.into_iter().map(|n| self.adopt(n)).collect())
     }
 
@@ -186,7 +202,13 @@ impl<'a> Graph<'a> {
             kinds: kinds.iter().map(|k| k.to_string()).collect(),
             languages: vec![],
         };
-        let rows = self.catalog.search(query, limit, &filter)?;
+        // Leave room for what is set aside.
+        let most = if self.apart { limit * 4 } else { limit };
+        let mut rows = self.catalog.search(query, most, &filter)?;
+        if self.apart && rows.iter().any(|(n, _)| !self.last(&n.file)) {
+            rows.retain(|(n, _)| !self.last(&n.file));
+        }
+        rows.truncate(limit);
         Ok(rows.into_iter().map(|(n, s)| (self.adopt(n), s)).collect())
     }
 
@@ -196,7 +218,8 @@ impl<'a> Graph<'a> {
         if let Some(found) = self.symbols.borrow().get(symbol) {
             return Ok(found.clone());
         }
-        let (rows, _) = symbols::all(self.catalog, symbol)?;
+        let (mut rows, _) = symbols::all(self.catalog, symbol)?;
+        self.prefer(&mut rows);
         let rows: Rc<[Node]> = rows.into_iter().map(|n| self.adopt(n)).collect();
         self.symbols
             .borrow_mut()

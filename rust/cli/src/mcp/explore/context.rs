@@ -218,7 +218,8 @@ fn boost_core(g: &Graph, hits: &mut [Hit]) -> Outcome<()> {
         r"|(tests?|spec)\.cs$|tests?\.swift$|_test\.dart$"
     ));
     let mut files = (g.catalog.busiest(g.cancel)?.iter())
-        .filter(|(f, _)| !low.is_match(&f.to_lowercase()) && !super::super::symbols::generated(f));
+        .filter(|(f, _)| !low.is_match(&f.to_lowercase()) && !super::super::symbols::generated(f))
+        .filter(|(f, _)| !g.last(f));
     let Some((file, count)) = files.next().filter(|f| f.1 >= 20) else {
         return Ok(());
     };
@@ -302,7 +303,7 @@ fn inside_names(g: &Graph, query: &str, symbols: &[String], hits: &mut Vec<Hit>)
     }
     let found: Vec<Infix> = (g.catalog).infixes(&titles, &[&TYPES, &CALLABLES], 200, g.cancel)?;
     let mut seen: HashSet<String> = hits.iter().map(|(n, _)| n.id.clone()).collect();
-    let skip = |file: &str| !tests && is_test_file(file);
+    let skip = |file: &str| (!tests && is_test_file(file)) || g.last(file);
 
     // First a word that starts at a capital inside the name.
     let mut camel: Vec<(Hit, usize)> = Vec::new();
@@ -393,6 +394,11 @@ fn entries(g: &Graph, query: &str, topic: Option<&Topic>) -> Outcome<Vec<Node>> 
             if is_test_file(&n.file) {
                 *score *= 0.3;
             }
+        }
+    }
+    for (n, score) in &mut hits {
+        if g.last(&n.file) {
+            *score *= 0.3;
         }
     }
     boost_core(g, &mut hits)?;

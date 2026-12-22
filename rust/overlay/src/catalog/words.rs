@@ -410,6 +410,7 @@ impl Catalog {
             words.push((stem.clone(), rarity));
         }
         let tests = rank::words_about_tests(query);
+        let aside = self.asks_for_aside(query);
         let folders = folders(query, self.files.iter().map(|f| f.path.as_str()));
         let mut files: Vec<(String, f64)> = sums
             .into_iter()
@@ -418,6 +419,9 @@ impl Catalog {
                     score *= LONE;
                 }
                 if !tests && rank::is_test_file(path) {
+                    score *= TEST;
+                }
+                if !aside && self.aside.holds(path) {
                     score *= TEST;
                 }
                 score *= nearness(path, &folders);

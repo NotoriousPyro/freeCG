@@ -123,7 +123,7 @@ pub fn named_in(query: &str) -> impl Iterator<Item = &str> {
 
 pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
     let query = text::normalize(string(args, "query")?);
-    let g = &Graph::new(catalog, read, cancel);
+    let g = &Graph::new(catalog, read, &query, cancel);
     let indexed = catalog.files().len();
     let budget = &Budget::new(indexed);
     let asked = args["maxFiles"].as_f64().filter(|n| *n != 0.0);

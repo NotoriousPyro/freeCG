@@ -356,3 +356,126 @@ fn explore_shows_exact_lines_and_names_the_gaps() {
     drop(mcp);
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn files_set_aside_give_way_to_the_rest() {
+    let root = std::env::temp_dir().join(format!("freecg-aside-{}", std::process::id()));
+    let (repo, cache) = (root.join("main"), root.join("cache"));
+    fs::create_dir_all(repo.join("new")).unwrap();
+    fs::create_dir(repo.join("old")).unwrap();
+    fs::create_dir(&cache).unwrap();
+    assert!(git(&repo, &cache, &["init", "-q", "-b", "main"]));
+    fs::write(
+        repo.join("new/parcel.rs"),
+        "pub fn weigh_parcel(x: u32) -> u32 {\n    x + 1\n}\n\npub fn openStore() -> u32 {\n    weigh_parcel(2)\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        repo.join("old/parcel.ts"),
+        "export function weighParcel(x: number) {\n  return x + 1;\n}\n\nexport function openStore() {\n  return weighParcel(2);\n}\n\nexport function onlyOld() {\n  return openStore();\n}\n",
+    )
+    .unwrap();
+    let mut mcp = Client::start(&repo, &cache, "direct");
+    mcp.request("initialize", json!({"capabilities": {}}));
+    let mut ask = |tool: &str, query: &str| mcp.ok(tool, json!({ "query": query }));
+
+    let question = "how is a parcel weighed";
+    assert!(ask("explore", question).contains("old/parcel.ts"));
+    assert!(ask("explore", "openStore").contains("old/parcel.ts"));
+
+    // The running server applies the setting to its next answer.
+    fs::write(repo.join("freecg.json"), r#"{"aside": ["old/"]}"#).unwrap();
+    for query in [question, "openStore"] {
+        let answer = ask("explore", query);
+        assert!(answer.contains("new/parcel.rs"), "{answer}");
+        assert!(!answer.contains("old/parcel.ts"), "{answer}");
+    }
+    // What exists only there, or is asked for by path, is still found.
+    for query in ["onlyOld", "openStore old/parcel.ts", "openStore in old/"] {
+        let answer = ask("explore", query);
+        assert!(answer.contains("old/parcel.ts"), "{query}: {answer}");
+    }
+    let found = ask("search", "openStore");
+    let at = |file: &str| {
+        found
+            .find(file)
+            .unwrap_or_else(|| panic!("{file}: {found}"))
+    };
+    assert!(at("new/parcel.rs") < at("old/parcel.ts"), "{found}");
+    drop(mcp.input.take());
+    mcp.child.wait().unwrap();
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_plain_folder_names_its_checkouts() {
+    let root = std::env::temp_dir().join(format!("freecg-folder-{}", std::process::id()));
+    let (work, cache) = (root.join("work"), root.join("cache"));
+    fs::create_dir_all(&cache).unwrap();
+    for (path, name) in [
+        ("work/app", "inApp"),
+        ("work/deep/api", "inApi"),
+        ("lib", "inLib"),
+    ] {
+        let repo = root.join(path);
+        fs::create_dir_all(&repo).unwrap();
+        assert!(git(&repo, &cache, &["init", "-q", "-b", "main"]));
+        fs::write(
+            repo.join("a.ts"),
+            format!("export function {name}() {{}}\n"),
+        )
+        .unwrap();
+    }
+    let mut mcp = Client::start(&work, &cache, "direct");
+    mcp.request("initialize", json!({"capabilities": {}}));
+    let search = |name: &str| json!({ "query": name });
+    let at = |name: &str, path: &str| json!({ "query": name, "projectPath": path });
+
+    // Nothing is chosen silently.
+    let (text, error) = mcp.call("search", search("inApp"));
+    assert!(error && text.contains("to pass as projectPath: "), "{text}");
+    assert!(text.contains("app") && !text.contains("deep"), "{text}");
+    let (text, error) = mcp.call("search", at("inApp", "app"));
+    assert!(error && text.contains("must be absolute"), "{text}");
+
+    let config = |text: &str| fs::write(work.join("freecg.json"), text).unwrap();
+    config(r#"{"checkouts": ["app"]}"#);
+    let text = mcp.ok("search", search("inApp"));
+    assert!(
+        text.contains("a.ts") && !text.contains("Checkout: "),
+        "{text}"
+    );
+
+    config(r#"{"checkouts": ["gone", "app", "deep/api/", "../lib"]}"#);
+    let text = mcp.ok("search", search("inApp"));
+    let note = "Checkout: app. Others, to pass as projectPath: deep/api/, ../lib. No Git checkout at: gone.\n";
+    assert!(text.starts_with(note) && text.contains("a.ts"), "{text}");
+    for (name, path) in [("inApi", "deep/api"), ("inLib", "../lib")] {
+        let text = mcp.ok("search", at(name, path));
+        assert!(
+            text.contains("a.ts") && !text.contains("Checkout: "),
+            "{text}"
+        );
+    }
+    let (text, error) = mcp.call("search", at("inApp", "other"));
+    assert!(error && text.contains("one of the checkouts"), "{text}");
+    config(r#"{"checkout": "app"}"#);
+    let (text, error) = mcp.call("search", search("inApp"));
+    assert!(error && text.contains("has no list `checkouts`"), "{text}");
+    config("{\"checkouts\": \"app\"}");
+    let (text, error) = mcp.call("search", search("inApp"));
+    assert!(error && text.contains("must be a list"), "{text}");
+
+    // A checkout cannot lead elsewhere.
+    fs::write(
+        work.join("app/freecg.json"),
+        r#"{"checkouts": ["../../lib"]}"#,
+    )
+    .unwrap();
+    let app = work.join("app");
+    let text = mcp.ok("search", at("inLib", app.to_str().unwrap()));
+    assert!(!text.contains("a.ts"), "{text}");
+    drop(mcp.input.take());
+    mcp.child.wait().unwrap();
+    fs::remove_dir_all(root).unwrap();
+}

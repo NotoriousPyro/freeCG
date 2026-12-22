@@ -12,8 +12,10 @@ process.env.SPANNERCG_KERNEL='0';
 const {LANGUAGES}=require('../dist/types');
 const {initGrammars,loadGrammarsForLanguages,getParser}=require('../dist/extraction/grammars');
 const {extractFromSource}=require('../dist/extraction/tree-sitter');
-const coverage=require('../rust/extraction/coverage/coverage.json');
-assert.ok(coverage.every(c=>c.native===true),"every language inventory sample must run natively");
+const inventory=require('../rust/extraction/coverage/coverage.json');
+assert.ok(inventory.every(c=>c.native===true),"every language inventory sample must run natively");
+// Languages that only the workspace has.
+const coverage=inventory.filter(c=>c.reference!==false);
 const cases=coverage.map(c=>({...c,path:'sample'+(c.extension??'.cfm')}));
 assert.deepEqual(coverage.map(c=>c.language).sort(),LANGUAGES.filter(l=>l!=='unknown').sort());
 for (const folder of ['initial','edits']){
