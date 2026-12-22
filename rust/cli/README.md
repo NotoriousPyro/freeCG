@@ -68,6 +68,10 @@ An optional `freecg.json` in the checkout root adjusts what is indexed and shown
 
 `extensions` maps a file extension to a supported language. `exclude` drops files that Git tracks. `include` adds files that Git ignores. Patterns use `.gitignore` syntax. `aside` names code that stays indexed but gives way to the rest, such as an old implementation or vendored code. Answers show it if the question names its path, or if nothing else fits. Callers and other links are complete either way, and a change to this setting needs no new index. Built-in exclusions such as `node_modules` cannot be included. `freecg_status` reports entries it ignored and settings it does not know.
 
+### Settings of your own
+
+To keep settings out of the repository, put them in `.git/info/freecg.json` of the clone. Git never commits files there. This file is used instead of `freecg.json`, not in addition, and applies to all worktrees of the clone.
+
 ### A folder with several checkouts
 
 If the client's workspace folder is not in a Git checkout, its `freecg.json` can name the checkouts to use:

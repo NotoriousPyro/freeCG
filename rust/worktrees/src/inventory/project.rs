@@ -10,9 +10,16 @@
 //! a bad file or entry is reported and skipped. It never stops indexing.
 use super::{language, Aside};
 use serde_json::{json, Map, Value};
-use std::{collections::BTreeMap, fs, path::Path};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+};
 
 pub const FILES: [&str; 2] = ["freecg.json", "spannercg.json"];
+/// One person's settings for a clone, used instead of the files above. Git
+/// never commits what is in this directory, and all worktrees share it.
+const PRIVATE: &str = ".git/info/freecg.json";
 const MAX_SIZE: u64 = 1024 * 1024;
 const KEYS: [&str; 5] = [
     "extensions",
@@ -98,6 +105,10 @@ fn patterns(value: &Value, key: &str, warnings: &mut Vec<String>) -> Vec<String>
     }
 }
 
+fn private(common_dir: &Path) -> PathBuf {
+    common_dir.join("info").join(FILES[0])
+}
+
 /// Settings that have no effect here, such as a misspelled name.
 fn unknown(value: &Value) -> Vec<String> {
     let Some(settings) = value.as_object() else {
@@ -120,16 +131,21 @@ fn unknown(value: &Value) -> Vec<String> {
 
 impl Project {
     pub fn load(root: &Path) -> Self {
-        for name in FILES {
-            let path = root.join(name);
+        let private = crate::common_dir(root).map(|dir| (PRIVATE, private(&dir)));
+        let shared = FILES.map(|name| (name, root.join(name)));
+        Self::first(private.into_iter().chain(shared)).unwrap_or_default()
+    }
+
+    fn first(places: impl Iterator<Item = (&'static str, PathBuf)>) -> Option<Self> {
+        for (name, path) in places {
             // A link could lead outside the checkout.
             match fs::symlink_metadata(&path) {
                 Ok(meta) if meta.is_file() && meta.len() <= MAX_SIZE => {}
                 Ok(_) => {
-                    return Self {
+                    return Some(Self {
                         warnings: vec![format!("{name}: not a regular file of at most 1 MB")],
                         ..Self::default()
-                    }
+                    })
                 }
                 Err(_) => continue,
             }
@@ -144,13 +160,17 @@ impl Project {
                 *warning = format!("{name}: {warning}");
             }
             project.source = Some(name);
-            return project;
+            return Some(project);
         }
-        Self::default()
+        None
     }
 
-    /// The settings committed at the identity's commit.
+    /// The settings committed at the identity's commit, or the private ones.
     pub fn committed(git: &crate::GitIdentity) -> freecg_contracts::Result<Self> {
+        let place = (PRIVATE, private(&git.common_dir));
+        if let Some(project) = Self::first(std::iter::once(place)) {
+            return Ok(project);
+        }
         for name in FILES {
             let Some(raw) = crate::refs::blob(git, name)? else {
                 continue;
@@ -175,7 +195,7 @@ impl Project {
     fn read(name: &str, value: &Value) -> Self {
         let mut project = Self::parse(value);
         // The reference's file has settings that do not concern freeCG.
-        if name == FILES[0] {
+        if name != FILES[1] {
             project.warnings.extend(unknown(value));
         }
         project
