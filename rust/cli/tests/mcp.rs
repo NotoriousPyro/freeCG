@@ -22,13 +22,14 @@ struct Client {
 }
 
 impl Client {
-    fn start(repo: &Path, cache: &Path) -> Self {
+    fn start(repo: &Path, cache: &Path, traversal: &str) -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_freecg"))
             .arg("mcp")
             .arg("--repo")
             .arg(repo)
             .arg("--cache")
             .arg(cache)
+            .args(["--traversal", traversal])
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("HOME", cache)
             .stdin(Stdio::piped())
@@ -96,7 +97,16 @@ fn git(repo: &Path, cache: &Path, args: &[&str]) -> bool {
 
 #[test]
 fn serves_a_changing_checkout() {
-    let root = std::env::temp_dir().join(format!("freecg-mcp-{}", std::process::id()));
+    changing_checkout("direct");
+}
+
+#[test]
+fn serves_a_changing_checkout_from_a_snapshot() {
+    changing_checkout("csr-wait");
+}
+
+fn changing_checkout(traversal: &str) {
+    let root = std::env::temp_dir().join(format!("freecg-mcp-{}-{traversal}", std::process::id()));
     let (repo, linked, cache) = (root.join("main"), root.join("linked"), root.join("cache"));
     fs::create_dir_all(&repo).unwrap();
     fs::create_dir(&cache).unwrap();
@@ -112,7 +122,7 @@ fn serves_a_changing_checkout() {
     run(&["commit", "-qm", "one"]);
     run(&["worktree", "add", "-qb", "topic", "../linked"]);
 
-    let mut mcp = Client::start(&repo, &cache);
+    let mut mcp = Client::start(&repo, &cache, traversal);
     let hello = mcp.request("initialize", json!({"capabilities": {}}));
     assert_eq!(hello["result"]["serverInfo"]["name"], "freecg");
     mcp.send(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
@@ -201,6 +211,15 @@ fn serves_a_changing_checkout() {
     assert!(mcp
         .ok("node", json!({"symbol":"sum","includeCode":true}))
         .contains("x+4"));
+    mcp.ok("callers", json!({"symbol":"sum"}));
+    let status = mcp.ok("status", json!({}));
+    if traversal == "direct" {
+        assert!(!status.contains("Traversal"), "{status}");
+    } else {
+        assert!(status.contains("csr, snapshot built in"), "{status}");
+        assert!(status.contains(" 0 from SQLite"), "{status}");
+        assert!(!status.contains("; 0 reads"), "{status}");
+    }
 
     drop(mcp.input.take());
     assert!(mcp.child.wait().unwrap().success());

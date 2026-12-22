@@ -9,6 +9,7 @@ path = "src/lib.rs"
 
 [dependencies]
 freecg-contracts = { path = "../contracts" }
+freecg-csr = { path = "../csr" }
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 regex = "1"

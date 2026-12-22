@@ -13,7 +13,7 @@ mod files;
 mod symbols;
 mod tools;
 
-use crate::workspace::Workspace;
+use crate::workspace::{Traversal, Workspace};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -49,7 +49,7 @@ fn fail(id: &Value, code: i32, message: &str) -> bool {
 }
 
 /// Serve until the client closes standard input.
-pub fn serve(cache: PathBuf, repo: Option<PathBuf>) -> Result<(), String> {
+pub fn serve(cache: PathBuf, repo: Option<PathBuf>, traversal: Traversal) -> Result<(), String> {
     let running = Running::default();
     let (requests, queue) = channel();
     let (roots, answers) = channel();
@@ -58,7 +58,7 @@ pub fn serve(cache: PathBuf, repo: Option<PathBuf>) -> Result<(), String> {
         // Extraction runs on its own large stacks. Resolution runs here.
         thread::Builder::new()
             .stack_size(64 * 1024 * 1024)
-            .spawn(move || Server::new(cache, repo, running, answers).run(queue))
+            .spawn(move || Server::new(cache, repo, traversal, running, answers).run(queue))
             .map_err(|e| e.to_string())?
     };
     let mut input = io::stdin().lock();
@@ -127,6 +127,7 @@ pub fn serve(cache: PathBuf, repo: Option<PathBuf>) -> Result<(), String> {
 struct Server {
     cache: PathBuf,
     repo: Option<PathBuf>,
+    traversal: Traversal,
     client_roots: bool,
     running: Running,
     answers: Receiver<Value>,
@@ -138,12 +139,14 @@ impl Server {
     fn new(
         cache: PathBuf,
         repo: Option<PathBuf>,
+        traversal: Traversal,
         running: Running,
         answers: Receiver<Value>,
     ) -> Self {
         Self {
             cache,
             repo,
+            traversal,
             client_roots: false,
             running,
             answers,
@@ -260,7 +263,7 @@ impl Server {
             entry.1.refresh(false, cancel)?;
             self.open.push(entry);
         } else {
-            let workspace = Workspace::open(&self.cache, &root, cancel)?;
+            let workspace = Workspace::open(&self.cache, &root, self.traversal, cancel)?;
             if self.open.len() == MAX_OPEN {
                 self.open.remove(0);
             }

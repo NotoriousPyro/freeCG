@@ -328,6 +328,7 @@ name = "freecg-overlay"
 version = "0.1.0"
 dependencies = [
  "freecg-contracts",
+ "freecg-csr",
  "freecg-extraction",
  "freecg-sqlite",
  "freecg-worktrees",

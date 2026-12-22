@@ -87,6 +87,7 @@ impl Catalog {
             degraded: Default::default(),
             files: Default::default(),
             base: Arc::new(SqliteReader::open(database, view)?),
+            csr: None,
             overlay: None,
         };
         Self::new(snapshot, root, &AtomicBool::new(false))

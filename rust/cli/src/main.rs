@@ -28,10 +28,10 @@ use std::{
     str::FromStr,
     sync::atomic::AtomicBool,
 };
-use workspace::Workspace;
+use workspace::{Traversal, Workspace};
 
 const USAGE: &str = "Experimental native CLI
-freecg mcp [--cache DIR] [--repo DIR]
+freecg mcp [--cache DIR] [--repo DIR] [--traversal direct|csr|csr-wait]
 freecg index|status [--cache DIR] [--repo DIR]
 freecg migrate [--write] [--repo DIR]
 freecg list --port PORT
@@ -42,7 +42,8 @@ SOURCE is one of
   [--cache DIR] [--repo DIR]                    local checkout
   --port PORT --repository NAME --generation N  running server, search limit 50
   --cache DIR --repository NAME [--repo DIR]    fetched graph, offline
-mcp serves an agent over standard input and output.
+mcp serves an agent over standard input and output. Its --traversal option is
+experimental: csr reads edges from a snapshot in memory, csr-wait builds it first.
 migrate shows how to move a checkout from spannercg. --write creates freecg.json.
 Local commands index current changes. Without --cache they use the per-user cache directory.
 A cache directory must be private, exist already and lie outside the checkout.
@@ -57,6 +58,7 @@ struct Options {
     port: Option<u16>,
     generation: Option<u64>,
     limit: Option<usize>,
+    traversal: Option<Traversal>,
 }
 
 /// Errors never quote an argument, since it may be a misplaced token.
@@ -83,6 +85,7 @@ fn options(mut args: impl Iterator<Item = OsString>) -> Result<Options, String> 
             Some("--port") => set(&mut o.port, parse(&v).filter(|n| *n > 0))?,
             Some("--generation") => set(&mut o.generation, parse(&v))?,
             Some("--limit") => set(&mut o.limit, parse(&v).filter(|n| (1..=1000).contains(n)))?,
+            Some("--traversal") => set(&mut o.traversal, parse(&v))?,
             _ => return Err(USAGE.into()),
         }
     }
@@ -114,7 +117,12 @@ fn local(
     limit: usize,
 ) -> Result<Value, String> {
     let cancel = AtomicBool::new(false);
-    let work = Workspace::open(&cache, &repo.unwrap_or_else(|| ".".into()), &cancel)?;
+    let work = Workspace::open(
+        &cache,
+        &repo.unwrap_or_else(|| ".".into()),
+        Traversal::Direct,
+        &cancel,
+    )?;
     let snap = work.catalog.snapshot();
     if matches!(command, "index" | "status") {
         return Ok(
@@ -195,6 +203,7 @@ fn run() -> Result<Value, String> {
                 port: None,
                 generation: None,
                 limit: None,
+                traversal: None,
             } => migrate::run(&repo.unwrap_or_else(|| ".".into()), write),
             _ => Err(USAGE.into()),
         };
@@ -216,14 +225,18 @@ fn run() -> Result<Value, String> {
         port,
         generation,
         limit,
+        traversal,
     } = options(args)?;
+    if traversal.is_some() && command != "mcp" {
+        return Err(USAGE.into());
+    }
     if limit.is_some() && (argument.is_none() || command == "node") {
         return Err(USAGE.into());
     }
     let limit = limit.unwrap_or(20);
     match (command, argument, cache, repo, repository, port, generation) {
         ("mcp", None, cache, repo, None, None, None) => {
-            mcp::serve(own(cache)?, repo)?;
+            mcp::serve(own(cache)?, repo, traversal.unwrap_or_default())?;
             Ok(Value::Null)
         }
         ("index" | "status", None, cache, repo, None, None, None) => {
