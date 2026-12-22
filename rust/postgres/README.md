@@ -9,8 +9,8 @@ node rust/postgres/test.cjs
 
 The runner creates a disposable PostgreSQL 17.12 cluster, with a random
 password and port on IPv4 loopback. It runs the schema tests on version 001,
-applies 002 and imports the checked-in normalized exports for both
-fixtures. The importer supplies zero for omitted volatile timestamps.
+applies 002 to 004 and imports the checked-in normalized exports for both
+fixtures as full copies. Migration 005 must then keep every generation. The importer supplies zero for omitted volatile timestamps.
 The SQL assertions cover scope, foreign keys, duplicate sites, state
 transitions and rollback. The Node driver is a test fixture only. Use
 the schema's publication functions with a trusted writer. Access controls
@@ -61,8 +61,8 @@ The comparison covers IDs and order, not equality of native text scores.
 ## Incremental publication and recovery
 
 Apply schema/002_publication_receipts.sql and then
-schema/003_generation_indexes.sql and schema/004_delete_generations.sql once
-after migration 001. Use
+schema/003_generation_indexes.sql, schema/004_delete_generations.sql and
+schema/005_changed_rows.sql once after migration 001. Use
 publish_incremental from the first publication of a repository. The writer
 requires a complete resolved SQLite v10 input, a repository ID, an expected
 revision (zero for a new repository), a fresh higher revision and an extractor
@@ -70,9 +70,12 @@ version. A legacy full import has no receipt and cannot be resumed by guessing
 the previous state. Keep using the full importer for that repository until a
 verified migration is available.
 
-The transaction locks the publication pointer, checks the visible receipt,
-copies unchanged node and edge rows inside PostgreSQL and uploads other rows
-from the pinned input. Fingerprints cover content, extractor version and SCIP.
+A row carries the first generation that has it (`since`) and the first that no
+longer does (`until`). The transaction locks the publication pointer, checks
+the visible receipt and compares the files whose hash differs from the newest
+generation. It closes the rows that went away and uploads the new ones. Equal
+links are counted, so duplicates survive. The newest generation can be one that
+was rolled back. Rows that it ended then come back as new rows. Fingerprints cover content, extractor version and SCIP.
 Per-file checks also cover actual graph rows, including unresolved references.
 Receipt and publication commit together. If a connection drops, retry with
 the original backup and identical parameters. A fresh rebuild can change
@@ -86,12 +89,21 @@ their pinned data. Keep the old backup and receipt available for retries.
 
 The Windows integration test injected a failure at the pointer update and
 verified that neither staged rows nor a receipt survived. After retry, the
-writer reused 5,158 of 5,167 nodes and 15,107 of 15,116 edges. It identified
+writer reused 5,161 of 5,167 nodes and 15,110 of 15,116 edges. It identified
 three changed paths, two deletions and one unchanged caller for resolution.
 The graph matched both edited and independently rebuilt SQLite databases
 after an immediate PostgreSQL restart. A one-edge mutation with identical
 source fingerprints was rejected as a conflicting replay.
 
-This reduces rows sent from the writer. It still scans the resolved index,
-copies unchanged rows into a new generation and refreshes all six auxiliary
-tables. No publication speedup or disk savings have been demonstrated.
+The writer still reads the whole resolved index, and the open rows of the three
+tables without a file column. It writes only what changed.
+
+## Random generations
+
+`check --generations` makes random edits, publications, repeated jobs,
+rollbacks, deletions and prunes in three repositories of one database. It
+publishes every graph a second time as the only generation of a repository of
+its own. After each step all kept generations must equal those full copies in
+every table and in every answer of the reader, with readers that were pinned
+before and that keep asking during a publication. test.cjs runs it with --rust.
+FREECG_SEED and FREECG_STEPS repeat a run or make it longer.

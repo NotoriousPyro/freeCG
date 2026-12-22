@@ -87,36 +87,49 @@ Then send the same facts as one line on standard input:
 echo '{"token":"<publisher token>","repository":"shop","commit":"<full commit>","expected":0,"generation":1}' | freecg-ingest
 ```
 
-- `expected` is the visible generation, 0 for a new repository. `generation` is a higher number that was never used.
+- `expected` is the visible generation, 0 for a new repository. `generation` is higher than every number used before for this repository, also after a rollback.
 - Update the file for every publication. HEAD of the checkout must be that commit.
 - Sending the same job again is safe. The answer then says `"replay":true`.
-- `publish: Conflict` means that `expected` is not the visible generation, or that the number was used before.
+- `publish: Conflict` means that `expected` is not the visible generation, or that this number or a higher one was used before.
+- `publish: Unsupported` means that the database lacks migration 5. See [Upgrade](#upgrade).
+- A publication stores only the rows that differ from the newest generation in the database.
 - Clients keep getting answers while a publication runs.
 - Use a publisher token of its own.
 
 ## Sizing
 
-One trial run, with PostgreSQL, server and publisher held together to 2 CPUs and 4 GB. The repository was this one: 1,256 files, 22,825 symbols, 79,315 links.
+One trial run, with PostgreSQL, server and publisher held together to 2 CPUs and 4 GB. The repository was this one: 1,282 files, 23,226 symbols, 95,210 links.
 
 | Clients | Answers per second | Median | 95th percentile | Errors |
 | --- | ---: | ---: | ---: | ---: |
-| 1 | 286 | 2.0 ms | 12.2 ms | 0 |
-| 4 | 1,105 | 1.4 ms | 17.1 ms | 0 |
-| 8 | 1,074 | 3.2 ms | 33.6 ms | 0 |
-| 4, during a publication | 648 | 1.8 ms | 23.2 ms | 0 |
+| 1 | 348 | 1.8 ms | 10.3 ms | 0 |
+| 4 | 1,146 | 1.4 ms | 16.3 ms | 0 |
+| 8 | 1,138 | 3.3 ms | 32.5 ms | 0 |
+| 12 | 1,156 | 3.1 ms | 32.1 ms | 0 |
+| 4, during a publication | 905 | 1.6 ms | 20.0 ms | 4, one for each client when the generation changed |
 
 - Both CPUs were busy from four clients on. Searches are the slowest requests.
-- Memory peaked at 1.7 GB with file cache. The server process itself used 152 MB.
-- The first publication took 12 seconds. One with a single new file took 21 seconds beside four busy clients.
+- Memory peaked at 662 MB with file cache. The server process itself used 172 MB.
+- The first publication took 6.4 seconds. One with a single new file took 5.3 seconds beside four busy clients.
 - The machine had other work, so treat these as trial numbers.
 
 Limits to plan for:
 
-- The server takes eight connections at a time, 256 requests each, and closes any others. `freecg` opens a new connection for each request.
-- A client that is turned away must try again. In one of our runs this also hit 1 of 10,122 requests with exactly eight clients.
+- The server takes eight connections at a time, 256 requests each. Up to 32 more wait for their turn, at most three seconds each. It closes any others.
+- A client that is turned away must try again. `freecg` opens a new connection for each request, so its turns are short.
 - Keep the connection limit of `freecg_reader` at eight per running server.
-- A graph over 64 MB cannot be fetched. This one was 31 MB, or 42 MB on the wire.
-- Every generation is a full copy. Here the first took about 100 MB of disk and the second 91 MB more. [Delete old ones](#delete-old-generations).
+- A graph over 64 MB cannot be fetched. This one was 35 MB.
+
+What a publication costs, measured with PostgreSQL 17 on a workstation with 24 CPUs. TypeORM is a repository of 3,620 files. Written means log and table files together. The time includes reading the changed files.
+
+| TypeORM | Time | In the transaction | Written | Database after it |
+| --- | ---: | ---: | ---: | ---: |
+| First publication | 4.5 s | 1.4 s | 347 MB | 104 MB |
+| Commit that changes one file | 2.4 s | 0.1 s | 2 MB | 104 MB |
+| Commit that changes 50 files | 2.8 s | 0.3 s | 53 MB | 107 MB |
+| 20 generations, mostly of one file | | | | 108 MB |
+
+Before migration 5 every generation was a full copy. Twenty of them took 2.2 GB, and a commit that changes one file took 6.7 s and wrote 482 MB.
 
 ## Monitor
 
@@ -143,7 +156,7 @@ SELECT freecg_rollback_publication('shop', 2, 1);
 ```
 
 - Clients that asked for generation 2 are rejected once, list again and get generation 1. With four busy clients the longest gap between answers was under 50 ms.
-- The number 2 is spent. Publish the fix with `"expected": 1` and `"generation": 3`.
+- The number 2 is spent, and so are lower ones. Publish the fix with `"expected": 1` and `"generation": 3`.
 - The directory in `bodies` and the rows of generation 2 stay.
 
 ## Delete old generations
@@ -159,7 +172,8 @@ SELECT freecg_delete_generation('shop', 7);   -- or one by number
 - A deleted number is spent and cannot be published again.
 - PostgreSQL uses the freed space for the next generations. `VACUUM FULL` gives it back to the system and locks the tables meanwhile.
 - Files in `bodies` stay. Nothing deletes them yet.
-- This needs migration 4.
+- Rows that another generation still has stay. A deletion often frees little, because generations share most rows.
+- Deleting the newest generation after a rollback reads whole tables. Other deletions only read what they delete.
 
 ## Back up and restore
 
@@ -191,8 +205,11 @@ Back up first. There is no way back from a migration except the backup.
 1. Replace `freecg-server` and `freecg-ingest`, and start the server. New programs read the older schema.
 2. Apply the migrations that are missing, one time each. `SELECT max(version) FROM schema_migrations` shows the last one.
 3. Apply `reader.sql` and `writer.sql` again. Repeating them does no harm.
-4. Publish. If the extractor changed, the first generation sends every file again.
+4. Publish. If the extractor changed, the first generation compares every file again and stores the rows that differ.
 
+- Migration 5 builds new tables for all rows, with free disk space for a second copy of the database. With two generations of TypeORM (68,000 symbols and 247,000 links in 228 MB) it took 1.8 seconds, and wrote 179 MB of log. Queries go on meanwhile. At the end they wait for a moment, and a request that began before it can be rejected once. A publication waits up to 5 seconds and then fails. Run it again.
+- Migration 5 keeps every published and rolled back generation with all its rows. Generations from before stay full copies until you [delete them](#delete-old-generations). One that was staged by hand and never published is dropped.
+- Until migration 5 is there, new programs answer queries but refuse to publish.
 - Migration 3 took under 0.1 seconds on a small graph with four clients connected, and none of them saw an error. It rebuilds indexes, so allow more time for a large database.
 - Do not migrate first. The programs of 0.2.0-beta.1 reject every query on schema 3 or later.
 - To return to old programs after the migration, restore the backup.
@@ -200,8 +217,9 @@ Back up first. There is no way back from a migration except the backup.
 
 | | Server 0.2.0-beta.1 | Newer server |
 | --- | --- | --- |
-| Schema 2 | works | works |
-| Schema 3 or 4 | rejects queries | works |
+| Schema 2 | works | answers queries, refuses to publish |
+| Schema 3 or 4 | rejects queries | answers queries, refuses to publish |
+| Schema 5 | rejects queries | works |
 | Client 0.2.0-beta.1 | works | works |
 | Newer client | works | works |
 

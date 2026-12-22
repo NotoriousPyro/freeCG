@@ -46,17 +46,20 @@ function added(table,row) {
 
 async function compare(client,repo,generation,graph) {
     const start=performance.now();
+    // Before migration 5 every generation is a full copy.
+    const ranges=(await client.query("SELECT to_regclass('publication_files') IS NOT NULL AS known")).rows[0].known;
+    const pinned=ranges?'since<=$2 AND until>$2':'generation=$2';
     for(const table of ['nodes','edges','files','unresolved_refs','scip_defs','scip_ext_refs']) {
         if(!graph[table])continue;
         const all=(await client.query('SELECT to_jsonb(t) AS data FROM '+table+
-            ' t WHERE repository=$1 AND generation=$2',[repo,generation])).rows;
+            ' t WHERE repository=$1 AND '+pinned,[repo,generation])).rows;
         assert(!graph[table].some(r=>added(table,r)));
         const rows=all.filter(r=>!added(table,r.data));
         assert.equal(rows.length,graph[table].length);
         const normalize = r => {
             const result={};
             for(const key of Object.keys(r).sort()) {
-                if(['repository','generation','updated_at','modified_at','indexed_at','search_vector'].includes(key)) continue;
+                if(['repository','generation','since','until','updated_at','modified_at','indexed_at','search_vector'].includes(key)) continue;
                 if(key==='id' && table!=='nodes') continue;
                 result[key]=typeof r[key]==='boolean'?Number(r[key]):r[key];
             }
@@ -114,6 +117,12 @@ module.exports=async function parity(client,other) {
     await compare(other,'one',1,first);
     await compare(other,'two',1,language);
     console.log('PASS normalized imports, rollback/retry, concurrent publishers and pinned generations');
+    // For a second look after a migration.
+    return async()=>{
+        await compare(other,'one',active,edited);
+        await compare(other,'one',1,first);
+        await compare(other,'two',1,language);
+    };
 };
 
 

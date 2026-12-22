@@ -4,6 +4,8 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
+#[path = "generations/mod.rs"]
+mod generations;
 #[path = "../src/queries.rs"]
 mod queries;
 use freecg_contracts::{Direction, Reader, Search, View};
@@ -63,6 +65,9 @@ fn main() {
             &AtomicBool::new(false),
         )
     };
+    if std::env::args().any(|a| a == "--generations") {
+        return generations::run(config);
+    }
     if std::env::args().any(|a| a == "--import") {
         use freecg_postgres::import::publish_sqlite;
         let cancel = AtomicBool::new(false);
@@ -205,9 +210,9 @@ fn main() {
         temp.to_str().unwrap(),
     );
     let row=client.query_one("SELECT d.symbol_full,r.occ_count,u.name_tail FROM scip_defs d
-      JOIN scip_ext_refs r USING(repository,generation,symbol_full)
-      JOIN unresolved_refs u ON u.repository=r.repository AND u.generation=r.generation AND u.from_node_id=r.node_id
-      WHERE d.repository='ci' AND d.generation=3 AND u.status='failed'",&[]).unwrap();
+      JOIN scip_ext_refs r USING(repository,since,symbol_full)
+      JOIN unresolved_refs u ON u.repository=r.repository AND u.since=r.since AND u.from_node_id=r.node_id
+      WHERE d.repository='ci' AND d.since=3 AND u.status='failed'",&[]).unwrap();
     assert_eq!(row.get::<_, String>(0), "example symbol");
     assert_eq!(row.get::<_, i64>(1), 3);
     assert_eq!(row.get::<_, String>(2), "missing");
@@ -229,7 +234,7 @@ fn main() {
     compare(&current, "baseline/evidence/0-sync.db");
     println!("PASS durable CI replay, conflict, clean graph and rollback");
     let rows = |client: &mut postgres::Client, generation: i64| -> i64 {
-        let sql = "SELECT (SELECT count(*) FROM nodes WHERE repository='ci' AND generation=$1)
+        let sql = "SELECT (SELECT count(*) FROM nodes WHERE repository='ci' AND since=$1)
             + (SELECT count(*) FROM publication_receipts WHERE repository='ci' AND generation=$1)";
         client.query_one(sql, &[&generation]).unwrap().get(0)
     };
@@ -277,7 +282,7 @@ fn main() {
         .unwrap()
         .collect::<rusqlite::Result<Vec<_>>>()
         .unwrap();
-    let pg_times=client.query("SELECT path,modified_at FROM files WHERE repository='native' AND generation=2 ORDER BY path COLLATE \"C\"",&[]).unwrap().iter().map(|r|(r.get::<_,String>(0),r.get::<_,f64>(1))).collect::<Vec<_>>();
+    let pg_times=client.query("SELECT path,modified_at FROM files WHERE repository='native' AND since<=2 AND until>2 ORDER BY path COLLATE \"C\"",&[]).unwrap().iter().map(|r|(r.get::<_,String>(0),r.get::<_,f64>(1))).collect::<Vec<_>>();
     assert_eq!(times, pg_times);
     assert!(freecg_postgres::discover(&mut client, &[])
         .unwrap()
@@ -290,9 +295,9 @@ fn main() {
     assert_eq!(visible, [view("native", 2), view("native2", 1)]);
     assert!(times.iter().all(|time| *time > 1_700_000_000_000));
     for (label, sql) in [
-        ("nodes", queries::NODES),
-        ("incoming", queries::INCOMING),
-        ("outgoing", queries::OUTGOING),
+        ("nodes", queries::nodes(true)),
+        ("incoming", queries::edges("target", true)),
+        ("outgoing", queries::edges("source", true)),
     ] {
         let plan = client
             .query(
