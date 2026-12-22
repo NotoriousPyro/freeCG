@@ -105,7 +105,7 @@
    },
    "edges": {
     "reference": 71,
-    "native": 65,
+    "native": 67,
     "equal": 64,
     "reference_only": {
      "TypeScript default and namespace imports": [
@@ -123,8 +123,14 @@
      ]
     },
     "native_only": {
+     "a default import names its declaration, not only its file": [
+      "imports src/app.ts:1 file app.ts -> src/routes/users.ts:7 constant router @2:7 import 0.9"
+     ],
      "a default-exported router is the handler": [
       "references src/app.ts:8 route USE /users -> src/routes/users.ts:7 constant router @8:0 import 0.9"
+     ],
+     "a namespace call has another label": [
+      "calls src/routes/users.ts:1 file users.ts -> src/services/audit.ts:1 function record @12:2 exact-match 0.9"
      ]
     }
    }
@@ -145,7 +151,7 @@
    },
    "edges": {
     "reference": 50,
-    "native": 48,
+    "native": 49,
     "equal": 47,
     "reference_only": {
      "TypeScript default and namespace imports": [
@@ -157,6 +163,9 @@
      ]
     },
     "native_only": {
+     "a default import names its declaration, not only its file": [
+      "imports src/app.ts:1 file app.ts -> src/routes/users.ts:5 constant router @2:7 import 0.9"
+     ],
      "a default-exported router is the handler": [
       "references src/app.ts:8 route USE /users -> src/routes/users.ts:5 constant router @8:0 import 0.9"
      ]
@@ -250,10 +259,14 @@
    "edges": {
     "reference": 74,
     "native": 67,
-    "equal": 64,
+    "equal": 62,
     "reference_only": {
      "TypeScript decorator imports": [
       "decorates src/other/http.ts:4 method load -> src/other/decorators.ts:1 function Get @3:2 import 0.9"
+     ],
+     "a call on a declared field reaches its class": [
+      "calls src/users/users.controller.ts:11 method findAll -> src/users/users.controller.ts:11 method findAll @11:43 exact-match 0.7",
+      "calls src/users/users.controller.ts:16 method create -> src/users/users.controller.ts:16 method create @16:46 exact-match 0.7"
      ],
      "another package owns this router or decorator": [
       "references src/other/http.ts:3 route GET /remote -> src/other/http.ts:4 method load @3:0 exact-match 0.9"
@@ -272,6 +285,10 @@
      ]
     },
     "native_only": {
+     "a call on a declared field reaches its class": [
+      "calls src/users/users.controller.ts:11 method findAll -> src/users/users.service.ts:5 method findAll @11:43 instance-method 0.9",
+      "calls src/users/users.controller.ts:16 method create -> src/users/users.service.ts:6 method create @16:46 instance-method 0.9"
+     ],
      "not wired: RouterModule prefix": [
       "references src/users/users.controller.ts:10 route GET /admin/v1/users -> src/users/users.controller.ts:11 method findAll @10:0 exact-match 0.7",
       "references src/users/users.controller.ts:13 route POST /admin/v1/users/new -> src/users/users.controller.ts:16 method create @13:0 exact-match 0.7",
@@ -304,10 +321,13 @@
    "edges": {
     "reference": 64,
     "native": 59,
-    "equal": 57,
+    "equal": 56,
     "reference_only": {
      "TypeScript decorator imports": [
       "decorates src/other/http.ts:4 method load -> src/other/decorators.ts:1 function Get @3:2 import 0.9"
+     ],
+     "a call on a declared field reaches its class": [
+      "calls src/users/users.controller.ts:9 method findAll -> src/users/users.controller.ts:9 method findAll @9:21 exact-match 0.7"
      ],
      "another package owns this router or decorator": [
       "references src/other/http.ts:3 route GET /remote -> src/other/http.ts:4 method load @3:0 exact-match 0.9"
@@ -323,6 +343,9 @@
      ]
     },
     "native_only": {
+     "a call on a declared field reaches its class": [
+      "calls src/users/users.controller.ts:9 method findAll -> src/users/users.service.ts:5 method findAll @9:21 instance-method 0.9"
+     ],
      "not wired: RouterModule prefix": [
       "references src/users/users.controller.ts:11 route PUT /admin/v1/people/:id -> src/users/users.controller.ts:12 method rename @11:0 exact-match 0.9",
       "references src/users/users.controller.ts:8 route GET /admin/v1/people/all -> src/users/users.controller.ts:9 method findAll @8:0 exact-match 0.7"
@@ -353,7 +376,7 @@
    },
    "edges": {
     "reference": 49,
-    "native": 41,
+    "native": 44,
     "equal": 39,
     "reference_only": {
      "TypeScript default and namespace imports": [
@@ -378,6 +401,11 @@
      ]
     },
     "native_only": {
+     "a default import names its declaration, not only its file": [
+      "imports src/App.tsx:1 file App.tsx -> src/views/About.tsx:1 function About @4:7 exact-match 0.9",
+      "imports src/router.tsx:1 file router.tsx -> src/views/About.tsx:1 function About @3:7 exact-match 0.9",
+      "references src/router.tsx:1 file router.tsx -> src/views/About.tsx:1 function About @7:31 function-ref 0.8"
+     ],
      "a route links to its own component": [
       "references src/App.tsx:14 route /about -> src/views/About.tsx:1 function About @14:0 import 0.9",
       "references src/App.tsx:18 route /session -> src/App.tsx:25 function SessionPanel @18:0 exact-match 0.9"
@@ -398,7 +426,7 @@
    },
    "edges": {
     "reference": 31,
-    "native": 29,
+    "native": 31,
     "equal": 28,
     "reference_only": {
      "TypeScript default and namespace imports": [
@@ -410,6 +438,10 @@
      ]
     },
     "native_only": {
+     "a default import names its declaration, not only its file": [
+      "imports src/router.tsx:1 file router.tsx -> src/views/About.tsx:2 function About @3:7 exact-match 0.9",
+      "references src/router.tsx:1 file router.tsx -> src/views/About.tsx:2 function About @7:31 function-ref 0.8"
+     ],
      "a route links to its own component": [
       "references src/router.tsx:7 route /about -> src/views/About.tsx:2 function About @7:0 import 0.9"
      ]

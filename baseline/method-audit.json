@@ -23,6 +23,9 @@
       "other_declaration": 43,
       "no_signature": 5,
       "standard_library": 9
+    },
+    "extra/0.9": {
+      "same_declaration": 298
     }
   },
   "examples": {

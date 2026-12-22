@@ -130,6 +130,12 @@ REASONS = [
     ("not wired: RouterModule prefix", "reference_only native_only", r"^nestjs\|(node|references) src/users/users.controller.ts:\d+ route"),
     ("TypeScript default and namespace imports", "reference_only",
      r"\|imports \S+\.tsx?:1 file \S+ -> \S+ file \S+ .* import 0.9$|users.ts:1 file users.ts -> .* function record|references src/router.tsx:1 file router.tsx"),
+    ("a default import names its declaration, not only its file", "native_only",
+     r"^react\|(imports|references) src/(App|router).tsx:1 file \S+ -> src/views/About.tsx:\d+ function About|"
+     r"^express\|imports src/app.ts:1 file app.ts -> src/routes/users.ts:\d+ constant router"),
+    ("a namespace call has another label", "native_only", r"^express\|calls src/routes/users.ts:1 file users.ts -> .* function record"),
+    ("a call on a declared field reaches its class", "reference_only native_only",
+     r"^nestjs\|calls src/users/users.controller.ts:\d+ method (findAll|create) -> src/users/users\.(controller|service)\.ts:\d+ method \1 "),
     ("Swift calls inside a trailing closure", "reference_only", r"definition -> .* method run"),
     ("Kotlin and Objective-C import nodes", "reference_only", r"\|imports \S+\.(kt|mm?):1 file .* qualified-name 0.95$"),
 ]

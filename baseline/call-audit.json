@@ -7,17 +7,17 @@
     },
     "matched/exact-match": {
       "same_declaration": 3450,
-      "other_declaration": 861,
-      "no_signature": 104,
-      "standard_library": 120,
-      "duplicate_site": 1
+      "other_declaration": 81,
+      "no_signature": 3
     },
     "matched/qualified-name": {
       "same_declaration": 57
     },
     "missing/exact-match": {
-      "standard_library": 242,
-      "other_declaration": 40
+      "standard_library": 362,
+      "other_declaration": 820,
+      "no_signature": 101,
+      "duplicate_site": 1
     },
     "missing/fuzzy": {
       "other_declaration": 39
@@ -27,47 +27,31 @@
     },
     "missing/interface-impl": {
       "synthetic": 6
+    },
+    "extra/exact-match": {
+      "same_declaration": 4,
+      "other_declaration": 1
     }
   },
   "examples": {
     "matched/exact-match/other_declaration": {
-      "file": "src/bin/codegraph.ts",
-      "line": 1214,
+      "file": "src/mcp/daemon-registry.ts",
+      "line": 145,
       "column": 10,
-      "name": "info",
-      "target": "src/bin/codegraph.ts",
-      "start": 353,
-      "startColumn": 0,
-      "location": "src/installer/clack.d.ts:60:4"
+      "name": "sleep",
+      "target": "src/mcp/daemon-registry.ts",
+      "start": 139,
+      "startColumn": 14,
+      "location": "src/mcp/daemon-registry.ts:139:14"
     },
     "matched/exact-match/no_signature": {
-      "file": "src/bin/codegraph.ts",
-      "line": 1571,
+      "file": "src/sync/watcher.ts",
+      "line": 500,
       "column": 10,
-      "name": "write",
-      "target": "src/mcp/transport.ts",
-      "start": 335,
-      "startColumn": 2,
-      "location": null
-    },
-    "matched/exact-match/standard_library": {
-      "file": "src/mcp/tools.ts",
-      "line": 5219,
-      "column": 10,
-      "name": "set",
-      "target": "src/resolution/lru-cache.ts",
-      "start": 54,
-      "startColumn": 2,
-      "location": "lib.es2015.collection.d.ts:41"
-    },
-    "matched/exact-match/duplicate_site": {
-      "file": "src/extraction/tree-sitter.ts",
-      "line": 4571,
-      "column": 22,
-      "name": "get",
-      "target": "src/resolution/lru-cache.ts",
-      "start": 37,
-      "startColumn": 2,
+      "name": "watchImpl",
+      "target": "src/sync/watcher.ts",
+      "start": 145,
+      "startColumn": 4,
       "location": null
     },
     "missing/exact-match/standard_library": {
@@ -79,6 +63,26 @@
       "start": 58,
       "startColumn": 2,
       "location": "lib.es2015.promise.d.ts:31"
+    },
+    "missing/exact-match/other_declaration": {
+      "file": "src/bin/codegraph.ts",
+      "line": 1214,
+      "column": 10,
+      "name": "info",
+      "target": "src/bin/codegraph.ts",
+      "start": 353,
+      "startColumn": 0,
+      "location": "src/installer/clack.d.ts:60:4"
+    },
+    "missing/exact-match/no_signature": {
+      "file": "src/bin/codegraph.ts",
+      "line": 1571,
+      "column": 10,
+      "name": "write",
+      "target": "src/mcp/transport.ts",
+      "start": 335,
+      "startColumn": 2,
+      "location": null
     },
     "missing/fuzzy/other_declaration": {
       "file": "src/installer/index.ts",
@@ -100,15 +104,15 @@
       "startColumn": 13,
       "location": "lib.es5.d.ts:1275"
     },
-    "missing/exact-match/other_declaration": {
-      "file": "src/db/batching-store.ts",
-      "line": 594,
-      "column": 14,
-      "name": "run",
-      "target": "src/db/spanner-hydrate.ts",
-      "start": 108,
+    "missing/exact-match/duplicate_site": {
+      "file": "src/extraction/tree-sitter.ts",
+      "line": 4571,
+      "column": 22,
+      "name": "get",
+      "target": "src/resolution/lru-cache.ts",
+      "start": 37,
       "startColumn": 2,
-      "location": "src/db/batching-store.ts:591:40"
+      "location": null
     },
     "missing/interface-impl/synthetic": {
       "file": "src/errors.ts",
@@ -119,6 +123,16 @@
       "start": 123,
       "startColumn": 2,
       "location": null
+    },
+    "extra/exact-match/other_declaration": {
+      "file": "src/db/spanner-store.ts",
+      "line": 2659,
+      "column": 31,
+      "name": "SpannerStore.isTransient",
+      "target": "src/db/spanner-store.ts",
+      "start": 538,
+      "startColumn": 2,
+      "location": "src/db/batch-budget.ts:250:0"
     }
   },
   "supportedMisses": [],
@@ -134,25 +148,26 @@
       "Parameter": 1
     },
     "matched/exact-match/other_declaration": {
-      "member": 717,
-      "VariableDeclaration": 144
+      "VariableDeclaration": 59,
+      "member": 22
     },
     "matched/exact-match/no_signature": {
-      "member": 101,
       "VariableDeclaration": 3
-    },
-    "matched/exact-match/standard_library": {
-      "member": 120
     },
     "matched/qualified-name/same_declaration": {
       "member": 57
     },
-    "matched/exact-match/duplicate_site": {
-      "unknown": 1
-    },
     "missing/exact-match/standard_library": {
       "Parameter": 36,
-      "member": 206
+      "member": 326
+    },
+    "missing/exact-match/other_declaration": {
+      "member": 695,
+      "VariableDeclaration": 85,
+      "Parameter": 40
+    },
+    "missing/exact-match/no_signature": {
+      "member": 101
     },
     "missing/fuzzy/other_declaration": {
       "member": 20,
@@ -162,11 +177,18 @@
     "missing/import/standard_library": {
       "member": 4
     },
-    "missing/exact-match/other_declaration": {
-      "Parameter": 40
+    "missing/exact-match/duplicate_site": {
+      "unknown": 1
     },
     "missing/interface-impl/synthetic": {
       "unknown": 6
+    },
+    "extra/exact-match/same_declaration": {
+      "VariableDeclaration": 1,
+      "member": 3
+    },
+    "extra/exact-match/other_declaration": {
+      "member": 1
     }
   },
   "parameterExamples": {
@@ -208,13 +230,10 @@
     }
   },
   "memberOrigins": {
-    "matched/exact-match": {
-      "property": 117,
+    "missing/exact-match": {
+      "property": 323,
       "new-RegExp": 1,
       "call-result": 2
-    },
-    "missing/exact-match": {
-      "property": 206
     },
     "missing/import": {
       "import": 4
@@ -236,41 +255,9 @@
       "same-declaration/on-other": 1
     },
     "other_declaration": {
-      "other-file/chain-variable/function/caller-file": 26,
-      "other-file/this-field-typed/member/caller-file": 157,
       "same-function-value/bare-variable": 49,
-      "other-file/bare-variable/member/elsewhere": 62,
-      "implementation/this-field-typed/member/elsewhere": 148,
       "same-binding/on-this": 22,
-      "other-file/chain-parameter/member/elsewhere": 7,
-      "other-file/chain-variable/member/elsewhere": 5,
-      "other-file/this-field-typed/member/elsewhere": 238,
-      "implementation/on-call/member/elsewhere": 6,
-      "other-position/this-field-new/member/elsewhere": 4,
-      "other-file/chain-this/member/elsewhere": 20,
-      "other-file/on-call/member/elsewhere": 30,
-      "other-file/bare-variable/function/elsewhere": 17,
-      "other-file/on-new/member/caller-file": 1,
-      "implementation/on-this/member/caller-file": 4,
-      "other-file/on-variable/member/elsewhere": 4,
-      "other-file/chain-parameter/function/caller-file": 23,
-      "other-position/this-field-typed/member/caller-file": 8,
-      "other-file/chain-variable/member/caller-file": 11,
-      "same-binding/bare-variable": 10,
-      "other-file/on-destructured/member/elsewhere": 1,
-      "other-position/on-this/member/caller-file": 1,
-      "other-file/bare-destructured/member/elsewhere": 5,
-      "other-position/bare-variable/member/caller-file": 1,
-      "other-file/on-parameter/member/elsewhere": 1
-    },
-    "standard_library": {
-      "library/chain-variable/member/elsewhere": 56,
-      "library/this-field-typed/member/elsewhere": 32,
-      "library/chain-parameter/member/elsewhere": 26,
-      "library/on-new/member/elsewhere": 1,
-      "library/chain-new/member/elsewhere": 2,
-      "library/on-call/member/elsewhere": 2,
-      "library/chain-class/member/elsewhere": 1
+      "same-binding/bare-variable": 10
     }
   },
   "collections": {

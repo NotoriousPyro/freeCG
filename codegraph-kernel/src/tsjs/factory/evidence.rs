@@ -102,7 +102,7 @@ fn annotation(node: Node<'_>) -> Option<Node<'_>> {
 
 /// The only alternative of a type apart from null and undefined, which have no
 /// methods. Two or more other alternatives stay unresolved.
-fn concrete<'a>(ty: Node<'a>, source: &str) -> Option<Node<'a>> {
+pub(super) fn concrete<'a>(ty: Node<'a>, source: &str) -> Option<Node<'a>> {
     let mut found = None;
     let mut pending = vec![ty];
     while let Some(node) = pending.pop() {
@@ -118,7 +118,7 @@ fn concrete<'a>(ty: Node<'a>, source: &str) -> Option<Node<'a>> {
 }
 
 /// A generic type with one argument.
-fn generic<'a, 's>(ty: Node<'a>, source: &'s str) -> Option<(&'s str, Node<'a>)> {
+pub(super) fn generic<'a, 's>(ty: Node<'a>, source: &'s str) -> Option<(&'s str, Node<'a>)> {
     if ty.kind() != "generic_type" {
         return None;
     }
@@ -478,6 +478,7 @@ mod tests {
         assert!(!tree.root_node().has_error(), "{source}");
         super::super::factories(tree.root_node(), source, &mut Vec::new(), &mut Vec::new())
             .into_iter()
+            .filter(|site| site.0 != 0 && !site.3.starts_with('['))
             .map(|(_, _, receiver, callee, awaited, module, _)| (receiver, callee, awaited, module))
             .collect()
     }

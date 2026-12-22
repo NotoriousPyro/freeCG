@@ -35,7 +35,6 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 ### Remaining work
 
-- Investigate [120 standard-library calls](baseline/call-audit.json) that both engines still link to project methods.
 - Expand [language coverage](rust/extraction/language-audit/README.md) beyond samples, verify directory ordering and test real compiler data.
 - Keep the TypeScript reference executable until parity is demonstrated. Full CLI and MCP cutover depends on this work.
 
@@ -50,7 +49,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 | Python | 1,069 | 232 | 18 |
 
 - Most missing TypeScript edges are errors in the reference. 8,322 of them link Vitest's `expect` to a Rust method of that name.
-- Real gap: calls in TypeScript tests. Work is under way, checked against the TypeScript compiler.
+- **TypeScript and JavaScript edges** follow declared types, inferred results, imports and CommonJS exports. The [compiler audit](baseline/ts-audit/summary.json) of this repository found 99.98% precision and 99.85% recall, up from 90.2% and 90.5%. The reference had 57.9% and 94.8%. On three public projects precision was at least 99.96% and recall 86% to 97%. The main gaps are callback parameters typed only by context, and overloads. Indexing may be slightly slower: 6.33 s to 6.83 s by median over 8 pairs on a busy machine.
 - **Run-time dispatch** is ported: callbacks, events, interfaces, components, stores, job queues and C function pointers. [19 fixture projects](baseline/synthesizers.json) are compared with the reference, and each remaining difference has a reason in its fixture.
 - **Rust edges** now follow imports, workspace crates, declared types, fields and generics. The [rust-analyzer audit](baseline/rust-audit/summary.json) of this repository found no wrong edge and 99.9% of the expected ones. The reference had 53.8% precision and 83.5% recall. On 28 published crates not used for tuning, the first blind runs gave 99.4% and 94.2% precision with 87% and 92% recall. After fixes, precision there was 99.8% or more, but those figures are no longer blind. Crate names are guessed from directories.
 - Framework routes are done for the JavaScript and server frameworks listed in [the extraction checks](rust/extraction/README.md#frameworks). The table above predates them.

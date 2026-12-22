@@ -143,12 +143,19 @@ fn script_module<'a>(
     spec: &str,
     language: &str,
 ) -> Option<&'a Value> {
+    let spec = match spec {
+        "." => "./",
+        ".." => "../",
+        _ => spec,
+    };
     if !spec.starts_with("./") && !spec.starts_with("../") {
         return None;
     }
     let mut parts: Vec<_> = path.split('/').collect();
     parts.pop();
-    for part in spec.split('/') {
+    // A trailing slash names a directory.
+    let directory = spec.ends_with('/');
+    for part in spec.trim_end_matches('/').split('/') {
         match part {
             "." => (),
             ".." => {
@@ -158,7 +165,10 @@ fn script_module<'a>(
             _ => parts.push(part),
         }
     }
-    let base = parts.join("/");
+    let mut base = parts.join("/");
+    if directory && !base.is_empty() {
+        base.push('/');
+    }
     // Match EXTENSION_RESOLUTION in src/resolution/import-resolver.ts.
     // Select the file before checking exports, even for an explicit extension.
     let suffixes: &[&str] = match language {
@@ -189,8 +199,29 @@ fn script_module<'a>(
     };
     suffixes
         .iter()
-        .find_map(|suffix| files.get(&format!("{base}{suffix}")))
+        .filter(|suffix| !directory || suffix.starts_with('/'))
+        .find_map(|suffix| {
+            let suffix = if directory { &suffix[1..] } else { suffix };
+            files.get(&format!("{base}{suffix}"))
+        })
         .or_else(|| files.get(&base))
+        .or_else(|| {
+            // TypeScript sources name the compiled file.
+            let (stem, sources) = [
+                (".js", &[".ts", ".tsx"][..]),
+                (".jsx", &[".tsx"]),
+                (".mjs", &[".mts"]),
+                (".cjs", &[".cts"]),
+            ]
+            .iter()
+            .find_map(|(ext, sources)| Some((base.strip_suffix(ext)?, *sources)))?;
+            if !matches!(language, "typescript" | "tsx") {
+                return None;
+            }
+            sources
+                .iter()
+                .find_map(|ext| files.get(&format!("{stem}{ext}")))
+        })
 }
 
 #[derive(Debug, PartialEq)]
@@ -198,49 +229,93 @@ enum Binding {
     Value,
     Type,
     InlineUnaliasedType,
+    Default,
     DefaultType,
+    Namespace,
 }
 
-// Import refs use the local spelling. Only accept ordinary named clauses whose
-// signature proves the original name, including an optional alias.
-fn named_binding<'a>(import: &'a Value, local: &str) -> Option<(&'a str, Binding)> {
-    let clause = import["signature"]
-        .as_str()?
-        .strip_prefix("import")?
-        .trim_start();
-    let type_clause = clause.strip_prefix("type").map(str::trim_start);
-    let clause = type_clause.unwrap_or(clause);
-    if type_clause.is_some() && !clause.starts_with('{') {
-        let (original, tail) = clause.split_once(char::is_whitespace)?;
-        let source = tail
-            .trim_start()
-            .strip_prefix("from")?
-            .trim()
-            .trim_end_matches(';')
-            .trim();
-        return (original == local && quoted(source)? == import["name"].as_str()?)
-            .then_some((original, Binding::DefaultType));
+impl Binding {
+    fn type_only(&self) -> bool {
+        matches!(
+            self,
+            Self::Type | Self::InlineUnaliasedType | Self::DefaultType
+        )
     }
-    let (names, tail) = clause.strip_prefix('{')?.split_once('}')?;
-    let source = tail
-        .trim_start()
-        .strip_prefix("from")?
-        .trim()
-        .trim_end_matches(';')
-        .trim();
+}
+
+/// Words, quoted strings and punctuation of an import, without comments.
+fn import_tokens(text: &str) -> Vec<&str> {
+    let mut result = Vec::new();
+    let mut rest = text.trim_start();
+    while let Some(first) = rest.chars().next() {
+        let end = if rest.starts_with("//") {
+            rest.find('\n').unwrap_or(rest.len())
+        } else if rest.starts_with("/*") {
+            rest.find("*/").map_or(rest.len(), |i| i + 2)
+        } else if matches!(first, '\'' | '"') {
+            rest[1..].find(first).map_or(rest.len(), |i| i + 2)
+        } else if first == '_' || first == '$' || first.is_alphanumeric() {
+            rest.find(|c: char| c != '_' && c != '$' && !c.is_alphanumeric())
+                .unwrap_or(rest.len())
+        } else {
+            first.len_utf8()
+        };
+        if !rest.starts_with("//") && !rest.starts_with("/*") {
+            result.push(&rest[..end]);
+        }
+        rest = rest[end..].trim_start();
+    }
+    result
+}
+
+// Import refs use the local spelling. Only accept clauses whose signature
+// proves the original name, including an optional alias.
+fn named_binding<'a>(import: &'a Value, local: &str) -> Option<(&'a str, Binding)> {
+    let signature = import["signature"].as_str()?;
+    if !signature.contains(local) {
+        return None;
+    }
+    let tokens = import_tokens(signature);
+    let mut tokens = tokens.strip_prefix(&["import"])?;
+    if let [head @ .., ";"] = tokens {
+        tokens = head;
+    }
+    let [clause @ .., "from", source] = tokens else {
+        return None;
+    };
     if quoted(source)? != import["name"].as_str()? {
         return None;
     }
-    unique(names.split(',').filter_map(|item| {
+    let (type_clause, mut clause) = match clause {
+        ["type", rest @ ..] if !rest.is_empty() && rest[0] != "," => (true, rest),
+        _ => (false, clause),
+    };
+    if let Some(&name) = clause.first().filter(|name| identifier(name)) {
+        if name == local {
+            let mode = if type_clause {
+                Binding::DefaultType
+            } else {
+                Binding::Default
+            };
+            return Some((name, mode));
+        }
+        clause = clause[1..].strip_prefix(&[","])?;
+    }
+    if let ["*", "as", name] = clause {
+        return (*name == local).then_some((*name, Binding::Namespace));
+    }
+    let ["{", names @ .., "}"] = clause else {
+        return None;
+    };
+    unique(names.split(|t| *t == ",").filter_map(|words| {
         // "type as T" aliases an ordinary export named type. A leading
         // type modifier in "type A as T" belongs only to that specifier.
-        let words: Vec<_> = item.split_whitespace().collect();
-        let default = if type_clause.is_some() {
+        let default = if type_clause {
             Binding::Type
         } else {
             Binding::Value
         };
-        let (original, binding, mode) = match words.as_slice() {
+        let (original, binding, mode) = match words {
             [name] => (*name, *name, default),
             [name, "as", alias] => (*name, *alias, default),
             ["type", name] => (*name, *name, Binding::InlineUnaliasedType),
@@ -249,6 +324,21 @@ fn named_binding<'a>(import: &'a Value, local: &str) -> Option<(&'a str, Binding
         };
         (binding == local && identifier(original)).then_some((original, mode))
     }))
+}
+
+enum Imported<'a> {
+    Named(&'a str),
+    Default,
+    Namespace,
+}
+
+fn imported<'a>(import: &'a Value, local: &str) -> Option<Imported<'a>> {
+    let (original, mode) = named_binding(import, local)?;
+    Some(match mode {
+        Binding::Default | Binding::DefaultType => Imported::Default,
+        Binding::Namespace => Imported::Namespace,
+        _ => Imported::Named(original),
+    })
 }
 
 mod ccpp;
@@ -284,6 +374,7 @@ pub use terraform::annotate_terraform;
 mod forward;
 mod methods;
 pub use forward::annotate_exports;
+use methods::Shapes;
 mod ranking;
 mod receiver;
 mod synth;
@@ -443,6 +534,51 @@ fn exact<'a>(
     })
 }
 
+/// Whether top-level names of a file stay out of other files.
+fn is_module(file: &Value) -> bool {
+    [
+        "forwarded",
+        "stars",
+        "localExports",
+        "defaultExport",
+        "renamed",
+    ]
+    .iter()
+    .any(|key| !file[*key].is_null())
+        || nodes(file).any(|n| n["kind"] == "import" || n["isExported"] == true)
+}
+
+/// A name without an import can only mean this file or a global script.
+/// Members need a receiver.
+fn unbound<'a>(
+    names: &Names<'a>,
+    files: &Files,
+    path: &str,
+    language: &str,
+    site: &'a Value,
+) -> Option<Hit<'a>> {
+    let visible = |n: &Value| {
+        !matches!(n["kind"].as_str(), Some("method" | "property"))
+            && (n["filePath"] == path
+                || !n["filePath"]
+                    .as_str()
+                    .and_then(|p| files.get(p))
+                    .is_some_and(is_module))
+    };
+    if let Some(hit) = exact(names, files, path, language, site).filter(|h| visible(h.node)) {
+        return Some(hit);
+    }
+    let name = site["referenceName"].as_str()?;
+    let pool = names.get(name)?.iter().copied().filter(|n| visible(n));
+    exact(
+        &Names::from([(name, pool.collect())]),
+        files,
+        path,
+        language,
+        site,
+    )
+}
+
 // Build once per file. A None entry is ambiguous or unsupported and
 // must not accidentally fall through to bare name resolution.
 type Bindings<'a> = BTreeMap<&'a str, Option<(&'a Value, &'a str, Binding)>>;
@@ -490,14 +626,15 @@ fn bindings(file: &Value) -> Bindings<'_> {
 }
 
 fn script_reference<'a>(
+    shapes: &mut Shapes<'_, 'a>,
     bindings: &Bindings<'a>,
     names: &Names<'a>,
     files: &'a Files,
     path: &str,
     language: &str,
-    file: &'a Value,
     site: &'a Value,
 ) -> Option<Hit<'a>> {
+    let file = files.get(path)?;
     let name = site["referenceName"].as_str()?;
     let kind = site["referenceKind"].as_str()?;
     if kind == "calls" && (site["parameterCall"] == true || site["collectionCall"] == true) {
@@ -509,18 +646,56 @@ fn script_reference<'a>(
         let import = nodes(file).find(|n| n["kind"] == "import" && n["name"] == name)?;
         return Some(Hit::qualified(import));
     }
+    let shape = site["shape"].as_str();
+    if let Some(shape) = shape {
+        // The callee is a member, or a name bound in this file, so an equal
+        // name elsewhere is no evidence.
+        let found = shapes.target(file, shape).filter(|target| {
+            !target.narrowable
+                || !shapes
+                    .parents
+                    .overridden(names, files, language, target.node)
+        });
+        if let Some(target) = found {
+            if kind == "function_ref"
+                && !matches!(target.node["kind"].as_str(), Some("function" | "method"))
+            {
+                return None;
+            }
+            // A static member of an imported class is an import, as below.
+            let owner = name.split_once('.').and_then(|(o, _)| bindings.get(o));
+            if target.node["isStatic"] == true && owner.is_some_and(Option::is_some) {
+                return Some(Hit::imported(target.node));
+            }
+            return Some(verified(names, files, path, language, site, target.node));
+        }
+        if !name.contains('.') {
+            return None;
+        }
+    }
     if kind == "calls" && name.contains('.') {
         let (owner, member) = name.split_once('.')?;
         if site.get("factory").is_some() {
-            return factories::resolve(names, files, file, path, language, site);
+            return factories::resolve(names, files, file, path, language, site).filter(|hit| {
+                hit.node["isStatic"] == true
+                    || !shapes.parents.overridden(names, files, language, hit.node)
+            });
         }
         if let Some(binding) = bindings.get(owner) {
             let (import, original, mode) = binding.as_ref()?;
-            if *mode != Binding::Value {
+            if mode.type_only() {
                 return None;
             }
             let module = script_module(files, path, import["name"].as_str()?, language)?;
+            let original = match mode {
+                Binding::Default => "default",
+                Binding::Namespace => member,
+                _ => original,
+            };
             let (target, symbol) = forward::lookup(files, module, original, language)?;
+            if *mode == Binding::Namespace {
+                return Some(Hit::imported(symbol));
+            }
             if symbol["kind"] == "class" {
                 let qualified = format!("{}::{member}", symbol["qualifiedName"].as_str()?);
                 return unique(
@@ -529,6 +704,10 @@ fn script_reference<'a>(
                 )
                 .map(Hit::imported);
             }
+        }
+        // A receiver bound to an unknown value needs a written type.
+        if shape.is_some() && site["receiverType"].is_null() {
+            return None;
         }
         return receiver::resolve(names, path, language, site);
     }
@@ -563,10 +742,10 @@ fn script_reference<'a>(
             let hit = exact(names, files, path, language, site)?;
             return (hit.node["id"] == symbol["id"]).then_some(hit);
         }
-        return exact(names, files, path, language, site);
+        return unbound(names, files, path, language, site);
     };
     let (import, original, mode) = binding.as_ref()?;
-    if *mode != Binding::Value && matches!(kind, "calls" | "instantiates" | "function_ref") {
+    if mode.type_only() && matches!(kind, "calls" | "instantiates" | "function_ref") {
         return None;
     }
     if kind == "imports"
@@ -585,7 +764,16 @@ fn script_reference<'a>(
     let Some(target) = script_module(files, path, spec, language) else {
         // Bare module names must have a matching ambient declaration.
         // Never use an arbitrary same-named project symbol for a package.
-        if original != &name || spec.starts_with('.') || *mode == Binding::DefaultType {
+        if original != &name && matches!(mode, Binding::Value | Binding::Type) {
+            return shapes.ambient(spec, original).map(Hit::imported);
+        }
+        if original != &name
+            || spec.starts_with('.')
+            || matches!(
+                mode,
+                Binding::Default | Binding::DefaultType | Binding::Namespace
+            )
+        {
             return None;
         }
         let hit = exact(names, files, path, language, site)?;
@@ -598,7 +786,10 @@ fn script_reference<'a>(
         return (container[0] == spec && hit.node["isExported"] == true).then_some(hit);
     };
     if original == &name
-        && *mode != Binding::DefaultType
+        && matches!(
+            mode,
+            Binding::Value | Binding::Type | Binding::InlineUnaliasedType
+        )
         && target["localExports"]
             .as_array()
             .is_some_and(|list| list.iter().any(|n| n == name))
@@ -611,23 +802,36 @@ fn script_reference<'a>(
             return Some(hit);
         }
     }
-    let (_, symbol) = forward::lookup(files, target, original, language)?;
-    if *mode == Binding::DefaultType {
-        if target["defaultExport"] != name {
+    if *mode == Binding::Namespace {
+        return None;
+    }
+    if matches!(mode, Binding::Default | Binding::DefaultType) {
+        let (_, symbol) = forward::lookup(files, target, "default", language)?;
+        if kind == "function_ref" && symbol["kind"] != "function" {
             return None;
         }
-        let mut hit = exact(names, files, path, language, site)?;
         // Name ranking supplies reference metadata. The explicit module
         // and its default declaration determine the actual destination.
-        hit.node = symbol;
-        return Some(hit);
+        let by_name = exact(names, files, path, language, site).filter(|hit| {
+            std::ptr::eq(hit.node, symbol)
+                || (*mode == Binding::DefaultType && symbol["name"] == name)
+        });
+        return Some(by_name.map_or_else(
+            || Hit::imported(symbol),
+            |hit| Hit {
+                node: symbol,
+                ..hit
+            },
+        ));
     }
+    let (_, symbol) = forward::lookup(files, target, original, language)?;
     // extractJSImports keeps the literal "type A" when there is no
     // alias. The oracle therefore falls through to name matching for A.
-    // Only accept a unique match corroborated by the module export.
     if *mode == Binding::InlineUnaliasedType {
-        let candidate = unique(names.get(name)?.iter().copied())?;
-        return (symbol["isExported"] == true && candidate["id"] == symbol["id"]).then_some(Hit {
+        if unique(names.get(name)?.iter().copied()).is_none() {
+            return Some(Hit::imported(symbol));
+        }
+        return Some(Hit {
             node: symbol,
             strategy: "exact-match",
             confidence: if symbol["language"].as_str().unwrap_or(language) == language {
@@ -637,11 +841,46 @@ fn script_reference<'a>(
             },
         });
     }
-    (symbol["isExported"] == true
-        && symbol["kind"] != "import"
+    (symbol["kind"] != "import"
         && (kind != "function_ref"
             || matches!(symbol["kind"].as_str(), Some("function" | "method"))))
     .then_some(Hit::imported(symbol))
+}
+
+/// A verified call target. Keep the metadata of the name heuristics when they
+/// select the same declaration.
+fn verified<'a>(
+    names: &Names<'a>,
+    files: &Files,
+    path: &str,
+    language: &str,
+    site: &Value,
+    node: &'a Value,
+) -> Hit<'a> {
+    let name = site["referenceName"].as_str().unwrap_or_default();
+    let by_name = match name.rsplit_once('.') {
+        None => exact(names, files, path, language, site),
+        Some((receiver, method)) => receiver::resolve(names, path, language, site).or_else(|| {
+            Some(Hit {
+                node,
+                strategy: "instance-method",
+                confidence: methods::corroborated(names, path, language, receiver, method, node)?,
+            })
+        }),
+    };
+    by_name
+        .filter(|hit| std::ptr::eq(hit.node, node))
+        .unwrap_or(Hit {
+            node,
+            strategy: if site["referenceKind"] == "function_ref" {
+                "function-ref"
+            } else if node["kind"] == "method" {
+                "instance-method"
+            } else {
+                "exact-match"
+            },
+            confidence: 0.9,
+        })
 }
 
 fn quoted(text: &str) -> Option<&str> {
@@ -810,7 +1049,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
         .unwrap_or_default();
     let nix_index = indexes.contains_key("nix").then(|| nix::Index::new(files));
     let rust_index = rustlang::Index::new(files);
-    let mut parents = factories::Parents::default();
+    let mut shapes = Shapes::new(&names, files);
     let empty = Names::new();
     let web = web::Index::new(files, &names, &indexes);
     result.renames = web.renames();
@@ -851,14 +1090,9 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
             .flatten()
         {
             let mut hit = match language {
-                Some(lang @ ("typescript" | "tsx" | "javascript" | "jsx")) => script_reference(
-                    &bindings, &names, files, path, lang, file, site,
-                )
-                .filter(|hit| {
-                    site.get("factory").is_none()
-                        || hit.node["isStatic"] == true
-                        || !parents.overridden(&names, files, lang, hit.node)
-                }),
+                Some(lang @ ("typescript" | "tsx" | "javascript" | "jsx")) => {
+                    script_reference(&mut shapes, &bindings, &names, files, path, lang, site)
+                }
                 Some("nix") => nix_index
                     .as_ref()
                     .and_then(|index| index.resolve(files, path, site)),

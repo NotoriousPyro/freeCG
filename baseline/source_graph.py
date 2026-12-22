@@ -143,18 +143,16 @@ with tempfile.TemporaryDirectory() as tmp:
     for group,tally in links["counts"].items():
         if group.startswith(("matched/","extra/")):
             assert set(tally)==({"local_import_node"} if group.endswith("/qualified-name") else {"same_declaration"}),(group,tally)
-    # Decline a member call only if both the collection constructor and
-    # method are declared by the standard library. Keep every difference
-    # in the strict comparison, including the existing parameter cases.
+    # Never decline a name match that the compiler confirms. Those declined must
+    # point elsewhere, or be calls that the compiler cannot bind. Keep every
+    # difference in the strict comparison.
     collections=sum(other["collections"].get("missing",{}).values())
     for key,bindings in other["bindingCounts"].items():
         if key.startswith("missing/exact-match/"):
-            assert not key.endswith("/same_declaration"),(key,bindings)
-            if key.endswith("/standard_library"):
-                assert set(bindings)<={"Parameter","member"},(key,bindings)
-                assert bindings.get("member",0)==collections,(bindings,collections)
-            else:
-                assert set(bindings)=={"Parameter"},(key,bindings)
+            status=key.rsplit("/",1)[1]
+            assert status in {"standard_library","other_declaration","no_signature","duplicate_site"},(key,bindings)
+            if status=="standard_library":
+                assert bindings.get("member",0)>=collections,(bindings,collections)
     if args.check_evidence:
         print("Recorded graph and audits reproduced. Strict parity differences:",report["edges"])
     elif left!=right or r.rows(oracle[0])!=r.rows(actual[0]):

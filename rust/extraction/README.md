@@ -115,6 +115,13 @@ not enough, and an ambiguous call stays unresolved.
 the reference through an edit and a rollback. SCIP-verified overrides and `.def`
 includes for C tables are not ported.
 
+## TypeScript and JavaScript
+
+Calls resolve from declared types, inferred results, imports and CommonJS
+exports. A receiver of unknown type stays unresolved. `baseline/ts-audit/audit.cjs`
+checks every site against the TypeScript compiler. See its header comment and
+[the results](../../baseline/ts-audit/summary.json).
+
 ## Rust and Java
 
 Run `python -B baseline/polyglot.py --jrust` after building the examples.
