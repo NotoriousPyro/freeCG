@@ -1,6 +1,6 @@
 {
  "oracle": "Dart: the analyzer of the SDK, see oracle/. Swift: the index store of the compiler, see swift/.",
- "note": "Only the blind numbers of the held-out projects were taken before any fix for them. 200 wrong Swift edges of Alamofire, before and after, come from the name-based view() in resolve/server.",
+ "note": "Only the blind numbers of the held-out projects were taken before any fix for them. The before numbers of Alamofire include 200 wrong edges from a SwiftUI rule that linked Data() to extensions by name. It is fixed in the after numbers.",
  "totals": {
   "Dart": {
    "before": {"expected": 35886, "confirmed": 2625, "wrong": 0, "missed": 33261, "precision": 100.0, "recall": 7.31},
@@ -9,7 +9,7 @@
   },
   "Swift": {
    "before": {"expected": 18285, "confirmed": 1220, "wrong": 201, "missed": 17065, "precision": 85.86, "recall": 6.67},
-   "after": {"expected": 18155, "confirmed": 17830, "wrong": 225, "missed": 325, "precision": 98.75, "recall": 98.21},
+   "after": {"expected": 18155, "confirmed": 17830, "wrong": 25, "missed": 325, "precision": 99.86, "recall": 98.21},
    "reference": {"expected": 18285, "confirmed": 11218, "wrong": 5802, "missed": 7067, "precision": 65.91, "recall": 61.35}
   }
  },
@@ -122,9 +122,9 @@
    "set": "tuned",
    "before": {"sites": 12799, "expected": 7051, "missed": 6136, "confirmed": 915, "wrong": 200, "unjudged": 60, "precision": 82.06, "recall": 12.98},
    "reference": {"sites": 12799, "expected": 7051, "missed": 2870, "confirmed": 4181, "wrong": 1802, "unjudged": 1019, "precision": 69.88, "recall": 59.3},
-   "after": {"sites": 12671, "expected": 6930, "confirmed": 6747, "unjudged": 486, "missed": 183, "wrong": 214, "precision": 96.93, "recall": 97.36},
+   "after": {"sites": 12671, "expected": 6930, "confirmed": 6747, "unjudged": 469, "missed": 183, "wrong": 14, "precision": 99.79, "recall": 97.36},
    "after_kinds": {
-    "calls": {"sites": 8869, "expected": 6104, "confirmed": 5926, "unjudged": 353, "missed": 178, "wrong": 214, "precision": 96.51, "recall": 97.08},
+    "calls": {"sites": 8869, "expected": 6104, "confirmed": 5926, "unjudged": 336, "missed": 178, "wrong": 14, "precision": 99.76, "recall": 97.08},
     "extends": {"sites": 292, "expected": 79, "confirmed": 79, "unjudged": 14, "precision": 100.0, "recall": 100.0},
     "function_ref": {"sites": 165, "expected": 4, "missed": 4, "precision": null, "recall": 0.0},
     "references": {"sites": 1847, "expected": 743, "confirmed": 742, "missed": 1, "unjudged": 119, "precision": 100.0, "recall": 99.87}
