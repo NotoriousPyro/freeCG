@@ -76,7 +76,7 @@ pub fn list() -> Vec<Value> {
     let flag = |d: &str| json!({"type": "boolean", "description": d});
     let file = "Narrow to the definition in this file (path or suffix) when several same-named symbols exist";
     let tool = |name: &str, description: &str, mut properties: Value, required: &[&str]| {
-        properties["projectPath"] = text("Absolute path of another checkout or Git worktree to query, or any directory inside it. Omit for the current project.");
+        properties["projectPath"] = text("Absolute path of another checkout or Git worktree to query, or any directory inside it, or a name that an answer offers. Omit for the current project.");
         json!({
             "name": format!("freecg_{name}"),
             "description": description,
