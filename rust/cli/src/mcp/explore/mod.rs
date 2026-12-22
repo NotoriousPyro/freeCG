@@ -143,6 +143,7 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
     let query = text::normalize(string(args, "query")?);
     let g = &Graph::new(catalog, read, cancel);
     let mut graph = context::relevant(g, &query)?;
+    g.phase("context");
     if graph.nodes.len() == 0 {
         return Ok(format!("No relevant code found for \"{query}\""));
     }
@@ -154,8 +155,10 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
     let glue = &glue(g, &mut graph)?;
     let seeds = seeds::seed(g, &query, &mut graph)?;
     let ranked = &rank::rank(g, &query, &mut graph, &seeds)?;
+    g.phase("rank");
     let graph = &graph;
     let flow = &flow::build(g, &query)?;
+    g.phase("flow");
     let files = Files {
         g,
         graph,
@@ -288,6 +291,10 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
         plural(symbols),
         plural(files)
     );
+    g.phase("text");
+    if std::env::var_os("FREECG_PROFILE").is_some() {
+        eprintln!("{}", g.profile());
+    }
     Ok(output.replacen(SUMMARY, &summary, 1))
 }
 

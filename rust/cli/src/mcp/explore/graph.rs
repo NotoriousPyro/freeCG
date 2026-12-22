@@ -12,10 +12,11 @@ use super::super::{
 use freecg_contracts::{Direction, Edge, Error};
 use freecg_overlay::catalog::{Catalog, Filter, Symbol};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
     rc::Rc,
     sync::atomic::{AtomicBool, Ordering},
+    time::{Duration, Instant},
 };
 
 pub type Node = Rc<Symbol>;
@@ -125,6 +126,9 @@ pub struct Graph<'a> {
     outgoing: Links,
     sources: RefCell<HashMap<String, Rc<Source>>>,
     symbols: RefCell<HashMap<String, Rc<[Node]>>>,
+    /// Start of the current phase, and the time it spent reading edges.
+    clock: Cell<(Instant, Duration)>,
+    phases: RefCell<Vec<(&'static str, Duration, Duration)>>,
 }
 
 pub fn callable(kind: &str) -> bool {
@@ -146,6 +150,8 @@ impl<'a> Graph<'a> {
             outgoing: Default::default(),
             sources: Default::default(),
             symbols: Default::default(),
+            clock: Cell::new((Instant::now(), Duration::ZERO)),
+            phases: RefCell::default(),
         }
     }
 
@@ -228,6 +234,23 @@ impl<'a> Graph<'a> {
         }
     }
 
+    /// End the current phase and start the next.
+    pub fn phase(&self, name: &'static str) {
+        let (began, reading) = self.clock.get();
+        let now = Instant::now();
+        let spent = (now - began).saturating_sub(reading);
+        self.phases.borrow_mut().push((name, spent, reading));
+        self.clock.set((now, Duration::ZERO));
+    }
+
+    /// Milliseconds per phase as `[work, edge reads]`.
+    pub fn profile(&self) -> serde_json::Value {
+        let ms = |d: &Duration| d.as_secs_f64() * 1000.0;
+        (self.phases.borrow().iter())
+            .map(|(name, work, edges)| (name.to_string(), serde_json::json!([ms(work), ms(edges)])))
+            .collect()
+    }
+
     /// Read the edges of many nodes at once.
     pub fn warm<'i>(
         &self,
@@ -245,7 +268,10 @@ impl<'a> Graph<'a> {
         missing.sort();
         missing.dedup();
         for batch in missing.chunks(512) {
+            let start = Instant::now();
             let slots = (self.catalog.reader()).edges(batch, direction, self.cancel)?;
+            let (began, reading) = self.clock.get();
+            self.clock.set((began, reading + start.elapsed()));
             let mut known = side.borrow_mut();
             for (id, edges) in batch.iter().zip(slots) {
                 known.insert(id.clone(), edges.into_iter().map(Rc::new).collect());

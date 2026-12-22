@@ -104,7 +104,8 @@ def session(mode, scenario, calls):
             errors += bad
             samples.append((tool, elapsed))
     # The answer after a save includes the scan, the new private graph and the query.
-    restore = edit(args.repo, edited, "bench save")
+    # Each session saves different text, or it would reuse the graph of the one before.
+    restore = edit(args.repo, edited, "bench save %08x" % random.getrandbits(32))
     try:
         text, saved, bad = run.ask("callers", symbol=calls[0][1].get("symbol") or calls[0][1]["query"])
     finally:
