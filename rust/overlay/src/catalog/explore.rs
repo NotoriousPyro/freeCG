@@ -89,6 +89,7 @@ impl Catalog {
             base: Arc::new(SqliteReader::open(database, view)?),
             csr: None,
             overlay: None,
+            _pin: None,
         };
         Self::new(snapshot, root, &AtomicBool::new(false))
     }

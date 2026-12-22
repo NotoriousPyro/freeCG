@@ -142,6 +142,7 @@ module.exports = async (work,config,client) => {
             for(const t of ["nodes","edges","files","unresolved_refs",...(scip?["scip_defs","scip_ext_refs"]:[])])
                 graph[t]=db.prepare("SELECT * FROM "+t).all();
         }finally{db.close();}
+        require("../postgres/parity.cjs").correct(graph);
         await require("../postgres/parity.cjs").compare(client,"project",generation,graph);
     };
     const initial=approve(0,1);

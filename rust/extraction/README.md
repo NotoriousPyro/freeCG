@@ -142,23 +142,22 @@ edges against rust-analyzer. See its docstring and
 
 ## Python and Go
 
-Run `python -B baseline/polyglot.py` after building the examples above.
-The v11 scope rebuilds native and local-reference checkout receipts.
-Python supports local callable declarations, parameter masking and
-explicit from imports with bounded re-exports. Go supports bare calls
-within a package directory and rejects ambiguous cross-file variants.
-Both build candidate indexes once per snapshot. Python does not yet
-model arbitrary assignment shadowing or package search paths. Go uses
-conservative declaration-wide masks and does not interpret build tags.
+References are resolved from scopes, imports and types, not by name. A name
+with several possible targets stays unresolved.
 
-See baseline/polyglot.json for the initial commit, three changed files
-and rollback. Each state compares incoming and outgoing edges, repeats
-in a new process and checks against both fresh and synced reference
-indexes. The reference omits the import and call for the compute alias.
-Python ast independently identifies the selected module and locations.
-The test checks both additional edges including exact target, metadata
-and position, and requires all other rows to match. Files are never
-executed. The separate --polyglot server check uses direct imports.
+| Judge | Projects | Precision | Recall | Reference precision | Reference recall |
+| --- | --- | --- | --- | --- | --- |
+| go/types ([summary](../../baseline/go-audit/summary.json)) | 12 | 100% | 99.7% | 87.5% | 82.3% |
+| pyright ([summary](../../baseline/python-audit/summary.json)) | 12 | 99.998% | 99.5% | 77.2% | 71.4% |
+
+Some of these projects led to fixes, so only the last blind set is untouched
+evidence: mux and viper for Go, werkzeug for Python. It had no wrong edge and
+at least 99% recall. In an earlier blind set, fzf and zerolog first ran at
+97.0% and 90.9% precision.
+
+Known gaps: platform variants, unions whose classes declare different methods,
+and types known only to third-party code. Go module paths are inferred from
+imports, so a nested module whose directory differs from its path can be missed.
 
 ## JavaScript and JSX
 

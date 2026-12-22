@@ -246,7 +246,10 @@ with tempfile.TemporaryDirectory() as tmp:
                 return dict(kind=kind,source=source,target=target,line=node.lineno,column=column,
                             provenance=None,metadata=json.dumps(dict(confidence=0.9,resolvedBy="import",refName=alias.asname),separators=(",",":")))
             correction=[alias_edge("imports","file:py_use.py",alias,alias.end_col_offset-len(alias.asname)),
-                        alias_edge("calls",caller,call,call.col_offset)]
+                        alias_edge("calls",caller,call,call.col_offset),
+                        # The reference links the module to its own import statement.
+                        dict(alias_edge("imports","file:py_use.py",imp,imp.col_offset),target="file:"+imp.module+".py",
+                             metadata=json.dumps(dict(confidence=0.9,resolvedBy="import",refName=imp.module),separators=(",",":")))]
         first=json.loads(r.run(root,r.exe,root))
         second=json.loads(r.run(root,r.exe,root))
         assert second["reused"] and second["parsed"]==0
@@ -314,4 +317,4 @@ elif group=="pascal": print("Native matched fresh Delphi graphs. TS sync dropped
 elif group=="erlang": print("Confirmed TS suffix mismatch on halk:shade. All other Erlang graph rows matched.")
 elif group=="nix": print("Native matched fresh Nix graphs. TS sync dropped the option link on edit and rollback.")
 elif group!="polyglot": print(group,"targets and all graph rows matched across",len(report),"states.")
-else: print("Python AST corroborates two alias corrections in each state. All remaining graph rows match.")
+else: print("Python AST corroborates two alias corrections and a module link in each state. All remaining graph rows match.")

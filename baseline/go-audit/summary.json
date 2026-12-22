@@ -1,0 +1,105 @@
+{
+ "oracle": "go/types of Go 1.26.12 for linux, windows and darwin, tests included",
+ "note": "first_run is the first run on a held-out project, before any fix that it led to. Set 3 was judged by the final resolver and led to no change.",
+ "base_commit": "576ab13",
+ "projects": {
+  "gin": {
+   "set": "tuned",
+   "commit": "fb80bbd",
+   "before": {"expected": 4751, "confirmed": 1547, "wrong": 0, "unjudged": 0, "missed": 3204, "precision": 100.0, "recall": 32.56},
+   "after": {"expected": 4751, "confirmed": 4751, "wrong": 0, "unjudged": 0, "missed": 0, "precision": 100.0, "recall": 100.0},
+   "reference": {"expected": 4751, "confirmed": 4241, "wrong": 687, "unjudged": 39, "missed": 510, "precision": 86.06, "recall": 89.27}
+  },
+  "cobra": {
+   "set": "tuned",
+   "commit": "7e34714",
+   "before": {"expected": 2864, "confirmed": 1029, "wrong": 0, "unjudged": 0, "missed": 1835, "precision": 100.0, "recall": 35.93},
+   "after": {"expected": 2864, "confirmed": 2863, "wrong": 0, "unjudged": 0, "missed": 1, "precision": 100.0, "recall": 99.97},
+   "reference": {"expected": 2864, "confirmed": 2863, "wrong": 213, "unjudged": 3, "missed": 1, "precision": 93.08, "recall": 99.97}
+  },
+  "client_golang": {
+   "set": "tuned",
+   "commit": "07a649b",
+   "before": {"expected": 6560, "confirmed": 1509, "wrong": 0, "unjudged": 0, "missed": 5051, "precision": 100.0, "recall": 23.0},
+   "after": {"expected": 6560, "confirmed": 6546, "wrong": 0, "unjudged": 79, "missed": 14, "precision": 100.0, "recall": 99.79},
+   "reference": {"expected": 6555, "confirmed": 5379, "wrong": 955, "unjudged": 80, "missed": 1176, "precision": 84.92, "recall": 82.06}
+  },
+  "bbolt": {
+   "set": "held-out 1",
+   "commit": "43701cf",
+   "before": {"expected": 5222, "confirmed": 638, "wrong": 0, "unjudged": 0, "missed": 4584, "precision": 100.0, "recall": 12.22},
+   "first_run": {"expected": 5222, "confirmed": 5209, "wrong": 0, "unjudged": 0, "missed": 13, "precision": 100.0, "recall": 99.75},
+   "after": {"expected": 5222, "confirmed": 5209, "wrong": 0, "unjudged": 0, "missed": 13, "precision": 100.0, "recall": 99.75},
+   "reference": {"expected": 5222, "confirmed": 4139, "wrong": 425, "unjudged": 7, "missed": 1083, "precision": 90.69, "recall": 79.26}
+  },
+  "chi": {
+   "set": "held-out 1",
+   "commit": "7a71d40",
+   "before": {"expected": 1715, "confirmed": 637, "wrong": 0, "unjudged": 7, "missed": 1078, "precision": 100.0, "recall": 37.14},
+   "first_run": {"expected": 1715, "confirmed": 1715, "wrong": 0, "unjudged": 68, "missed": 0, "precision": 100.0, "recall": 100.0},
+   "after": {"expected": 1715, "confirmed": 1715, "wrong": 0, "unjudged": 68, "missed": 0, "precision": 100.0, "recall": 100.0},
+   "reference": {"expected": 1715, "confirmed": 1221, "wrong": 410, "unjudged": 34, "missed": 494, "precision": 74.86, "recall": 71.2}
+  },
+  "raft": {
+   "set": "held-out 1",
+   "commit": "dd4346d",
+   "before": {"expected": 3557, "confirmed": 622, "wrong": 0, "unjudged": 0, "missed": 2935, "precision": 100.0, "recall": 17.49},
+   "first_run": {"expected": 3557, "confirmed": 3422, "wrong": 0, "unjudged": 0, "missed": 135, "precision": 100.0, "recall": 96.2},
+   "after": {"expected": 3557, "confirmed": 3557, "wrong": 0, "unjudged": 0, "missed": 0, "precision": 100.0, "recall": 100.0},
+   "reference": {"expected": 3557, "confirmed": 2780, "wrong": 222, "unjudged": 0, "missed": 777, "precision": 92.6, "recall": 78.16}
+  },
+  "cli": {
+   "set": "held-out 2",
+   "commit": "d185328",
+   "before": {"expected": 4620, "confirmed": 1262, "wrong": 0, "unjudged": 2, "missed": 3358, "precision": 100.0, "recall": 27.32},
+   "first_run": {"expected": 4620, "confirmed": 4612, "wrong": 1, "unjudged": 2, "missed": 8, "precision": 99.98, "recall": 99.83},
+   "after": {"expected": 4620, "confirmed": 4620, "wrong": 0, "unjudged": 2, "missed": 0, "precision": 100.0, "recall": 100.0},
+   "reference": {"expected": 4620, "confirmed": 4135, "wrong": 291, "unjudged": 2, "missed": 485, "precision": 93.43, "recall": 89.5}
+  },
+  "fzf": {
+   "set": "held-out 2",
+   "commit": "9438a91",
+   "before": {"expected": 4948, "confirmed": 1106, "wrong": 0, "unjudged": 0, "missed": 3842, "precision": 100.0, "recall": 22.35},
+   "first_run": {"expected": 4948, "confirmed": 4837, "wrong": 149, "unjudged": 3, "missed": 111, "precision": 97.01, "recall": 97.76},
+   "after": {"expected": 4948, "confirmed": 4837, "wrong": 0, "unjudged": 2, "missed": 111, "precision": 100.0, "recall": 97.76},
+   "reference": {"expected": 4948, "confirmed": 4458, "wrong": 404, "unjudged": 12, "missed": 490, "precision": 91.69, "recall": 90.1}
+  },
+  "zerolog": {
+   "set": "held-out 2",
+   "commit": "dd2dc84",
+   "before": {"expected": 4092, "confirmed": 601, "wrong": 0, "unjudged": 0, "missed": 3491, "precision": 100.0, "recall": 14.69},
+   "first_run": {"expected": 4092, "confirmed": 3649, "wrong": 364, "unjudged": 0, "missed": 443, "precision": 90.93, "recall": 89.17},
+   "after": {"expected": 4092, "confirmed": 4091, "wrong": 0, "unjudged": 0, "missed": 1, "precision": 100.0, "recall": 99.98},
+   "reference": {"expected": 4092, "confirmed": 2414, "wrong": 849, "unjudged": 4, "missed": 1678, "precision": 73.98, "recall": 58.99}
+  },
+  "groupcache": {
+   "set": "held-out 2",
+   "commit": "2c02b82",
+   "before": {"expected": 332, "confirmed": 62, "wrong": 0, "unjudged": 0, "missed": 270, "precision": 100.0, "recall": 18.67},
+   "first_run": {"expected": 332, "confirmed": 332, "wrong": 0, "unjudged": 0, "missed": 0, "precision": 100.0, "recall": 100.0},
+   "after": {"expected": 332, "confirmed": 332, "wrong": 0, "unjudged": 0, "missed": 0, "precision": 100.0, "recall": 100.0},
+   "reference": {"expected": 332, "confirmed": 273, "wrong": 19, "unjudged": 3, "missed": 59, "precision": 93.49, "recall": 82.23}
+  },
+  "mux": {
+   "set": "held-out 3",
+   "commit": "db9d1d0",
+   "before": {"expected": 1385, "confirmed": 441, "wrong": 0, "unjudged": 0, "missed": 944, "precision": 100.0, "recall": 31.84},
+   "first_run": {"expected": 1385, "confirmed": 1385, "wrong": 0, "unjudged": 0, "missed": 0, "precision": 100.0, "recall": 100.0},
+   "after": {"expected": 1385, "confirmed": 1385, "wrong": 0, "unjudged": 0, "missed": 0, "precision": 100.0, "recall": 100.0},
+   "reference": {"expected": 1385, "confirmed": 1033, "wrong": 298, "unjudged": 7, "missed": 352, "precision": 77.61, "recall": 74.58}
+  },
+  "viper": {
+   "set": "held-out 3",
+   "commit": "15bdf58",
+   "before": {"expected": 1219, "confirmed": 231, "wrong": 0, "unjudged": 0, "missed": 988, "precision": 100.0, "recall": 18.95},
+   "first_run": {"expected": 1219, "confirmed": 1219, "wrong": 0, "unjudged": 1, "missed": 0, "precision": 100.0, "recall": 100.0},
+   "after": {"expected": 1219, "confirmed": 1219, "wrong": 0, "unjudged": 1, "missed": 0, "precision": 100.0, "recall": 100.0},
+   "reference": {"expected": 1219, "confirmed": 1032, "wrong": 63, "unjudged": 1, "missed": 187, "precision": 94.25, "recall": 84.66}
+  }
+ },
+ "total": {
+  "before": {"expected": 41265, "confirmed": 9685, "wrong": 0, "unjudged": 9, "missed": 31580, "precision": 100.0, "recall": 23.47},
+  "after": {"expected": 41265, "confirmed": 41125, "wrong": 0, "unjudged": 152, "missed": 140, "precision": 100.0, "recall": 99.66},
+  "reference": {"expected": 41260, "confirmed": 33968, "wrong": 4836, "unjudged": 192, "missed": 7292, "precision": 87.54, "recall": 82.33}
+ }
+}

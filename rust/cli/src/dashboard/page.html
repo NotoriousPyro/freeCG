@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>freeCG</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<nav>
+  <a id="home" href="#" title="Overview"><img src="/logo.svg" alt=""><strong>free<em>CG</em></strong></a>
+  <label>Repository<select id="repo"></select></label>
+  <div id="version">
+    <span id="caption">Branch or tag</span>
+    <button id="ref" type="button" aria-haspopup="dialog" aria-expanded="false" aria-labelledby="caption name"><span id="name">–</span></button>
+    <div id="picker" role="dialog" aria-label="Switch branch or tag" hidden>
+      <input id="filter" type="search" aria-controls="options" autocomplete="off" spellcheck="false">
+      <div role="tablist">
+        <button id="branches" type="button" role="tab" aria-controls="options"></button>
+        <button id="tags" type="button" role="tab" aria-controls="options"></button>
+      </div>
+      <div id="options" role="listbox" aria-label="Versions"></div>
+    </div>
+  </div>
+  <form id="find" role="search">
+    <input id="q" type="search" placeholder="Search symbols and files  ( / )" aria-label="Search symbols and files" autocomplete="off" spellcheck="false">
+    <select id="kind" aria-label="Kind of symbol"></select>
+  </form>
+</nav>
+<main>
+  <p id="status" role="status"></p>
+  <div id="view"></div>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>

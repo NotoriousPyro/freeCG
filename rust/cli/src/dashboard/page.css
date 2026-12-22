@@ -1,0 +1,52 @@
+
+nav{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--line)}
+nav a{display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;font-size:18px;padding-bottom:3px}
+nav img{width:34px;height:34px}
+nav label,#version{display:grid;gap:2px;font-size:12px;color:var(--soft)}
+nav select,nav input{font:14px system-ui,"Segoe UI",sans-serif;height:36px;padding:0 10px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px}
+nav label select{width:200px}
+nav form{display:flex;flex:1;gap:8px;min-width:280px}
+nav input{flex:1;min-width:0}
+:focus-visible{outline:2px solid #2f7de1;outline-offset:1px}
+main{padding-top:20px}
+#status{min-height:22px;margin:0 0 12px;font-size:13px}
+#status.bad{color:#c0362c}
+@media(prefers-color-scheme:dark){#status.bad{color:#ff8a80}}
+#view.old{opacity:.5}
+#view section{margin-bottom:16px}
+#view .grid section{margin-bottom:16px}
+[data-id],[data-file]{cursor:pointer}
+code[data-id]:hover,code[data-file]:hover{text-decoration:underline}
+.hit{display:grid;grid-template-columns:86px 1fr;gap:2px 12px;width:100%;padding:8px 10px;font:inherit;color:inherit;text-align:left;background:none;border:0;border-radius:8px;cursor:pointer}
+.hit:hover{background:var(--fill)}
+.hit>span:first-child{color:var(--soft);font-size:12px;padding-top:2px}
+.hit small{display:block;overflow-wrap:anywhere}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.code{overflow:auto;max-height:70vh;margin:0;font:13px/1.55 ui-monospace,Consolas,Menlo,monospace;tab-size:4}
+.code span{display:block;white-space:pre;min-width:max-content;padding-right:12px}
+.code span::before{content:attr(data-n);display:inline-block;width:52px;margin-right:14px;text-align:right;color:var(--soft);user-select:none}
+.code .on{background:var(--fill)}
+.code a{color:#1f63c4;text-decoration:none}
+.code a:hover,.use>a:hover{text-decoration:underline}
+.use{display:flex;align-items:center;gap:8px}
+.use>a{flex:none;font-size:12px;color:#1f63c4;text-decoration:none;padding:6px}
+@media(prefers-color-scheme:dark){.code a,.use>a{color:#7fb0ff}}
+.doc{white-space:pre-wrap;margin:0 0 12px}
+.title{font-size:20px;overflow-wrap:anywhere}
+.list{max-height:60vh;overflow:auto}
+#version{position:relative}
+#ref{display:flex;align-items:center;width:270px;height:36px;padding:0 10px;font:14px system-ui,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;cursor:pointer}
+#name{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left}
+#ref::after{content:"";border:4px solid transparent;border-top-color:currentColor;margin:4px 0 0 8px}
+#picker{position:absolute;top:100%;left:0;z-index:3;width:380px;max-width:calc(100vw - 40px);margin-top:6px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px #0004}
+#filter{width:calc(100% - 24px);margin:12px 12px 4px}
+[role=tablist]{display:flex;padding:0 12px;border-bottom:1px solid var(--line)}
+[role=tab]{padding:8px 12px;font:inherit;font-size:14px;color:var(--soft);background:none;border:0;border-bottom:2px solid transparent;cursor:pointer}
+[role=tab][aria-selected=true]{color:var(--ink);border-color:#2f7de1}
+#options{max-height:340px;overflow:auto;padding:6px}
+#options h3{margin:8px 10px 2px;font-size:12px;font-weight:600;color:var(--soft)}
+#options p{padding:6px 10px}
+[role=option]{display:block;width:100%;padding:7px 10px 7px 30px;position:relative;font:inherit;font-size:14px;color:var(--ink);text-align:left;overflow-wrap:anywhere;background:none;border:0;border-radius:6px;cursor:pointer}
+[role=option]:hover,[role=option]:focus{background:var(--fill)}
+[role=option][aria-selected=true]::before{content:"✓";position:absolute;left:10px}
+@media(max-width:860px){.pair{grid-template-columns:1fr}nav label{flex:1}nav label select{width:100%}#version{position:static;flex:1.4;min-width:0}#ref{width:100%}#picker{top:68px;left:20px}}

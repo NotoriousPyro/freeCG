@@ -1,0 +1,104 @@
+{
+ "oracle": "definitions from pyright 1.1.414 with the third-party dependencies installed",
+ "note": "first_run is the first run on a held-out project, before any fix that it led to. Set 3 was judged by the final resolver and led to no change. In the very first run indexing requests did not finish: joins of names were followed path by path. Its first_run is from the build with only that fixed.",
+ "base_commit": "576ab13",
+ "projects": {
+  "freecg": {
+   "set": "tuned",
+   "commit": "576ab13",
+   "before": {"expected": 472, "confirmed": 365, "wrong": 0, "unjudged": 18, "missed": 107, "precision": 100.0, "recall": 77.33},
+   "after": {"expected": 472, "confirmed": 472, "wrong": 0, "unjudged": 19, "missed": 0, "precision": 100.0, "recall": 100.0},
+   "reference": {"expected": 472, "confirmed": 439, "wrong": 233, "unjudged": 72, "missed": 33, "precision": 65.33, "recall": 93.01}
+  },
+  "flask": {
+   "set": "tuned",
+   "commit": "49943b5",
+   "before": {"expected": 2100, "confirmed": 277, "wrong": 13, "unjudged": 268, "missed": 1823, "precision": 95.52, "recall": 13.19},
+   "after": {"expected": 2100, "confirmed": 2084, "wrong": 0, "unjudged": 281, "missed": 16, "precision": 100.0, "recall": 99.24},
+   "reference": {"expected": 2100, "confirmed": 1298, "wrong": 462, "unjudged": 781, "missed": 802, "precision": 73.75, "recall": 61.81}
+  },
+  "click": {
+   "set": "tuned",
+   "commit": "656c391",
+   "before": {"expected": 4639, "confirmed": 626, "wrong": 3, "unjudged": 5, "missed": 4013, "precision": 99.52, "recall": 13.49},
+   "after": {"expected": 4639, "confirmed": 4625, "wrong": 0, "unjudged": 15, "missed": 14, "precision": 100.0, "recall": 99.7},
+   "reference": {"expected": 4639, "confirmed": 1923, "wrong": 712, "unjudged": 515, "missed": 2716, "precision": 72.98, "recall": 41.45}
+  },
+  "httpx": {
+   "set": "tuned",
+   "commit": "e347fb5",
+   "before": {"expected": 2668, "confirmed": 556, "wrong": 0, "unjudged": 0, "missed": 2112, "precision": 100.0, "recall": 20.84},
+   "after": {"expected": 2668, "confirmed": 2660, "wrong": 0, "unjudged": 0, "missed": 8, "precision": 100.0, "recall": 99.7},
+   "reference": {"expected": 2668, "confirmed": 1397, "wrong": 399, "unjudged": 42, "missed": 1271, "precision": 77.78, "recall": 52.36}
+  },
+  "requests": {
+   "set": "held-out 1",
+   "commit": "76dfda3",
+   "before": {"expected": 1522, "confirmed": 384, "wrong": 0, "unjudged": 0, "missed": 1138, "precision": 100.0, "recall": 25.23},
+   "first_run": {"expected": 1522, "confirmed": 1516, "wrong": 0, "unjudged": 52, "missed": 6, "precision": 100.0, "recall": 99.61},
+   "after": {"expected": 1522, "confirmed": 1516, "wrong": 0, "unjudged": 52, "missed": 6, "precision": 100.0, "recall": 99.61},
+   "reference": {"expected": 1522, "confirmed": 979, "wrong": 355, "unjudged": 56, "missed": 543, "precision": 73.39, "recall": 64.32}
+  },
+  "jinja": {
+   "set": "held-out 1",
+   "commit": "b09c873",
+   "before": {"expected": 4014, "confirmed": 536, "wrong": 1, "unjudged": 3, "missed": 3478, "precision": 99.81, "recall": 13.35},
+   "first_run": {"expected": 4014, "confirmed": 3994, "wrong": 0, "unjudged": 33, "missed": 20, "precision": 100.0, "recall": 99.5},
+   "after": {"expected": 4014, "confirmed": 3994, "wrong": 0, "unjudged": 33, "missed": 20, "precision": 100.0, "recall": 99.5},
+   "reference": {"expected": 4014, "confirmed": 3376, "wrong": 314, "unjudged": 504, "missed": 638, "precision": 91.49, "recall": 84.11}
+  },
+  "starlette": {
+   "set": "held-out 1",
+   "commit": "a82d635",
+   "before": {"expected": 4729, "confirmed": 2169, "wrong": 1, "unjudged": 0, "missed": 2560, "precision": 99.95, "recall": 45.87},
+   "first_run": {"expected": 4729, "confirmed": 4719, "wrong": 0, "unjudged": 2, "missed": 10, "precision": 100.0, "recall": 99.79},
+   "after": {"expected": 4729, "confirmed": 4719, "wrong": 0, "unjudged": 2, "missed": 10, "precision": 100.0, "recall": 99.79},
+   "reference": {"expected": 4729, "confirmed": 4104, "wrong": 1675, "unjudged": 228, "missed": 625, "precision": 71.02, "recall": 86.78}
+  },
+  "rich": {
+   "set": "held-out 2",
+   "commit": "7d14833",
+   "before": {"expected": 7476, "confirmed": 3546, "wrong": 2, "unjudged": 49, "missed": 3930, "precision": 99.94, "recall": 47.43},
+   "first_run": {"expected": 7476, "confirmed": 7427, "wrong": 0, "unjudged": 88, "missed": 49, "precision": 100.0, "recall": 99.34},
+   "after": {"expected": 7476, "confirmed": 7462, "wrong": 0, "unjudged": 88, "missed": 14, "precision": 100.0, "recall": 99.81},
+   "reference": {"expected": 7476, "confirmed": 6721, "wrong": 588, "unjudged": 89, "missed": 755, "precision": 91.96, "recall": 89.9}
+  },
+  "marshmallow": {
+   "set": "held-out 2",
+   "commit": "91094c2",
+   "before": {"expected": 4333, "confirmed": 596, "wrong": 0, "unjudged": 5, "missed": 3737, "precision": 100.0, "recall": 13.75},
+   "first_run": {"expected": 4333, "confirmed": 4323, "wrong": 1, "unjudged": 6, "missed": 10, "precision": 99.98, "recall": 99.77},
+   "after": {"expected": 4333, "confirmed": 4333, "wrong": 1, "unjudged": 6, "missed": 0, "precision": 99.98, "recall": 100.0},
+   "reference": {"expected": 4333, "confirmed": 3198, "wrong": 425, "unjudged": 33, "missed": 1135, "precision": 88.27, "recall": 73.81}
+  },
+  "kombu": {
+   "set": "held-out 2",
+   "commit": "f2f076e",
+   "before": {"expected": 9271, "confirmed": 2816, "wrong": 63, "unjudged": 7, "missed": 6455, "precision": 97.81, "recall": 30.37},
+   "first_run": {"expected": 9271, "confirmed": 9159, "wrong": 0, "unjudged": 28, "missed": 112, "precision": 100.0, "recall": 98.79},
+   "after": {"expected": 9271, "confirmed": 9162, "wrong": 0, "unjudged": 28, "missed": 109, "precision": 100.0, "recall": 98.82},
+   "reference": {"expected": 9271, "confirmed": 5855, "wrong": 4055, "unjudged": 2131, "missed": 3416, "precision": 59.08, "recall": 63.15}
+  },
+  "pluggy": {
+   "set": "held-out 2",
+   "commit": "1169f95",
+   "before": {"expected": 1538, "confirmed": 346, "wrong": 0, "unjudged": 0, "missed": 1192, "precision": 100.0, "recall": 22.5},
+   "first_run": {"expected": 1538, "confirmed": 1501, "wrong": 0, "unjudged": 1, "missed": 37, "precision": 100.0, "recall": 97.59},
+   "after": {"expected": 1538, "confirmed": 1527, "wrong": 0, "unjudged": 1, "missed": 11, "precision": 100.0, "recall": 99.28},
+   "reference": {"expected": 1538, "confirmed": 1310, "wrong": 192, "unjudged": 81, "missed": 228, "precision": 87.22, "recall": 85.18}
+  },
+  "werkzeug": {
+   "set": "held-out 3",
+   "commit": "0f43c6e",
+   "before": {"expected": 5686, "confirmed": 1262, "wrong": 8, "unjudged": 1, "missed": 4424, "precision": 99.37, "recall": 22.19},
+   "first_run": {"expected": 5686, "confirmed": 5633, "wrong": 0, "unjudged": 37, "missed": 53, "precision": 100.0, "recall": 99.07},
+   "after": {"expected": 5686, "confirmed": 5633, "wrong": 0, "unjudged": 37, "missed": 53, "precision": 100.0, "recall": 99.07},
+   "reference": {"expected": 5686, "confirmed": 3974, "wrong": 832, "unjudged": 171, "missed": 1712, "precision": 82.69, "recall": 69.89}
+  }
+ },
+ "total": {
+  "before": {"expected": 48448, "confirmed": 13479, "wrong": 91, "unjudged": 356, "missed": 34969, "precision": 99.33, "recall": 27.82},
+  "after": {"expected": 48448, "confirmed": 48187, "wrong": 1, "unjudged": 562, "missed": 261, "precision": 100.0, "recall": 99.46},
+  "reference": {"expected": 48448, "confirmed": 34574, "wrong": 10242, "unjudged": 4703, "missed": 13874, "precision": 77.15, "recall": 71.36}
+ }
+}

@@ -44,10 +44,11 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 - In TypeScript the reference gets 14 edges right that native lacks, out of about 22,000 confirmed ones. `baseline/ts-audit/audit.cjs` lists them.
 - Of the reference's 15,254 nodes, 19 are missing. 11 are routes that it reads from comments and strings. The rest are in C and C++ fixtures.
-- **Open:** type references, inheritance, constructors and typed receivers in Java, Kotlin, Scala, C#, Swift, Dart, Go, Python, C, C++, Objective-C, PHP and Ruby. Work on each family is under way with a compiler or analyser as the judge.
+- **Open:** type references, inheritance, constructors and typed receivers in Java, Kotlin, Scala, C#, VB.NET, Swift, Dart, C, C++, Objective-C, PHP and Ruby. Work on each family is under way with a compiler or analyser as the judge.
 - **TypeScript and JavaScript edges** follow declared types, inferred results, imports and CommonJS exports. The [compiler audit](baseline/ts-audit/summary.json) of this repository found 99.98% precision and 99.85% recall, up from 90.2% and 90.5%. The reference had 57.9% and 94.8%. On three public projects precision was at least 99.96% and recall 86% to 97%. The main gaps are callback parameters typed only by context, and overloads. Indexing may be slightly slower: 6.33 s to 6.83 s by median over 8 pairs on a busy machine.
 - **Run-time dispatch** is ported: callbacks, events, interfaces, components, stores, job queues and C function pointers. [19 fixture projects](baseline/synthesizers.json) are compared with the reference, and each remaining difference has a reason in its fixture.
 - **Rust edges** now follow imports, workspace crates, declared types, fields and generics. The [rust-analyzer audit](baseline/rust-audit/summary.json) of this repository found no wrong edge and 99.9% of the expected ones. The reference had 53.8% precision and 83.5% recall. On 28 published crates not used for tuning, the first blind runs gave 99.4% and 94.2% precision with 87% and 92% recall. After fixes, precision there was 99.8% or more, but those figures are no longer blind. Crate names are guessed from directories.
+- **Go and Python edges** follow scopes, imports and types. On 12 projects each, go/types confirmed all 41,125 Go edges and pyright all but one of 48,188 Python edges, with 99.7% and 99.5% recall. The reference had 82% and 71% recall with 13% and 23% wrong edges. Three projects stayed unseen until the end and had no wrong edge.
 - Framework routes are done for the JavaScript and server frameworks listed in [the extraction checks](rust/extraction/README.md#frameworks).
 
 ### Verified differences
@@ -93,9 +94,12 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - **Offline mode** fetched a full graph and a delta, then answered queries without a token after access was revoked. Private checkout edits and rollback passed. These network checks run on Windows only.
 - **Agent sessions.** Two agents answered ten questions about this code through the reference, which gave [106 recorded calls](baseline/agent-sessions). Replayed, 23 answers were identical. Most others contain different edges. Both agents had reported missing or false callers in the reference. The three cases checked were right natively: callers of `Catalog::search`, callers of `searchNodes` and the impact of `rank`. p95 was 183 and 268 ms, against 845 and 700 ms, with other builds running.
 - **Where explore spends its time.** On a busy machine, edge reads were about 10% of a call. Finding candidates took 55%, flow 24%, ranking 5% and text 6%. `baseline/explore_profile.py` repeats this.
-- **Remaining** work includes faster updates after an edit and the list of what still depends on TypeScript.
+- **What still depends on TypeScript** is listed in the [command line guide](rust/cli/README.md#compared-with-the-typescript-program).
+- **Report.** `freecg report FILE` writes one offline page about a checkout. `freecg dashboard` serves a local page with lists of repositories, branches and tags, and search. Checked in a browser and by `rust/cli/tests/dashboard.rs`. It does not show repositories that exist only on a team server yet.
+- **Later, optional.** A language server, so that editors such as VS Code can ask freeCG for definitions and references.
+- **Remaining** work includes faster updates after an edit.
 
 ## Goal 12. Benchmarks and release
 
 - **CSR** can be switched on with `freecg mcp --traversal csr`. The default stays SQLite. Trial runs gave identical answers in all modes, including a one-file edit and two dirty worktrees. `freecg_status` reports how many reads each backend served. Timings on a quiet machine are still to come from `baseline/traversal_bench.py`. PostgreSQL has no such switch yet.
-- **Large repositories are a problem.** VS Code (21,743 files, 16,868 indexed) took 7 minutes and peaked at 12 GB with other builds running. Most of that was link resolution on one thread. This must improve before 1.0.
+- **Large repositories** need too much memory. VS Code (21,743 files, 16,868 indexed) peaks at 12 GB, which must improve before 1.0. Building database indexes last, without a journal, and freeing memory on another thread cut its index time from 474 s to 251 s. These are single runs on a busy machine. Link resolution on one thread is now the slowest stage at about 87 s.

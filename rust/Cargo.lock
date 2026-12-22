@@ -288,6 +288,7 @@ dependencies = [
  "freecg-sqlite",
  "freecg-sync",
  "freecg-worktrees",
+ "getrandom",
  "notify",
  "regex",
  "serde_json",

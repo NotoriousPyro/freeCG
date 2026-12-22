@@ -370,6 +370,7 @@ mod terraform;
 mod typed;
 pub use factories::annotate_factories;
 pub(crate) use go::annotate as annotate_go;
+pub(crate) use python::annotate as annotate_python;
 pub use terraform::annotate_terraform;
 mod forward;
 mod methods;
@@ -1041,6 +1042,7 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
     let mut result = Resolution::default();
     let names = declaration_index(files);
     let go_index = go::Index::new(files);
+    let python_index = python::Index::new(files);
     let terraform_index = terraform::Index::new(files);
     let indexes = language_indexes(files);
     let copybooks = indexes
@@ -1054,12 +1056,12 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
     let web = web::Index::new(files, &names, &indexes);
     result.renames = web.renames();
     let mut shared_names = std::collections::BTreeSet::new();
-    if !indexes.is_empty() || !go_index.0.is_empty() {
+    if !indexes.is_empty() || !go_index.names.is_empty() {
         let mut seen = std::collections::BTreeSet::new();
         for name in indexes
             .values()
             .flat_map(|index| index.keys())
-            .chain(go_index.0.keys())
+            .chain(go_index.names.keys())
             .chain(names.keys())
         {
             if !seen.insert(*name) {
@@ -1121,8 +1123,8 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                 Some("c" | "cpp") => ccpp::resolve(files, local, path, file, site),
                 Some("java") => java::resolve(files, local, path, file, site),
                 Some("rust") => rust_index.resolve(files, local, path, site),
-                Some("python") => python::resolve(files, local, path, file, site),
-                Some("go") => go::resolve(&go_index, path, file, site),
+                Some("python") => python_index.resolve(files, local, path, site),
+                Some("go") => go_index.resolve(path, site),
                 Some("luau") => luau(files, path, file, site),
                 Some("kotlin" | "swift" | "dart") => typed::resolve(files, local, path, file, site),
                 Some("ruby" | "php") => dynamic::resolve(files, local, path, file, site),

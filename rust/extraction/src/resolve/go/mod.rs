@@ -5,469 +5,980 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Go bare function calls within one file or one package directory.
+//! Go names, types and method calls, resolved the way the compiler scopes them.
 //!
-//! The kernel also emits a bare name for `a.b().F()`, `x[0].F()` and
-//! `self.F()`, and has no nodes for parameters or locals. `annotate` records
-//! the source facts needed to reject both, so unannotated files never resolve.
+//! `facts` reads each file once and stores declarations and typed expressions.
+//! `Index` joins the files into packages and answers what an expression denotes.
+//! Whatever the facts leave open stays unresolved: variants for several build
+//! targets, values of unknown type and names from outside the snapshot.
 
-use serde_json::{json, Value};
+use super::{nodes, ranking, Files, Hit};
+use serde_json::Value;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
-/// Matches `GO_BUILT_INS` in src/resolution/index.ts. The reference resolver
-/// filters these even when the package declares the same name.
-const BUILT_INS: &[&str] = &[
-    "make",
-    "new",
-    "len",
-    "cap",
-    "append",
-    "copy",
-    "delete",
-    "close",
-    "panic",
-    "recover",
-    "print",
-    "println",
-    "complex",
-    "real",
-    "imag",
-    "error",
-    "nil",
-    "true",
-    "false",
-    "iota",
-    "int",
-    "int8",
-    "int16",
-    "int32",
-    "int64",
-    "uint",
-    "uint8",
-    "uint16",
-    "uint32",
-    "uint64",
-    "uintptr",
-    "float32",
-    "float64",
-    "complex64",
-    "complex128",
-    "string",
-    "bool",
-    "byte",
-    "rune",
-    "any",
-];
+mod facts;
+mod modules;
+pub(crate) use facts::annotate;
 
-#[derive(Clone, Copy)]
-struct Token<'s> {
-    text: &'s str,
-    line: u64,
-    /// UTF-16 units, as in decoded sites.
-    column: u64,
+/// Limits nested evaluation, which uses the stack.
+const MAX_NESTING: usize = 96;
+/// Limits embedded types.
+const MAX_DEPTH: usize = 8;
+
+/// (file, row) in one of the tables of `file["go"]`.
+type Id = (usize, usize);
+
+/// Values of type parameters.
+type Binding = Vec<(Id, Ty)>;
+
+/// Pointers are transparent.
+#[derive(Clone, Debug, PartialEq)]
+enum Ty {
+    Unknown,
+    /// Declared in the snapshot.
+    Named(Id, Vec<Ty>),
+    /// Import path and name of a type from elsewhere.
+    Ext(String, Vec<Ty>),
+    Basic(&'static str),
+    List(Box<Ty>),
+    Map(Box<Ty>, Box<Ty>),
+    Chan(Box<Ty>),
+    /// Parameters, results and whether the last parameter is variadic.
+    Fn(Vec<Ty>, Vec<Ty>, bool),
+    /// Struct or interface written in place.
+    Body(Id, Binding),
+    Param(Id),
+    Tuple(Vec<Ty>),
 }
 
-fn word(c: char) -> bool {
-    c == '_' || c.is_alphanumeric()
+/// What an expression denotes.
+#[derive(Clone, Debug)]
+enum Res {
+    Unknown,
+    Package(usize),
+    External(String),
+    Type(Ty),
+    /// A function or method, with the values of its type parameters.
+    Func(Id, Binding),
+    /// Position of an interface method in its file, and its type.
+    Required(usize, (u64, u64), Ty),
+    Var(Id),
+    Value(Ty),
+    Builtin(&'static str),
 }
 
-fn ident(text: &str) -> bool {
-    text.chars()
-        .next()
-        .is_some_and(|c| c == '_' || c.is_alphabetic())
-        && text.chars().all(word)
+struct File<'a> {
+    path: &'a str,
+    facts: &'a Value,
+    package: usize,
+    test: bool,
+    /// Left out unless the build sets a custom tag.
+    off: bool,
+    /// File name suffix and build constraint.
+    build: (String, &'a str),
+    nodes: HashMap<(u64, u64), Vec<&'a Value>>,
+    imports: HashMap<&'a str, Res>,
+    /// Paths of dot imports.
+    dots: Vec<Res>,
 }
 
-/// Comments and literals cannot introduce calls or bindings. Newlines remain
-/// as tokens because they separate grouped declarations.
-fn tokens(source: &str) -> Vec<Token<'_>> {
-    let mut result = Vec::new();
-    let (mut at, mut line, mut column) = (0, 1, 0);
-    while let Some(first) = source[at..].chars().next() {
-        let rest = &source[at..];
-        let (length, keep) = if rest.starts_with("//") {
-            (rest.find('\n').unwrap_or(rest.len()), false)
-        } else if let Some(body) = rest.strip_prefix("/*") {
-            (body.find("*/").map_or(rest.len(), |n| n + 4), false)
-        } else if matches!(first, '"' | '\'' | '`') {
-            let mut escaped = false;
-            let end = rest.char_indices().skip(1).find(|&(_, c)| {
-                let closes = c == first && !escaped;
-                escaped = first != '`' && c == '\\' && !escaped;
-                closes
-            });
-            // Keep a placeholder so a literal still separates its neighbors.
-            (end.map_or(rest.len(), |(n, _)| n + 1), true)
-        } else if word(first) {
-            (rest.find(|c| !word(c)).unwrap_or(rest.len()), true)
-        } else if rest.starts_with(":=") {
-            (2, true)
-        } else {
-            (first.len_utf8(), first == '\n' || !first.is_whitespace())
-        };
-        let text = &rest[..length];
-        if keep {
-            result.push(Token { text, line, column });
-        }
-        for c in text.chars() {
-            if c == '\n' {
-                // A multiline comment terminates a line, like a newline.
-                if !keep {
-                    result.push(Token {
-                        text: "\n",
-                        line,
-                        column,
-                    });
-                }
-                line += 1;
-                column = 0;
-            } else {
-                column += c.len_utf16() as u64;
-            }
-        }
-        at += length;
-    }
-    result
-}
-
-fn text<'s>(tokens: &[Token<'s>], i: usize) -> &'s str {
-    tokens.get(i).map_or("", |t| t.text)
-}
-
-fn skip_newlines(tokens: &[Token<'_>], mut i: usize) -> usize {
-    while text(tokens, i) == "\n" {
-        i += 1;
-    }
-    i
-}
-
-/// Collect `a, b, c` starting at `i`.
-fn name_list<'s>(tokens: &[Token<'s>], mut i: usize, names: &mut Vec<&'s str>) {
-    while ident(text(tokens, i)) {
-        names.push(text(tokens, i));
-        if text(tokens, i + 1) != "," {
-            break;
-        }
-        i = skip_newlines(tokens, i + 2);
+impl File<'_> {
+    /// The operating system in the file name.
+    fn system(&self) -> Option<&str> {
+        let first = self.build.0.split('_').next()?;
+        SYSTEMS.contains(&first).then_some(first)
     }
 }
 
-/// Take the first word of every entry of a bracketed list, returning the index
-/// after it. For unnamed parameters this records type names, which is harmless.
-/// `lines` also starts an entry at each newline or semicolon.
-fn entries<'s>(tokens: &[Token<'s>], open: usize, lines: bool, names: &mut Vec<&'s str>) -> usize {
-    let (mut depth, mut start, mut i) = (0usize, false, open);
-    while i < tokens.len() {
-        let current = tokens[i].text;
-        if start && current != "\n" {
-            if ident(current) {
-                names.push(current);
-            }
-            start = false;
-        }
-        match current {
-            "(" | "[" | "{" => {
-                depth += 1;
-                start |= depth == 1;
-            }
-            ")" | "]" | "}" => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    return i + 1;
-                }
-            }
-            "," if depth == 1 => start = true,
-            "\n" | ";" if depth == 1 && lines => start = true,
-            _ => {}
-        }
-        i += 1;
-    }
-    i
+#[derive(Default)]
+struct Package<'a> {
+    name: &'a str,
+    decls: HashMap<&'a str, Vec<Id>>,
+    methods: HashMap<(&'a str, &'a str), Vec<Id>>,
 }
 
-/// Store package clause, bare call positions and locally bound names. Shadow
-/// ranges cover the enclosing top-level declaration, which favors no edge.
-pub(crate) fn annotate(file: &mut Value, source: &str) {
-    let tokens = tokens(source);
-    let package = tokens
-        .iter()
-        .position(|t| t.text != "\n")
-        .filter(|&i| tokens[i].text == "package")
-        .map(|i| text(&tokens, i + 1))
-        .filter(|name| ident(name));
-    let Some(package) = package else {
-        return;
-    };
-    let mut calls = Vec::new();
-    let mut bound = Vec::new();
-    let mut spans = vec![1u64];
-    let mut depth = 0usize;
-    for (i, token) in tokens.iter().enumerate() {
-        let previous = tokens[..i]
-            .iter()
-            .rev()
-            .find(|t| t.text != "\n")
-            .map_or("", |t| t.text);
-        let starts_line = i == 0 || matches!(tokens[i - 1].text, "\n" | ";");
-        if depth == 0
-            && starts_line
-            && matches!(token.text, "func" | "var" | "const" | "type" | "import")
-        {
-            spans.push(token.line);
-        }
-        let mut names = Vec::new();
-        match token.text {
-            "(" | "[" | "{" => depth += 1,
-            ")" | "]" | "}" => depth = depth.saturating_sub(1),
-            "func" => {
-                // Receiver, name, type parameters, parameters and results.
-                let mut next = i + 1;
-                loop {
-                    if matches!(text(&tokens, next), "(" | "[") {
-                        next = entries(&tokens, next, false, &mut names);
-                    } else if ident(text(&tokens, next)) {
-                        next += 1;
-                    } else {
-                        break;
-                    }
-                }
-            }
-            // Package-level declarations are graph nodes, not local shadows.
-            "var" | "const" | "type" if depth > 0 => {
-                if text(&tokens, i + 1) == "(" {
-                    // Commas also start an entry, covering `a, b T`.
-                    entries(&tokens, i + 1, true, &mut names);
-                } else {
-                    name_list(&tokens, i + 1, &mut names);
-                }
-            }
-            ":=" => {
-                let mut j = i;
-                while j > 0 && ident(tokens[j - 1].text) {
-                    names.push(tokens[j - 1].text);
-                    j -= 1;
-                    if j == 0 || tokens[j - 1].text != "," {
-                        break;
-                    }
-                    j -= 1;
-                    while j > 0 && tokens[j - 1].text == "\n" {
-                        j -= 1;
-                    }
-                }
-            }
-            name if ident(name)
-                && text(&tokens, i + 1) == "("
-                && !matches!(previous, "." | "func") =>
-            {
-                calls.push(json!([token.line, token.column, name]));
-            }
-            _ => {}
-        }
-        bound.extend(names.into_iter().map(|name| (name, spans.len() - 1)));
-    }
-    bound.sort_unstable();
-    bound.dedup();
-    let bound: Vec<_> = bound
-        .into_iter()
-        .map(|(name, span)| {
-            // Two declarations can share a line.
-            let end = spans
-                .get(span + 1)
-                .map_or(u64::MAX, |next| (next - 1).max(spans[span]));
-            json!([name, spans[span], end])
-        })
-        .collect();
-    file["go"] = json!({"package":package, "calls":calls, "bound":bound});
+pub(super) struct Index<'a> {
+    /// Nodes by name, for the ranking of the reference resolver.
+    pub(super) names: BTreeMap<&'a str, Vec<&'a Value>>,
+    files: Vec<File<'a>>,
+    paths: HashMap<&'a str, usize>,
+    packages: Vec<Package<'a>>,
+    known: RefCell<HashMap<Id, Res>>,
+    /// Answers that hold only for the evaluation in progress.
+    draft: RefCell<HashMap<Id, Res>>,
+    active: RefCell<HashSet<Id>>,
+    nesting: Cell<usize>,
+    /// Set when a limit or cycle cut an evaluation short.
+    cut: Cell<bool>,
+}
+
+fn rows(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten()
+}
+
+fn number(value: &Value) -> usize {
+    value.as_u64().unwrap_or_default() as usize
+}
+
+fn text(value: &Value) -> &str {
+    value.as_str().unwrap_or_default()
 }
 
 fn directory(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(directory, _)| directory)
 }
 
-// Build one lookup per snapshot. Calls inspect only same-name candidates.
-type Candidates<'a> = Vec<(&'a str, &'a Value, &'a Value)>;
-#[derive(Default)]
-pub(super) struct Index<'a>(pub(super) std::collections::BTreeMap<&'a str, Candidates<'a>>);
+fn exported(name: &str) -> bool {
+    name.starts_with(char::is_uppercase)
+}
 
-impl<'a> Index<'a> {
-    pub(super) fn new(files: &'a super::Files) -> Self {
-        let mut index = Self::default();
-        for (path, file) in files.iter().filter(|(p, _)| p.ends_with(".go")) {
-            for node in super::nodes(file).filter(|n| n["kind"] != "import") {
-                if let Some(name) = node["name"].as_str() {
-                    index
-                        .0
-                        .entry(name)
-                        .or_default()
-                        .push((path.as_str(), file, node));
+const SYSTEMS: &[&str] = &[
+    "aix",
+    "android",
+    "darwin",
+    "dragonfly",
+    "freebsd",
+    "illumos",
+    "ios",
+    "js",
+    "linux",
+    "netbsd",
+    "openbsd",
+    "plan9",
+    "solaris",
+    "wasip1",
+    "windows",
+];
+const MACHINES: &[&str] = &[
+    "386", "amd64", "arm", "arm64", "loong64", "mips", "mips64", "mips64le", "mipsle", "ppc64",
+    "ppc64le", "riscv64", "s390x", "wasm",
+];
+
+/// The operating system and architecture in a file name.
+fn target(path: &str) -> String {
+    let stem = path.trim_end_matches(".go").trim_end_matches("_test");
+    let mut parts = stem.rsplit('_');
+    let last = parts.next().unwrap_or_default();
+    let before = parts.next().unwrap_or_default();
+    if MACHINES.contains(&last) && SYSTEMS.contains(&before) {
+        format!("{before}_{last}")
+    } else if stem.contains('_') && (MACHINES.contains(&last) || SYSTEMS.contains(&last)) {
+        last.to_owned()
+    } else {
+        String::new()
+    }
+}
+
+/// Whether a build constraint is false without custom tags, on every platform
+/// or on one operating system.
+fn excluded(constraint: &str, system: Option<&str>) -> bool {
+    let mut parser = Constraint {
+        rest: constraint,
+        system,
+    };
+    !constraint.is_empty() && !parser.any().0
+}
+
+struct Constraint<'s> {
+    rest: &'s str,
+    system: Option<&'s str>,
+}
+
+/// Terms return whether they can be true and whether they can be false.
+impl Constraint<'_> {
+    fn take(&mut self, token: &str) -> bool {
+        let next = self.rest.trim_start().strip_prefix(token);
+        self.rest = next.unwrap_or(self.rest);
+        next.is_some()
+    }
+
+    fn any(&mut self) -> (bool, bool) {
+        let mut found = self.all();
+        while self.take("||") {
+            let other = self.all();
+            found = (found.0 || other.0, found.1 && other.1);
+        }
+        found
+    }
+
+    fn all(&mut self) -> (bool, bool) {
+        let mut found = self.one();
+        while self.take("&&") {
+            let other = self.one();
+            found = (found.0 && other.0, found.1 || other.1);
+        }
+        found
+    }
+
+    fn one(&mut self) -> (bool, bool) {
+        if self.take("!") {
+            let (yes, no) = self.one();
+            return (no, yes);
+        }
+        if self.take("(") {
+            let found = self.any();
+            self.take(")");
+            return found;
+        }
+        let rest = self.rest.trim_start();
+        let end = rest.find(|c: char| !(c.is_alphanumeric() || matches!(c, '_' | '.')));
+        let (tag, rest) = rest.split_at(end.unwrap_or(rest.len()));
+        self.rest = rest;
+        if let Some(system) = self.system {
+            let unix = !matches!(system, "windows" | "plan9" | "js" | "wasip1");
+            if tag == "unix" || SYSTEMS.contains(&tag) {
+                let yes = tag == system || tag == "unix" && unix;
+                return (yes, !yes);
+            }
+        }
+        // Any toolchain has the oldest releases.
+        if let Some(release) = tag.strip_prefix("go1.") {
+            return (true, release.parse::<u32>().is_ok_and(|n| n > 21));
+        }
+        let platform = SYSTEMS.contains(&tag)
+            || MACHINES.contains(&tag)
+            || matches!(tag, "unix" | "cgo" | "gc" | "gccgo" | "race");
+        (platform, true)
+    }
+}
+
+fn builtin(name: &str) -> Res {
+    const FUNCTIONS: &[&str] = &[
+        "append", "cap", "clear", "close", "complex", "copy", "delete", "imag", "len", "make",
+        "max", "min", "new", "panic", "print", "println", "real", "recover",
+    ];
+    const TYPES: &[&str] = &[
+        "any",
+        "bool",
+        "byte",
+        "comparable",
+        "complex128",
+        "complex64",
+        "error",
+        "float32",
+        "float64",
+        "int",
+        "int16",
+        "int32",
+        "int64",
+        "int8",
+        "rune",
+        "string",
+        "uint",
+        "uint16",
+        "uint32",
+        "uint64",
+        "uint8",
+        "uintptr",
+    ];
+    let find = |list: &[&'static str]| list.iter().find(|n| **n == name).copied();
+    if let Some(name) = find(FUNCTIONS) {
+        Res::Builtin(name)
+    } else {
+        find(TYPES).map_or(Res::Unknown, |name| Res::Type(Ty::Basic(name)))
+    }
+}
+
+fn apply(binding: &Binding, ty: Ty) -> Ty {
+    if binding.is_empty() {
+        return ty;
+    }
+    let one = |t: Box<Ty>| Box::new(apply(binding, *t));
+    let all = |list: Vec<Ty>| list.into_iter().map(|t| apply(binding, t)).collect();
+    match ty {
+        Ty::Param(id) => binding
+            .iter()
+            .find(|(own, _)| *own == id)
+            .map_or(ty, |(_, ty)| ty.clone()),
+        Ty::Named(id, arguments) => Ty::Named(id, all(arguments)),
+        Ty::Ext(name, arguments) => Ty::Ext(name, all(arguments)),
+        Ty::List(t) => Ty::List(one(t)),
+        Ty::Map(k, v) => Ty::Map(one(k), one(v)),
+        Ty::Chan(t) => Ty::Chan(one(t)),
+        Ty::Fn(parameters, results, variadic) => Ty::Fn(all(parameters), all(results), variadic),
+        Ty::Tuple(list) => Ty::Tuple(all(list)),
+        Ty::Body(id, mut own) => {
+            for (_, ty) in &mut own {
+                *ty = apply(binding, std::mem::replace(ty, Ty::Unknown));
+            }
+            own.extend(binding.iter().cloned());
+            Ty::Body(id, own)
+        }
+        Ty::Unknown | Ty::Basic(_) => ty,
+    }
+}
+
+/// Bind the parameters in `own` that `ty` determines. The first use wins.
+fn unify(own: &Ty, ty: &Ty, binding: &mut Binding) {
+    let all = |own: &[Ty], ty: &[Ty], binding: &mut Binding| {
+        own.iter().zip(ty).for_each(|(a, b)| unify(a, b, binding));
+    };
+    match (own, ty) {
+        (_, Ty::Unknown) => {}
+        (Ty::Param(id), _) => {
+            if let Some(slot) = binding.iter_mut().find(|(own, _)| own == id) {
+                if slot.1 == Ty::Unknown {
+                    slot.1 = ty.clone();
                 }
             }
         }
+        (Ty::Named(a, x), Ty::Named(b, y)) if a == b => all(x, y, binding),
+        (Ty::Ext(a, x), Ty::Ext(b, y)) if a == b => all(x, y, binding),
+        (Ty::List(a), Ty::List(b)) | (Ty::Chan(a), Ty::Chan(b)) => unify(a, b, binding),
+        (Ty::Map(a, b), Ty::Map(c, d)) => {
+            unify(a, c, binding);
+            unify(b, d, binding);
+        }
+        (Ty::Fn(a, b, _), Ty::Fn(c, d, _)) => {
+            all(a, c, binding);
+            all(b, d, binding);
+        }
+        _ => {}
+    }
+}
+
+impl<'a> Index<'a> {
+    pub(super) fn new(files: &'a Files) -> Self {
+        let mut index = Self {
+            names: BTreeMap::new(),
+            files: Vec::new(),
+            paths: HashMap::new(),
+            packages: Vec::new(),
+            known: RefCell::default(),
+            draft: RefCell::default(),
+            active: RefCell::default(),
+            nesting: Cell::default(),
+            cut: Cell::default(),
+        };
+        let mut packages: BTreeMap<(&str, &str), usize> = BTreeMap::new();
+        for (path, file) in files.iter().filter(|(p, _)| p.ends_with(".go")) {
+            for node in nodes(file).filter(|n| n["kind"] != "import") {
+                if let Some(name) = node["name"].as_str() {
+                    index.names.entry(name).or_default().push(node);
+                }
+            }
+            let facts = &file["go"];
+            let Some(name) = facts["package"].as_str() else {
+                continue;
+            };
+            let next = index.packages.len();
+            let package = *packages.entry((directory(path), name)).or_insert(next);
+            if package == next {
+                index.packages.push(Package {
+                    name,
+                    ..Package::default()
+                });
+            }
+            let number = index.files.len();
+            for (row, def) in rows(&facts["defs"]).enumerate() {
+                let own = &mut index.packages[package];
+                let name = text(&def["n"]);
+                let list = match def["on"].as_str() {
+                    Some(on) => own.methods.entry((on, name)).or_default(),
+                    // These two cannot be named.
+                    None if matches!(name, "init" | "_") => continue,
+                    None => own.decls.entry(name).or_default(),
+                };
+                list.push((number, row));
+            }
+            let mut places: HashMap<_, Vec<_>> = HashMap::new();
+            for node in nodes(file).filter(|n| n["kind"] != "import" && n["kind"] != "file") {
+                if let (Some(line), Some(column)) =
+                    (node["startLine"].as_u64(), node["startColumn"].as_u64())
+                {
+                    places.entry((line, column)).or_default().push(node);
+                }
+            }
+            index.paths.insert(path, number);
+            index.files.push(File {
+                path,
+                facts,
+                package,
+                test: path.ends_with("_test.go"),
+                off: excluded(text(&facts["build"]), None),
+                build: (target(path), text(&facts["build"])),
+                nodes: places,
+                imports: HashMap::new(),
+                dots: Vec::new(),
+            });
+        }
+        index.import(&packages);
         index
     }
-}
 
-pub(super) fn resolve<'a>(
-    index: &Index<'a>,
-    path: &str,
-    file: &'a Value,
-    site: &Value,
-) -> Option<super::Hit<'a>> {
-    let name = site["referenceName"].as_str()?;
-    // `init` cannot be called and `_` cannot be referenced.
-    if site["referenceKind"] != "calls" || matches!(name, "init" | "_") || BUILT_INS.contains(&name)
-    {
-        return None;
-    }
-    let line = site["line"].as_u64()?;
-    let column = site["column"].as_u64()?;
-    let package = file["go"]["package"].as_str()?;
-    // Dotted and re-encoded chain names never appear in this list.
-    if !file["go"]["calls"]
-        .as_array()?
-        .iter()
-        .any(|c| c[0] == line && c[1] == column && c[2] == name)
-    {
-        return None;
-    }
-    if file["go"]["bound"].as_array()?.iter().any(|b| {
-        b[0] == name
-            && b[1].as_u64().is_some_and(|start| start <= line)
-            && b[2].as_u64().is_some_and(|end| end >= line)
-    }) {
-        return None;
-    }
-    let pool = index.0.get(name)?;
-    let test = path.ends_with("_test.go");
-    let mut candidates = pool.iter().copied().filter(|(other, candidate, node)| {
-        node["kind"] == "function"
-            && node["qualifiedName"] == name
-            && directory(other) == directory(path)
-            && (test || !other.ends_with("_test.go"))
-            && candidate["go"]["package"] == package
-    });
-    let mut local = candidates.clone().filter(|(other, _, _)| *other == path);
-    let node = if let Some((_, _, n)) = local.next() {
-        local.next().is_none().then_some(n)?
-    } else {
-        let (_, _, n) = candidates.next()?;
-        candidates.next().is_none().then_some(n)?
-    };
-    let only = pool.len() == 1;
-    let confidence = if only {
-        0.9
-    } else if directory(path).contains('/') {
-        0.7
-    } else {
-        0.4
-    };
-    Some(super::Hit {
-        node,
-        strategy: "exact-match",
-        confidence,
-    })
-}
+    // Names
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// One top-level function node per name, plus annotated source.
-    fn file(source: &str, names: &[&str]) -> Value {
-        let nodes: Vec<_> = names
-            .iter()
-            .map(|n| {
-                json!({"id":n, "kind":"function", "language":"go", "name":n, "qualifiedName":n})
-            })
-            .collect();
-        let mut file = json!({"nodes":nodes});
-        annotate(&mut file, source);
-        file
+    fn row(&self, (file, row): Id) -> &'a Value {
+        let facts = self.files[file].facts;
+        &facts["rows"][row]
     }
 
-    fn call(name: &str, line: u64, column: u64) -> Value {
-        json!({"referenceKind":"calls", "referenceName":name, "line":line, "column":column})
+    fn def(&self, (file, row): Id) -> &'a Value {
+        let facts = self.files[file].facts;
+        &facts["defs"][row]
     }
 
-    fn target<'a>(files: &'a super::super::Files, path: &str, site: &Value) -> Option<&'a str> {
-        resolve(&Index::new(files), path, &files[path], site).and_then(|h| h.node["id"].as_str())
+    /// The declaration that a file sees, and whether it is the only candidate.
+    /// Variants for other build targets share a name.
+    fn pick(&self, from: usize, list: Option<&Vec<Id>>) -> Option<(Id, bool)> {
+        let own = &self.files[from];
+        let mut seen: Vec<_> = list?.to_vec();
+        seen.retain(|(file, _)| {
+            let other = &self.files[*file];
+            !other.test || own.test && directory(own.path) == directory(other.path)
+        });
+        if !own.off && seen.iter().any(|(file, _)| !self.files[*file].off) {
+            seen.retain(|(file, _)| !self.files[*file].off);
+        }
+        if let Some(system) = own.system().filter(|_| seen.len() > 1) {
+            seen.retain(|(file, _)| {
+                let other = &self.files[*file];
+                other.system().is_none_or(|own| own == system)
+                    && !excluded(other.build.1, Some(system))
+            });
+        }
+        if seen.len() > 1 {
+            for same in [
+                seen.iter().filter(|(f, _)| *f == from).collect::<Vec<_>>(),
+                seen.iter()
+                    .filter(|(f, _)| self.files[*f].build == own.build)
+                    .collect(),
+            ] {
+                if let [only] = same[..] {
+                    return Some((*only, true));
+                }
+            }
+        }
+        seen.first().map(|id| (*id, seen.len() == 1))
     }
 
-    const CALLER: &str = "// Doc.\npackage p\nfunc caller() {\n\thelper()\n}\n";
+    fn declared(&self, (id, sure): (Id, bool)) -> Res {
+        let def = self.def(id);
+        match text(&def["k"]) {
+            // Variants of a function agree on its type, others need not.
+            "v" if !sure => Res::Unknown,
+            "t" if !sure && def["alias"] == true => Res::Unknown,
+            "f" => Res::Func(id, self.open(id)),
+            "t" => Res::Type(self.declared_type(id)),
+            "v" => Res::Var(id),
+            _ => Res::Unknown,
+        }
+    }
 
-    fn package_files(entries: &[(&str, &str, &[&str])]) -> super::super::Files {
-        entries
-            .iter()
-            .map(|(path, source, names)| (path.to_string(), file(source, names)))
+    fn declared_type(&self, id: Id) -> Ty {
+        let def = self.def(id);
+        if def["alias"] == true && rows(&def["g"]).next().is_none() {
+            return self.ty((id.0, number(&def["r"])));
+        }
+        let unknown = rows(&def["g"]).map(|_| Ty::Unknown).collect();
+        Ty::Named(id, unknown)
+    }
+
+    /// Type parameters without values.
+    fn open(&self, id: Id) -> Binding {
+        rows(&self.def(id)["g"])
+            .map(|row| ((id.0, number(row)), Ty::Unknown))
             .collect()
     }
 
-    #[test]
-    fn same_file_wins_over_another_declaration() {
-        let files = package_files(&[
-            ("a/b/use.go", CALLER, &["helper"]),
-            ("a/b/variant.go", "package p\n", &["helper"]),
-        ]);
-        let hit = resolve(
-            &Index::new(&files),
-            "a/b/use.go",
-            &files["a/b/use.go"],
-            &call("helper", 4, 1),
-        );
-        let hit = hit.unwrap();
-        assert!(std::ptr::eq(hit.node, &files["a/b/use.go"]["nodes"][0]));
-        assert_eq!(hit.confidence, 0.7);
+    fn member(&self, from: usize, package: usize, name: &str) -> Option<(Id, bool)> {
+        self.pick(from, self.packages[package].decls.get(name))
     }
 
-    #[test]
-    fn cross_file_requires_one_target_in_the_same_directory_and_package() {
-        let site = call("helper", 4, 1);
-        let mut files = package_files(&[
-            ("d/use.go", CALLER, &[]),
-            ("d/lib.go", "package p\n", &["helper"]),
-            ("d/ext_test.go", "package p_test\n", &["helper"]),
-            ("d/own_test.go", "package p\n", &["helper"]),
-            ("d/sub/lib.go", "package p\n", &["helper"]),
-            ("other/lib.go", "package p\n", &["helper"]),
-        ]);
-        assert_eq!(target(&files, "d/use.go", &site), Some("helper"));
-        files.insert("d/two.go".into(), file("package p\n", &["helper"]));
-        assert_eq!(target(&files, "d/use.go", &site), None);
-        files.remove("d/two.go");
-        files.insert("d/lib.go".into(), file("package q\n", &["helper"]));
-        assert_eq!(target(&files, "d/use.go", &site), None);
+    /// Declaration of a name that no function binds.
+    fn global(&self, file: usize, name: &str) -> Option<(Id, bool)> {
+        let own = &self.files[file];
+        self.member(file, own.package, name).or_else(|| {
+            own.dots.iter().find_map(|dot| match dot {
+                Res::Package(package) if exported(name) => self.member(file, *package, name),
+                _ => None,
+            })
+        })
     }
 
-    #[test]
-    fn selector_chains_and_shadowed_names_stay_unresolved() {
-        let source = "package p\n\
-            func a(self T) {\n\tself.helper()\n\tx().helper()\n\t_ = \"é\"; helper()\n}\n\
-            func b(helper func()) {\n\thelper()\n}\n\
-            func c() {\n\tok, helper := f()\n\thelper()\n}\n\
-            func d() {\n\tvar (\n\t\tn, helper func()\n\t)\n\thelper()\n}\n\
-            func e() {\n\t// helper()\n\thelper()\n}\n";
-        let files = package_files(&[("use.go", source, &["helper"])]);
-        for (line, column) in [(3, 1), (4, 1), (8, 1), (12, 1), (18, 1)] {
-            assert_eq!(
-                target(&files, "use.go", &call("helper", line, column)),
-                None
-            );
+    // Evaluation
+
+    fn eval(&self, id: Id) -> Res {
+        if id.1 == 0 {
+            return Res::Unknown;
         }
-        for (line, column) in [(5, 10), (22, 1)] {
-            let site = call("helper", line, column);
-            assert_eq!(target(&files, "use.go", &site), Some("helper"));
+        let depth = self.nesting.get();
+        if depth == 0 {
+            self.cut.set(false);
+            self.draft.borrow_mut().clear();
+        }
+        for known in [&self.known, &self.draft] {
+            if let Some(found) = known.borrow().get(&id) {
+                return found.clone();
+            }
+        }
+        if depth >= MAX_NESTING || !self.active.borrow_mut().insert(id) {
+            self.cut.set(true);
+            return Res::Unknown;
+        }
+        self.nesting.set(depth + 1);
+        let found = self.compute(id);
+        self.nesting.set(depth);
+        self.active.borrow_mut().remove(&id);
+        // A shortened answer depends on where evaluation began.
+        let known = if self.cut.get() {
+            &self.draft
+        } else {
+            &self.known
+        };
+        known.borrow_mut().insert(id, found.clone());
+        found
+    }
+
+    fn compute(&self, (file, at): Id) -> Res {
+        let row = self.row((file, at));
+        let id = |value: &Value| (file, number(value));
+        let types = |value: &Value| rows(value).map(|r| self.ty(id(r))).collect::<Vec<_>>();
+        match text(&row[0]) {
+            "N" => {
+                let name = text(&row[1]);
+                if let Some(import) = self.files[file].imports.get(name) {
+                    return import.clone();
+                }
+                if let Some(found) = self.global(file, name) {
+                    return self.declared(found);
+                }
+                if self.files[file]
+                    .dots
+                    .iter()
+                    .any(|d| matches!(d, Res::External(_)))
+                {
+                    return Res::Unknown;
+                }
+                builtin(name)
+            }
+            "S" => self.select(file, self.eval(id(&row[1])), text(&row[2])),
+            "V" => match self.eval(id(&row[1])) {
+                Res::Type(ty) => Res::Value(ty),
+                _ => Res::Unknown,
+            },
+            "=" => Res::Value(self.value(&self.eval(id(&row[1])))),
+            // A type declared in a function has no node. Its methods are gone too.
+            "L" => match self.ty(id(&row[1])) {
+                Ty::Unknown => Res::Unknown,
+                ty if row[2] == true => Res::Type(ty),
+                ty => Res::Type(self.structure(ty)),
+            },
+            "B" => Res::Value(Ty::Basic(if row[1] == "string" { "string" } else { "int" })),
+            "C" => self.call(file, row),
+            "I" => {
+                let base = self.eval(id(&row[1]));
+                match base {
+                    Res::Type(Ty::Named(id, _)) => Res::Type(Ty::Named(id, types(&row[2]))),
+                    Res::Type(Ty::Ext(name, _)) => Res::Type(Ty::Ext(name, types(&row[2]))),
+                    Res::External(name) => Res::Type(Ty::Ext(name, types(&row[2]))),
+                    Res::Func(id, mut binding) if !binding.is_empty() => {
+                        for (slot, ty) in binding.iter_mut().zip(types(&row[2])) {
+                            slot.1 = ty;
+                        }
+                        Res::Func(id, binding)
+                    }
+                    Res::Type(_) => Res::Unknown,
+                    _ => match self.structure(self.value(&base)) {
+                        Ty::List(ty) | Ty::Map(_, ty) => Res::Value(*ty),
+                        Ty::Basic("string") => Res::Value(Ty::Basic("byte")),
+                        _ => Res::Unknown,
+                    },
+                }
+            }
+            op @ ("key" | "each") => {
+                let first = op == "key";
+                match self.structure(self.value(&self.eval(id(&row[1])))) {
+                    Ty::List(_) if first => Res::Value(Ty::Basic("int")),
+                    Ty::List(ty) => Res::Value(*ty),
+                    Ty::Map(key, value) => Res::Value(if first { *key } else { *value }),
+                    Ty::Chan(ty) if first => Res::Value(*ty),
+                    Ty::Basic("string") if !first => Res::Value(Ty::Basic("rune")),
+                    Ty::Basic(_) if first => Res::Value(Ty::Basic("int")),
+                    // An iterator passes its elements to a function.
+                    Ty::Fn(parameters, _, _) => match parameters.first() {
+                        Some(Ty::Fn(items, _, _)) => items
+                            .get(usize::from(!first))
+                            .map_or(Res::Unknown, |ty| Res::Value(ty.clone())),
+                        _ => Res::Unknown,
+                    },
+                    _ => Res::Unknown,
+                }
+            }
+            "<-" => match self.structure(self.value(&self.eval(id(&row[1])))) {
+                Ty::Chan(ty) => Res::Value(*ty),
+                _ => Res::Unknown,
+            },
+            "#" => match self.value(&self.eval(id(&row[1]))) {
+                Ty::Tuple(mut list) if list.len() > number(&row[2]) => {
+                    Res::Value(list.swap_remove(number(&row[2])))
+                }
+                _ => Res::Unknown,
+            },
+            "[]" => Res::Type(Ty::List(Box::new(self.ty(id(&row[1]))))),
+            "map" => Res::Type(Ty::Map(
+                Box::new(self.ty(id(&row[1]))),
+                Box::new(self.ty(id(&row[2]))),
+            )),
+            "chan" => Res::Type(Ty::Chan(Box::new(self.ty(id(&row[1]))))),
+            "fn" => Res::Type(Ty::Fn(types(&row[1]), types(&row[2]), row[3] == true)),
+            "st" | "if" => Res::Type(Ty::Body((file, at), Vec::new())),
+            "P" => Res::Type(Ty::Param((file, at))),
+            _ => Res::Unknown,
         }
     }
 
-    #[test]
-    fn unannotated_callers_builtins_and_other_kinds_are_declined() {
-        let source = "package p\nfunc caller() {\n\tlen()\n}\n";
-        let mut files = package_files(&[("use.go", source, &["len"])]);
-        assert_eq!(target(&files, "use.go", &call("len", 3, 1)), None);
-        files.insert("use.go".into(), file(CALLER, &["helper"]));
-        let mut site = call("helper", 4, 1);
-        site["referenceKind"] = "function_ref".into();
-        assert_eq!(target(&files, "use.go", &site), None);
-        files.get_mut("use.go").unwrap()["go"].take();
-        assert_eq!(target(&files, "use.go", &call("helper", 4, 1)), None);
+    /// Type that a row names.
+    fn ty(&self, id: Id) -> Ty {
+        match self.eval(id) {
+            Res::Type(ty) => ty,
+            Res::External(name) => Ty::Ext(name, Vec::new()),
+            _ => Ty::Unknown,
+        }
+    }
+
+    /// Type of the value that a result stands for.
+    fn value(&self, res: &Res) -> Ty {
+        match res {
+            Res::Value(ty) | Res::Required(_, _, ty) => ty.clone(),
+            Res::Var(id) => self.value(&self.eval((id.0, number(&self.def(*id)["r"])))),
+            Res::Func(id, binding) => apply(binding, self.ty((id.0, number(&self.def(*id)["r"])))),
+            _ => Ty::Unknown,
+        }
+    }
+
+    /// Follow declared types to a type without a name.
+    fn structure(&self, mut ty: Ty) -> Ty {
+        for _ in 0..MAX_DEPTH {
+            let Ty::Named(id, arguments) = ty else {
+                return ty;
+            };
+            let def = self.def(id);
+            let binding: Binding = rows(&def["g"])
+                .map(|row| (id.0, number(row)))
+                .zip(arguments)
+                .collect();
+            ty = apply(&binding, self.ty((id.0, number(&def["r"]))));
+        }
+        Ty::Unknown
+    }
+
+    fn call(&self, file: usize, row: &Value) -> Res {
+        let argument = |at: usize| (file, number(&row[2][at]));
+        let ty = match self.eval((file, number(&row[1]))) {
+            // A conversion.
+            Res::Type(Ty::Ext(name, mut types))
+                if matches!(name.as_str(), "reflect.TypeAssert" | "errors.AsType")
+                    && types.len() == 1 =>
+            {
+                types.push(Ty::Basic("bool"));
+                return Res::Value(Ty::Tuple(types));
+            }
+            Res::Type(ty) => return Res::Value(ty),
+            Res::Builtin("new" | "make") => {
+                return match self.eval(argument(0)) {
+                    Res::Type(ty) => Res::Value(ty),
+                    Res::External(name) => Res::Value(Ty::Ext(name, Vec::new())),
+                    _ => Res::Unknown,
+                }
+            }
+            Res::Builtin("append" | "min" | "max") => {
+                return Res::Value(self.value(&self.eval(argument(0))))
+            }
+            Res::Builtin("len" | "cap" | "copy") => return Res::Value(Ty::Basic("int")),
+            Res::External(name) => return self.library(&name, file, row),
+            Res::Func(id, mut binding) => {
+                let own = self.ty((id.0, number(&self.def(id)["r"])));
+                if let Ty::Fn(parameters, _, variadic) = &own {
+                    if binding.iter().any(|(_, ty)| *ty == Ty::Unknown) {
+                        let last = parameters.len().saturating_sub(1);
+                        for at in 0..rows(&row[2]).count() {
+                            let given = self.value(&self.eval(argument(at)));
+                            let wanted = parameters.get(at.min(last));
+                            match wanted {
+                                Some(Ty::List(one))
+                                    if *variadic && at >= last && !matches!(given, Ty::List(_)) =>
+                                {
+                                    unify(one, &given, &mut binding)
+                                }
+                                Some(wanted) => unify(wanted, &given, &mut binding),
+                                None => {}
+                            }
+                        }
+                    }
+                }
+                apply(&binding, own)
+            }
+            other => self.structure(self.value(&other)),
+        };
+        match ty {
+            Ty::Fn(_, mut results, _) if results.len() == 1 => {
+                Res::Value(results.pop().unwrap_or(Ty::Unknown))
+            }
+            Ty::Fn(_, results, _) => Res::Value(Ty::Tuple(results)),
+            _ => Res::Unknown,
+        }
+    }
+
+    /// Generic library functions that return what they are given.
+    fn library(&self, name: &str, file: usize, row: &Value) -> Res {
+        let first = || self.value(&self.eval((file, number(&row[2][0]))));
+        match name {
+            "slices.Clone" | "slices.Compact" | "slices.Delete" | "slices.DeleteFunc"
+            | "slices.Insert" | "slices.Grow" | "slices.Clip" | "slices.Concat" | "maps.Clone"
+            | "sync.OnceValue" | "sync.OnceValues" => Res::Value(first()),
+            "slices.Max" | "slices.Min" | "slices.MaxFunc" | "slices.MinFunc" => {
+                match self.structure(first()) {
+                    Ty::List(ty) => Res::Value(*ty),
+                    _ => Res::Unknown,
+                }
+            }
+            "maps.Keys" | "maps.Values" | "slices.Values" => {
+                let item = match self.structure(first()) {
+                    Ty::Map(key, _) if name == "maps.Keys" => *key,
+                    Ty::Map(_, ty) | Ty::List(ty) => *ty,
+                    _ => return Res::Unknown,
+                };
+                let each = Ty::Fn(vec![item], Vec::new(), false);
+                Res::Value(Ty::Fn(vec![each], Vec::new(), false))
+            }
+            "slices.Collect" | "slices.Sorted" => match self.structure(first()) {
+                Ty::Fn(parameters, _, _) => match parameters.into_iter().next() {
+                    Some(Ty::Fn(mut items, _, _)) if items.len() == 1 => {
+                        Res::Value(Ty::List(Box::new(items.remove(0))))
+                    }
+                    _ => Res::Unknown,
+                },
+                _ => Res::Unknown,
+            },
+            _ => Res::Unknown,
+        }
+    }
+
+    // Members
+
+    fn select(&self, file: usize, owner: Res, name: &str) -> Res {
+        match owner {
+            Res::Package(package) => match self.member(file, package, name) {
+                Some(found) if exported(name) => self.declared(found),
+                _ => Res::Unknown,
+            },
+            Res::External(path) => Res::External(format!("{path}.{name}")),
+            // `T.Method` takes its receiver as an argument.
+            Res::Type(ty) => match self.lookup(ty, name) {
+                found @ Res::Func(..) => found,
+                Res::Required(file, at, _) => Res::Required(file, at, Ty::Unknown),
+                _ => Res::Unknown,
+            },
+            Res::Builtin(_) | Res::Unknown => Res::Unknown,
+            other => self.lookup(self.value(&other), name),
+        }
+    }
+
+    /// Field or method of a type. The shallowest embedded type wins.
+    fn lookup(&self, ty: Ty, name: &str) -> Res {
+        let mut level = vec![ty];
+        let mut seen: HashSet<Id> = HashSet::new();
+        for _ in 0..MAX_DEPTH {
+            let (mut found, mut next, mut hidden) = (Vec::new(), Vec::new(), false);
+            while let Some(ty) = level.pop() {
+                if let Ty::Named(id, arguments) = &ty {
+                    if !seen.insert(*id) {
+                        continue;
+                    }
+                    if let Some(method) = self.method(*id, arguments, name) {
+                        found.push(method);
+                        continue;
+                    }
+                }
+                match self.structure(ty) {
+                    Ty::Body(id, binding) => {
+                        let row = self.row(id);
+                        let part = |value: &Value| apply(&binding, self.ty((id.0, number(value))));
+                        if row[0] == "if" {
+                            if let Some(own) = row[1].get(name) {
+                                let place =
+                                    (own[0].as_u64().unwrap_or(0), own[1].as_u64().unwrap_or(0));
+                                found.push(Res::Required(id.0, place, part(&own[2])));
+                                continue;
+                            }
+                            // Embedding an interface adds its methods here.
+                            level.extend(rows(&row[2]).map(part));
+                            continue;
+                        }
+                        if let Some(field) = row[1].get(name) {
+                            found.push(Res::Value(part(field)));
+                            continue;
+                        }
+                        for own in rows(&row[2]) {
+                            let ty = part(&own[1]);
+                            if own[0] == name {
+                                found.push(Res::Value(ty));
+                            } else {
+                                next.push(ty);
+                            }
+                        }
+                    }
+                    Ty::Param(id) => level.push(self.constraint(id)),
+                    Ty::Unknown => hidden = true,
+                    Ty::Ext(own, arguments) => match (own.as_str(), name) {
+                        ("sync/atomic.Pointer", "Load" | "Swap") => {
+                            let ty = arguments.into_iter().next().unwrap_or(Ty::Unknown);
+                            found.push(Res::Value(Ty::Fn(Vec::new(), vec![ty], false)));
+                        }
+                        ("sync.Mutex" | "sync.RWMutex", _)
+                            if !matches!(
+                                name,
+                                "Lock"
+                                    | "Unlock"
+                                    | "TryLock"
+                                    | "RLock"
+                                    | "RUnlock"
+                                    | "TryRLock"
+                                    | "RLocker"
+                            ) => {}
+                        _ => hidden = true,
+                    },
+                    _ => {}
+                }
+            }
+            // Several interfaces can require one method.
+            if found.iter().all(|r| matches!(r, Res::Required(..))) {
+                found.truncate(1);
+            }
+            match found.len() {
+                1 => return found.remove(0),
+                // A type from elsewhere can have the name too.
+                0 if !hidden && !next.is_empty() => level = next,
+                _ => return Res::Unknown,
+            }
+        }
+        Res::Unknown
+    }
+
+    /// A receiver names the parameters of its type again, without constraints.
+    fn constraint(&self, (file, at): Id) -> Ty {
+        let row = number(&self.row((file, at))[3]);
+        if row != 0 {
+            return self.ty((file, row));
+        }
+        let own = &self.files[file];
+        let mut methods = rows(&own.facts["defs"]).filter(|d| d["on"].is_string());
+        let Some(method) = methods.find(|d| rows(&d["g"]).any(|r| number(r) == at)) else {
+            return Ty::Unknown;
+        };
+        let list = self.packages[own.package].decls.get(text(&method["on"]));
+        let Some((ty, true)) = self.pick(file, list) else {
+            return Ty::Unknown;
+        };
+        let theirs = rows(&self.def(ty)["g"]).map(|row| (ty.0, number(row)));
+        let ours = rows(&method["g"]).map(|row| Ty::Param((file, number(row))));
+        let binding: Binding = theirs.zip(ours).collect();
+        let same = binding.iter().find(|(_, ty)| *ty == Ty::Param((file, at)));
+        same.map_or(Ty::Unknown, |((file, at), _)| {
+            let row = number(&self.row((*file, *at))[3]);
+            apply(&binding, self.ty((*file, row)))
+        })
+    }
+
+    fn method(&self, ty: Id, arguments: &[Ty], name: &str) -> Option<Res> {
+        let package = &self.packages[self.files[ty.0].package];
+        let own = text(&self.def(ty)["n"]);
+        let list = package.methods.get(&(own, name))?;
+        let (id, _) = self.pick(ty.0, Some(list)).or(Some((list[0], false)))?;
+        let binding = rows(&self.def(id)["g"])
+            .map(|row| (id.0, number(row)))
+            .zip(arguments.iter().cloned())
+            .collect();
+        Some(Res::Func(id, binding))
+    }
+
+    // Targets
+
+    fn node(&self, file: usize, at: (u64, u64), name: &str) -> Option<&'a Value> {
+        let here = self.files[file].nodes.get(&at)?;
+        super::unique(here.iter().copied().filter(|n| n["name"] == name))
+    }
+
+    fn definition(&self, id: Id) -> Option<&'a Value> {
+        let def = self.def(id);
+        let at = (def["l"][0].as_u64()?, def["l"][1].as_u64()?);
+        self.node(id.0, at, text(&def["n"]))
+    }
+
+    /// The node that a site names, unless several declarations could be meant.
+    fn target(&self, file: usize, at: usize) -> Option<&'a Value> {
+        let row = self.row((file, at));
+        let name = text(&row[row[0].as_str().map_or(0, |op| usize::from(op == "S") + 1)]);
+        match text(&row[0]) {
+            // Aliases and instantiated types are named here, not followed.
+            "N" if !self.files[file].imports.contains_key(name) => {
+                let (id, sure) = self.global(file, name)?;
+                return sure.then(|| self.definition(id))?;
+            }
+            "S" => {
+                if let Res::Package(package) = self.eval((file, number(&row[1]))) {
+                    let (id, sure) = self.member(file, package, name)?;
+                    return (sure && exported(name)).then(|| self.definition(id))?;
+                }
+            }
+            "I" => return self.target(file, number(&row[1])),
+            _ => return None,
+        }
+        match self.eval((file, at)) {
+            Res::Func(id, _) => {
+                let def = self.def(id);
+                let package = &self.packages[self.files[id.0].package];
+                let list = package.methods.get(&(def["on"].as_str()?, name))?;
+                let (picked, sure) = self.pick(file, Some(list))?;
+                sure.then(|| self.definition(picked))?
+            }
+            Res::Required(file, at, _) => self.node(file, at, name),
+            _ => None,
+        }
+    }
+
+    pub(super) fn resolve(&self, path: &str, site: &Value) -> Option<Hit<'a>> {
+        let file = *self.paths.get(path)?;
+        let node = self.target(file, site["go"].as_u64()? as usize)?;
+        let name = site["referenceName"].as_str()?;
+        let kind = node["kind"].as_str()?;
+        let hit = |strategy, confidence| {
+            Some(Hit {
+                node,
+                strategy,
+                confidence,
+            })
+        };
+        if site["referenceKind"] == "function_ref" {
+            return matches!(kind, "function" | "method")
+                .then(|| hit("function-ref", 0.95))
+                .flatten();
+        }
+        if kind == "method" {
+            return hit("instance-method", 0.9);
+        }
+        if name.contains('.') || self.files[file].package != self.package_of(node)? {
+            return Some(Hit::imported(node));
+        }
+        let only = self.names.get(name).is_some_and(|pool| pool.len() == 1);
+        let near = ranking::proximity(path, node["filePath"].as_str().unwrap_or(path)) >= 30;
+        hit(
+            "exact-match",
+            match (only, near) {
+                (true, _) => 0.9,
+                (_, true) => 0.7,
+                _ => 0.4,
+            },
+        )
+    }
+
+    fn package_of(&self, node: &Value) -> Option<usize> {
+        let file = self.paths.get(node["filePath"].as_str()?)?;
+        Some(self.files[*file].package)
     }
 }
+
+#[cfg(test)]
+mod tests;

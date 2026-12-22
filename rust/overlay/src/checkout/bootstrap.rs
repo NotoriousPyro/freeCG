@@ -41,15 +41,73 @@ pub fn bootstrap_with(
     if config.get("scip_v1").is_some() {
         return Err(Error::WrongView);
     }
-    build(
+    let git = discover(checkout, config)?;
+    let built = build(
         root,
-        checkout,
+        &git,
         backup,
         config,
         cancel,
         (extractor, project),
         None,
-    )
+    )?;
+    unmoved(checkout, config, &git)?;
+    Ok(built)
+}
+
+/// HEAD must not move while a checkout is indexed.
+fn unmoved(checkout: &Path, config: &Value, git: &GitIdentity) -> Result<()> {
+    if discover(checkout, config)?.key != git.key {
+        return Err(Error::WrongView);
+    }
+    Ok(())
+}
+
+/// The view of one commit without any checkout's edits. `git` comes from
+/// [`GitIdentity::at`]. The baseline is shared with checkouts of that commit.
+pub fn committed(
+    root: &Path,
+    git: &GitIdentity,
+    backup: &Path,
+    config: &Value,
+    cancel: &AtomicBool,
+    extractor: &Extractor,
+    project: &Project,
+) -> Result<Snapshot> {
+    if config.get("scip_v1").is_some()
+        || git.key.extraction != freecg_worktrees::extraction_key(config)
+    {
+        return Err(Error::WrongView);
+    }
+    let (pin, parsed) = build(
+        root,
+        git,
+        backup,
+        config,
+        cancel,
+        (extractor, project),
+        None,
+    )?;
+    let files = pin.files.clone();
+    let base = open_base(&pin)?;
+    Ok(Snapshot {
+        parsed,
+        reused: parsed == 0,
+        volatile: false,
+        ids: base
+            .ids(cancel)?
+            .into_iter()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect(),
+        changed: vec![],
+        degraded: degraded(root, git, extractor, &files)?,
+        files,
+        base: Arc::new(base),
+        csr: None,
+        overlay: None,
+        _pin: Some(pin),
+    })
 }
 
 pub fn bootstrap_scip(
@@ -59,20 +117,60 @@ pub fn bootstrap_scip(
     index: &ScipIndex,
     cancel: &AtomicBool,
 ) -> Result<(Pin, usize)> {
-    build(
+    let config = index.config();
+    let git = discover(checkout, &config)?;
+    let built = build(
         root,
-        checkout,
+        &git,
         backup,
-        &index.config(),
+        &config,
         cancel,
         (&Extractor::Native, &Project::default()),
         Some(index),
-    )
+    )?;
+    unmoved(checkout, &config, &git)?;
+    Ok(built)
+}
+
+/// Drop the lookup indexes of an empty database. Building them from full tables
+/// is much faster than updating them row by row.
+fn drop_indexes(db: &Connection) -> Result<Vec<(String, String)>> {
+    let indexes: Vec<(String, String, String)> = db
+        .prepare("SELECT name,tbl_name,sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL ORDER BY rowid")
+        .and_then(|mut stmt| {
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect()
+        })
+        .map_err(storage)?;
+    for (name, ..) in &indexes {
+        db.execute_batch(&format!("DROP INDEX \"{name}\""))
+            .map_err(storage)?;
+    }
+    Ok(indexes
+        .into_iter()
+        .map(|(_, table, sql)| (table, sql))
+        .collect())
+}
+
+/// Keep the order of the schema, which decides between equally good indexes.
+fn create_indexes(
+    db: &Connection,
+    indexes: &[(String, String)],
+    wanted: impl Fn(&str) -> bool,
+    cancel: &AtomicBool,
+) -> Result<()> {
+    for (table, sql) in indexes {
+        if wanted(table) {
+            check(cancel)?;
+            db.execute_batch(sql).map_err(storage)?;
+        }
+    }
+    Ok(())
 }
 
 fn build(
     root: &Path,
-    checkout: &Path,
+    git: &GitIdentity,
     backup: &Path,
     config: &Value,
     cancel: &AtomicBool,
@@ -83,11 +181,10 @@ fn build(
         return Err(Error::WrongView);
     }
     check(cancel)?;
-    let git = discover(checkout, config)?;
-    if let Some(pin) = cache::pin(root, &git)? {
+    if let Some(pin) = cache::pin(root, git)? {
         return Ok((pin, 0));
     }
-    let mut db = cache_db(root, &git)?;
+    let mut db = cache_db(root, git)?;
     let mut files = BTreeMap::new();
     let mut inventory = Inventory::new();
     let mut sizes = BTreeMap::new();
@@ -116,7 +213,7 @@ fn build(
         files.extend(data);
         Ok(())
     };
-    inventory::committed(&git, project, cancel, |path, bytes| {
+    inventory::committed(git, project, cancel, |path, bytes| {
         let digest = hash(bytes);
         sizes.insert(path.to_owned(), bytes.len());
         inventory.insert(path.to_owned(), digest.clone());
@@ -165,11 +262,16 @@ fn build(
     fs::File::create_new(backup).map_err(storage)?;
     let mut dest =
         Connection::open_with_flags(backup, OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(storage)?;
-    dest.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=DELETE")
-        .map_err(storage)?;
+    // This file is a staging copy. After any failure it is thrown away, and
+    // publication copies, syncs and verifies it. So it needs no journal.
+    dest.execute_batch(
+        "PRAGMA foreign_keys=ON; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA cache_size=-262144",
+    )
+    .map_err(storage)?;
     let tx = dest.transaction().map_err(storage)?;
     tx.execute_batch(include_str!("../../../../src/db/schema.sql"))
         .map_err(storage)?;
+    let indexes = drop_indexes(&tx)?;
     // The reference inserts in path and extraction order, and row order breaks
     // search ties. It also keeps the nodes of one file on neighbouring pages.
     let mut rest: BTreeSet<Id> = graph.ids().into_iter().collect();
@@ -199,6 +301,12 @@ fn build(
                 .execute(params![e.source,e.target,e.kind,e.line,e.column,e.metadata,e.provenance]).map_err(storage)?;
         }
     }
+    create_indexes(
+        &tx,
+        &indexes,
+        |table| matches!(table, "nodes" | "edges"),
+        cancel,
+    )?;
     for (path, digest) in &inventory {
         check(cancel)?;
         // Templates can have component roots, and file-only formats have no nodes.
@@ -238,27 +346,38 @@ fn build(
                 site["line"].as_u64(),site["column"].as_u64(),candidates,path,lang,name.rsplit('.').next()]).map_err(storage)?;
         }
     }
+    create_indexes(
+        &tx,
+        &indexes,
+        |table| !matches!(table, "nodes" | "edges"),
+        cancel,
+    )?;
     if let Some(overlay) = evidence {
         compiler::persist(&tx, &overlay, cancel)?;
     }
     let scope = match extractor {
         Extractor::Native => freecg_contracts::NATIVE_SCOPE,
-        Extractor::Recovering => "local-recovery-source-v42",
-        Extractor::Local { .. } => "local-reference-source-v42",
+        Extractor::Recovering => "local-recovery-source-v43",
+        Extractor::Local { .. } => "local-reference-source-v43",
     };
     tx.execute("INSERT INTO project_metadata(key,value,updated_at) VALUES ('freecg_commit',?,0),('freecg_scope',?,0)",params![git.head,scope]).map_err(storage)?;
     check(cancel)?;
     tx.commit().map_err(storage)?;
+    // Freeing a large parsed graph takes long. Nothing below needs it.
+    std::thread::spawn(move || drop((files, graph)));
+    // The full check also compares every index with its table. Those indexes
+    // were built from the finished tables a moment ago.
     let ok: String = dest
-        .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+        .query_row("PRAGMA quick_check", [], |r| r.get(0))
         .map_err(storage)?;
     if ok != "ok" {
         return Err(Error::Corrupt);
     }
     dest.close().map_err(|(_, e)| storage(e))?;
-    if discover(checkout, config)?.key != git.key {
+    // The commit fixes the content. Only the clone itself could have changed.
+    if discover(&git.checkout_root, config)?.common_dir != git.common_dir {
         return Err(Error::WrongView);
     }
     check(cancel)?;
-    Ok((cache::publish(root, &git, &inventory, backup)?, parsed))
+    Ok((cache::publish(root, git, &inventory, backup)?, parsed))
 }

@@ -61,6 +61,18 @@ pub struct Snapshot {
     pub(crate) base: Arc<SqliteReader>,
     pub(crate) csr: Option<Arc<Layer<SqliteReader>>>,
     pub(crate) overlay: Option<OverlayReader<'static>>,
+    /// Set if no checkout holds the baseline.
+    pub(crate) _pin: Option<Pin>,
+}
+
+fn open_base(pin: &Pin) -> Result<SqliteReader> {
+    SqliteReader::open(
+        pin.path(),
+        View {
+            repository: format!("{}:{}", pin.key.fingerprint(), pin.sha256),
+            generation: 1,
+        },
+    )
 }
 
 impl Snapshot {
@@ -136,7 +148,7 @@ fn seal(db: &Connection, view: &View, cancel: &AtomicBool) -> Result<String> {
 
 mod bootstrap;
 mod compiler;
-pub use bootstrap::{bootstrap, bootstrap_scip, bootstrap_with};
+pub use bootstrap::{bootstrap, bootstrap_scip, bootstrap_with, committed};
 pub use compiler::ScipIndex;
 
 fn writable(path: &Path) -> Result<(Connection, bool)> {
@@ -363,6 +375,42 @@ fn decode_batch(
     Ok((out, parsed))
 }
 
+/// Files of this view whose extraction was incomplete, with the reason.
+fn degraded(
+    root: &Path,
+    git: &GitIdentity,
+    extractor: &Extractor,
+    files: &Inventory,
+) -> Result<BTreeMap<String, String>> {
+    if !matches!(extractor, Extractor::Recovering) {
+        return Ok(BTreeMap::new());
+    }
+    let db = cache_db(root, git)?;
+    let mut stmt = db
+        .prepare("SELECT k,path,content,reason FROM degraded")
+        .map_err(storage)?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+            ))
+        })
+        .map_err(storage)?;
+    let mut found = BTreeMap::new();
+    for row in rows {
+        let (k, path, content, reason) = row.map_err(storage)?;
+        if files.get(&path) == Some(&content)
+            && k == extract_key(&git.key.extraction, &path, &content)
+        {
+            found.insert(path, reason);
+        }
+    }
+    Ok(found)
+}
+
 impl Checkout {
     /// Prefer the baseline for this HEAD. If missing, diff the complete source
     /// inventory against a known pinned base from another checkout of this clone.
@@ -378,13 +426,7 @@ impl Checkout {
                 cache::pin(root, &candidate)?.ok_or(Error::WrongView)?
             }
         };
-        let base = SqliteReader::open(
-            pin.path(),
-            View {
-                repository: format!("{}:{}", pin.key.fingerprint(), pin.sha256),
-                generation: 1,
-            },
-        )?;
+        let base = open_base(&pin)?;
         let private = root.join(format!(
             "overlay-{}.sqlite",
             hash(serde_json::to_vec(&(&git.admin_dir, &git.checkout_root)).map_err(storage)?)
@@ -578,33 +620,7 @@ impl Checkout {
     }
 
     fn degraded(&self, files: &Inventory) -> Result<BTreeMap<String, String>> {
-        if !matches!(self.extractor, Extractor::Recovering) {
-            return Ok(BTreeMap::new());
-        }
-        let db = cache_db(&self.root, &self.git)?;
-        let mut stmt = db
-            .prepare("SELECT k,path,content,reason FROM degraded")
-            .map_err(storage)?;
-        let rows = stmt
-            .query_map([], |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, String>(2)?,
-                    r.get::<_, String>(3)?,
-                ))
-            })
-            .map_err(storage)?;
-        let mut found = BTreeMap::new();
-        for row in rows {
-            let (k, path, content, reason) = row.map_err(storage)?;
-            if files.get(&path) == Some(&content)
-                && k == extract_key(&self.git.key.extraction, &path, &content)
-            {
-                found.insert(path, reason);
-            }
-        }
-        Ok(found)
+        degraded(&self.root, &self.git, &self.extractor, files)
     }
 
     pub fn sync(&self, cancel: &AtomicBool) -> Result<Snapshot> {
@@ -632,6 +648,7 @@ impl Checkout {
                 base: self.base.clone(),
                 csr: self.csr.clone(),
                 overlay: None,
+                _pin: None,
             });
         }
         let view = View {
@@ -717,6 +734,7 @@ impl Checkout {
             base: self.base.clone(),
             csr: self.csr.clone(),
             overlay: Some(overlay),
+            _pin: None,
         })
     }
 }

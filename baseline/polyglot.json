@@ -18,6 +18,15 @@
         "column": 11,
         "provenance": null,
         "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"compute\"}"
+      },
+      {
+        "kind": "imports",
+        "source": "file:py_use.py",
+        "target": "file:py_a.py",
+        "line": 1,
+        "column": 0,
+        "provenance": null,
+        "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"py_a\"}"
       }
     ],
     "parsed": 5,
@@ -57,7 +66,7 @@
       "edges": {
         "expected": 11,
         "missing": 0,
-        "extra": 2
+        "extra": 3
       }
     },
     "sync": {
@@ -92,6 +101,15 @@
         "column": 11,
         "provenance": null,
         "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"compute\"}"
+      },
+      {
+        "kind": "imports",
+        "source": "file:py_use.py",
+        "target": "file:py_b.py",
+        "line": 1,
+        "column": 0,
+        "provenance": null,
+        "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"py_b\"}"
       }
     ],
     "parsed": 3,
@@ -131,7 +149,7 @@
       "edges": {
         "expected": 11,
         "missing": 0,
-        "extra": 2
+        "extra": 3
       }
     },
     "sync": {
@@ -166,6 +184,15 @@
         "column": 11,
         "provenance": null,
         "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"compute\"}"
+      },
+      {
+        "kind": "imports",
+        "source": "file:py_use.py",
+        "target": "file:py_a.py",
+        "line": 1,
+        "column": 0,
+        "provenance": null,
+        "metadata": "{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"py_a\"}"
       }
     ],
     "parsed": 0,
@@ -205,7 +232,7 @@
       "edges": {
         "expected": 11,
         "missing": 0,
-        "extra": 2
+        "extra": 3
       }
     },
     "sync": {
