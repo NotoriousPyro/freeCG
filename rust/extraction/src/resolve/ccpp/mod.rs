@@ -5,32 +5,135 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! C and C++ bare calls to free functions in the caller's file, or in a file
-//! it directly includes with quotes.
+//! C, C++ and Objective-C names, types and calls, resolved through includes.
 //!
-//! The kernel records neither `static` nor prototypes. A definition in another
-//! translation unit could therefore be private, and is never selected. An
-//! included definition is visible whatever its linkage.
-//!
-//! Parameters and locals have no nodes. A site marked `parameterCall` is
-//! rejected, but unmarked shadows cannot be detected here.
+//! `facts` reads each file once and stores scopes, declarations and typed
+//! expressions. `Index` answers what a name denotes in the files that the file of
+//! the site includes. A call follows the visible declaration to its definition,
+//! which can be in another translation unit. Whatever the facts leave open stays
+//! unresolved: several matching definitions, unknown receivers, names that a
+//! visible macro replaces and names that only a library declares.
 
-use super::{identifier, nodes, ranking, reachable, unique, Files, Hit, Names};
+use super::{nodes, ranking, reachable, unique, Files, Hit, Names};
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
-/// Matches `AMBIGUOUS_NAME_CEILING` in src/resolution/name-matcher.ts.
-const CEILING: usize = 500;
+mod facts;
+mod known;
+mod prepare;
+#[cfg(test)]
+mod tests;
+pub(crate) use facts::annotate;
+pub(crate) use prepare::prepare;
 
-/// Repository path of a quoted include, relative to the including file.
-fn included(path: &str, import: &Value) -> Option<String> {
-    // The import name alone does not distinguish quotes from angle brackets.
-    if !import["signature"].as_str()?.contains('"') {
-        return None;
-    }
-    let mut parts: Vec<_> = path.split('/').collect();
-    parts.pop();
-    for part in import["name"].as_str()?.split('/') {
+/// Limits aliases and base classes.
+const MAX_DEPTH: usize = 16;
+/// Limits nested type evaluation, which uses the stack.
+const MAX_NESTING: usize = 48;
+
+/// (file, row) in one of the tables of `file["cc"]`.
+type Id = (usize, usize);
+
+#[derive(Clone, Debug, PartialEq)]
+enum Ty {
+    Unknown,
+    Prim(String),
+    Class(Id, Vec<Ty>),
+    Enum(Id),
+    Ptr(Box<Ty>),
+    Const(Box<Ty>),
+    /// Function that returns a type.
+    Fn(Box<Ty>),
+    /// Last segment of a name that the project does not declare.
+    Ext(String, Vec<Ty>),
+    /// Parameter of the template in a scope.
+    Param(Id, String),
+}
+
+/// What a name denotes.
+#[derive(Clone, Debug)]
+enum Res {
+    Space(String),
+    Class(Id),
+    Enum(Id),
+    /// Several definitions are alternatives of one name.
+    Alias(Vec<Id>),
+    Param(Id, String),
+    /// Functions, prototypes, variables and fields, with the arguments of their class.
+    Values(Vec<Id>, Vec<Ty>, Option<Id>),
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Want {
+    Type,
+    Tag,
+    Value,
+}
+
+/// How an argument converts to a parameter.
+enum Fit {
+    Cost(u8),
+    /// Not known.
+    Open,
+    Never,
+}
+
+struct File<'a> {
+    path: &'a str,
+    facts: &'a Value,
+    nodes: HashMap<(u64, u64), Vec<&'a Value>>,
+    root: Option<&'a Value>,
+    /// Included files by the name in the directive.
+    includes: HashMap<&'a str, usize>,
+    /// Full name of the namespace of a scope, and whether it is anonymous.
+    spaces: Vec<Option<(String, bool)>>,
+}
+
+type Reach = Rc<HashSet<usize>>;
+
+pub(super) struct Index<'a> {
+    files: Vec<File<'a>>,
+    paths: HashMap<&'a str, usize>,
+    includers: Vec<Vec<usize>>,
+    /// Declarations in namespaces by full name.
+    global: HashMap<String, Vec<Id>>,
+    spaces: HashSet<String>,
+    /// Declarations in classes, functions and blocks: scope -> name.
+    inner: HashMap<Id, HashMap<&'a str, Vec<Id>>>,
+    /// Functions defined with a qualified name, by last name.
+    outside: HashMap<&'a str, Vec<Id>>,
+    macros: HashMap<&'a str, Vec<(usize, Option<&'a str>)>>,
+    /// Every declared name.
+    declared: HashSet<&'a str>,
+    reaches: RefCell<HashMap<usize, Reach>>,
+    contexts: RefCell<HashMap<usize, Reach>>,
+    types: RefCell<HashMap<Id, Option<Ty>>>,
+    owners: RefCell<HashMap<Id, Option<Res>>>,
+    definitions: RefCell<HashMap<Id, Option<Id>>>,
+    nesting: Cell<usize>,
+}
+
+fn rows(value: &Value) -> impl Iterator<Item = &Value> {
+    value.as_array().into_iter().flatten()
+}
+
+fn number(value: &Value) -> usize {
+    value.as_u64().unwrap_or_default() as usize
+}
+
+fn text(value: &Value) -> &str {
+    value.as_str().unwrap_or_default()
+}
+
+fn directory(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(directory, _)| directory)
+}
+
+fn join(directory: &str, name: &str) -> Option<String> {
+    let mut parts: Vec<_> = directory.split('/').filter(|p| !p.is_empty()).collect();
+    for part in name.split('/') {
         match part {
             "" | "." => {}
             ".." => {
@@ -42,299 +145,1730 @@ fn included(path: &str, import: &Value) -> Option<String> {
     Some(parts.join("/"))
 }
 
-pub(super) fn resolve<'a>(
-    files: &'a Files,
-    names: &Names<'a>,
-    path: &str,
-    file: &'a Value,
-    site: &Value,
-) -> Option<Hit<'a>> {
-    let name = site["referenceName"].as_str()?;
-    if site["referenceKind"] != "calls" || site["parameterCall"] == true || !identifier(name) {
-        return None;
-    }
-    let pool = names.get(name)?;
-    // `this->f()` and `a.b.f()` are emitted as a bare `f`, and an implicit
-    // member call looks the same. A known method makes the site uncertain.
-    if pool.len() > CEILING || pool.iter().any(|n| n["kind"] == "method") {
-        return None;
-    }
-    let includes: BTreeSet<_> = if pool.iter().any(|n| n["filePath"] != path) {
-        nodes(file)
-            .filter(|n| n["kind"] == "import")
-            .filter_map(|n| included(path, n))
-            .collect()
-    } else {
-        BTreeSet::new()
-    };
-    let visible: Vec<_> = pool
-        .iter()
-        .copied()
-        .filter(|n| {
-            n["filePath"]
-                .as_str()
-                .is_some_and(|other| other == path || includes.contains(other))
-                && reachable(files, path, site, n)
-        })
-        .collect();
-    if visible.is_empty() {
-        return None;
-    }
-
-    let source = nodes(file).find(|n| n["id"] == site["fromNodeId"])?;
-    // Struct and enum tags have their own namespace in C.
-    let tags = source["language"] == "c";
-    let mut scope = if source["kind"] == "file" {
-        ""
-    } else {
-        source["qualifiedName"].as_str()?
-    };
-    // The innermost declaration hides those in enclosing namespaces.
-    let node = loop {
-        let qualified = if scope.is_empty() {
-            name.to_owned()
-        } else {
-            format!("{scope}::{name}")
-        };
-        let mut declared = visible
-            .iter()
-            .copied()
-            .filter(|n| {
-                n["qualifiedName"] == qualified.as_str()
-                    && !(tags && matches!(n["kind"].as_str(), Some("struct" | "enum")))
-            })
-            .peekable();
-        if declared.peek().is_some() {
-            // Sites have no argument types, so overloads stay unresolved.
-            let node = unique(declared.filter(|n| n["kind"] == "function"))?;
-            // Indirect includes are not followed. Another definition anywhere
-            // could be the one that a cross-file call really sees.
-            if node["filePath"] != path {
-                unique(pool.iter().filter(|n| {
-                    n["kind"] == "function" && n["qualifiedName"] == qualified.as_str()
-                }))?;
-            }
-            break node;
-        }
-        if scope.is_empty() {
-            return None;
-        }
-        scope = scope.rsplit_once("::").map_or("", |(parent, _)| parent);
-    };
-
-    // Same confidence tiers as matchByExactName. Scope, not score, selects.
-    let ambiguous = pool
-        .iter()
-        .filter(|n| reachable(files, path, site, n))
-        .nth(1)
-        .is_some();
-    let confidence = if !ambiguous {
-        0.9
-    } else if ranking::proximity(path, node["filePath"].as_str()?) >= 30 {
-        0.7
-    } else {
-        0.4
-    };
-    Some(Hit {
-        node,
-        strategy: "exact-match",
-        confidence,
-    })
+fn header(path: &str) -> bool {
+    path.rsplit_once('.')
+        .is_some_and(|(_, end)| end.starts_with(['h', 'H', 'i', 't']))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
+fn within(space: &str, name: &str) -> String {
+    if space.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{space}::{name}")
+    }
+}
 
-    fn node(path: &str, kind: &str, qualified: &str, start: u64, end: u64) -> Value {
-        let language = if path.ends_with(".c") || path.ends_with(".h") {
-            "c"
-        } else {
-            "cpp"
+impl<'a> Index<'a> {
+    pub(super) fn new(files: &'a Files) -> Self {
+        let mut index = Self {
+            files: Vec::new(),
+            paths: HashMap::new(),
+            includers: Vec::new(),
+            global: HashMap::new(),
+            spaces: HashSet::new(),
+            inner: HashMap::new(),
+            outside: HashMap::new(),
+            macros: HashMap::new(),
+            declared: HashSet::new(),
+            reaches: RefCell::default(),
+            contexts: RefCell::default(),
+            types: RefCell::default(),
+            owners: RefCell::default(),
+            definitions: RefCell::default(),
+            nesting: Cell::default(),
         };
-        json!({"id":format!("{path}:{qualified}:{start}"), "kind":kind, "language":language,
-               "name":qualified.rsplit("::").next(), "qualifiedName":qualified,
-               "filePath":path, "startLine":start, "endLine":end})
-    }
-
-    fn function(path: &str, qualified: &str, start: u64) -> Value {
-        node(path, "function", qualified, start, start + 2)
-    }
-
-    fn include(path: &str, text: &str) -> Value {
-        let mut result = node(path, "import", text.trim_matches(['"', '<', '>']), 1, 1);
-        result["name"] = text.trim_matches(['"', '<', '>']).into();
-        result["signature"] = format!("#include {text}").into();
-        result
-    }
-
-    fn project(all: Vec<Value>) -> Files {
-        let mut files = Files::new();
-        for node in all {
-            let path = node["filePath"].as_str().unwrap().to_owned();
-            files.entry(path).or_insert_with(|| json!({"nodes":[]}))["nodes"]
-                .as_array_mut()
-                .unwrap()
-                .push(node);
+        for (path, file) in files {
+            let facts = &file["cc"];
+            if !facts.is_object() {
+                continue;
+            }
+            let mut found: HashMap<_, Vec<_>> = HashMap::new();
+            for node in
+                nodes(file).filter(|n| !matches!(n["kind"].as_str(), Some("import" | "file")))
+            {
+                if let (Some(line), Some(column)) =
+                    (node["startLine"].as_u64(), node["startColumn"].as_u64())
+                {
+                    found.entry((line, column)).or_default().push(node);
+                }
+            }
+            index.paths.insert(path, index.files.len());
+            index.files.push(File {
+                path,
+                facts,
+                nodes: found,
+                root: nodes(file).find(|n| n["kind"] == "file"),
+                includes: HashMap::new(),
+                spaces: Vec::new(),
+            });
         }
-        files
+        index.link(files);
+        for file in 0..index.files.len() {
+            index.enter(file);
+        }
+        index
     }
 
-    fn call(from: &Value, name: &str) -> Value {
-        json!({"fromNodeId":from["id"], "referenceKind":"calls", "referenceName":name,
-               "line":from["startLine"].as_u64().unwrap() + 1, "column":4})
+    /// Find the files that directives include.
+    fn link(&mut self, files: &'a Files) {
+        let mut by_name: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (number, file) in self.files.iter().enumerate() {
+            let name = file.path.rsplit('/').next().unwrap_or_default();
+            by_name.entry(name).or_default().push(number);
+        }
+        self.includers = vec![Vec::new(); self.files.len()];
+        for number in 0..self.files.len() {
+            let path = self.files[number].path;
+            let mut found = HashMap::new();
+            for import in nodes(&files[path]).filter(|n| n["kind"] == "import") {
+                let Some(spec) = import["name"].as_str() else {
+                    continue;
+                };
+                let quoted = import["signature"]
+                    .as_str()
+                    .is_some_and(|s| s.contains('"'));
+                if let Some(target) = self.included(path, spec, quoted, &by_name) {
+                    found.insert(spec, target);
+                }
+            }
+            for &target in found.values() {
+                if !self.includers[target].contains(&number) {
+                    self.includers[target].push(number);
+                }
+            }
+            self.files[number].includes = found;
+        }
     }
 
-    /// Target id and confidence of a call to `name` inside `from`.
-    fn target(files: &Files, site: &Value, path: &str) -> Option<(String, f64)> {
-        let mut names = Names::new();
-        for n in files.values().flat_map(nodes) {
-            if n["kind"] != "import" {
-                names
-                    .entry(n["name"].as_str().unwrap())
-                    .or_default()
-                    .push(n);
+    fn included(
+        &self,
+        path: &str,
+        spec: &str,
+        quoted: bool,
+        by_name: &HashMap<&str, Vec<usize>>,
+    ) -> Option<usize> {
+        let own = directory(path);
+        let find = |path: &str| self.paths.get(path).copied();
+        if quoted {
+            if let Some(found) = join(own, spec).and_then(|p| find(&p)) {
+                return Some(found);
             }
         }
-        resolve(files, &names, path, &files[path], site).map(|hit| {
-            assert_eq!(hit.strategy, "exact-match");
-            (hit.node["id"].as_str().unwrap().to_owned(), hit.confidence)
+        if known::header(spec) {
+            return None;
+        }
+        // Include directories are not in the snapshot. Usual ones come first,
+        // from the nearest directory outwards.
+        let mut base = own;
+        loop {
+            let places = ["", "include", "inc", "src", "lib"];
+            let mut near = places
+                .iter()
+                .filter_map(|dir| find(&join(&join(base, dir)?, spec)?))
+                .filter(|&f| self.files[f].path != path);
+            if let Some(found) = near.next() {
+                return near.all(|other| other == found).then_some(found);
+            }
+            if base.is_empty() {
+                break;
+            }
+            base = directory(base);
+        }
+        let tail = format!(
+            "/{}",
+            spec.trim_start_matches("./").trim_start_matches("../")
+        );
+        let name = spec.rsplit('/').next()?;
+        let candidates: Vec<_> = by_name
+            .get(name)?
+            .iter()
+            .copied()
+            .filter(|&f| self.files[f].path.ends_with(&tail) && self.files[f].path != path)
+            .collect();
+        if let [only] = candidates[..] {
+            return Some(only);
+        }
+        // A sibling component is more likely than a copy elsewhere.
+        let shared = |f: usize| {
+            let other = directory(self.files[f].path);
+            own.split('/')
+                .zip(other.split('/'))
+                .take_while(|(a, b)| a == b)
+                .count()
+        };
+        let best = candidates
+            .iter()
+            .map(|&f| shared(f))
+            .max()
+            .filter(|&n| n > 0)?;
+        unique(candidates.into_iter().filter(|&f| shared(f) == best))
+    }
+
+    /// Enter the declarations of a file.
+    fn enter(&mut self, file: usize) {
+        let facts = self.files[file].facts;
+        let mut spaces: Vec<Option<(String, bool)>> = Vec::new();
+        for scope in rows(&facts["scopes"]) {
+            let outer = if spaces.is_empty() {
+                Some((String::new(), false))
+            } else {
+                spaces[number(&scope["p"])].clone()
+            };
+            spaces.push(match text(&scope["k"]) {
+                "file" => outer,
+                "ns" => outer.map(|(space, hidden)| {
+                    let name = text(&scope["n"]);
+                    if name.is_empty() || scope["inline"] == true {
+                        (space, hidden || name.is_empty())
+                    } else {
+                        (within(&space, name), hidden)
+                    }
+                }),
+                _ => None,
+            });
+        }
+        for (space, _) in spaces.iter().flatten() {
+            let mut space = space.as_str();
+            while !space.is_empty() && self.spaces.insert(space.to_owned()) {
+                space = space.rsplit_once("::").map_or("", |(outer, _)| outer);
+            }
+        }
+        for (row, def) in rows(&facts["defs"]).enumerate() {
+            let (scope, name) = (number(&def["s"]), text(&def["n"]));
+            self.declared.insert(name);
+            let own = &facts["scopes"][number(&def["o"])];
+            if def["k"] == "fn" && !own["q"].is_null() {
+                self.outside.entry(name).or_default().push((file, row));
+            } else if let Some((space, _)) = &spaces[scope] {
+                self.global
+                    .entry(within(space, name))
+                    .or_default()
+                    .push((file, row));
+            } else {
+                let names = self.inner.entry((file, scope)).or_default();
+                names.entry(name).or_default().push((file, row));
+            }
+        }
+        for entry in rows(&facts["macros"]) {
+            self.macros
+                .entry(text(&entry[0]))
+                .or_default()
+                .push((file, entry[1].as_str()));
+        }
+        self.files[file].spaces = spaces;
+    }
+
+    fn def(&self, (file, row): Id) -> &'a Value {
+        let facts = self.files[file].facts;
+        &facts["defs"][row]
+    }
+
+    fn scope(&self, (file, row): Id) -> &'a Value {
+        let facts = self.files[file].facts;
+        &facts["scopes"][row]
+    }
+
+    /// Files that a file includes, directly or not, and itself.
+    fn reach(&self, file: usize) -> Reach {
+        if let Some(found) = self.reaches.borrow().get(&file) {
+            return found.clone();
+        }
+        let mut seen = HashSet::from([file]);
+        let mut pending = vec![file];
+        while let Some(next) = pending.pop() {
+            for &target in self.files[next].includes.values() {
+                if seen.insert(target) {
+                    pending.push(target);
+                }
+            }
+        }
+        let found = Rc::new(seen);
+        self.reaches.borrow_mut().insert(file, found.clone());
+        found
+    }
+
+    /// Files that are visible where a file is included. A header can rely on them.
+    fn context(&self, file: usize) -> Reach {
+        if let Some(found) = self.contexts.borrow().get(&file) {
+            return found.clone();
+        }
+        let mut seen = HashSet::from([file]);
+        let mut pending = vec![file];
+        while let Some(next) = pending.pop() {
+            for &target in &self.includers[next] {
+                if seen.insert(target) {
+                    pending.push(target);
+                }
+            }
+        }
+        let mut all = HashSet::new();
+        for includer in seen {
+            all.insert(includer);
+            all.extend(self.files[includer].includes.values().copied());
+        }
+        let mut pending: Vec<_> = all.iter().copied().collect();
+        while let Some(next) = pending.pop() {
+            for &target in self.files[next].includes.values() {
+                if all.insert(target) {
+                    pending.push(target);
+                }
+            }
+        }
+        let found = Rc::new(all);
+        self.contexts.borrow_mut().insert(file, found.clone());
+        found
+    }
+
+    // Names
+
+    /// Pick what a list of declarations of one name means.
+    fn denote(&self, list: &[Id], want: Want, args: &[Ty], owner: Option<Id>) -> Option<Res> {
+        let of = |kinds: &[&str]| -> Vec<Id> {
+            list.iter()
+                .copied()
+                .filter(|&id| kinds.contains(&text(&self.def(id)["k"])))
+                .collect()
+        };
+        let values = of(&["fn", "proto", "var", "field", "item"]);
+        if want == Want::Value && !values.is_empty() {
+            return Some(Res::Values(values, args.to_vec(), owner));
+        }
+        let aliases = of(&["alias"]);
+        if want != Want::Tag && !aliases.is_empty() {
+            return Some(Res::Alias(aliases));
+        }
+        let mut classes = of(&["class", "enum"]);
+        classes.retain(|&id| self.def(id)["special"] != true);
+        match classes[..] {
+            [id] if self.def(id)["k"] == "enum" => return Some(Res::Enum(id)),
+            [id] => return Some(Res::Class(id)),
+            [] => {}
+            _ => return None,
+        }
+        // Only declared here. The definition can be anywhere if it is unique.
+        let id = *of(&["fwd"]).first()?;
+        let scope = number(&self.def(id)["s"]);
+        let name = text(&self.def(id)["n"]);
+        let list: &[Id] = match &self.files[id.0].spaces[scope] {
+            Some((space, _)) => self.global.get(&within(space, name))?,
+            None => {
+                // `struct Class::Inner {` outside of its class.
+                let class = (id.0, number(&self.scope((id.0, scope))["d"]));
+                return unique(
+                    self.global
+                        .iter()
+                        .filter(|(full, _)| full.ends_with(&format!("::{name}")))
+                        .flat_map(|(_, list)| list.iter().copied())
+                        .filter(|&d| {
+                            let full = text(&self.def(d)["n"]);
+                            self.def(d)["k"] == "class"
+                                && full.rsplit_once("::").is_some_and(|(outer, _)| {
+                                    matches!(self.path((d.0, number(&self.def(d)["s"])), outer, Want::Type),
+                                        Some(Res::Class(c)) if c == class)
+                                })
+                        }),
+                )
+                .map(Res::Class);
+            }
+        };
+        let found = |all: bool| {
+            unique(list.iter().copied().filter(|&d| {
+                let def = self.def(d);
+                def["k"] == "class"
+                    && def["special"] != true
+                    && (all || d.0 == id.0 || header(self.files[d.0].path))
+            }))
+        };
+        // Other files cannot see a class of a source file.
+        found(false).or_else(|| found(true)).map(Res::Class)
+    }
+
+    /// Declarations of a full name that a file can see.
+    fn seen(&self, from: usize, full: &str, wide: bool) -> Vec<Id> {
+        let Some(list) = self.global.get(full) else {
+            return Vec::new();
+        };
+        if list.iter().all(|id| id.0 == from) {
+            return list.clone();
+        }
+        let reach = if wide {
+            self.context(from)
+        } else {
+            self.reach(from)
+        };
+        list.iter()
+            .copied()
+            .filter(|id| reach.contains(&id.0))
+            .collect()
+    }
+
+    fn in_space(
+        &self,
+        from: usize,
+        space: &str,
+        name: &str,
+        want: Want,
+        depth: usize,
+    ) -> Option<Res> {
+        let full = within(space, name);
+        for wide in [false, true] {
+            let list = self.seen(from, &full, wide);
+            if !list.is_empty() {
+                if let Some(found) = self.denote(&list, want, &[], None) {
+                    return Some(found);
+                }
+                if want != Want::Value {
+                    return None;
+                }
+            }
+        }
+        if self.spaces.contains(&full) {
+            return Some(Res::Space(full));
+        }
+        // Names that a namespace takes from another one.
+        if depth < 4 {
+            for file in self.reach(from).iter().copied() {
+                for (row, scope) in rows(&self.files[file].facts["scopes"]).enumerate() {
+                    if scope["use"].is_null() && scope["with"].is_null() && scope["short"].is_null()
+                        || self.files[file].spaces[row]
+                            .as_ref()
+                            .is_none_or(|(own, _)| own != space)
+                        || space.is_empty() && file != from
+                    {
+                        continue;
+                    }
+                    if let Some(found) = self.taken((file, row), from, name, want, depth) {
+                        return Some(found);
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Names that using declarations bring into a scope.
+    fn taken(&self, scope: Id, from: usize, name: &str, want: Want, depth: usize) -> Option<Res> {
+        let entry = self.scope(scope);
+        let at = |path: &str| {
+            let outer = (scope.0, number(&entry["p"]));
+            let start = if scope.1 == 0 { scope } else { outer };
+            (start, path.trim_start_matches("::").to_owned())
+        };
+        for short in rows(&entry["short"]).filter(|s| s[0] == name) {
+            let (_, path) = at(text(&short[1]));
+            if self.spaces.contains(&path) {
+                return Some(Res::Space(path));
+            }
+        }
+        for path in rows(&entry["with"]).map(text) {
+            if let Some((outer, last)) = path.rsplit_once("::") {
+                if last == name {
+                    let (start, outer) = at(outer);
+                    let outer = self.space_from(start, &outer)?;
+                    return self.in_space(from, &outer, name, want, depth + 1);
+                }
+            }
+        }
+        for path in rows(&entry["use"]).map(text) {
+            let (start, path) = at(path);
+            if let Some(space) = self.space_from(start, &path) {
+                if let Some(found) = self.in_space(from, &space, name, want, depth + 1) {
+                    return Some(found);
+                }
+            }
+        }
+        None
+    }
+
+    /// Full name of a namespace as written in a scope.
+    fn space_from(&self, (file, scope): Id, path: &str) -> Option<String> {
+        let mut scope = scope;
+        let own = loop {
+            match &self.files[file].spaces[scope] {
+                Some((space, _)) => break space.as_str(),
+                None => scope = number(&self.scope((file, scope))["p"]),
+            }
+        };
+        let mut outer = own;
+        loop {
+            let full = within(outer, path);
+            if self.spaces.contains(&full) {
+                return Some(full);
+            }
+            if outer.is_empty() {
+                return None;
+            }
+            outer = outer.rsplit_once("::").map_or("", |(o, _)| o);
+        }
+    }
+
+    /// Unqualified lookup from the innermost scope outwards.
+    fn lookup(&self, start: Id, name: &str, want: Want) -> Option<Res> {
+        let (file, mut at) = start;
+        for _ in 0..200 {
+            let scope = self.scope((file, at));
+            if want != Want::Value && rows(&scope["gen"]).any(|g| g == name) {
+                return Some(Res::Param((file, at), name.to_owned()));
+            }
+            if let Some((space, _)) = &self.files[file].spaces[at] {
+                return self.outwards(file, space, name, want);
+            }
+            if scope["k"] == "class" {
+                let class = (file, number(&scope["d"]));
+                if let Some(found) = self.in_class(class, &[], name, want, 0) {
+                    return Some(found);
+                }
+            } else {
+                if let Some(list) = self
+                    .inner
+                    .get(&(file, at))
+                    .and_then(|names| names.get(name))
+                {
+                    return self.denote(list, want, &[], None);
+                }
+                if let Some(found) = self.taken((file, at), file, name, want, 0) {
+                    return Some(found);
+                }
+                if scope["q"].is_string() {
+                    let def = (file, number(&scope["d"]));
+                    match self.owner(def) {
+                        Some(Res::Class(class)) => {
+                            // The class can be nested, and in another file.
+                            let mut class = class;
+                            for _ in 0..MAX_DEPTH {
+                                if let Some(found) = self.in_class(class, &[], name, want, 0) {
+                                    return Some(found);
+                                }
+                                let outer = number(&self.def(class)["s"]);
+                                match &self.files[class.0].spaces[outer] {
+                                    Some((space, _)) => {
+                                        let space = space.clone();
+                                        if let Some(found) = self.outwards(file, &space, name, want)
+                                        {
+                                            return Some(found);
+                                        }
+                                        break;
+                                    }
+                                    None => {
+                                        class =
+                                            (class.0, number(&self.scope((class.0, outer))["d"]))
+                                    }
+                                }
+                            }
+                        }
+                        Some(Res::Space(space)) => {
+                            if let Some(found) = self.outwards(file, &space, name, want) {
+                                return Some(found);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            at = number(&scope["p"]);
+        }
+        None
+    }
+
+    fn outwards(&self, from: usize, space: &str, name: &str, want: Want) -> Option<Res> {
+        let mut outer = space;
+        loop {
+            if let Some(found) = self.in_space(from, outer, name, want, 0) {
+                return Some(found);
+            }
+            if outer.is_empty() {
+                return None;
+            }
+            outer = outer.rsplit_once("::").map_or("", |(o, _)| o);
+        }
+    }
+
+    /// Class or namespace that qualifies a function definition.
+    fn owner(&self, def: Id) -> Option<Res> {
+        if let Some(known) = self.owners.borrow().get(&def) {
+            return known.clone();
+        }
+        self.owners.borrow_mut().insert(def, None);
+        let own = self.scope((def.0, number(&self.def(def)["o"])));
+        let outer = (def.0, number(&own["p"]));
+        let found = match self.path(outer, text(&own["q"]), Want::Type) {
+            Some(Res::Alias(list)) => match self.aliased(&list) {
+                Ty::Class(id, _) => Some(Res::Class(id)),
+                _ => None,
+            },
+            other => other,
+        };
+        self.owners.borrow_mut().insert(def, found.clone());
+        found
+    }
+
+    /// Resolve `a::b::name` as written in a scope.
+    fn path(&self, scope: Id, path: &str, want: Want) -> Option<Res> {
+        let absolute = path.starts_with("::");
+        let mut parts = path.split("::").filter(|p| !p.is_empty()).peekable();
+        let mut first = true;
+        let mut found: Option<Res> = absolute.then(|| Res::Space(String::new()));
+        while let Some(part) = parts.next() {
+            let want = if parts.peek().is_some() {
+                Want::Type
+            } else {
+                want
+            };
+            found = Some(if std::mem::take(&mut first) && !absolute {
+                self.lookup(scope, part, want)?
+            } else {
+                self.member(scope.0, found?, part, want)?
+            });
+        }
+        found
+    }
+
+    fn member(&self, from: usize, outer: Res, name: &str, want: Want) -> Option<Res> {
+        match outer {
+            Res::Space(space) => self.in_space(from, &space, name, want, 0),
+            Res::Class(class) => self.in_class(class, &[], name, want, 0),
+            Res::Alias(list) => match self.aliased(&list) {
+                Ty::Class(class, args) => self.in_class(class, &args, name, want, 0),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// A member of a class or of its bases.
+    fn in_class(
+        &self,
+        class: Id,
+        args: &[Ty],
+        name: &str,
+        want: Want,
+        depth: usize,
+    ) -> Option<Res> {
+        let def = self.def(class);
+        let own = text(&def["n"]).rsplit("::").next().unwrap_or_default();
+        let scope = (class.0, number(&def["o"]));
+        if want != Want::Value && own == name && def["special"] != true {
+            return Some(Res::Class(class));
+        }
+        if want != Want::Value && rows(&self.scope(scope)["gen"]).any(|g| g == name) {
+            return Some(Res::Param(scope, name.to_owned()));
+        }
+        let mut found = self
+            .inner
+            .get(&scope)
+            .and_then(|names| names.get(name))
+            .and_then(|list| self.denote(list, want, args, Some(class)));
+        if own == name && want == Want::Value {
+            // `Shape(1)` inside Shape constructs one.
+            return Some(Res::Class(class));
+        }
+        if depth > MAX_DEPTH {
+            return found;
+        }
+        let inherited =
+            rows(&self.scope(scope)["with"]).any(|w| text(w).rsplit("::").next() == Some(name));
+        if found.is_some() && !inherited {
+            return found;
+        }
+        for base in rows(&def["b"]) {
+            let Ty::Class(base, own) = self.bind(self.ty((class.0, number(base))), class, args)
+            else {
+                continue;
+            };
+            if base == class {
+                continue;
+            }
+            let Some(next) = self.in_class(base, &own, name, want, depth + 1) else {
+                continue;
+            };
+            if matches!(next, Res::Class(id) if id == base) && want == Want::Value {
+                found = found.or(Some(next));
+                continue;
+            }
+            found = match (found, next) {
+                (None, next) => Some(next),
+                (Some(Res::Values(mut a, args, owner)), Res::Values(b, ..)) => {
+                    // Two bases with one name are ambiguous, unless `using` joins them.
+                    if !inherited && a.iter().any(|id| !b.contains(id)) {
+                        return None;
+                    }
+                    a.extend(b);
+                    Some(Res::Values(a, args, owner))
+                }
+                (found, _) => found,
+            };
+        }
+        found
+    }
+
+    // Types
+
+    fn aliased(&self, list: &[Id]) -> Ty {
+        let one = |id: Id| self.ty((id.0, number(&self.def(id)["t"])));
+        let first = one(list[0]);
+        if list[1..].iter().all(|&id| one(id) == first) {
+            first
+        } else {
+            Ty::Unknown
+        }
+    }
+
+    fn ty(&self, id: Id) -> Ty {
+        if id.1 == 0 {
+            return Ty::Unknown;
+        }
+        if let Some(known) = self.types.borrow().get(&id) {
+            // None marks a type that is being computed.
+            return known.clone().unwrap_or(Ty::Unknown);
+        }
+        if self.nesting.get() > MAX_NESTING {
+            return Ty::Unknown;
+        }
+        self.types.borrow_mut().insert(id, None);
+        self.nesting.set(self.nesting.get() + 1);
+        let ty = self.compute(id).unwrap_or(Ty::Unknown);
+        self.nesting.set(self.nesting.get() - 1);
+        self.types.borrow_mut().insert(id, Some(ty.clone()));
+        ty
+    }
+
+    fn compute(&self, (file, row): Id) -> Option<Ty> {
+        let facts = self.files[file].facts;
+        let entry = &facts["exprs"][row];
+        let at = |n: usize| self.ty((file, number(&entry[n])));
+        let list = |n: usize| -> Vec<Ty> {
+            rows(&entry[n])
+                .map(|r| self.ty((file, number(r))))
+                .collect()
+        };
+        Some(match text(&entry[0]) {
+            "X" => Ty::Prim(known::primitive(text(&entry[1])).into()),
+            "P" | "&" => Ty::Ptr(Box::new(at(1))),
+            "C" => constant(at(1)),
+            "F" => Ty::Fn(Box::new(at(1))),
+            "auto" => match at(1) {
+                Ty::Const(inner) => *inner,
+                other => other,
+            },
+            "D" => {
+                let id = (file, number(&entry[1]));
+                if self.def(id)["k"] == "enum" {
+                    Ty::Enum(id)
+                } else {
+                    Ty::Class(id, vec![])
+                }
+            }
+            "T" => {
+                let scope = (file, number(&entry[1]));
+                let path = text(&entry[2]);
+                let want = if entry[4] == 1 { Want::Tag } else { Want::Type };
+                match self.path(scope, path, want) {
+                    Some(Res::Class(id)) => Ty::Class(id, list(3)),
+                    Some(Res::Enum(id)) => Ty::Enum(id),
+                    Some(Res::Alias(aliases)) => {
+                        // Parameters of an alias template belong to its own block.
+                        let ty = self.aliased(&aliases);
+                        self.aliased_arguments(&aliases, ty, &list(3))
+                    }
+                    Some(Res::Param(scope, name)) => Ty::Param(scope, name),
+                    _ => {
+                        let name = path.rsplit("::").next()?;
+                        if let Some(name) = known::integer(name) {
+                            return Some(Ty::Prim(name.into()));
+                        }
+                        if let Some(outer) = entry[5].as_u64() {
+                            // `std::vector<T>::iterator` and the like.
+                            if let Ty::Ext(own, args) = bare(self.ty((file, outer as usize))) {
+                                if let Some(element) = known::element(&own, &args, false) {
+                                    return Some(Ty::Ext("iterator!".into(), vec![element]));
+                                }
+                            }
+                        }
+                        if name == "basic_string" {
+                            return Some(Ty::Ext("string".into(), vec![]));
+                        }
+                        Ty::Ext(name.to_owned(), list(3))
+                    }
+                }
+            }
+            "this" => self.this((file, number(&entry[1])))?,
+            "I" => match self.path((file, number(&entry[1])), text(&entry[2]), Want::Value)? {
+                Res::Values(ids, args, _) => {
+                    let ty = self.value_type(&ids, &args)?;
+                    let def = self.def(ids[0]);
+                    let member = def["k"] == "field" && def["st"] != true && def["mu"] != true;
+                    if member && self.fixed((file, number(&entry[1]))) == Some(true) {
+                        constant(ty)
+                    } else {
+                        ty
+                    }
+                }
+                _ => return None,
+            },
+            "V" => at(1),
+            "M" => {
+                let object = self.object(at(1), entry[3] == true)?;
+                let name = text(&entry[2]);
+                let fixed = matches!(object, Ty::Const(_));
+                let ty = match bare(object) {
+                    Ty::Class(class, args) => {
+                        match self.in_class(class, &args, name, Want::Value, 0)? {
+                            Res::Values(ids, args, _) => self.value_type(&ids, &args)?,
+                            _ => return None,
+                        }
+                    }
+                    Ty::Ext(own, args) => known::field(&own, &args, name)?,
+                    _ => return None,
+                };
+                if fixed {
+                    constant(ty)
+                } else {
+                    ty
+                }
+            }
+            "K" => self.result((file, row))?,
+            "*" => self.pointee(at(1))?,
+            "[]" => match at(1) {
+                Ty::Ptr(inner) => *inner,
+                Ty::Const(inner) if matches!(*inner, Ty::Ptr(_)) => self.pointee(*inner)?,
+                other => self
+                    .operator(&other, "operator[]")
+                    .or_else(|| match bare(other) {
+                        Ty::Ext(name, args) => known::element(&name, &args, true),
+                        _ => None,
+                    })?,
+            },
+            "E" => match at(1) {
+                Ty::Ptr(inner) => *inner,
+                other => {
+                    let fixed = matches!(other, Ty::Const(_));
+                    let element = match bare(other.clone()) {
+                        Ty::Ext(name, args) => known::element(&name, &args, false)?,
+                        Ty::Class(..) => {
+                            let begin = self.operator(&other, "begin")?;
+                            self.pointee(begin)?
+                        }
+                        _ => return None,
+                    };
+                    if fixed {
+                        constant(element)
+                    } else {
+                        element
+                    }
+                }
+            },
+            "O" => match bare(at(1)) {
+                Ty::Ext(name, args) if matches!(name.as_str(), "pair" | "tuple") => {
+                    args.get(number(&entry[2])).cloned()?
+                }
+                _ => return None,
+            },
+            "?" => match at(1) {
+                Ty::Unknown => at(2),
+                Ty::Prim(p) if matches!(p.as_str(), "null" | "zero") => at(2),
+                other => other,
+            },
+            "u" => match bare(at(1)) {
+                Ty::Prim(own) => Ty::Prim(known::arithmetic(&own, "int").into()),
+                _ => return None,
+            },
+            "b" => {
+                let (left, right) = (at(2), at(3));
+                match (bare(left.clone()), bare(right.clone())) {
+                    (ty @ Ty::Ptr(_), other) if !matches!(other, Ty::Ptr(_)) => ty,
+                    (Ty::Prim(a), Ty::Prim(b)) => Ty::Prim(known::arithmetic(&a, &b).into()),
+                    (Ty::Ext(name, args), _) if known::string(&name) => Ty::Ext(name, args),
+                    (Ty::Class(..), _) | (_, Ty::Class(..)) => {
+                        let name = format!("operator{}", text(&entry[1]));
+                        if let Some(ty) = self.operator(&left, &name) {
+                            return Some(ty);
+                        }
+                        let values = [left, right];
+                        match self.associated(file, &name, &values)? {
+                            Res::Values(ids, args, _) => {
+                                let (id, _) = self.choose(&ids, &args, Some(&values), None)?;
+                                self.returned(id, &args, &values)?
+                            }
+                            _ => return None,
+                        }
+                    }
+                    _ => return None,
+                }
+            }
+            _ => return None,
         })
     }
 
-    fn found(id: &str, confidence: f64) -> Option<(String, f64)> {
-        Some((id.to_owned(), confidence))
-    }
-
-    #[test]
-    fn local_helper_in_c_and_cpp() {
-        for path in ["calc.c", "calc.cpp"] {
-            let run = function(path, "run", 5);
-            let files = project(vec![function(path, "helper", 1), run.clone()]);
-            let expected = format!("{path}:helper:1");
-            let mut site = call(&run, "helper");
-            assert_eq!(target(&files, &site, path), found(&expected, 0.9));
-            site["parameterCall"] = true.into();
-            assert_eq!(target(&files, &site, path), None);
-            for name in ["missing", "x.helper", "make().helper", "ns::helper"] {
-                assert_eq!(target(&files, &call(&run, name), path), None);
-            }
-            let mut value = call(&run, "helper");
-            value["referenceKind"] = "function_ref".into();
-            assert_eq!(target(&files, &value, path), None);
-        }
-    }
-
-    #[test]
-    fn other_translation_units_neither_leak_nor_hide_local_functions() {
-        let run = function("a.c", "run", 5);
-        let mut all = vec![run.clone(), function("b.c", "helper", 1)];
-        let site = call(&run, "helper");
-        assert_eq!(target(&project(all.clone()), &site, "a.c"), None);
-        all.push(function("a.c", "helper", 1));
-        assert_eq!(
-            target(&project(all), &site, "a.c"),
-            found("a.c:helper:1", 0.4)
-        );
-    }
-
-    #[test]
-    fn quoted_include_exposes_a_unique_definition() {
-        let path = "src/a.c";
-        let run = function(path, "run", 5);
-        let site = call(&run, "helper");
-        let resolved = |text: &str, extra: Vec<Value>| {
-            let mut all = vec![
-                include(path, text),
-                run.clone(),
-                function("inc/util.h", "helper", 1),
-            ];
-            all.extend(extra);
-            target(&project(all), &site, path)
+    /// Type of `this` in a scope.
+    fn this(&self, (file, mut scope): Id) -> Option<Ty> {
+        let mut fixed = false;
+        let pointer = |class: Id, fixed: bool| {
+            let class = Ty::Class(class, vec![]);
+            Some(Ty::Ptr(Box::new(if fixed {
+                constant(class)
+            } else {
+                class
+            })))
         };
-        let expected = found("inc/util.h:helper:1", 0.9);
-        assert_eq!(resolved("\"../inc/util.h\"", vec![]), expected);
-        assert_eq!(resolved("<../inc/util.h>", vec![]), None);
-        assert_eq!(resolved("\"util.h\"", vec![]), None);
-        assert_eq!(resolved("\"../../inc/util.h\"", vec![]), None);
-        let other = function("lib/b.c", "helper", 1);
-        assert_eq!(resolved("\"../inc/util.h\"", vec![other]), None);
-        // A visible local definition competes with the included one.
-        let local = function(path, "helper", 1);
-        assert_eq!(resolved("\"../inc/util.h\"", vec![local]), None);
-    }
-
-    #[test]
-    fn overloads_and_methods_are_declined() {
-        let path = "calc.cpp";
-        let run = function(path, "run", 9);
-        let site = call(&run, "helper");
-        for extra in [
-            function(path, "helper", 4),
-            node("box.cpp", "method", "Box::helper", 1, 3),
-        ] {
-            let files = project(vec![function(path, "helper", 1), extra, run.clone()]);
-            assert_eq!(target(&files, &site, path), None);
+        loop {
+            let own = self.scope((file, scope));
+            if own["k"] == "class" {
+                return pointer((file, number(&own["d"])), fixed);
+            }
+            if own["k"] == "fn" && own["d"].is_u64() {
+                let def = (file, number(&own["d"]));
+                fixed = self.def(def)["c"] == true;
+                if own["q"].is_string() {
+                    let Some(Res::Class(class)) = self.owner(def) else {
+                        return None;
+                    };
+                    return pointer(class, fixed);
+                }
+            }
+            if scope == 0 {
+                return None;
+            }
+            scope = number(&own["p"]);
         }
     }
 
-    #[test]
-    fn innermost_cpp_namespace_wins() {
-        let path = "calc.cpp";
-        let run = function(path, "a::b::run", 20);
-        let outer = function(path, "helper", 1);
-        let middle = function(path, "a::helper", 5);
-        let sibling = function(path, "c::helper", 9);
-        let site = call(&run, "helper");
-        let files = project(vec![outer.clone(), sibling.clone(), run.clone()]);
-        assert_eq!(target(&files, &site, path), found("calc.cpp:helper:1", 0.4));
-        let files = project(vec![outer.clone(), middle, sibling.clone(), run.clone()]);
-        assert_eq!(
-            target(&files, &site, path),
-            found("calc.cpp:a::helper:5", 0.4)
-        );
-        assert_eq!(
-            target(&project(vec![sibling, run.clone()]), &site, path),
-            None
-        );
-        // A non-function in a nearer scope hides the outer function.
-        for kind in ["variable", "class"] {
-            let hidden = node(path, kind, "a::helper", 5, 5);
-            let files = project(vec![outer.clone(), hidden, run.clone()]);
-            assert_eq!(target(&files, &site, path), None);
+    /// Whether an unqualified call selects const methods.
+    fn fixed(&self, scope: Id) -> Option<bool> {
+        match self.this(scope)? {
+            Ty::Ptr(class) => Some(matches!(*class, Ty::Const(_))),
+            _ => None,
         }
     }
 
-    #[test]
-    fn nested_functions_and_c_tags_follow_scope() {
-        let path = "calc.c";
-        let run = node(path, "function", "run", 10, 20);
-        let other = function(path, "other", 30);
-        let nested = function(path, "run::helper", 11);
-        let tag = node(path, "struct", "helper", 1, 3);
-        let files = project(vec![nested, run.clone(), other.clone()]);
-        assert_eq!(
-            target(&files, &call(&run, "helper"), path),
-            found("calc.c:run::helper:11", 0.9)
-        );
-        assert_eq!(target(&files, &call(&other, "helper"), path), None);
-        let files = project(vec![tag, function(path, "helper", 5), run.clone()]);
-        assert_eq!(
-            target(&files, &call(&run, "helper"), path),
-            found("calc.c:helper:5", 0.4)
-        );
+    /// Replace the parameters of an alias template.
+    fn aliased_arguments(&self, aliases: &[Id], ty: Ty, args: &[Ty]) -> Ty {
+        if args.is_empty() {
+            return ty;
+        }
+        let id = aliases[0];
+        let entry = &self.files[id.0].facts["exprs"][number(&self.def(id)["t"])];
+        if entry[0] != "T" {
+            return ty;
+        }
+        let scope = (id.0, number(&entry[1]));
+        self.replace(ty, scope, args)
     }
 
-    #[test]
-    fn file_scope_calls_start_at_the_global_scope() {
-        let path = "calc.cpp";
-        let mut root = node(path, "file", "calc.cpp", 1, 30);
-        root["id"] = "file:calc.cpp".into();
-        let site = call(&root, "helper");
-        let files = project(vec![root.clone(), function(path, "helper", 5)]);
-        assert_eq!(target(&files, &site, path), found("calc.cpp:helper:5", 0.9));
-        let files = project(vec![root, function(path, "ns::helper", 5)]);
-        assert_eq!(target(&files, &site, path), None);
+    fn value_type(&self, ids: &[Id], args: &[Ty]) -> Option<Ty> {
+        let id = *ids.first()?;
+        let def = self.def(id);
+        if !matches!(text(&def["k"]), "var" | "field" | "item") {
+            return None;
+        }
+        let ty = self.ty((id.0, number(&def["t"])));
+        Some(self.bind_scope(ty, (id.0, number(&def["s"])), args))
+    }
+
+    /// Replace template parameters of a class by its arguments.
+    fn bind(&self, ty: Ty, class: Id, args: &[Ty]) -> Ty {
+        self.bind_scope(ty, (class.0, number(&self.def(class)["o"])), args)
+    }
+
+    fn bind_scope(&self, ty: Ty, scope: Id, args: &[Ty]) -> Ty {
+        if args.is_empty() {
+            return ty;
+        }
+        self.replace(ty, scope, args)
+    }
+
+    fn replace(&self, ty: Ty, scope: Id, args: &[Ty]) -> Ty {
+        let all = |list: Vec<Ty>| -> Vec<Ty> {
+            list.into_iter()
+                .map(|t| self.replace(t, scope, args))
+                .collect()
+        };
+        match ty {
+            Ty::Param(own, name) if own == scope => rows(&self.scope(scope)["gen"])
+                .position(|g| *g == name.as_str())
+                .and_then(|n| args.get(n).cloned())
+                .unwrap_or(Ty::Unknown),
+            Ty::Class(id, list) => Ty::Class(id, all(list)),
+            Ty::Ext(name, list) => Ty::Ext(name, all(list)),
+            Ty::Ptr(inner) => Ty::Ptr(Box::new(self.replace(*inner, scope, args))),
+            Ty::Const(inner) => constant(self.replace(*inner, scope, args)),
+            Ty::Fn(inner) => Ty::Fn(Box::new(self.replace(*inner, scope, args))),
+            other => other,
+        }
+    }
+
+    /// The object of a member access. Smart pointers forward `->`.
+    fn object(&self, mut ty: Ty, arrow: bool) -> Option<Ty> {
+        if !arrow {
+            return match ty {
+                Ty::Ptr(_) | Ty::Unknown => None,
+                other => Some(other),
+            };
+        }
+        for _ in 0..4 {
+            match ty {
+                Ty::Ptr(inner) => return Some(*inner),
+                Ty::Const(inner) if matches!(*inner, Ty::Ptr(_)) => ty = *inner,
+                other => {
+                    ty = match bare(other.clone()) {
+                        Ty::Ext(name, args) => Ty::Ptr(Box::new(known::pointee(&name, &args)?)),
+                        _ => self.operator(&other, "operator->")?,
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    fn pointee(&self, ty: Ty) -> Option<Ty> {
+        match ty {
+            Ty::Ptr(inner) => Some(*inner),
+            Ty::Const(inner) if matches!(*inner, Ty::Ptr(_)) => self.pointee(*inner),
+            other => self
+                .operator(&other, "operator*")
+                .or_else(|| match bare(other) {
+                    Ty::Ext(name, args) => known::pointee(&name, &args),
+                    _ => None,
+                }),
+        }
+    }
+
+    /// Result of a member function without arguments, or of a binary operator.
+    fn operator(&self, object: &Ty, name: &str) -> Option<Ty> {
+        let Ty::Class(class, args) = bare(object.clone()) else {
+            return None;
+        };
+        let Res::Values(ids, args, _) = self.in_class(class, &args, name, Want::Value, 0)? else {
+            return None;
+        };
+        let fixed = matches!(object, Ty::Const(_));
+        let id = ids
+            .iter()
+            .copied()
+            .find(|&id| (self.def(id)["c"] == true) == fixed)
+            .or_else(|| ids.first().copied())?;
+        self.returned(id, &args, &[])
+    }
+
+    fn returned(&self, id: Id, args: &[Ty], values: &[Ty]) -> Option<Ty> {
+        let def = self.def(id);
+        if !matches!(text(&def["k"]), "fn" | "proto") {
+            return None;
+        }
+        let mut ty = self.ty((id.0, number(&def["t"])));
+        if let Some(Res::Class(class)) = self.class_of(id) {
+            ty = self.bind(ty, class, args);
+        }
+        // Parameters of a function template follow from the arguments.
+        if let Some(own) = def["o"].as_u64() {
+            let scope = (id.0, own as usize);
+            if self.scope(scope)["gen"].is_array() {
+                let mut bound: Vec<_> = rows(&self.scope(scope)["gen"])
+                    .map(|_| Ty::Unknown)
+                    .collect();
+                for (own, value) in rows(&def["ps"]).zip(values) {
+                    self.unify(&self.ty((id.0, number(own))), value, scope, &mut bound);
+                }
+                ty = self.replace(ty, scope, &bound);
+            }
+        }
+        Some(ty)
+    }
+
+    fn unify(&self, own: &Ty, value: &Ty, scope: Id, bound: &mut [Ty]) {
+        match (own, value) {
+            (Ty::Param(at, name), value) if *at == scope => {
+                let place = rows(&self.scope(scope)["gen"]).position(|g| *g == name.as_str());
+                if let Some(slot) = place.and_then(|n| bound.get_mut(n)) {
+                    if *slot == Ty::Unknown {
+                        *slot = value.clone();
+                    }
+                }
+            }
+            (Ty::Const(own), Ty::Const(value)) => self.unify(own, value, scope, bound),
+            (Ty::Const(own), value) => self.unify(own, value, scope, bound),
+            (Ty::Ptr(own), Ty::Ptr(value)) => self.unify(own, value, scope, bound),
+            (own, Ty::Const(value)) => self.unify(own, value, scope, bound),
+            (Ty::Class(a, own), Ty::Class(b, value)) if a == b => {
+                own.iter()
+                    .zip(value)
+                    .for_each(|(o, v)| self.unify(o, v, scope, bound));
+            }
+            (Ty::Ext(a, own), Ty::Ext(b, value)) if a == b => {
+                own.iter()
+                    .zip(value)
+                    .for_each(|(o, v)| self.unify(o, v, scope, bound));
+            }
+            _ => {}
+        }
+    }
+
+    /// Class of a member, also of one defined outside of it.
+    fn class_of(&self, id: Id) -> Option<Res> {
+        let def = self.def(id);
+        if def["o"].is_u64() && self.scope((id.0, number(&def["o"])))["q"].is_string() {
+            return self.owner(id);
+        }
+        let scope = self.scope((id.0, number(&def["s"])));
+        (scope["k"] == "class").then(|| Res::Class((id.0, number(&scope["d"]))))
+    }
+
+    // Calls
+
+    /// Type of a call expression.
+    fn result(&self, id: Id) -> Option<Ty> {
+        let facts = self.files[id.0].facts;
+        let entry = &facts["exprs"][id.1];
+        let callee = &facts["exprs"][number(&entry[1])];
+        let values: Vec<_> = rows(&entry[2])
+            .map(|r| self.ty((id.0, number(r))))
+            .collect();
+        match text(&callee[0]) {
+            "V" => match bare(self.ty((id.0, number(&callee[1])))) {
+                Ty::Fn(ty) => Some(*ty),
+                Ty::Ptr(inner) => match *inner {
+                    Ty::Fn(ty) => Some(*ty),
+                    _ => None,
+                },
+                other => self.operator(&other, "operator()"),
+            },
+            "I" => {
+                let scope = (id.0, number(&callee[1]));
+                let explicit: Vec<_> = rows(&callee[3])
+                    .map(|r| self.ty((id.0, number(r))))
+                    .collect();
+                match self.path(scope, text(&callee[2]), Want::Value) {
+                    Some(Res::Values(ids, args, _)) => {
+                        if let Some(Ty::Fn(ty)) = self.value_type(&ids, &args) {
+                            return Some(*ty);
+                        }
+                        let (chosen, _) =
+                            self.choose(&ids, &args, Some(&values), self.fixed(scope))?;
+                        self.explicit(chosen, &args, &values, &explicit)
+                    }
+                    Some(Res::Class(class)) => Some(Ty::Class(class, explicit)),
+                    Some(Res::Alias(list)) => Some(self.aliased(&list)),
+                    Some(Res::Param(scope, name)) => Some(Ty::Param(scope, name)),
+                    None => known::function(text(&callee[2]), &explicit, &values),
+                    _ => None,
+                }
+            }
+            "M" => {
+                let object = self.object(self.ty((id.0, number(&callee[1]))), callee[3] == true)?;
+                let name = text(&callee[2]);
+                let fixed = matches!(object, Ty::Const(_));
+                match bare(object) {
+                    Ty::Class(class, args) => {
+                        let explicit: Vec<_> = rows(&callee[4])
+                            .map(|r| self.ty((id.0, number(r))))
+                            .collect();
+                        match self.in_class(class, &args, name, Want::Value, 0)? {
+                            Res::Values(ids, args, _) => {
+                                if let Some(Ty::Fn(ty)) = self.value_type(&ids, &args) {
+                                    return Some(*ty);
+                                }
+                                let (chosen, _) =
+                                    self.choose(&ids, &args, Some(&values), Some(fixed))?;
+                                self.explicit(chosen, &args, &values, &explicit)
+                            }
+                            _ => None,
+                        }
+                    }
+                    Ty::Ext(own, args) => {
+                        let ty = known::method(&own, &args, name)?;
+                        Some(if fixed && matches!(name, "front" | "back" | "at") {
+                            constant(ty)
+                        } else {
+                            ty
+                        })
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn explicit(&self, id: Id, args: &[Ty], values: &[Ty], explicit: &[Ty]) -> Option<Ty> {
+        let def = self.def(id);
+        if explicit.is_empty() || !def["o"].is_u64() {
+            return self.returned(id, args, values);
+        }
+        let ty = self.ty((id.0, number(&def["t"])));
+        Some(self.replace(ty, (id.0, number(&def["o"])), explicit))
+    }
+
+    /// Definition of a declared function, if the project has exactly one.
+    fn definition(&self, id: Id) -> Option<Id> {
+        let def = self.def(id);
+        if def["k"] != "proto" {
+            return (def["k"] == "fn").then_some(id);
+        }
+        if let Some(known) = self.definitions.borrow().get(&id) {
+            return *known;
+        }
+        let name = text(&def["n"]);
+        let outside = self.outside.get(name).into_iter().flatten().copied();
+        let mut found: Vec<Id> =
+            match self.class_of(id) {
+                Some(Res::Class(class)) => outside
+                    .filter(|&o| matches!(self.owner(o), Some(Res::Class(c)) if c == class))
+                    .collect(),
+                _ => {
+                    let (space, _) = self.files[id.0].spaces[number(&def["s"])].clone()?;
+                    let same = self
+                        .global
+                        .get(&within(&space, name))
+                        .into_iter()
+                        .flatten()
+                        .copied();
+                    same.filter(|&d| self.def(d)["k"] == "fn")
+                        .filter(|&d| {
+                            !self.internal(d) || d.0 == id.0 || self.reach(d.0).contains(&id.0)
+                        })
+                        .chain(outside.filter(
+                            |&o| matches!(self.owner(o), Some(Res::Space(s)) if s == space),
+                        ))
+                        .collect()
+                }
+            };
+        // A definition of another overload differs in its types.
+        let other = |d: Id| {
+            let (shape, scope) = (&self.def(d)["sg"], (id.0, number(&def["s"])));
+            let inside = self.inner.get(&scope).and_then(|names| names.get(name));
+            let space = self.files[id.0].spaces[scope.1].as_ref();
+            let list = inside.or_else(|| self.global.get(&within(&space?.0, name)));
+            list.into_iter()
+                .flatten()
+                .any(|&o| self.def(o)["k"] == "proto" && self.def(o)["sg"] == *shape)
+        };
+        let own = &self.def(id)["sg"];
+        let exact = |d: &Id| {
+            self.def(*d)["sg"] == *own && (self.def(*d)["c"] == true) == (def["c"] == true)
+        };
+        if found.iter().any(exact) {
+            found.retain(exact);
+        } else {
+            let cpp = self.files[id.0].facts["cpp"] == true;
+            found.retain(|&d| {
+                !(cpp && other(d)) && rows(&self.def(d)["sg"]).count() == rows(own).count()
+                    || !cpp && def["a"][1].is_null()
+            });
+        }
+        if found.len() > 1 {
+            // Programs of one repository can define the same name. Follow the header.
+            let near: Vec<_> = found
+                .iter()
+                .copied()
+                .filter(|d| self.reach(d.0).contains(&id.0))
+                .collect();
+            if !near.is_empty() {
+                found = near;
+            }
+        }
+        let found = unique(found.into_iter());
+        self.definitions.borrow_mut().insert(id, found);
+        found
+    }
+
+    /// Whether only its own translation unit sees a function.
+    fn internal(&self, id: Id) -> bool {
+        let def = self.def(id);
+        def["st"] == true
+            || self.files[id.0].spaces[number(&def["s"])]
+                .as_ref()
+                .is_some_and(|(_, hidden)| *hidden)
+    }
+
+    /// The overload that a call selects: its first declaration, and its definition
+    /// if there is one.
+    fn choose(
+        &self,
+        ids: &[Id],
+        args: &[Ty],
+        values: Option<&[Ty]>,
+        fixed: Option<bool>,
+    ) -> Option<(Id, Option<Id>)> {
+        let first = self.def(*ids.first()?);
+        // C has no overloads.
+        let single = ids.iter().any(|id| self.files[id.0].facts["cpp"] != true)
+            || ids
+                .iter()
+                .all(|&id| self.def(id)["sg"] == first["sg"] && self.def(id)["c"] == first["c"]);
+        let mut fits: Vec<(Vec<u8>, Id)> = Vec::new();
+        let mut open = HashSet::new();
+        for &id in ids {
+            let def = self.def(id);
+            if !matches!(text(&def["k"]), "fn" | "proto") {
+                return None;
+            }
+            let Some(values) = values else {
+                fits.push((vec![], id));
+                continue;
+            };
+            let most = def["a"][1].as_u64().map_or(usize::MAX, |n| n as usize);
+            if values.len() < number(&def["a"][0]) || values.len() > most {
+                continue;
+            }
+            if single {
+                fits.push((vec![], id));
+                continue;
+            }
+            let own = def["c"] == true;
+            let mut costs = vec![match fixed {
+                Some(true) if !own && def["st"] != true && self.class_of(id).is_some() => continue,
+                Some(false) if own => 1,
+                _ => 0,
+            }];
+            let mut possible = true;
+            let mut unclear = Vec::new();
+            let mut bound: HashMap<String, Ty> = HashMap::new();
+            for (n, value) in values.iter().enumerate() {
+                if def["ps"].get(n).is_none() {
+                    costs.push(9);
+                    continue;
+                }
+                let own = self.parameter(id, n, args);
+                if let Ty::Param(_, name) = bare(own.clone()) {
+                    // All arguments must give one type to a template parameter.
+                    let value = match bare(value.clone()) {
+                        Ty::Prim(p) if p == "zero" => Ty::Prim("int".into()),
+                        value => value,
+                    };
+                    if value != Ty::Unknown
+                        && *bound.entry(name).or_insert_with(|| value.clone()) != value
+                    {
+                        possible = false;
+                    }
+                }
+                match self.cost(value, &own) {
+                    Fit::Cost(cost) => costs.push(cost),
+                    Fit::Open => {
+                        unclear.push(n);
+                        costs.push(0);
+                    }
+                    Fit::Never => possible = false,
+                }
+            }
+            if possible {
+                fits.push((costs, id));
+                open.extend(unclear);
+            }
+        }
+        if fits.len() > 1 && !single {
+            // One overload must be at least as good for every argument.
+            let better = |a: &[u8], b: &[u8]| a.iter().zip(b).all(|(a, b)| a <= b);
+            let mut best: Vec<_> = fits
+                .iter()
+                .filter(|(costs, _)| fits.iter().all(|(other, _)| better(costs, other)))
+                .cloned()
+                .collect();
+            // Functions win over templates.
+            let template = |id: Id| {
+                let def = self.def(id);
+                def["o"].is_u64() && self.scope((id.0, number(&def["o"])))["gen"].is_array()
+            };
+            if best.iter().any(|(_, id)| !template(*id)) {
+                best.retain(|(_, id)| !template(*id));
+            }
+            let chosen = best.first()?.1;
+            // An argument of unknown type must not make a difference.
+            if open.iter().any(|&n| {
+                let own = self.parameter(chosen, n, args);
+                fits.iter()
+                    .any(|(_, other)| self.parameter(*other, n, args) != own)
+            }) {
+                return None;
+            }
+            fits = best;
+        }
+        // Declarations and the definition of one function.
+        let mut kinds: Vec<Option<Id>> = Vec::new();
+        for (_, id) in &fits {
+            let own = self.definition(*id);
+            if !kinds.contains(&own) {
+                kinds.push(own);
+            }
+        }
+        let same = |a: Id, b: Id| {
+            self.def(a)["sg"] == self.def(b)["sg"] && self.def(a)["c"] == self.def(b)["c"]
+        };
+        let first = fits.first()?.1;
+        match kinds[..] {
+            [Some(id)] => Some((first, Some(id))),
+            [None] => fits
+                .iter()
+                .all(|(_, id)| same(*id, first))
+                .then_some((first, None)),
+            // A repeated declaration.
+            [Some(id), None] | [None, Some(id)] if self.def(id)["if"] != true => fits
+                .iter()
+                .all(|(_, other)| same(*other, first))
+                .then_some((first, Some(id))),
+            _ => None,
+        }
+    }
+
+    fn parameter(&self, id: Id, n: usize, args: &[Ty]) -> Ty {
+        let ty = self.def(id)["ps"]
+            .get(n)
+            .map_or(Ty::Unknown, |row| self.ty((id.0, number(row))));
+        match self.class_of(id) {
+            Some(Res::Class(class)) => self.bind(ty, class, args),
+            _ => ty,
+        }
+    }
+
+    /// How far a value is from a parameter.
+    fn cost(&self, value: &Ty, own: &Ty) -> Fit {
+        let (value, own) = (bare(value.clone()), bare(own.clone()));
+        Fit::Cost(match (&value, &own) {
+            (_, Ty::Param(..)) => 0,
+            (Ty::Unknown | Ty::Param(..), _) | (_, Ty::Unknown) => return Fit::Open,
+            _ if value == own => 0,
+            (Ty::Prim(a), Ty::Prim(b)) => match (a.as_str(), b.as_str()) {
+                ("zero", "int") => 0,
+                (
+                    "bool" | "char" | "signed char" | "unsigned char" | "short" | "unsigned short",
+                    "int",
+                )
+                | ("float", "double") => 2,
+                _ => 5,
+            },
+            (Ty::Prim(a), Ty::Ptr(_) | Ty::Fn(_)) => match a.as_str() {
+                "null" => 0,
+                "zero" => 5,
+                _ => return Fit::Never,
+            },
+            (Ty::Ptr(_), Ty::Prim(b)) if b == "bool" => 6,
+            (Ty::Ptr(_), Ty::Prim(_)) => return Fit::Never,
+            (Ty::Ptr(a), Ty::Ptr(b)) => {
+                let added = match (&**a, &**b) {
+                    (Ty::Const(_), Ty::Const(_)) => 0,
+                    (Ty::Const(_), Ty::Unknown | Ty::Param(..) | Ty::Fn(_)) => 0,
+                    (Ty::Const(_), _) => return Fit::Never,
+                    (_, Ty::Const(_)) => 1,
+                    _ => 0,
+                };
+                match (bare((**a).clone()), bare((**b).clone())) {
+                    (_, Ty::Param(..)) => added,
+                    (Ty::Unknown | Ty::Param(..), _) | (_, Ty::Unknown) => return Fit::Open,
+                    (a, b) if a == b => added,
+                    (_, Ty::Prim(p)) if p == "void" => 5,
+                    (Ty::Class(a, _), Ty::Class(b, _)) if a == b => added,
+                    (Ty::Class(a, _), Ty::Class(b, _)) if self.derives(a, b, 0) => 4,
+                    (Ty::Fn(_), Ty::Fn(_)) => return Fit::Open,
+                    // A name from a library can be an alias of a primitive type.
+                    (Ty::Ext(name, _), Ty::Prim(_)) | (Ty::Prim(_), Ty::Ext(name, _))
+                        if !known::class(&name) =>
+                    {
+                        return Fit::Open
+                    }
+                    (Ty::Ext(a, _), Ty::Ext(b, _)) if !known::class(&a) || !known::class(&b) => {
+                        return Fit::Open
+                    }
+                    _ => return Fit::Never,
+                }
+            }
+            (Ty::Class(a, _), Ty::Class(b, _)) if a == b => 0,
+            (Ty::Class(a, _), Ty::Class(b, _)) if self.derives(*a, *b, 0) => 4,
+            (Ty::Enum(_), Ty::Prim(b)) => {
+                if b == "int" {
+                    2
+                } else {
+                    5
+                }
+            }
+            (_, Ty::Class(class, _)) => return self.converts(&value, *class),
+            (Ty::Class(..), _) if self.casts(&value) => return Fit::Open,
+            (Ty::Class(..) | Ty::Prim(_) | Ty::Ptr(_) | Ty::Enum(_), Ty::Enum(_))
+            | (Ty::Class(..), Ty::Prim(_) | Ty::Ptr(_))
+            | (Ty::Enum(_), Ty::Ptr(_)) => return Fit::Never,
+            (Ty::Class(class, _), Ty::Ext(name, _))
+                if known::class(name) && self.def(*class)["b"].is_null() =>
+            {
+                return Fit::Never
+            }
+            (Ty::Ext(name, _), Ty::Prim(_) | Ty::Ptr(_) | Ty::Enum(_)) if known::class(name) => {
+                return Fit::Never
+            }
+            (Ty::Ext(a, own), Ty::Ext(b, other))
+                if a == b && (own.is_empty() || other.is_empty()) =>
+            {
+                0
+            }
+            (Ty::Prim(a), Ty::Ext(name, _)) if known::string(name) => {
+                if a == "null" {
+                    8
+                } else {
+                    return Fit::Never;
+                }
+            }
+            (Ty::Enum(_), Ty::Ext(name, _)) if known::string(name) => return Fit::Never,
+            (Ty::Ptr(_) | Ty::Ext(..), Ty::Ext(name, _)) if known::class(name) => 8,
+            // Conversions that an unknown name can define.
+            _ => return Fit::Open,
+        })
+    }
+
+    /// Whether a class has conversion operators.
+    fn casts(&self, value: &Ty) -> bool {
+        let Ty::Class(class, args) = value else {
+            return false;
+        };
+        self.in_class(*class, args, "operator", Want::Value, 0)
+            .is_some()
+    }
+
+    /// Conversion through a constructor of a class.
+    fn converts(&self, value: &Ty, class: Id) -> Fit {
+        if self.casts(value) || self.nesting.get() > MAX_NESTING {
+            return Fit::Open;
+        }
+        let name = text(&self.def(class)["n"])
+            .rsplit("::")
+            .next()
+            .unwrap_or_default();
+        let scope = (class.0, number(&self.def(class)["o"]));
+        self.nesting.set(self.nesting.get() + 16);
+        let list = self
+            .inner
+            .get(&scope)
+            .and_then(|names| names.get(name))
+            .into_iter()
+            .flatten();
+        let mut found = Fit::Never;
+        for &id in list {
+            let def = self.def(id);
+            if def["ex"] == true || number(&def["a"][0]) > 1 || def["a"][1] == 0 {
+                continue;
+            }
+            let own = self.parameter(id, 0, &[]);
+            if matches!(bare(own.clone()), Ty::Class(own, _) if own == class) {
+                continue;
+            }
+            match self.cost(value, &own) {
+                Fit::Cost(cost) if cost < 8 => found = Fit::Cost(8),
+                Fit::Open if matches!(found, Fit::Never) => found = Fit::Open,
+                _ => {}
+            }
+        }
+        self.nesting.set(self.nesting.get() - 16);
+        found
+    }
+
+    fn derives(&self, class: Id, base: Id, depth: usize) -> bool {
+        depth < MAX_DEPTH
+            && rows(&self.def(class)["b"]).any(|row| match self.ty((class.0, number(row))) {
+                Ty::Class(own, _) => own == base || self.derives(own, base, depth + 1),
+                _ => false,
+            })
+    }
+
+    // Sites
+
+    fn node(&self, id: Id) -> Option<&'a Value> {
+        let def = self.def(id);
+        let kinds: &[&str] = match text(&def["k"]) {
+            "fn" => &["function", "method"],
+            "class" => &["class", "struct", "type_alias"],
+            "enum" => &["enum"],
+            "alias" => &["type_alias", "struct", "enum", "class"],
+            "var" => &["variable", "constant"],
+            _ => return None,
+        };
+        let place = (def["l"][0].as_u64()?, def["l"][1].as_u64()?);
+        let list = self.files[id.0].nodes.get(&place)?;
+        list.iter()
+            .copied()
+            .find(|n| n["kind"].as_str().is_some_and(|k| kinds.contains(&k)))
+    }
+
+    /// Whether a directive that the file sees replaces a name. One that renames
+    /// to a name without a declaration also renames the definition.
+    fn replaced(&self, from: usize, name: &str) -> bool {
+        self.macros.get(name).is_some_and(|files| {
+            let reach = self.reach(from);
+            files.iter().any(|(file, rename)| {
+                reach.contains(file)
+                    && rename.is_none_or(|to| !to.contains(name) || self.declared.contains(to))
+            })
+        })
+    }
+
+    fn denoted(&self, res: Res) -> Option<&'a Value> {
+        match res {
+            Res::Class(id) | Res::Enum(id) => self.node(id),
+            Res::Alias(list) => match list[..] {
+                [id] if self.def(id)["if"] != true || !known::libc(text(&self.def(id)["n"])) => {
+                    self.node(id)
+                }
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn function(&self, res: Res, values: Option<&[Ty]>, fixed: Option<bool>) -> Option<&'a Value> {
+        match res {
+            Res::Values(ids, args, _) => {
+                let id = self.choose(&ids, &args, values, fixed)?.1?;
+                // A project can bring its own version of a library function.
+                let def = self.def(id);
+                if def["if"] == true && known::libc(text(&def["n"])) {
+                    return None;
+                }
+                self.node(id)
+            }
+            other => self.denoted(other),
+        }
+    }
+
+    fn target(&self, file: usize, row: usize) -> Option<&'a Value> {
+        let facts = self.files[file].facts;
+        let entry = &facts["exprs"][row];
+        let scope = (file, number(&entry[1]));
+        match text(&entry[0]) {
+            "C" => self.target(file, number(&entry[1])),
+            "T" => {
+                let (path, tag) = (text(&entry[2]), entry[4] == 1);
+                if !tag && self.replaced(file, path) {
+                    return None;
+                }
+                let want = if tag { Want::Tag } else { Want::Type };
+                self.denoted(self.path(scope, path, want)?)
+            }
+            "I" => {
+                let path = text(&entry[2]);
+                if self.replaced(file, path) {
+                    return None;
+                }
+                match self.path(scope, path, Want::Value)? {
+                    Res::Values(ids, ..) if self.def(ids[0])["k"] == "var" => {
+                        self.node(unique(ids.into_iter())?)
+                    }
+                    other => self.function(other, None, None),
+                }
+            }
+            "K" => {
+                let callee = &facts["exprs"][number(&entry[1])];
+                let values: Vec<_> = rows(&entry[2])
+                    .map(|r| self.ty((file, number(r))))
+                    .collect();
+                match text(&callee[0]) {
+                    "I" => {
+                        let path = text(&callee[2]);
+                        if self.replaced(file, path) {
+                            return None;
+                        }
+                        let scope = (file, number(&callee[1]));
+                        let found = self
+                            .path(scope, path, Want::Value)
+                            .or_else(|| self.associated(file, path, &values))?;
+                        self.function(found, Some(&values), self.fixed(scope))
+                    }
+                    "M" => {
+                        let object =
+                            self.object(self.ty((file, number(&callee[1]))), callee[3] == true)?;
+                        let fixed = matches!(object, Ty::Const(_));
+                        let Ty::Class(class, args) = bare(object) else {
+                            return None;
+                        };
+                        // `p->Base::f()` names the class.
+                        let name = text(&callee[2]);
+                        let name = name.rsplit("::").next()?;
+                        let found = self.in_class(class, &args, name, Want::Value, 0)?;
+                        matches!(found, Res::Values(..))
+                            .then(|| self.function(found, Some(&values), Some(fixed)))?
+                    }
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// A function in the namespace of an argument.
+    fn associated(&self, from: usize, name: &str, values: &[Ty]) -> Option<Res> {
+        if name.contains("::") {
+            return None;
+        }
+        values.iter().find_map(|value| {
+            let mut ty = bare(value.clone());
+            if let Ty::Ptr(inner) = ty {
+                ty = bare(*inner);
+            }
+            let (Ty::Class(id, _) | Ty::Enum(id)) = ty else {
+                return None;
+            };
+            let (space, _) = self.files[id.0].spaces[number(&self.def(id)["s"])].as_ref()?;
+            self.in_space(from, space, name, Want::Value, 0)
+        })
+    }
+
+    pub(super) fn resolve(
+        &self,
+        files: &'a Files,
+        names: &Names<'a>,
+        path: &str,
+        site: &Value,
+    ) -> Option<Hit<'a>> {
+        let file = *self.paths.get(path)?;
+        let name = site["referenceName"].as_str()?;
+        if site["referenceKind"] == "imports" {
+            let target = *self.files[file].includes.get(name)?;
+            return self.files[target].root.map(Hit::imported);
+        }
+        let node = self.target(file, site["cc"].as_u64()? as usize)?;
+        let kind = node["kind"].as_str()?;
+        match site["referenceKind"].as_str()? {
+            "function_ref" => {
+                return matches!(kind, "function" | "method").then_some(Hit {
+                    node,
+                    strategy: "function-ref",
+                    confidence: 0.95,
+                });
+            }
+            "calls" if matches!(kind, "variable" | "constant") => return None,
+            _ => {}
+        }
+        if name.contains("::") {
+            return Some(Hit::qualified(node));
+        }
+        if kind == "method" {
+            return Some(Hit {
+                node,
+                strategy: "instance-method",
+                confidence: 0.9,
+            });
+        }
+        // Scope and includes select the target. Ranking supplies the reference
+        // resolver's metadata when it agrees.
+        let pool = names.get(name).into_iter().flatten().copied();
+        let candidates: Vec<_> = pool.filter(|n| reachable(files, path, site, n)).collect();
+        let language = node["language"].as_str().unwrap_or_default();
+        let confidence = match ranking::choose(path, language, site, &candidates) {
+            Some((best, confidence)) if best["id"] == node["id"] => confidence,
+            _ => 0.9,
+        };
+        Some(Hit {
+            node,
+            strategy: "exact-match",
+            confidence,
+        })
+    }
+}
+
+/// The type without a const at the top.
+fn bare(ty: Ty) -> Ty {
+    match ty {
+        Ty::Const(inner) => bare(*inner),
+        other => other,
+    }
+}
+
+fn constant(ty: Ty) -> Ty {
+    match ty {
+        Ty::Const(_) | Ty::Unknown => ty,
+        other => Ty::Const(Box::new(other)),
     }
 }

@@ -94,7 +94,11 @@ with tempfile.TemporaryDirectory() as tmp:
             assert len(oracle[0])==10 and len(oracle[1])==10
             assert [(t[1],t[3],t[4]) for t in targets if t[0]=="calls"]==[("Studio.mm","Brush.m",selector)],targets
             assert sorted(t[3] for t in targets if t[0]=="imports")==["Brush.h","Brush.h"]
-            correction=[]
+            # The reference does not link the type of a parameter.
+            [source]=[i for i,v in names.items() if v==("Studio.mm","preview")]
+            [target]=[i for i,v in names.items() if v==("Brush.h","Brush")]
+            correction=[dict(kind="references",source=source,target=target,line=2,column=12,provenance=None,
+                             metadata=json.dumps(dict(confidence=0.4,resolvedBy="exact-match",refName="Brush"),separators=(",",":")))]
         elif group=="cobol":
             program="CREDIT" if phase=="edits" else "DEBIT"
             assert len(oracle[0])==12 and len(oracle[1])==11

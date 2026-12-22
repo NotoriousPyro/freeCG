@@ -20,3 +20,6 @@ freecg-sync = { path = "../sync" }
 
 [target.'cfg(windows)'.dependencies]
 notify = "9"
+
+[dev-dependencies]
+base64 = "0.23"

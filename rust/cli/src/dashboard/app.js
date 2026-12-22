@@ -62,7 +62,7 @@ function fill(select, options, value) {
 
 let tab = 'branches';
 const GROUPS = {
-  branches: [['disk', 'On disk, with your edits'], ['branch', 'Branches'], ['remote', 'Remote branches']],
+  branches: [['server', 'Published on the team server'], ['disk', 'On disk, with your edits'], ['branch', 'Branches'], ['remote', 'Remote branches']],
   tags: [['tag', '']],
 };
 
@@ -125,7 +125,8 @@ async function loadRefs() {
 
 async function start() {
   if (!token) return status('Open the address that freecg dashboard printed.', true);
-  const { repositories, start: first } = await api('repositories');
+  const { repositories, start: first, warning } = await api('repositories');
+  if (warning) $('warning').textContent = `${warning}. Its repositories are missing from the list.`;
   if (!repositories.length) {
     return status('No repositories yet. Run "freecg index" in a checkout, then reload.');
   }
@@ -172,9 +173,10 @@ async function open() {
 function describe(reply) {
   stamp = reply.stamp;
   const ref = selected();
-  const edits = ref.group === 'disk'
-    ? `${reply.changed} uncommitted ${reply.changed === 1 ? 'file' : 'files'} included`
-    : `commit ${ref.view.slice(7, 17)}`;
+  const edits = {
+    disk: `${reply.changed} uncommitted ${reply.changed === 1 ? 'file' : 'files'} included`,
+    server: `generation ${ref.view.split(':')[1]} on the team server`,
+  }[ref.group] ?? `commit ${ref.view.slice(7, 17)}`;
   status(`${ref.name} · ${reply.files.toLocaleString('en')} files · ${edits}`);
 }
 
@@ -250,6 +252,10 @@ function links(title, found, file) {
     : [none('None found')])));
 }
 
+const unread = () => none(selected()?.group === 'server'
+  ? 'The team server did not send this file. Your token may not allow source, or the file is over 128 KB.'
+  : 'The file changed since it was indexed.');
+
 async function content() {
   if (state.id) {
     const s = await api('symbol', { ...where(), id: state.id });
@@ -259,7 +265,7 @@ async function content() {
         el('p', {}, el('code', { textContent: `${s.file}:${s.line}`, 'data-file': s.file, 'data-line': s.line }))),
       section('Source', `lines ${s.line}–${s.end}`,
         s.doc ? el('p', { className: 'doc', textContent: s.doc }) : null,
-        s.source ? code(s.source, s.line, s.references) : none('The file changed since it was indexed.')),
+        s.source ? code(s.source, s.line, s.references) : unread()),
       el('div', { className: 'pair' }, links('Used by', s.incoming), links('Uses', s.outgoing, s.file)),
     ];
   }
@@ -267,7 +273,7 @@ async function content() {
     const f = await api('file', { ...where(), path: state.file });
     return [
       section(f.path, f.language, f.source === null
-        ? none('The file changed since it was indexed.')
+        ? unread()
         : code(f.source.replace(/\n$/, '').split('\n'), 1, f.references, Number(state.line))),
       section('Symbols', String(f.symbols.length), el('div', { className: 'list' },
         ...(f.symbols.length ? f.symbols.map((s) => hit(s)) : [none('None')]))),
@@ -311,7 +317,8 @@ async function show() {
 const guard = (run) => (...args) => Promise.resolve(run(...args)).catch((e) => {
   ready = false;
   $('view').classList.remove('old');
-  status(e.message === 'Failed to fetch' ? 'freecg dashboard has stopped.' : e.message, true);
+  status(e.message === 'Failed to fetch' ? 'freecg dashboard has stopped.'
+    : e.message + (/^team server/.test(e.message) ? '. Reload the page to try again.' : ''), true);
 });
 
 fill($('kind'), [{ key: '', name: 'Any kind' },

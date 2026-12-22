@@ -36,7 +36,7 @@ const USAGE: &str = "Experimental native CLI
 freecg mcp [--cache DIR] [--repo DIR] [--traversal direct|csr|csr-wait]
 freecg index|status [--cache DIR] [--repo DIR]
 freecg report FILE [--cache DIR] [--repo DIR]
-freecg dashboard [--port PORT] [--cache DIR] [--repo DIR]
+freecg dashboard [--port PORT] [--server PORT] [--cache DIR] [--repo DIR]
 freecg migrate [--write] [--repo DIR]
 freecg list --port PORT
 freecg fetch|refresh --cache DIR --repository NAME --port PORT --generation N
@@ -50,7 +50,8 @@ mcp serves an agent over standard input and output. Its --traversal option is
 experimental: csr reads edges from a snapshot in memory, csr-wait builds it first.
 report writes one HTML page about a checkout. It works offline.
 dashboard serves a page on this machine with search across repositories, branches
-and tags. It lists clones that were indexed with this cache.
+and tags. It lists clones that were indexed with this cache. --server adds the
+repositories of a running team server.
 migrate shows how to move a checkout from spannercg. --write creates freecg.json.
 Local commands index current changes. Without --cache they use the per-user cache directory.
 A cache directory must be private, exist already and lie outside the checkout.
@@ -63,6 +64,7 @@ struct Options {
     cache: Option<PathBuf>,
     repository: Option<String>,
     port: Option<u16>,
+    server: Option<u16>,
     generation: Option<u64>,
     limit: Option<usize>,
     traversal: Option<Traversal>,
@@ -90,6 +92,7 @@ fn options(mut args: impl Iterator<Item = OsString>) -> Result<Options, String> 
             Some("--cache") => set(&mut o.cache, Some(v.into()))?,
             Some("--repository") => set(&mut o.repository, parse(&v))?,
             Some("--port") => set(&mut o.port, parse(&v).filter(|n| *n > 0))?,
+            Some("--server") => set(&mut o.server, parse(&v).filter(|n| *n > 0))?,
             Some("--generation") => set(&mut o.generation, parse(&v))?,
             Some("--limit") => set(&mut o.limit, parse(&v).filter(|n| (1..=1000).contains(n)))?,
             Some("--traversal") => set(&mut o.traversal, parse(&v))?,
@@ -208,6 +211,7 @@ fn run() -> Result<Value, String> {
                 cache: None,
                 repository: None,
                 port: None,
+                server: None,
                 generation: None,
                 limit: None,
                 traversal: None,
@@ -232,11 +236,15 @@ fn run() -> Result<Value, String> {
         cache,
         repository,
         port,
+        server,
         generation,
         limit,
         traversal,
     } = options(args)?;
     if traversal.is_some() && command != "mcp" {
+        return Err(USAGE.into());
+    }
+    if server.is_some() && command != "dashboard" {
         return Err(USAGE.into());
     }
     if limit.is_some() && (argument.is_none() || matches!(command, "node" | "report")) {
@@ -249,7 +257,7 @@ fn run() -> Result<Value, String> {
             Ok(Value::Null)
         }
         ("dashboard", None, cache, repo, None, port, None) => {
-            dashboard::serve(own(cache)?, repo, port.unwrap_or(0))?;
+            dashboard::serve(own(cache)?, repo, port.unwrap_or(0), server)?;
             Ok(Value::Null)
         }
         ("index" | "status", None, cache, repo, None, None, None) => {

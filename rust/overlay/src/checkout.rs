@@ -76,6 +76,24 @@ fn open_base(pin: &Pin) -> Result<SqliteReader> {
 }
 
 impl Snapshot {
+    /// A complete graph from elsewhere, without private changes. The caller
+    /// supplies the IDs and content digests that belong to it.
+    pub fn fetched(base: SqliteReader, ids: Vec<Id>, files: Inventory) -> Self {
+        Self {
+            parsed: 0,
+            changed: Vec::new(),
+            reused: true,
+            volatile: false,
+            ids,
+            degraded: BTreeMap::new(),
+            files,
+            base: Arc::new(base),
+            csr: None,
+            overlay: None,
+            _pin: None,
+        }
+    }
+
     pub fn reader(&self) -> &dyn Reader {
         match &self.overlay {
             Some(r) => r,

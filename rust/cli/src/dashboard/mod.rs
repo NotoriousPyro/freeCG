@@ -5,13 +5,15 @@
 // https://opensource.org/licenses/MIT.
 
 //! A local web page over every clone in the cache: pick a repository and a
-//! branch, tag or checkout, then search it.
+//! branch, tag or checkout, then search it. Repositories on a team server can
+//! be listed too.
 //!
 //! The server listens on loopback only. Other programs and web pages on this
 //! machine can reach that too, so every data request needs the random token
 //! from the printed address, and the Host header must name this server. The
 //! page itself holds no data. All requests are read-only.
 mod http;
+mod team;
 mod views;
 
 use crate::{cache, report, workspace::Workspace};
@@ -47,6 +49,8 @@ struct Dashboard {
     port: u16,
     /// Clone and checkout that the command was started in.
     start: Option<(String, PathBuf)>,
+    /// Loopback port of a team server.
+    server: Option<u16>,
     views: Arc<Views>,
 }
 
@@ -54,7 +58,16 @@ fn id(git: &GitIdentity) -> String {
     extraction_key(&json!(git.key.clone))
 }
 
-pub fn serve(cache: PathBuf, repo: Option<PathBuf>, port: u16) -> Result<(), String> {
+pub fn serve(
+    cache: PathBuf,
+    repo: Option<PathBuf>,
+    port: u16,
+    server: Option<u16>,
+) -> Result<(), String> {
+    // Report a wrong port or token here and not in the page.
+    if let Some(server) = server {
+        team::list(server)?;
+    }
     let explicit = repo.is_some();
     let start = match discover(repo.unwrap_or_else(|| ".".into()), &Value::Null) {
         Ok(git) => {
@@ -82,6 +95,7 @@ pub fn serve(cache: PathBuf, repo: Option<PathBuf>, port: u16) -> Result<(), Str
         token,
         port,
         start,
+        server,
     });
     let active = Arc::new(AtomicUsize::new(0));
     for stream in listener.incoming() {
@@ -190,8 +204,22 @@ impl Dashboard {
             .into_iter()
             .map(|(name, path, id)| json!({"id": id, "name": name, "path": path}))
             .collect();
+        let mut rows = rows;
+        let mut warning = None;
+        match self.server.map(team::list) {
+            Some(Ok(published)) => {
+                let names: BTreeSet<_> = published.iter().map(|p| team::split(&p.name).0).collect();
+                rows.extend(names.into_iter().map(|name| {
+                    json!({"id": format!("server:{name}"), "name": format!("{name} (team server)"),
+                        "path": "Published on the team server"})
+                }));
+            }
+            Some(Err(message)) => warning = Some(message),
+            None => {}
+        }
         Reply::json(json!({
             "repositories": rows,
+            "warning": warning,
             "start": self.start.as_ref().map(|s| &s.0),
             "version": env!("CARGO_PKG_VERSION"),
         }))
@@ -204,7 +232,32 @@ impl Dashboard {
             .ok_or_else(|| Reply::error(404, "this repository is not in the cache any more"))
     }
 
+    /// Published versions of one repository. A new generation is a new view.
+    fn published(&self, repository: &str) -> Reply {
+        let Some(server) = self.server else {
+            return Reply::error(404, "this dashboard has no team server");
+        };
+        let published = match team::list(server) {
+            Ok(published) => published,
+            Err(message) => return Reply::error(502, &message),
+        };
+        let refs: Vec<_> = (published.iter())
+            .filter_map(|p| {
+                let (name, version) = team::split(&p.name);
+                (name == repository).then(|| {
+                    json!({"group": "server", "key": format!("server:{}", p.name),
+                        "name": version.unwrap_or("published version"),
+                        "view": format!("server:{}:{}", p.generation, p.name)})
+                })
+            })
+            .collect();
+        Reply::json(json!({ "refs": refs }))
+    }
+
     fn refs(&self, request: &Request) -> Reply {
+        if let Some(name) = request.get("repo").strip_prefix("server:") {
+            return self.published(name);
+        }
         let git = match self.repository(request) {
             Ok(git) => git,
             Err(reply) => return reply,
@@ -242,6 +295,18 @@ impl Dashboard {
     fn open(&self, request: &Request) -> Reply {
         let (repo, view) = (request.get("repo"), request.get("view"));
         let target = || {
+            if let Some(name) = repo.strip_prefix("server:") {
+                let wanted = (view.strip_prefix("server:"))
+                    .and_then(|v| v.split_once(':'))
+                    .and_then(|(n, full)| Some((n.parse().ok()?, full)))
+                    .filter(|(_, full)| team::split(full).0 == name);
+                return match (self.server, wanted) {
+                    (Some(port), Some((generation, full))) => {
+                        Ok(views::Target::Team(port, full.into(), generation))
+                    }
+                    _ => Err(Reply::error(404, "no such published version")),
+                };
+            }
             let git = self.repository(request)?;
             if let Some(commit) = view.strip_prefix("commit:") {
                 git.at(commit)

@@ -1,0 +1,398 @@
+{
+ "monolog": {
+  "revision": "f4393b648b78a5408747de94fca38beb5f7e9ef8",
+  "language": "php",
+  "native": {
+   "expected": 4854,
+   "confirmed": 4846,
+   "missed": 8,
+   "unjudged": 2,
+   "precision": 100.0,
+   "recall": 99.84
+  },
+  "reference": {
+   "expected": 4854,
+   "confirmed": 4386,
+   "wrong": 323,
+   "missed": 468,
+   "unjudged": 24,
+   "precision": 93.14,
+   "recall": 90.36
+  },
+  "before": {
+   "expected": 4854,
+   "confirmed": 480,
+   "wrong": 7,
+   "missed": 4374,
+   "precision": 98.56,
+   "recall": 9.89
+  },
+  "kinds": {
+   "calls": {
+    "expected": 2345,
+    "confirmed": 2337,
+    "missed": 8,
+    "unjudged": 2,
+    "precision": 100.0,
+    "recall": 99.66
+   },
+   "extends": {
+    "expected": 163,
+    "confirmed": 163,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "function_ref": {
+    "expected": 6,
+    "confirmed": 6,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "implements": {
+    "expected": 54,
+    "confirmed": 54,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "imports": {
+    "expected": 469,
+    "confirmed": 469,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "instantiates": {
+    "expected": 700,
+    "confirmed": 700,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "references": {
+    "expected": 1117,
+    "confirmed": 1117,
+    "precision": 100.0,
+    "recall": 100.0
+   }
+  }
+ },
+ "twig": {
+  "revision": "126b2c97818dbff0cdf3fbfc881aedb3d40aae72",
+  "language": "php",
+  "native": {
+   "expected": 8379,
+   "confirmed": 8362,
+   "missed": 17,
+   "unjudged": 60,
+   "precision": 100.0,
+   "recall": 99.8
+  },
+  "reference": {
+   "expected": 8379,
+   "confirmed": 7287,
+   "wrong": 176,
+   "missed": 1092,
+   "unjudged": 172,
+   "precision": 97.64,
+   "recall": 86.97
+  },
+  "before": {
+   "expected": 8379,
+   "confirmed": 589,
+   "missed": 7790,
+   "precision": 100.0,
+   "recall": 7.03
+  },
+  "kinds": {
+   "calls": {
+    "expected": 3756,
+    "confirmed": 3743,
+    "missed": 13,
+    "unjudged": 56,
+    "precision": 100.0,
+    "recall": 99.65
+   },
+   "extends": {
+    "expected": 217,
+    "confirmed": 217,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "function_ref": {
+    "expected": 106,
+    "confirmed": 106,
+    "unjudged": 1,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "implements": {
+    "expected": 34,
+    "confirmed": 34,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "imports": {
+    "expected": 1111,
+    "confirmed": 1111,
+    "unjudged": 3,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "instantiates": {
+    "expected": 1787,
+    "confirmed": 1783,
+    "missed": 4,
+    "precision": 100.0,
+    "recall": 99.78
+   },
+   "references": {
+    "expected": 1368,
+    "confirmed": 1368,
+    "precision": 100.0,
+    "recall": 100.0
+   }
+  }
+ },
+ "guzzle": {
+  "revision": "d281ed313b989f213357e3be1a179f02196ac99b",
+  "language": "php",
+  "blind": {
+   "expected": 1896,
+   "confirmed": 1853,
+   "wrong": 12,
+   "missed": 43,
+   "unjudged": 1,
+   "precision": 99.36,
+   "recall": 97.73
+  },
+  "native": {
+   "expected": 1896,
+   "confirmed": 1891,
+   "missed": 5,
+   "unjudged": 1,
+   "precision": 100.0,
+   "recall": 99.74
+  },
+  "reference": {
+   "expected": 1896,
+   "confirmed": 1791,
+   "wrong": 118,
+   "missed": 105,
+   "unjudged": 10,
+   "precision": 93.82,
+   "recall": 94.46
+  },
+  "before": {
+   "expected": 1896,
+   "confirmed": 197,
+   "wrong": 12,
+   "missed": 1699,
+   "precision": 94.26,
+   "recall": 10.39
+  },
+  "kinds": {
+   "calls": {
+    "expected": 1015,
+    "confirmed": 1011,
+    "missed": 4,
+    "unjudged": 1,
+    "precision": 100.0,
+    "recall": 99.61
+   },
+   "extends": {
+    "expected": 8,
+    "confirmed": 8,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "function_ref": {
+    "expected": 4,
+    "confirmed": 4,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "implements": {
+    "expected": 8,
+    "confirmed": 8,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "imports": {
+    "expected": 126,
+    "confirmed": 126,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "instantiates": {
+    "expected": 520,
+    "confirmed": 519,
+    "missed": 1,
+    "precision": 100.0,
+    "recall": 99.81
+   },
+   "references": {
+    "expected": 215,
+    "confirmed": 215,
+    "precision": 100.0,
+    "recall": 100.0
+   }
+  }
+ },
+ "php-parser": {
+  "revision": "8eea230464783aa9671db8eea6f8c6ac5285794b",
+  "language": "php",
+  "blind": {
+   "expected": 6247,
+   "confirmed": 6167,
+   "missed": 80,
+   "precision": 100.0,
+   "recall": 98.72
+  },
+  "native": {
+   "expected": 6247,
+   "confirmed": 6213,
+   "missed": 34,
+   "precision": 100.0,
+   "recall": 99.46
+  },
+  "reference": {
+   "expected": 6247,
+   "confirmed": 3965,
+   "wrong": 817,
+   "missed": 2282,
+   "unjudged": 708,
+   "precision": 82.92,
+   "recall": 63.47
+  },
+  "before": {
+   "expected": 6247,
+   "confirmed": 651,
+   "missed": 5596,
+   "precision": 100.0,
+   "recall": 10.42
+  },
+  "kinds": {
+   "calls": {
+    "expected": 1946,
+    "confirmed": 1914,
+    "missed": 32,
+    "precision": 100.0,
+    "recall": 98.36
+   },
+   "extends": {
+    "expected": 220,
+    "confirmed": 219,
+    "missed": 1,
+    "precision": 100.0,
+    "recall": 99.55
+   },
+   "function_ref": {
+    "expected": 0
+   },
+   "implements": {
+    "expected": 21,
+    "confirmed": 21,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "imports": {
+    "expected": 705,
+    "confirmed": 705,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "instantiates": {
+    "expected": 2115,
+    "confirmed": 2114,
+    "missed": 1,
+    "precision": 100.0,
+    "recall": 99.95
+   },
+   "references": {
+    "expected": 1240,
+    "confirmed": 1240,
+    "precision": 100.0,
+    "recall": 100.0
+   }
+  }
+ },
+ "symfony-console": {
+  "revision": "5bcde9e0b2ea9bd9772bca17618365ea921c5707",
+  "language": "php",
+  "blind": {
+   "expected": 9436,
+   "confirmed": 9422,
+   "missed": 14,
+   "unjudged": 21,
+   "precision": 100.0,
+   "recall": 99.85
+  },
+  "native": {
+   "expected": 9436,
+   "confirmed": 9434,
+   "missed": 2,
+   "unjudged": 21,
+   "precision": 100.0,
+   "recall": 99.98
+  },
+  "reference": {
+   "expected": 9436,
+   "confirmed": 8470,
+   "wrong": 338,
+   "missed": 966,
+   "unjudged": 233,
+   "precision": 96.16,
+   "recall": 89.76
+  },
+  "before": {
+   "expected": 9436,
+   "confirmed": 1118,
+   "wrong": 9,
+   "missed": 8318,
+   "precision": 99.2,
+   "recall": 11.85
+  },
+  "kinds": {
+   "calls": {
+    "expected": 5245,
+    "confirmed": 5243,
+    "missed": 2,
+    "unjudged": 20,
+    "precision": 100.0,
+    "recall": 99.96
+   },
+   "extends": {
+    "expected": 105,
+    "confirmed": 105,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "function_ref": {
+    "expected": 0
+   },
+   "implements": {
+    "expected": 34,
+    "confirmed": 34,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "imports": {
+    "expected": 822,
+    "confirmed": 822,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "instantiates": {
+    "expected": 1970,
+    "confirmed": 1970,
+    "unjudged": 1,
+    "precision": 100.0,
+    "recall": 100.0
+   },
+   "references": {
+    "expected": 1260,
+    "confirmed": 1260,
+    "precision": 100.0,
+    "recall": 100.0
+   }
+  }
+ }
+}

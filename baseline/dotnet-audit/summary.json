@@ -1,0 +1,162 @@
+{
+ "oracle": "Roslyn 5.13, see oracle/",
+ "note": "Only the blind numbers of the held-out projects were taken before any fix for them.",
+ "totals": {
+  "C#": {
+   "before": {"expected": 94156, "confirmed": 13094, "wrong": 55, "missed": 81062, "precision": 99.58, "recall": 13.91},
+   "after": {"expected": 91112, "confirmed": 77482, "wrong": 138, "missed": 13678, "precision": 99.82, "recall": 85.0},
+   "reference": {"expected": 94156, "confirmed": 53813, "wrong": 25565, "missed": 41695, "precision": 67.79, "recall": 56.34}
+  }
+ },
+ "projects": {
+  "MediatR": {
+   "language": "C#",
+   "commit": "1fad4c7a35c8dd4e733a0f8d43e28eddc1aa5f5b",
+   "set": "tuned",
+   "before": {"sites": 7662, "expected": 2264, "missed": 1979, "confirmed": 285, "precision": 100.0, "recall": 12.59},
+   "reference": {"sites": 7662, "expected": 2264, "confirmed": 1912, "wrong": 1189, "missed": 448, "unjudged": 38, "precision": 61.66, "recall": 80.21},
+   "after": {"sites": 7662, "expected": 2264, "confirmed": 2262, "unjudged": 21, "missed": 2, "precision": 100.0, "recall": 99.91},
+   "after_kinds": {
+    "calls": {"sites": 3354, "expected": 767, "confirmed": 766, "unjudged": 20, "missed": 1, "precision": 100.0, "recall": 99.87},
+    "extends": {"sites": 445, "expected": 423, "confirmed": 423, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"sites": 21, "expected": 21, "confirmed": 20, "missed": 1, "precision": 100.0, "recall": 95.24},
+    "imports": {"sites": 620, "expected": 10, "confirmed": 10, "unjudged": 1, "precision": 100.0, "recall": 100.0},
+    "instantiates": {"sites": 683, "expected": 328, "confirmed": 328, "precision": 100.0, "recall": 100.0},
+    "references": {"sites": 2539, "expected": 715, "confirmed": 715, "precision": 100.0, "recall": 100.0}
+   }
+  },
+  "FluentValidation": {
+   "language": "C#",
+   "commit": "5903fa65863ec66dabf10646b9c09b33130a03e8",
+   "set": "tuned",
+   "before": {"sites": 12877, "expected": 8794, "missed": 8529, "confirmed": 265, "precision": 100.0, "recall": 3.01},
+   "reference": {"sites": 12877, "expected": 8794, "missed": 3873, "confirmed": 4923, "wrong": 1601, "unjudged": 5, "precision": 75.46, "recall": 55.96},
+   "after": {"sites": 12802, "expected": 8719, "confirmed": 8712, "missed": 7, "unjudged": 6, "precision": 100.0, "recall": 99.92},
+   "after_kinds": {
+    "calls": {"sites": 6699, "expected": 5436, "confirmed": 5431, "missed": 5, "unjudged": 1, "precision": 100.0, "recall": 99.91},
+    "extends": {"sites": 223, "expected": 197, "confirmed": 197, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"sites": 9, "expected": 9, "confirmed": 8, "missed": 1, "precision": 100.0, "recall": 88.89},
+    "instantiates": {"sites": 1969, "expected": 1809, "confirmed": 1809, "unjudged": 5, "precision": 100.0, "recall": 100.0},
+    "references": {"sites": 3357, "expected": 1268, "confirmed": 1267, "missed": 1, "precision": 100.0, "recall": 99.92}
+   }
+  },
+  "eShopOnWeb": {
+   "language": "C#",
+   "commit": "4da8212117e87d808d4bbc7da6286fd2147ce606",
+   "set": "tuned",
+   "before": {"sites": 5354, "expected": 1020, "missed": 922, "confirmed": 98, "unjudged": 26, "precision": 100.0, "recall": 9.61},
+   "reference": {"sites": 5354, "expected": 1020, "wrong": 248, "missed": 454, "confirmed": 782, "unjudged": 141, "precision": 75.92, "recall": 55.49},
+   "after": {"sites": 5178, "expected": 844, "confirmed": 819, "missed": 31, "unjudged": 48, "precision": 100.0, "recall": 96.33},
+   "after_kinds": {
+    "calls": {"sites": 2701, "expected": 267, "confirmed": 255, "missed": 12, "unjudged": 1, "precision": 100.0, "recall": 95.51},
+    "extends": {"sites": 140, "expected": 54, "confirmed": 54, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"sites": 24, "expected": 7, "unjudged": 10, "missed": 1, "confirmed": 6, "precision": 100.0, "recall": 85.71},
+    "imports": {"sites": 884, "expected": 39, "unjudged": 11, "confirmed": 32, "missed": 13, "precision": 100.0, "recall": 66.67},
+    "instantiates": {"sites": 292, "expected": 88, "confirmed": 88, "precision": 100.0, "recall": 100.0},
+    "references": {"sites": 1137, "expected": 389, "confirmed": 384, "missed": 5, "unjudged": 26, "precision": 100.0, "recall": 98.71}
+   }
+  },
+  "spectre.console": {
+   "language": "C#",
+   "commit": "300c5746a49c1fcb7f7d3ed6471c046ba06fe1f9",
+   "set": "tuned",
+   "before": {"sites": 17617, "expected": 10829, "missed": 10219, "confirmed": 610, "unjudged": 1, "wrong": 2, "precision": 99.67, "recall": 5.63},
+   "reference": {"sites": 17617, "expected": 10829, "confirmed": 7364, "wrong": 2905, "missed": 3472, "unjudged": 30, "precision": 71.71, "recall": 67.94},
+   "after": {"sites": 17527, "expected": 10747, "confirmed": 10640, "missed": 107, "unjudged": 63, "precision": 100.0, "recall": 99.0},
+   "after_kinds": {
+    "calls": {"sites": 7900, "expected": 4133, "confirmed": 4085, "unjudged": 63, "missed": 48, "precision": 100.0, "recall": 98.84},
+    "extends": {"sites": 327, "expected": 284, "confirmed": 284, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"sites": 26, "expected": 26, "missed": 24, "confirmed": 2, "precision": 100.0, "recall": 7.69},
+    "imports": {"sites": 139, "expected": 1, "confirmed": 1, "precision": 100.0, "recall": 100.0},
+    "instantiates": {"sites": 2655, "expected": 2084, "confirmed": 2082, "missed": 2, "precision": 100.0, "recall": 99.9},
+    "references": {"sites": 6480, "expected": 4219, "confirmed": 4186, "missed": 33, "precision": 100.0, "recall": 99.22}
+   }
+  },
+  "serilog": {
+   "language": "C#",
+   "commit": "f951c20cbccf2154eb09920437bd95e8b37f75c0",
+   "set": "held out",
+   "before": {"sites": 29323, "expected": 13384, "missed": 11846, "confirmed": 1538, "unjudged": 3, "wrong": 7, "precision": 99.55, "recall": 11.49},
+   "reference": {"sites": 29323, "expected": 13384, "confirmed": 6257, "wrong": 3794, "missed": 7867, "unjudged": 275, "precision": 62.25, "recall": 41.22},
+   "blind": {"sites": 27351, "expected": 11415, "confirmed": 10853, "unjudged": 167, "missed": 603, "wrong": 115, "precision": 98.95, "recall": 94.72},
+   "after": {"sites": 27351, "expected": 11415, "confirmed": 10895, "missed": 561, "unjudged": 164, "wrong": 18, "precision": 99.84, "recall": 95.09},
+   "after_kinds": {
+    "calls": {"sites": 13850, "expected": 6160, "confirmed": 5698, "missed": 462, "unjudged": 94, "wrong": 13, "precision": 99.77, "recall": 92.5},
+    "extends": {"sites": 546, "expected": 321, "confirmed": 321, "unjudged": 2, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"sites": 34, "expected": 27, "confirmed": 11, "missed": 16, "unjudged": 3, "precision": 100.0, "recall": 40.74},
+    "imports": {"sites": 1627, "expected": 51, "confirmed": 91, "unjudged": 3, "missed": 1, "precision": 100.0, "recall": 98.04},
+    "instantiates": {"sites": 2361, "expected": 1009, "confirmed": 1000, "unjudged": 13, "missed": 9, "precision": 100.0, "recall": 99.11},
+    "references": {"sites": 8933, "expected": 3847, "confirmed": 3774, "missed": 73, "unjudged": 49, "wrong": 5, "precision": 99.87, "recall": 98.1}
+   }
+  },
+  "Polly": {
+   "language": "C#",
+   "commit": "2f2627dd1dc7e28d3112aef375ad55f4152c45fb",
+   "set": "held out",
+   "before": {"sites": 53143, "expected": 24846, "missed": 23619, "confirmed": 1227, "unjudged": 11, "precision": 100.0, "recall": 4.94},
+   "reference": {"sites": 53143, "expected": 24846, "wrong": 7236, "missed": 16817, "confirmed": 8265, "unjudged": 86, "precision": 53.32, "recall": 32.32},
+   "blind": {"sites": 52497, "expected": 24206, "missed": 12412, "confirmed": 11794, "unjudged": 44, "wrong": 191, "precision": 98.41, "recall": 48.72},
+   "after": {"sites": 52497, "expected": 24206, "confirmed": 12054, "missed": 12152, "unjudged": 43, "wrong": 6, "precision": 99.95, "recall": 49.8},
+   "after_kinds": {
+    "calls": {"sites": 28810, "expected": 12782, "confirmed": 6777, "missed": 6005, "unjudged": 12, "wrong": 6, "precision": 99.91, "recall": 53.02},
+    "extends": {"sites": 315, "expected": 220, "confirmed": 204, "missed": 16, "unjudged": 1, "precision": 100.0, "recall": 92.73},
+    "function_ref": {"sites": 63, "expected": 62, "confirmed": 47, "missed": 15, "precision": 100.0, "recall": 75.81},
+    "imports": {"sites": 684, "expected": 13, "confirmed": 13, "unjudged": 16, "precision": 100.0, "recall": 100.0},
+    "instantiates": {"sites": 3920, "expected": 1880, "missed": 997, "confirmed": 883, "unjudged": 4, "precision": 100.0, "recall": 46.97},
+    "references": {"sites": 18705, "expected": 9249, "missed": 5119, "confirmed": 4130, "unjudged": 10, "precision": 100.0, "recall": 44.65}
+   }
+  },
+  "Humanizer": {
+   "language": "C#",
+   "commit": "d64c128aa261eeaf5af964964ff3b90df13667ad",
+   "set": "held out",
+   "before": {"sites": 38328, "expected": 18418, "missed": 13245, "confirmed": 5173, "wrong": 6, "unjudged": 12, "precision": 99.88, "recall": 28.09},
+   "reference": {"sites": 38328, "expected": 18418, "confirmed": 13808, "wrong": 3078, "missed": 4612, "unjudged": 37, "precision": 81.77, "recall": 74.96},
+   "blind": null,
+   "blind_note": "The first run did not finish. after_hang_fix is the run after only that was fixed.",
+   "after_hang_fix": {"sites": 38230, "expected": 18320, "confirmed": 17494, "missed": 826, "wrong": 13, "unjudged": 27, "precision": 99.93, "recall": 95.49},
+   "after": {"sites": 38230, "expected": 18320, "confirmed": 18064, "missed": 256, "unjudged": 30, "wrong": 1, "precision": 99.99, "recall": 98.6},
+   "after_kinds": {
+    "calls": {"sites": 23554, "expected": 10946, "confirmed": 10743, "missed": 203, "unjudged": 22, "wrong": 1, "precision": 99.99, "recall": 98.15},
+    "extends": {"sites": 184, "expected": 127, "confirmed": 127, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"sites": 16, "expected": 9, "confirmed": 9, "unjudged": 6, "precision": 100.0, "recall": 100.0},
+    "imports": {"sites": 268, "expected": 2, "confirmed": 2, "precision": 100.0, "recall": 100.0},
+    "instantiates": {"sites": 2178, "expected": 609, "confirmed": 609, "unjudged": 1, "precision": 100.0, "recall": 100.0},
+    "references": {"sites": 12030, "expected": 6627, "confirmed": 6574, "missed": 53, "unjudged": 1, "precision": 100.0, "recall": 99.2}
+   }
+  },
+  "CsvHelper": {
+   "language": "C#",
+   "commit": "85f60c5ea6c117c9473788aeb79217231921a717",
+   "set": "held out",
+   "before": {"sites": 27745, "expected": 10658, "confirmed": 3347, "missed": 7311, "unjudged": 89, "wrong": 36, "precision": 98.94, "recall": 31.4},
+   "reference": {"sites": 27745, "expected": 10658, "confirmed": 8315, "unjudged": 243, "wrong": 3652, "missed": 2392, "precision": 69.48, "recall": 77.56},
+   "blind": {"sites": 27745, "expected": 10658, "confirmed": 9930, "wrong": 330, "missed": 728, "unjudged": 177, "precision": 96.78, "recall": 93.17},
+   "after": {"sites": 27745, "expected": 10658, "confirmed": 10165, "wrong": 112, "missed": 493, "unjudged": 188, "precision": 98.91, "recall": 95.37},
+   "after_kinds": {
+    "calls": {"sites": 18414, "expected": 7307, "confirmed": 6866, "wrong": 104, "missed": 441, "unjudged": 177, "precision": 98.51, "recall": 93.96},
+    "extends": {"sites": 190, "expected": 92, "confirmed": 92, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"sites": 32, "expected": 26, "confirmed": 17, "unjudged": 2, "missed": 9, "precision": 100.0, "recall": 65.38},
+    "imports": {"sites": 864, "expected": 33, "confirmed": 29, "missed": 4, "precision": 100.0, "recall": 87.88},
+    "instantiates": {"sites": 1985, "expected": 971, "confirmed": 963, "missed": 8, "unjudged": 3, "precision": 100.0, "recall": 99.18},
+    "references": {"sites": 6260, "expected": 2229, "confirmed": 2198, "missed": 31, "wrong": 8, "unjudged": 6, "precision": 99.64, "recall": 98.61}
+   }
+  },
+  "Dapper": {
+   "language": "C#",
+   "commit": "4fbac39298f927d0f621eda85110b70e33cd2dfb",
+   "set": "held out",
+   "before": {"sites": 13491, "expected": 3943, "missed": 3392, "confirmed": 551, "unjudged": 28, "wrong": 4, "precision": 99.28, "recall": 13.97},
+   "reference": {"sites": 13491, "expected": 3943, "wrong": 1862, "missed": 1760, "confirmed": 2187, "unjudged": 180, "precision": 54.01, "recall": 55.36},
+   "blind": {"sites": 13487, "expected": 3939, "confirmed": 3839, "unjudged": 205, "missed": 101, "wrong": 16, "precision": 99.58, "recall": 97.44},
+   "after": {"sites": 13487, "expected": 3939, "confirmed": 3871, "unjudged": 199, "missed": 69, "wrong": 1, "precision": 99.97, "recall": 98.25},
+   "after_kinds": {
+    "calls": {"sites": 7468, "expected": 2501, "confirmed": 2446, "unjudged": 141, "missed": 55, "wrong": 1, "precision": 99.96, "recall": 97.8},
+    "extends": {"sites": 281, "expected": 171, "confirmed": 171, "unjudged": 12, "precision": 100.0, "recall": 100.0},
+    "imports": {"sites": 665, "expected": 16, "confirmed": 10, "missed": 7, "unjudged": 1, "precision": 100.0, "recall": 56.25},
+    "instantiates": {"sites": 886, "expected": 448, "confirmed": 448, "unjudged": 10, "precision": 100.0, "recall": 100.0},
+    "references": {"sites": 4170, "expected": 803, "confirmed": 796, "unjudged": 19, "missed": 7, "precision": 100.0, "recall": 99.13}
+   }
+  }
+ }
+}

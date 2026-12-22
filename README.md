@@ -46,6 +46,7 @@ The [command line guide](rust/cli/README.md) lists every command, tool and setti
 - It lists every clone you have used freeCG in.
 - Any branch or tag in the clone works. freeCG reads it from Git and leaves your files alone. The first visit indexes it, and later visits reuse that.
 - Checkouts on disk include your uncommitted edits, and the page follows them as you save.
+- With `--server PORT` it also lists the repositories of your [team server](rust/cli/README.md#dashboard).
 - Only this machine can reach the page, and only with the private address.
 
 ## Why freeCG
@@ -60,8 +61,16 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 | Rust | rust-analyzer | **100%** | **99.9%** | 53.8% | 83.5% |
 | Go | go/types | **100%** | **99.7%** | 87.5% | 82.3% |
 | Python | pyright | **99.99%** | **99.5%** | 77.2% | 71.4% |
+| C | clang | **99.98%** | **97.8%** | 93.8% | 74.9% |
+| C++ | clang | **99.9%** | **97.9%** | 77.4% | 57.1% |
+| C# | Roslyn | **99.8%** | **85.0%** | 67.8% | 56.3% |
+| Dart | Dart analyzer | **99.96%** | **98.6%** | 71.2% | 87.2% |
+| Swift | Swift compiler | **99.9%** | **98.2%** | 65.9% | 61.4% |
+| Objective-C | clang | **100%** | **96.1%** | 77.5% | 71.5% |
+| PHP | PHPStan | **100%** | **99.8%** | 93.6% | 84.1% |
+| Ruby | calls seen while its tests run | **99.98%** | **87.8%** | 83.9% | 58.8% |
 
-"Correct" is the share of links that the judge confirms. "Found" is the share of the judge's links that are present. TypeScript and Rust were measured on this repository, Go and Python on 12 projects each. Results on other code vary: on public TypeScript projects freeCG found 86% to 97%, and on unseen Rust crates its first runs were 94% to 99% correct. [Raw results](baseline) and [method](rust/extraction/README.md).
+"Correct" is the share of links that the judge confirms. "Found" is the share of the judge's links that are present. TypeScript and Rust were measured on this repository, Go and Python on 12 projects each, C# on 9, and the rest on 2 to 6 projects per language. More than half of what C# misses is in one project, Polly, which keeps its imports in build files that freeCG does not read. We fixed mistakes found on many of these projects, so results on other code vary: on public TypeScript projects freeCG found 86% to 97%, and on unseen Rust crates its first runs were 94% to 99% correct. [Raw results](baseline) and [method](rust/extraction/README.md).
 
 **Answers are quick.** The same 108 questions about this repository, on one Windows machine:
 
@@ -112,9 +121,8 @@ Storage and graph traversal sit behind [one interface](rust/contracts), so a new
 
 ## What it does not do yet
 
-- **Other languages.** 41 languages are indexed. Java, Kotlin, Scala, C#, VB.NET, Swift, Dart, C, C++, Objective-C, PHP and Ruby still link mostly by name and miss many calls through objects. Work on them is under way.
+- **Other languages.** 41 languages are indexed. Java, Kotlin, Scala and VB.NET still link mostly by name and miss many calls through objects. Work on them is under way.
 - **Very large repositories.** Indexing VS Code (21,743 files) takes about four minutes and 12 GB of memory. That is too much.
-- **Team repositories in the dashboard.** It shows clones on your machine, not graphs that exist only on a team server.
 
 [The progress tracker](PROGRESS.md) has the current state, including results that went against us.
 

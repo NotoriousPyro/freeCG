@@ -126,6 +126,15 @@ impl Extractor {
         if language == "rust" {
             crate::resolve::annotate_rust(&mut data, source);
         }
+        if language == "csharp" {
+            crate::resolve::annotate_csharp(&mut data, source);
+        }
+        if matches!(language, "dart" | "yaml") {
+            crate::resolve::annotate_dart(&mut data, path, source);
+        }
+        if language == "swift" {
+            crate::resolve::annotate_swift(&mut data, path, source);
+        }
         crate::web::annotate(&mut data, path, language, source);
         crate::server::annotate(&mut data, path, language, source);
         crate::resolve::annotate_synth(&mut data, path, language, source);
@@ -140,6 +149,27 @@ impl Extractor {
         hints: bool,
     ) -> Result<Value, String> {
         let native = || {
+            if matches!(language, "c" | "cpp") {
+                let source = crate::resolve::prepare_ccpp(language, source);
+                let mut result = crate::extract_native(path, language, &source, hints)?;
+                if hints {
+                    crate::resolve::annotate_ccpp(&mut result, &source, language);
+                    // A header that the language detection takes for C.
+                    if source.contains("@interface") {
+                        crate::resolve::annotate_objc(&mut result, &source, language);
+                    }
+                }
+                return Ok(result);
+            }
+            if hints && matches!(language, "php" | "ruby" | "objc") {
+                let mut result = crate::extract_native(path, language, source, hints)?;
+                match language {
+                    "php" => crate::resolve::annotate_php(&mut result, source),
+                    "ruby" => crate::resolve::annotate_ruby(&mut result, source),
+                    _ => crate::resolve::annotate_objc(&mut result, source, language),
+                }
+                return Ok(result);
+            }
             if !hints || !matches!(language, "typescript" | "tsx" | "javascript" | "jsx") {
                 return crate::extract_native(path, language, source, hints);
             }
