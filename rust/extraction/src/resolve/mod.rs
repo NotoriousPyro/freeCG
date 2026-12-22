@@ -344,6 +344,9 @@ fn imported<'a>(import: &'a Value, local: &str) -> Option<Imported<'a>> {
 mod ccpp;
 pub(crate) use ccpp::{annotate as annotate_ccpp, prepare as prepare_ccpp};
 mod csharp;
+pub(crate) use csharp::annotate as annotate_csharp;
+pub(crate) use dart::annotate as annotate_dart;
+pub(crate) use swift::annotate as annotate_swift;
 mod dynamic;
 mod erlang;
 mod erlang_behaviour;
@@ -370,8 +373,10 @@ mod nix_options;
 mod python;
 mod rustlang;
 pub(crate) use rustlang::annotate as annotate_rust;
+mod dart;
 mod server;
 mod solidity;
+mod swift;
 mod terraform;
 mod typed;
 pub use factories::annotate_factories;
@@ -1061,6 +1066,9 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
     let objc_index = objc::Index::new(files);
     let php_index = php::Index::new(files);
     let ruby_index = ruby::Index::new(files);
+    let csharp_index = csharp::index(files);
+    let dart_index = dart::index(files);
+    let swift_index = swift::index(files);
     let mut shapes = Shapes::new(&names, files);
     let empty = Names::new();
     let web = web::Index::new(files, &names, &indexes);
@@ -1129,14 +1137,16 @@ pub fn resolve(files: &BTreeMap<String, Value>) -> Resolution {
                 Some("pascal") => pascal::resolve(files, local, path, file, site),
                 Some("solidity") => solidity::resolve(files, local, path, file, site),
                 Some("terraform") => terraform_index.resolve(path, site),
-                Some("csharp") => csharp::resolve(files, local, path, file, site),
+                Some("csharp") => csharp_index.resolve(files, local, path, site),
                 Some("c" | "cpp") => cc_index.resolve(files, local, path, site),
                 Some("java") => java::resolve(files, local, path, file, site),
                 Some("rust") => rust_index.resolve(files, local, path, site),
                 Some("python") => python_index.resolve(files, local, path, site),
                 Some("go") => go_index.resolve(path, site),
                 Some("luau") => luau(files, path, file, site),
-                Some("kotlin" | "swift" | "dart") => typed::resolve(files, local, path, file, site),
+                Some("dart") => dart_index.resolve(files, local, path, site),
+                Some("swift") => swift_index.resolve(files, local, path, site),
+                Some("kotlin") => typed::resolve(files, local, path, file, site),
                 Some("php") => php_index.resolve(files, local, path, site),
                 Some("ruby") => ruby_index.resolve(files, local, path, site),
                 Some("lua") => luau(files, path, file, site)

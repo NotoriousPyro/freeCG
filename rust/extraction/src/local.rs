@@ -126,6 +126,15 @@ impl Extractor {
         if language == "rust" {
             crate::resolve::annotate_rust(&mut data, source);
         }
+        if language == "csharp" {
+            crate::resolve::annotate_csharp(&mut data, source);
+        }
+        if matches!(language, "dart" | "yaml") {
+            crate::resolve::annotate_dart(&mut data, path, source);
+        }
+        if language == "swift" {
+            crate::resolve::annotate_swift(&mut data, path, source);
+        }
         crate::web::annotate(&mut data, path, language, source);
         crate::server::annotate(&mut data, path, language, source);
         crate::resolve::annotate_synth(&mut data, path, language, source);

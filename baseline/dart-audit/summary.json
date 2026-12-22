@@ -1,0 +1,206 @@
+{
+ "oracle": "Dart: the analyzer of the SDK, see oracle/. Swift: the index store of the compiler, see swift/.",
+ "note": "Only the blind numbers of the held-out projects were taken before any fix for them. 200 wrong Swift edges of Alamofire, before and after, come from the name-based view() in resolve/server.",
+ "totals": {
+  "Dart": {
+   "before": {"expected": 35886, "confirmed": 2625, "wrong": 0, "missed": 33261, "precision": 100.0, "recall": 7.31},
+   "after": {"expected": 35886, "confirmed": 35393, "wrong": 13, "missed": 493, "precision": 99.96, "recall": 98.63},
+   "reference": {"expected": 35886, "confirmed": 31294, "wrong": 12642, "missed": 4592, "precision": 71.23, "recall": 87.2}
+  },
+  "Swift": {
+   "before": {"expected": 18285, "confirmed": 1220, "wrong": 201, "missed": 17065, "precision": 85.86, "recall": 6.67},
+   "after": {"expected": 18155, "confirmed": 17830, "wrong": 225, "missed": 325, "precision": 98.75, "recall": 98.21},
+   "reference": {"expected": 18285, "confirmed": 11218, "wrong": 5802, "missed": 7067, "precision": 65.91, "recall": 61.35}
+  }
+ },
+ "projects": {
+  "shelf": {
+   "language": "Dart",
+   "commit": "ec6c15dcad7bedbde00d6c356bded07608834bd6",
+   "set": "tuned",
+   "before": {"sites": 6733, "expected": 2174, "missed": 1984, "confirmed": 190, "precision": 100.0, "recall": 8.74},
+   "reference": {"sites": 6733, "expected": 2174, "confirmed": 1988, "wrong": 1356, "missed": 186, "precision": 59.45, "recall": 91.44},
+   "after": {"sites": 6733, "expected": 2174, "confirmed": 2173, "missed": 1, "precision": 100.0, "recall": 99.95},
+   "after_kinds": {
+    "calls": {"sites": 4909, "expected": 1511, "confirmed": 1510, "missed": 1, "precision": 100.0, "recall": 99.93},
+    "extends": {"sites": 13, "expected": 5, "confirmed": 5, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"sites": 82, "expected": 65, "confirmed": 65, "precision": 100.0, "recall": 100.0},
+    "implements": {"sites": 6, "expected": 4, "confirmed": 4, "precision": 100.0, "recall": 100.0},
+    "imports": {"sites": 437, "expected": 215, "confirmed": 215, "precision": 100.0, "recall": 100.0},
+    "references": {"sites": 1233, "expected": 374, "confirmed": 374, "precision": 100.0, "recall": 100.0}
+   }
+  },
+  "http": {
+   "language": "Dart",
+   "commit": "3dff6d3baae03f091b9ca615fc281d12fd4efbfd",
+   "set": "tuned",
+   "before": {"sites": 23359, "expected": 7894, "missed": 7517, "confirmed": 377, "precision": 100.0, "recall": 4.78},
+   "reference": {"sites": 23359, "expected": 7894, "confirmed": 6838, "wrong": 3355, "missed": 1056, "precision": 67.09, "recall": 86.62},
+   "after": {"sites": 23359, "expected": 7894, "confirmed": 7893, "wrong": 5, "missed": 1, "precision": 99.94, "recall": 99.99},
+   "after_kinds": {
+    "calls": {"sites": 17015, "expected": 5129, "confirmed": 5128, "wrong": 3, "missed": 1, "precision": 99.94, "recall": 99.98},
+    "extends": {"sites": 146, "expected": 88, "confirmed": 88, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"sites": 327, "expected": 220, "confirmed": 220, "wrong": 2, "precision": 99.1, "recall": 100.0},
+    "implements": {"sites": 84, "expected": 53, "confirmed": 53, "precision": 100.0, "recall": 100.0},
+    "imports": {"sites": 1382, "expected": 695, "confirmed": 695, "precision": 100.0, "recall": 100.0},
+    "references": {"sites": 4060, "expected": 1709, "confirmed": 1709, "precision": 100.0, "recall": 100.0}
+   }
+  },
+  "core": {
+   "language": "Dart",
+   "commit": "d2fb0b7c1bf8cd47dc3c3db6e13774b8070e1a2c",
+   "set": "tuned",
+   "before": {"sites": 37933, "expected": 14454, "missed": 12934, "confirmed": 1520, "precision": 100.0, "recall": 10.52},
+   "reference": {"sites": 37933, "expected": 14454, "confirmed": 12750, "wrong": 4629, "missed": 1704, "unjudged": 16, "precision": 73.36, "recall": 88.21},
+   "after": {"sites": 37933, "expected": 14454, "confirmed": 14396, "missed": 58, "wrong": 2, "precision": 99.99, "recall": 99.6},
+   "after_kinds": {
+    "calls": {"sites": 29368, "expected": 11452, "confirmed": 11399, "missed": 53, "wrong": 2, "precision": 99.98, "recall": 99.54},
+    "extends": {"sites": 209, "expected": 147, "confirmed": 147, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"sites": 614, "expected": 468, "confirmed": 468, "precision": 100.0, "recall": 100.0},
+    "implements": {"sites": 212, "expected": 65, "confirmed": 65, "precision": 100.0, "recall": 100.0},
+    "imports": {"sites": 955, "expected": 581, "confirmed": 581, "precision": 100.0, "recall": 100.0},
+    "references": {"sites": 5171, "expected": 1741, "confirmed": 1736, "missed": 5, "precision": 100.0, "recall": 99.71}
+   }
+  },
+  "dart_style": {
+   "language": "Dart",
+   "commit": "a8901d92c05ed5415a6fe98995eaf1b5b09e51a8",
+   "set": "held out",
+   "before": {"sites": 9063, "expected": 5228, "missed": 5024, "confirmed": 204, "precision": 100.0, "recall": 3.9},
+   "reference": {"sites": 9063, "expected": 5228, "confirmed": 4342, "unjudged": 27, "missed": 886, "wrong": 689, "precision": 86.3, "recall": 83.05},
+   "blind": {"sites": 9063, "expected": 5228, "confirmed": 4796, "missed": 432, "unjudged": 2, "wrong": 1, "precision": 99.98, "recall": 91.74},
+   "after": {"sites": 9063, "expected": 5228, "confirmed": 4796, "missed": 432, "unjudged": 2, "wrong": 1, "precision": 99.98, "recall": 91.74},
+   "after_kinds": {
+    "calls": {"sites": 5912, "expected": 3806, "confirmed": 3402, "missed": 404, "unjudged": 2, "wrong": 1, "precision": 99.97, "recall": 89.39},
+    "extends": {"sites": 60, "expected": 56, "confirmed": 56, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"sites": 169, "expected": 105, "confirmed": 93, "missed": 12, "precision": 100.0, "recall": 88.57},
+    "implements": {"sites": 14, "expected": 7, "confirmed": 7, "precision": 100.0, "recall": 100.0},
+    "imports": {"sites": 483, "expected": 327, "confirmed": 327, "precision": 100.0, "recall": 100.0},
+    "references": {"sites": 1941, "expected": 927, "confirmed": 911, "missed": 16, "precision": 100.0, "recall": 98.27}
+   }
+  },
+  "dio": {
+   "language": "Dart",
+   "commit": "4158b919231ecf4c4df305d5a07ced417385f2e0",
+   "set": "held out",
+   "before": {"sites": 11304, "expected": 2756, "missed": 2669, "confirmed": 87, "precision": 100.0, "recall": 3.16},
+   "reference": {"sites": 11304, "expected": 2756, "unjudged": 1501, "confirmed": 2430, "wrong": 1178, "missed": 326, "precision": 67.35, "recall": 88.17},
+   "blind": {"sites": 11304, "expected": 2756, "unjudged": 1375, "confirmed": 2755, "wrong": 5, "missed": 1, "precision": 99.82, "recall": 99.96},
+   "after": {"sites": 11304, "expected": 2756, "unjudged": 1375, "confirmed": 2755, "wrong": 5, "missed": 1, "precision": 99.82, "recall": 99.96},
+   "after_kinds": {
+    "calls": {"sites": 7081, "expected": 1503, "unjudged": 925, "confirmed": 1502, "wrong": 5, "missed": 1, "precision": 99.67, "recall": 99.93},
+    "extends": {"sites": 80, "expected": 26, "unjudged": 12, "confirmed": 26, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"sites": 125, "expected": 84, "confirmed": 84, "precision": 100.0, "recall": 100.0},
+    "implements": {"sites": 79, "expected": 21, "confirmed": 21, "unjudged": 19, "precision": 100.0, "recall": 100.0},
+    "imports": {"sites": 633, "expected": 281, "confirmed": 281, "unjudged": 67, "precision": 100.0, "recall": 100.0},
+    "references": {"sites": 2982, "expected": 841, "unjudged": 352, "confirmed": 841, "precision": 100.0, "recall": 100.0}
+   }
+  },
+  "json_serializable.dart": {
+   "language": "Dart",
+   "commit": "d6158efed048dcce067a930681463d9303f838f8",
+   "set": "held out",
+   "before": {"sites": 9664, "expected": 3380, "missed": 3133, "confirmed": 247, "precision": 100.0, "recall": 7.31},
+   "reference": {"sites": 9664, "expected": 3380, "confirmed": 2946, "wrong": 1435, "missed": 434, "precision": 67.24, "recall": 87.16},
+   "blind": {"sites": 9664, "expected": 3115, "confirmed": 3103, "wrong": 213, "unjudged": 52, "missed": 12, "precision": 93.58, "recall": 99.61},
+   "blind_note": "The checker did not match names with `$`. blind_rescored is the same graph with the corrected checker.",
+   "blind_rescored": {"sites": 9664, "expected": 3380, "confirmed": 3368, "missed": 12, "precision": 100.0, "recall": 99.64},
+   "after": {"sites": 9664, "expected": 3380, "confirmed": 3380, "precision": 100.0, "recall": 100.0},
+   "after_kinds": {
+    "calls": {"sites": 5058, "expected": 1822, "confirmed": 1822, "precision": 100.0, "recall": 100.0},
+    "decorates": {"sites": 705, "expected": 323, "confirmed": 323, "precision": 100.0, "recall": 100.0},
+    "extends": {"sites": 66, "expected": 47, "confirmed": 47, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"sites": 89, "expected": 81, "confirmed": 81, "precision": 100.0, "recall": 100.0},
+    "implements": {"sites": 123, "expected": 64, "confirmed": 64, "precision": 100.0, "recall": 100.0},
+    "imports": {"sites": 649, "expected": 370, "confirmed": 370, "precision": 100.0, "recall": 100.0},
+    "references": {"sites": 2974, "expected": 673, "confirmed": 673, "precision": 100.0, "recall": 100.0}
+   }
+  },
+  "Alamofire": {
+   "language": "Swift",
+   "commit": "e2b7fd322870326a017e5612c99d66862e4256d2",
+   "set": "tuned",
+   "before": {"sites": 12799, "expected": 7051, "missed": 6136, "confirmed": 915, "wrong": 200, "unjudged": 60, "precision": 82.06, "recall": 12.98},
+   "reference": {"sites": 12799, "expected": 7051, "missed": 2870, "confirmed": 4181, "wrong": 1802, "unjudged": 1019, "precision": 69.88, "recall": 59.3},
+   "after": {"sites": 12671, "expected": 6930, "confirmed": 6747, "unjudged": 486, "missed": 183, "wrong": 214, "precision": 96.93, "recall": 97.36},
+   "after_kinds": {
+    "calls": {"sites": 8869, "expected": 6104, "confirmed": 5926, "unjudged": 353, "missed": 178, "wrong": 214, "precision": 96.51, "recall": 97.08},
+    "extends": {"sites": 292, "expected": 79, "confirmed": 79, "unjudged": 14, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"sites": 165, "expected": 4, "missed": 4, "precision": null, "recall": 0.0},
+    "references": {"sites": 1847, "expected": 743, "confirmed": 742, "missed": 1, "unjudged": 119, "precision": 100.0, "recall": 99.87}
+   }
+  },
+  "swift-argument-parser": {
+   "language": "Swift",
+   "commit": "56a2bc5f22e05cce8d3dfddda6112bd7aca01141",
+   "set": "tuned",
+   "before": {"sites": 9518, "expected": 5477, "missed": 5425, "confirmed": 52, "wrong": 1, "unjudged": 2, "precision": 98.11, "recall": 0.95},
+   "reference": {"sites": 9518, "expected": 5477, "wrong": 1882, "missed": 2279, "confirmed": 3198, "unjudged": 176, "precision": 62.95, "recall": 58.39},
+   "after": {"sites": 9517, "expected": 5476, "confirmed": 5434, "unjudged": 115, "missed": 42, "wrong": 1, "precision": 99.98, "recall": 99.23},
+   "after_kinds": {
+    "calls": {"sites": 4824, "expected": 2380, "confirmed": 2340, "unjudged": 88, "missed": 40, "wrong": 1, "precision": 99.96, "recall": 98.32},
+    "decorates": {"sites": 1521, "expected": 882, "confirmed": 882, "precision": 100.0, "recall": 100.0},
+    "extends": {"sites": 883, "expected": 614, "confirmed": 614, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"sites": 21, "expected": 3, "confirmed": 3, "precision": 100.0, "recall": 100.0},
+    "references": {"sites": 2016, "expected": 1597, "confirmed": 1595, "unjudged": 27, "missed": 2, "precision": 100.0, "recall": 99.87}
+   }
+  },
+  "swift-log": {
+   "language": "Swift",
+   "commit": "acdb8eccda14f4f882d57983b1db6a18377d1519",
+   "set": "tuned",
+   "before": {"sites": 3271, "expected": 1863, "missed": 1862, "confirmed": 1, "precision": 100.0, "recall": 0.05},
+   "reference": {"sites": 3271, "expected": 1863, "wrong": 667, "missed": 790, "confirmed": 1073, "unjudged": 229, "precision": 61.67, "recall": 57.6},
+   "after": {"sites": 3265, "expected": 1857, "confirmed": 1835, "unjudged": 160, "missed": 22, "wrong": 1, "precision": 99.95, "recall": 98.82},
+   "after_kinds": {
+    "calls": {"sites": 2159, "expected": 1333, "confirmed": 1311, "unjudged": 146, "missed": 22, "wrong": 1, "precision": 99.92, "recall": 98.35},
+    "extends": {"sites": 114, "expected": 30, "confirmed": 30, "precision": 100.0, "recall": 100.0},
+    "references": {"sites": 587, "expected": 494, "unjudged": 14, "confirmed": 494, "precision": 100.0, "recall": 100.0}
+   }
+  },
+  "Yams": {
+   "language": "Swift",
+   "commit": "ec58c1dfc0eed69642d2a68458449e72edcdcabf",
+   "set": "held out",
+   "before": {"sites": 4235, "expected": 1922, "missed": 1708, "confirmed": 214, "precision": 100.0, "recall": 11.13},
+   "reference": {"sites": 4235, "expected": 1922, "confirmed": 1172, "wrong": 1138, "missed": 750, "unjudged": 177, "precision": 50.74, "recall": 60.98},
+   "blind": {"sites": 4233, "expected": 1920, "confirmed": 1873, "unjudged": 146, "missed": 47, "wrong": 14, "precision": 99.26, "recall": 97.55},
+   "after": {"sites": 4233, "expected": 1920, "unjudged": 146, "confirmed": 1878, "missed": 42, "wrong": 9, "precision": 99.52, "recall": 97.81},
+   "after_kinds": {
+    "calls": {"sites": 2928, "expected": 1327, "confirmed": 1289, "unjudged": 114, "missed": 38, "wrong": 9, "precision": 99.31, "recall": 97.14},
+    "extends": {"sites": 335, "expected": 109, "confirmed": 109, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"sites": 32, "expected": 5, "missed": 3, "confirmed": 2, "unjudged": 1, "precision": 100.0, "recall": 40.0},
+    "references": {"sites": 851, "expected": 479, "unjudged": 31, "confirmed": 478, "missed": 1, "precision": 100.0, "recall": 99.79}
+   }
+  },
+  "Stencil": {
+   "language": "Swift",
+   "commit": "17af3bace1975d7d3bef1a9f23d461539c9c7525",
+   "set": "held out",
+   "before": {"sites": 3296, "expected": 1669, "missed": 1631, "confirmed": 38, "precision": 100.0, "recall": 2.28},
+   "reference": {"sites": 3296, "expected": 1669, "confirmed": 1356, "unjudged": 264, "wrong": 296, "missed": 313, "precision": 82.08, "recall": 81.25},
+   "blind": {"sites": 3296, "expected": 1669, "confirmed": 1638, "unjudged": 128, "missed": 31, "precision": 100.0, "recall": 98.14},
+   "after": {"sites": 3296, "expected": 1669, "unjudged": 128, "confirmed": 1638, "missed": 31, "precision": 100.0, "recall": 98.14},
+   "after_kinds": {
+    "calls": {"sites": 2846, "expected": 1427, "unjudged": 125, "confirmed": 1396, "missed": 31, "precision": 100.0, "recall": 97.83},
+    "extends": {"sites": 101, "expected": 53, "confirmed": 53, "unjudged": 1, "precision": 100.0, "recall": 100.0},
+    "function_ref": {"sites": 5, "expected": 1, "confirmed": 1, "precision": 100.0, "recall": 100.0},
+    "references": {"sites": 253, "expected": 188, "confirmed": 188, "unjudged": 2, "precision": 100.0, "recall": 100.0}
+   }
+  },
+  "routing-kit": {
+   "language": "Swift",
+   "commit": "3c8e7a2fc14cea67e3a00f9602bed7958c8ec23a",
+   "set": "held out",
+   "before": {"sites": 579, "expected": 303, "missed": 303, "precision": null, "recall": 0.0},
+   "reference": {"sites": 579, "expected": 303, "confirmed": 238, "missed": 65, "unjudged": 8, "wrong": 17, "precision": 93.33, "recall": 78.55},
+   "blind": {"sites": 579, "expected": 303, "confirmed": 298, "missed": 5, "unjudged": 21, "precision": 100.0, "recall": 98.35},
+   "after": {"sites": 579, "expected": 303, "unjudged": 21, "confirmed": 298, "missed": 5, "precision": 100.0, "recall": 98.35},
+   "after_kinds": {
+    "calls": {"sites": 432, "expected": 277, "unjudged": 20, "confirmed": 272, "missed": 5, "precision": 100.0, "recall": 98.19},
+    "extends": {"sites": 20, "expected": 2, "confirmed": 2, "precision": 100.0, "recall": 100.0},
+    "references": {"sites": 60, "expected": 24, "confirmed": 24, "unjudged": 1, "precision": 100.0, "recall": 100.0}
+   }
+  }
+ }
+}
