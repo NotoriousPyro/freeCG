@@ -14,6 +14,9 @@
 use super::java::facts::{child, children, has, Builder, Import, Member, Op, Parameter, Type};
 use tree_sitter::Node;
 
+mod mend;
+pub(crate) use mend::mend;
+
 #[cfg(test)]
 mod tests;
 
@@ -1149,6 +1152,12 @@ impl<'s> Reader<'_, 's> {
         }
     }
 
+    /// Whether this is the number that `mend` writes for markup.
+    fn markup(&self, node: Node<'_>) -> bool {
+        let digit = |c: char| c.is_ascii_digit();
+        node.kind() == "integer_literal" && !self.b.text(node).contains(digit)
+    }
+
     /// A complete expression, which is a function if it contains `_`.
     fn whole(&mut self, node: Node<'_>, expected: usize) -> usize {
         let count = match node.kind() {
@@ -1238,6 +1247,10 @@ impl<'s> Reader<'_, 's> {
     fn part(&mut self, node: Node<'_>, expected: usize) -> usize {
         let primitive = |r: &mut Self, name: &str| r.b.row(Op::Primitive, name, vec![]);
         match node.kind() {
+            "integer_literal" if self.markup(node) => match self.b.text(node).len() {
+                1 => self.b.named("scala.xml.Elem", vec![]),
+                _ => 0,
+            },
             "integer_literal" => {
                 let long = self.b.text(node).ends_with(['l', 'L']);
                 primitive(self, if long { "long" } else { "int" })
@@ -1358,6 +1371,16 @@ impl<'s> Reader<'_, 's> {
                     self.part(*value, ty);
                 }
                 ty
+            }
+            "tuple_expression" if children(node).iter().any(|n| self.markup(*n)) => {
+                let mut value = 0;
+                for part in children(node) {
+                    let row = self.whole(part, 0);
+                    if self.markup(part) {
+                        value = row;
+                    }
+                }
+                value
             }
             "tuple_expression" => {
                 let parts: Vec<_> = children(node)
@@ -1481,7 +1504,7 @@ impl<'s> Reader<'_, 's> {
         if matches!(text, "this" | "super") {
             let class = self.dotted(value);
             if value.kind() == "identifier" {
-                let row = self.b.row(Op::Type, &class, vec![self.b.scope]);
+                let row = self.b.row(Op::This, &class, vec![self.b.scope]);
                 self.b.site(value, "type", self.b.text(value), row);
             }
             let op = if text == "this" { Op::This } else { Op::Super };
@@ -1791,7 +1814,10 @@ impl<'s> Reader<'_, 's> {
         }
         let mut arguments = Vec::new();
         match rest {
-            [only] if only.kind() == "tuple_expression" => {
+            [only]
+                if only.kind() == "tuple_expression"
+                    && !children(*only).iter().any(|n| self.markup(*n)) =>
+            {
                 for (at, part) in children(*only).into_iter().enumerate() {
                     let slot = self.b.row(Op::Slot, &at.to_string(), vec![row]);
                     arguments.push(self.argument(part, slot));

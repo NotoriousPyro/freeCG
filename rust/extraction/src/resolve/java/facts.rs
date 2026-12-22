@@ -705,8 +705,12 @@ pub(crate) fn read<'s>(
     parser
         .set_language(&codegraph_kernel::grammar_for(language)?)
         .ok()?;
-    let mended = (language == "kotlin").then(|| crate::resolve::kotlin::mend(src));
-    let tree = parser.parse(mended.as_deref().unwrap_or(src), None)?;
+    let mended = match language {
+        "kotlin" => crate::resolve::kotlin::mend(src).into(),
+        "scala" => crate::resolve::scala::mend(src),
+        _ => std::borrow::Cow::Borrowed(src),
+    };
+    let tree = parser.parse(&*mended, None)?;
     let mut builder = Builder::new(src);
     run(&mut builder, tree.root_node());
     builder.runtime = runtime::find(tree.root_node(), src, language);

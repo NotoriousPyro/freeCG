@@ -416,7 +416,9 @@ impl<'a> Index<'a> {
         let name = name.rsplit('.').next().unwrap_or(name);
         let mut class = self.around(scope);
         while let Some(ty) = class {
-            if self.class(ty).name == name {
+            // An object in Scala has a `$` behind its name.
+            let own = &self.class(ty).name;
+            if own == name || own.strip_suffix('$') == Some(name) {
                 return self.itself(ty);
             }
             class = self.outer(ty);

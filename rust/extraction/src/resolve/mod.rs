@@ -401,6 +401,7 @@ mod kotlin;
 pub(crate) use kotlin::mend as mend_kotlin;
 mod scala;
 pub(crate) use java::annotate as annotate_jvm;
+pub(crate) use scala::mend as mend_scala;
 mod lexical;
 mod nix;
 mod vbnet;
@@ -1250,6 +1251,15 @@ impl<'a> Snapshot<'a> {
                     for site in self::list(&file["unresolvedReferences"]) {
                         let more = index.overloads(path, site).into_iter();
                         edges.extend(more.filter_map(|hit| hit.edge(file, site)));
+                    }
+                    let sites = ["unresolvedReferences", "uses"].map(|key| &file[key]);
+                    for site in sites.into_iter().flat_map(self::list) {
+                        let Some(hit) = index.applied_object(path, site) else {
+                            continue;
+                        };
+                        let mut site = site.clone();
+                        site["referenceKind"] = "references".into();
+                        edges.extend(hit.edge(file, &site));
                     }
                 }
                 found
