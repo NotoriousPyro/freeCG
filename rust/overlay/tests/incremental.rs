@@ -45,7 +45,13 @@ fn an_edit_gives_the_graph_of_a_fresh_index() {
         .map(|seed| {
             std::thread::spawn(move || {
                 let name = format!("freecg-incremental-{}-{seed}", std::process::id());
-                let scratch = Scratch(std::env::temp_dir().join(name));
+                let temp = std::env::temp_dir();
+                // On macOS this folder is behind a link, which the cache refuses.
+                let temp = match cfg!(windows) {
+                    true => temp,
+                    false => temp.canonicalize().unwrap(),
+                };
+                let scratch = Scratch(temp.join(name));
                 let repo = scratch.0.join("repo");
                 for (path, text) in FILES {
                     let path = repo.join(path);
