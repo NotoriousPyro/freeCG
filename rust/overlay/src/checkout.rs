@@ -1,6 +1,6 @@
 //! Experimental local native source slice. Only the extraction
 //! cache is shared by writers. Every checkout has its own WAL database.
-use super::{check, key, populate, projection::NativeGraph, storage, OverlayReader};
+use super::{check, key, populate, projection::NativeGraph, storage, Digests, OverlayReader};
 use freecg_contracts::{Direction, Error, Id, Reader, Result, View};
 pub use freecg_extraction::local::Extractor;
 use freecg_sqlite::SqliteReader;
@@ -20,7 +20,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
     },
     time::Duration,
 };
@@ -35,6 +35,7 @@ pub struct Checkout {
     base: Arc<SqliteReader>,
     private: PathBuf,
     seen: Mutex<inventory::Seen>,
+    known: OnceLock<Digests>,
 }
 
 pub struct Snapshot {
@@ -365,6 +366,7 @@ impl Checkout {
             base: Arc::new(base),
             private,
             seen: Mutex::default(),
+            known: OnceLock::new(),
         })
     }
 
@@ -395,6 +397,7 @@ impl Checkout {
             base: Arc::new(base),
             private,
             seen: Mutex::default(),
+            known: OnceLock::new(),
         })
     }
 
@@ -582,7 +585,10 @@ impl Checkout {
             generation: 2,
         };
         let (overlay, parsed, reused, volatile) = match self.recover(&view, cancel) {
-            Ok(reader) => (reader, 0, true, false),
+            Ok(reader) => {
+                self.verify(&files, cancel)?;
+                (reader, 0, true, false)
+            }
             Err(Error::Cancelled) => return Err(Error::Cancelled),
             Err(_) => {
                 let (mut decoded, parsed) = self.extract(&files, cancel)?;
@@ -591,26 +597,28 @@ impl Checkout {
                     compiler::retain_imports(decoded.get_mut(&path).ok_or(Error::Corrupt)?)?;
                 }
                 let native = NativeGraph::with_compiler_edges(view.clone(), &decoded, links)?;
+                let known = match self.known.get() {
+                    Some(known) => known,
+                    None => {
+                        let base: Vec<_> = ids.iter().cloned().collect();
+                        let known = Digests::new(&*self.base, &base, cancel)?;
+                        self.known.get_or_init(|| known)
+                    }
+                };
                 let (mut db, volatile) = writable(&self.private)?;
                 let tx = db
                     .transaction_with_behavior(TransactionBehavior::Immediate)
                     .map_err(storage)?;
-                self.verify(&files, cancel)?;
                 tx.execute_batch("DROP TABLE IF EXISTS manifest; DROP TABLE IF EXISTS delta; DROP TABLE IF EXISTS integrity;
                 CREATE TABLE integrity(id INTEGER PRIMARY KEY,checksum TEXT NOT NULL)").map_err(storage)?;
-                populate(
-                    &tx,
-                    &*self.base,
-                    &native,
-                    &ids.iter().cloned().collect::<Vec<_>>(),
-                    &native.ids(),
-                    cancel,
-                )?;
+                populate(&tx, self.base.view(), known, &native, &native.ids(), cancel)?;
                 let sum = seal(&tx, &view, cancel)?;
                 tx.execute("INSERT INTO integrity VALUES(1,?)", [sum])
                     .map_err(storage)?;
                 self.verify(&files, cancel)?;
                 tx.commit().map_err(storage)?;
+                // Freeing the parsed graph takes longer than writing the delta.
+                std::thread::spawn(move || drop((decoded, native)));
                 let reader = if volatile {
                     OverlayReader::pin(db, self.base.clone(), &view)?
                 } else {
@@ -634,7 +642,6 @@ impl Checkout {
                 }
             }
         }
-        self.verify(&files, cancel)?;
         Ok(Snapshot {
             parsed,
             reused,
