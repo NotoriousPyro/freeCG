@@ -11,12 +11,9 @@ freeCG indexes a Git checkout into a graph of functions, types, files and the li
 
 It is one native program. It needs Git, and nothing else: no Node, no database server, no cloud account. Your code stays on your machine.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/report-dark.png">
-  <img src="assets/report-light.png" alt="A freeCG report about its own repository: 1,181 files in 40 languages, how each link was found, the most called functions and the languages">
-</picture>
+<img src="assets/overview.png" alt="The overview with six repositories. Each card shows files, symbols, links, languages, branch, commit and when it was updated. Five are up to date and one has new commits">
 
-<p align="center"><sub><code>freecg report report.html</code>, run on this repository</sub></p>
+<p align="center"><sub>The overview in <code>freecg dashboard</code></sub></p>
 
 ## Get started
 
@@ -31,8 +28,8 @@ Or install the [plugin](plugin/README.md) for Claude Code, Codex, Gemini CLI or 
 ```sh
 freecg index                 # build or update the index
 freecg search parseConfig    # find a symbol
-freecg report report.html    # the page shown above
-freecg dashboard             # browse and search in a web browser
+freecg report report.html    # one page about this checkout, to keep or send
+freecg dashboard             # the page shown above
 ```
 
 The [command line guide](rust/cli/README.md) lists every command, tool and setting.
@@ -40,10 +37,6 @@ The [command line guide](rust/cli/README.md) lists every command, tool and setti
 ## See it in a browser
 
 `freecg dashboard` prints an address for a page on your own machine. It starts with an overview of your repositories: when each was last updated, its size and its languages. Pick one, then a branch or tag, and search it. A result shows its source, what uses it and what it uses. Names in the source link to their definitions, and each use links to its exact line.
-
-<img src="assets/overview.png" alt="The overview with six repositories. Each card shows files, symbols, links, languages, branch, commit and when it was updated. Five are up to date and one has new commits">
-
-A symbol with its source and what uses it:
 
 <img src="assets/freecg-dashboard.png" alt="The function bootstrap_with in the repository freeCG: its source with linked names, six places that use it and seven things it uses">
 

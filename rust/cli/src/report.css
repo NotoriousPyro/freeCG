@@ -3,10 +3,10 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:1120px;margin:auto;padding:32px 20px}
-header{display:flex;align-items:center;gap:16px;margin-bottom:24px}
-header>div{flex:1;min-width:0}
-header svg{width:60px;height:60px;flex:none}
-header strong{font-size:20px}
+header{display:flex;align-items:center;gap:8px;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--line)}
+header svg{width:34px;height:34px;flex:none}
+header strong{font-size:18px}
+.about{margin-bottom:20px}
 em{font-style:normal;color:#2f7de1}
 h1{font-size:28px;line-height:1.2;margin:0;overflow-wrap:anywhere}
 p{margin:4px 0 0;color:var(--soft)}
@@ -35,4 +35,4 @@ small{color:var(--soft);font-size:12px}
 details{margin-bottom:16px}
 summary{cursor:pointer}
 footer{color:var(--soft);font-size:13px;padding-top:8px}
-@media(max-width:720px){.cards{grid-template-columns:1fr 1fr}.grid{columns:1}header strong{display:none}}
+@media(max-width:720px){.cards{grid-template-columns:1fr 1fr}.grid{columns:1}}

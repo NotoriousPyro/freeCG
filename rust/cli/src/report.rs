@@ -79,6 +79,33 @@ fn grouped(n: usize) -> String {
     out
 }
 
+/// The usual spelling of a language. `app.js` has the same list.
+fn spelled(language: &str) -> String {
+    let known = match language {
+        "javascript" => "JavaScript",
+        "typescript" => "TypeScript",
+        "jsx" => "JSX",
+        "tsx" => "TSX",
+        "cpp" => "C++",
+        "csharp" => "C#",
+        "objc" => "Objective-C",
+        "php" => "PHP",
+        "xml" => "XML",
+        "yaml" => "YAML",
+        "vbnet" => "VB.NET",
+        "cobol" => "COBOL",
+        "cfml" => "CFML",
+        "arkts" => "ArkTS",
+        _ => {
+            let mut rest = language.chars();
+            return rest
+                .next()
+                .map_or_else(String::new, |c| c.to_uppercase().chain(rest).collect());
+        }
+    };
+    known.to_owned()
+}
+
 fn percent(part: usize, whole: usize) -> f64 {
     100.0 * part as f64 / whole.max(1) as f64
 }
@@ -194,9 +221,7 @@ pub fn body(catalog: &Catalog, cancel: &AtomicBool) -> Result<String, Error> {
         rows.map(|(k, n)| (escape(&k.replace('_', " ")), n))
             .collect()
     };
-    let languages = plain(ranked(
-        languages.into_iter().map(|(k, n)| (k.to_owned(), n)),
-    ));
+    let languages = plain(ranked(languages.into_iter().map(|(k, n)| (spelled(k), n))));
     let edges = plain(ranked(kinds));
     let symbols = plain(ranked(totals.kinds.clone()));
 
@@ -220,7 +245,7 @@ pub fn body(catalog: &Catalog, cancel: &AtomicBool) -> Result<String, Error> {
         ("files", catalog.files().len()),
         ("languages", spoken),
         ("symbols", totals.nodes),
-        ("relationships", totals.edges),
+        ("links", totals.edges),
     ]
     .iter()
     .map(|(name, n)| format!("<div><b>{}</b>{name}</div>", grouped(*n)))
@@ -243,12 +268,12 @@ pub fn body(catalog: &Catalog, cancel: &AtomicBool) -> Result<String, Error> {
         table("Busiest files", "links to other files", &busy),
         table("Languages", "files", &languages),
         table("Symbols", "by kind", &symbols),
-        table("Relationships", "by kind", &edges),
+        table("Links", "by kind", &edges),
     ]
     .concat();
     Ok(format!(
         "<div class=cards>{cards}</div>\
-<section class=wide><h2>How links were found<span>{total} links</span></h2><div class=bar>{bar}</div><ul class=legend>{legend}</ul></section>\
+<section class=wide><h2>How links were found<span>{total} links between symbols</span></h2><div class=bar>{bar}</div><ul class=legend>{legend}</ul></section>\
 <div class=grid>{sections}</div>{incomplete}",
         total = grouped(links),
     ))
@@ -281,8 +306,8 @@ fn render(work: &Workspace, cancel: &AtomicBool) -> Result<String, Error> {
     };
     Ok(format!(
         "{MARK}<html lang=en><head><meta charset=utf-8><meta name=viewport content=\"width=device-width,initial-scale=1\">\
-<title>{title} · freeCG</title><style>{style}</style></head><body><main>\
-<header>{logo}<div><h1>{title}</h1><p>commit <code>{head}</code> · {edits}</p></div><strong>free<em>CG</em></strong></header>{body}\
+<title>{title} · freeCG</title><style>{style}</style></head><body>\
+<header>{logo}<strong>free<em>CG</em></strong></header><main><h1>{title}</h1><p class=about>commit <code>{head}</code> · {edits}</p>{body}\
 <footer>Written by freecg {version}. Contains names and paths from your source.</footer></main></body></html>\n",
         style = style(),
         body = body(&work.catalog, cancel)?,
