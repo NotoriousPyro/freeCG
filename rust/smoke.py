@@ -20,6 +20,7 @@ with tempfile.TemporaryDirectory() as tmp:
     exe = home / ("freecg.exe" if os.name == "nt" else "freecg")
     for name in ("LICENSE", "README.md", "THIRD-PARTY.txt"):
         assert (home / name).stat().st_size > 500, name
+    assert {"reader.sql", "writer.sql"} < {p.name for p in (home / "sql").iterdir()}
     if os.name == "nt":
         path = str(git.parent)
     else:

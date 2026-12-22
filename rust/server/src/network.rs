@@ -39,13 +39,31 @@ fn principal(token: &str) -> Result<String> {
 
 fn process(input: &[u8], store: &mut Option<PgStore>) -> Result<String> {
     let frame: Frame = serde_json::from_slice(input)?;
-    let id = principal(&frame.token)?;
+    let id = principal(&frame.token).map_err(|e| format!("unknown token: {}", reason(&*e)))?;
     let encoded = serde_json::to_vec(&frame.request)?;
-    let result = serve(&encoded, store, id.clone())?;
+    let result = serve(&encoded, store, id.clone())
+        .map_err(|e| format!("{:?} for {id:?}: {}", operation(&frame), reason(&*e)))?;
     if principal(&frame.token)? != id {
         return Err("denied".into());
     }
     Ok(result)
+}
+
+fn operation(frame: &Frame) -> &str {
+    let name = frame.request["op"].as_str().unwrap_or("no operation");
+    name.get(..20).unwrap_or(name)
+}
+
+/// Why a request failed, for the operator. The client is not told. Parser and
+/// file errors can quote their input, so only their kind is given.
+fn reason(error: &(dyn std::error::Error + 'static)) -> String {
+    if error.is::<serde_json::Error>() {
+        return "malformed JSON".into();
+    }
+    match error.downcast_ref::<io::Error>() {
+        Some(e) => format!("file: {}", e.kind()),
+        None => error.to_string(),
+    }
 }
 
 fn connection(socket: TcpStream, store: PgStore) -> Result<()> {
@@ -81,7 +99,8 @@ fn connection(socket: TcpStream, store: PgStore) -> Result<()> {
         }
         match process(&line, &mut store) {
             Ok(reply) => writeln!(input.get_mut(), "{reply}")?,
-            Err(_) => {
+            Err(e) => {
+                eprintln!("rejected {}", reason(&*e));
                 writeln!(input.get_mut(), r#"{{"error":"request rejected"}}"#)?;
                 break;
             }
@@ -117,9 +136,13 @@ fn accept(
 ) {
     let active = Arc::new(AtomicUsize::new(0));
     for socket in incoming {
-        let Ok(socket) = socket else {
-            std::thread::sleep(Duration::from_millis(50));
-            continue;
+        let socket = match socket {
+            Ok(socket) => socket,
+            Err(e) => {
+                eprintln!("could not accept a connection: {}", e.kind());
+                std::thread::sleep(Duration::from_millis(50));
+                continue;
+            }
         };
         if active
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
@@ -127,6 +150,7 @@ fn accept(
             })
             .is_err()
         {
+            eprintln!("closed a connection: eight are open");
             continue;
         }
         let slot = Slot(active.clone());
@@ -143,6 +167,18 @@ fn accept(
 mod tests {
     use super::*;
     use std::sync::mpsc;
+
+    #[test]
+    fn a_logged_reason_never_quotes_the_request() {
+        let secret = "5".repeat(64);
+        for input in [
+            format!(r#"{{"token":"{secret}","{secret}":1}}"#),
+            format!(r#"{{"token":"{secret}","request":{{"op":"list"}}}}"#),
+        ] {
+            let error = process(input.as_bytes(), &mut None).unwrap_err();
+            assert!(!reason(&*error).contains(&secret));
+        }
+    }
 
     #[test]
     fn a_failed_accept_does_not_end_the_service() {

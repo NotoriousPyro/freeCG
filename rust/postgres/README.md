@@ -61,7 +61,8 @@ The comparison covers IDs and order, not equality of native text scores.
 ## Incremental publication and recovery
 
 Apply schema/002_publication_receipts.sql and then
-schema/003_generation_indexes.sql once after migration 001. Use
+schema/003_generation_indexes.sql and schema/004_delete_generations.sql once
+after migration 001. Use
 publish_incremental from the first publication of a repository. The writer
 requires a complete resolved SQLite v10 input, a repository ID, an expected
 revision (zero for a new repository), a fresh higher revision and an extractor

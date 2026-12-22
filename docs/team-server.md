@@ -14,7 +14,7 @@ This is beta software. Every step below was run with PostgreSQL 17.12 on Linux, 
 ## Before you start
 
 - The programs are in the [release archive](https://github.com/NotoriousPyro/freeCG/releases).
-- The SQL files are not. Take `rust/postgres/schema` and `rust/server/*.sql` from this repository at the tag of the release.
+- So are the SQL files, in `sql`. The archive of 0.2.0-beta.1 lacks them. In this repository they are in `rust/postgres/schema` and `rust/server`.
 - The server listens on 127.0.0.1 only and has no TLS. Remote clients need an encrypted tunnel with authentication, such as SSH port forwarding. We did not test a tunnel.
 - The connection to PostgreSQL has no TLS either. Keep both on one host.
 
@@ -32,7 +32,7 @@ createdb -U postgres --owner freecg_owner freecg
 Apply the migrations and the grants as the owner, in this order:
 
 ```sh
-for f in rust/postgres/schema/00?_*.sql rust/server/reader.sql rust/server/writer.sql; do
+for f in sql/00?_*.sql sql/reader.sql sql/writer.sql; do
   psql -U freecg_owner -d freecg -v ON_ERROR_STOP=1 -f "$f" || break
 done
 ```
@@ -116,11 +116,11 @@ Limits to plan for:
 - A client that is turned away must try again. In one of our runs this also hit 1 of 10,122 requests with exactly eight clients.
 - Keep the connection limit of `freecg_reader` at eight per running server.
 - A graph over 64 MB cannot be fetched. This one was 31 MB, or 42 MB on the wire.
-- Every generation is a full copy. Here the first took about 100 MB of disk and the second 91 MB more.
+- Every generation is a full copy. Here the first took about 100 MB of disk and the second 91 MB more. [Delete old ones](#delete-old-generations).
 
 ## Monitor
 
-The server keeps no log and gives clients no reason for a rejection. Watch it from outside:
+The server writes a line to standard error for each request it rejects, with the operation, the name behind the token and the reason. It never writes the token. The client only learns that it was rejected. Successful requests are not logged.
 
 - Give a monitor its own token and run `freecg list --port 7000`. It fails if the server, the token files or PostgreSQL do not work.
 - Watch the process, free disk space and the exit status of `freecg-ingest`. Its reason is on standard error.
@@ -145,6 +145,21 @@ SELECT freecg_rollback_publication('shop', 2, 1);
 - Clients that asked for generation 2 are rejected once, list again and get generation 1. With four busy clients the longest gap between answers was under 50 ms.
 - The number 2 is spent. Publish the fix with `"expected": 1` and `"generation": 3`.
 - The directory in `bodies` and the rows of generation 2 stay.
+
+## Delete old generations
+
+As the owner of the tables:
+
+```sql
+SELECT freecg_prune('shop', 3);               -- keep the visible one and the two before it
+SELECT freecg_delete_generation('shop', 7);   -- or one by number
+```
+
+- The visible generation is never deleted. You cannot roll back to a deleted one, so keep at least two.
+- A deleted number is spent and cannot be published again.
+- PostgreSQL uses the freed space for the next generations. `VACUUM FULL` gives it back to the system and locks the tables meanwhile.
+- Files in `bodies` stay. Nothing deletes them yet.
+- This needs migration 4.
 
 ## Back up and restore
 
@@ -179,14 +194,14 @@ Back up first. There is no way back from a migration except the backup.
 4. Publish. If the extractor changed, the first generation sends every file again.
 
 - Migration 3 took under 0.1 seconds on a small graph with four clients connected, and none of them saw an error. It rebuilds indexes, so allow more time for a large database.
-- Do not migrate first. The programs of 0.2.0-beta.1 reject every query on schema 3.
+- Do not migrate first. The programs of 0.2.0-beta.1 reject every query on schema 3 or later.
 - To return to old programs after the migration, restore the backup.
 - Applying a migration twice fails and changes nothing.
 
 | | Server 0.2.0-beta.1 | Newer server |
 | --- | --- | --- |
 | Schema 2 | works | works |
-| Schema 3 | rejects queries | works |
+| Schema 3 or 4 | rejects queries | works |
 | Client 0.2.0-beta.1 | works | works |
 | Newer client | works | works |
 
@@ -194,7 +209,7 @@ Back up first. There is no way back from a migration except the backup.
 
 ## Limits
 
-- **Old generations cannot be deleted.** The schema refuses it, and disk use grows with every publication. The only way to shrink the database is a new one with everything published again.
+- Old generations are only deleted when you ask for it.
 - No TLS, no public address, no user accounts beyond the token file.
 - No automatic fetch from Git and no CI hook.
 - Two servers on one database were not tested, nor were macOS or a Windows service.

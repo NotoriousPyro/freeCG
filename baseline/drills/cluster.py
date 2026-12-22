@@ -193,5 +193,5 @@ class Publisher:
 
 
 SCHEMA = ROOT / "rust/postgres/schema"
-MIGRATIONS = [SCHEMA / n for n in ("001_initial_schema.sql", "002_publication_receipts.sql", "003_generation_indexes.sql")]
+MIGRATIONS = [SCHEMA / n for n in ("001_initial_schema.sql", "002_publication_receipts.sql", "003_generation_indexes.sql", "004_delete_generations.sql")]
 ROLES = [ROOT / "rust/server/reader.sql", ROOT / "rust/server/writer.sql"]
