@@ -19,6 +19,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
+        mpsc::{channel, Receiver},
         Arc,
     },
     time::{Duration, Instant, SystemTime},
@@ -27,11 +28,17 @@ use std::{
 /// Covers inputs that are not watched, such as a global Git ignore file.
 const MAX_AGE: Duration = Duration::from_secs(60);
 
+/// Longest wait for the watcher to catch up. A scan follows if it does not.
+const CATCH_UP: Duration = Duration::from_millis(250);
+
 /// Size and time of the index and `info/exclude`, which select files too.
 type Stamp = [Option<(u64, SystemTime)>; 2];
 
 pub struct Watch {
     changed: Arc<AtomicBool>,
+    /// A file inside the checkout that is seldom written.
+    marker: PathBuf,
+    marked: Receiver<()>,
     stamp: Stamp,
     scanned: Option<Instant>,
     _watcher: RecommendedWatcher,
@@ -86,9 +93,20 @@ impl Watch {
         let flag = changed.clone();
         let root: PathBuf = git.checkout_root.clone();
         let project = project.clone();
+        // `.git` is a file in a linked worktree.
+        let mut marker = root.join(".git");
+        if marker.is_dir() {
+            marker.push("config");
+        }
+        let (sender, marked) = channel();
+        let mark = marker.clone();
         let mut watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
+            let is_mark = event.as_ref().is_ok_and(|e| e.paths.contains(&mark));
             if event.map_or(true, |e| relevant(&root, &project, &e)) {
                 flag.store(true, Ordering::Release);
+            }
+            if is_mark {
+                let _ = sender.send(());
             }
         })
         .ok()?;
@@ -97,16 +115,33 @@ impl Watch {
             .ok()?;
         Some(Self {
             changed,
+            marker,
+            marked,
             stamp: stamp(git),
             scanned: Some(Instant::now()),
             _watcher: watcher,
         })
     }
 
+    /// Wait until the watcher has reported everything up to now. Events arrive
+    /// in order on another thread, so an edit just before a query could still
+    /// be on its way. Writing back the modification time of a file changes
+    /// nothing, but its event comes after those of all earlier edits.
+    fn caught_up(&self) -> bool {
+        while self.marked.try_recv().is_ok() {}
+        let touch = || {
+            let file = fs::OpenOptions::new().write(true).open(&self.marker)?;
+            file.set_modified(file.metadata()?.modified()?)
+        };
+        touch().is_ok() && self.marked.recv_timeout(CATCH_UP).is_ok()
+    }
+
     /// False if a scan is due. The caller must then scan or call `expire`.
     pub fn quiet(&mut self, git: &GitIdentity) -> bool {
         let stamp = stamp(git);
+        let caught_up = self.caught_up();
         let quiet = !self.changed.swap(false, Ordering::AcqRel)
+            && caught_up
             && stamp == self.stamp
             && self.scanned.is_some_and(|at| at.elapsed() < MAX_AGE);
         if !quiet {
@@ -125,6 +160,39 @@ impl Watch {
 mod tests {
     use super::*;
     use notify::event::{CreateKind, Flag, RemoveKind, RenameMode};
+
+    #[test]
+    fn an_edit_is_seen_at_once() {
+        let root = std::env::temp_dir().join(format!("freecg-seen-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let root = fs::canonicalize(root).unwrap();
+        for args in [&["init", "-q"][..], &["config", "core.bare", "false"]] {
+            let git = std::process::Command::new("git")
+                .args(args)
+                .current_dir(&root)
+                .status();
+            assert!(git.unwrap().success());
+        }
+        let git = freecg_worktrees::discover(&root, &serde_json::Value::Null).unwrap();
+        let mut watch = Watch::start(&git, &Project::default()).unwrap();
+        watch.quiet(&git);
+        let (mut slow, mut missed) = (0, 0);
+        for i in 0..300 {
+            slow += usize::from(!watch.quiet(&git));
+            fs::write(root.join("a.ts"), format!("let x = {i};")).unwrap();
+            missed += usize::from(watch.quiet(&git));
+            // The write can be reported twice.
+            for _ in 0..20 {
+                if watch.quiet(&git) {
+                    break;
+                }
+            }
+        }
+        assert_eq!(missed, 0, "edits missed");
+        assert!(slow < 30, "{slow} checks of 300 without a change scanned");
+        drop(watch);
+        fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn only_possible_source_changes_matter() {
