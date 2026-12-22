@@ -135,4 +135,4 @@ In this repository TypeScript also serves as the reference for the comparisons u
 
 ## Tests
 
-`cargo test --manifest-path rust/Cargo.toml --locked -p freecg-cli` drives the commands and the MCP server through edits, a merge conflict, linked worktrees and migration. `python baseline/mcp_compare.py` compares MCP output with the reference. `python rust/smoke.py ARCHIVE REPOSITORY` installs a release archive into a clean directory with only Git on PATH.
+`cargo test --manifest-path rust/Cargo.toml --locked -p freecg-cli` drives the commands and the MCP server through edits, a merge conflict, linked worktrees and migration. `python baseline/mcp_compare.py` compares MCP output with the reference, from which `freecg_explore` differs on purpose. `python rust/smoke.py ARCHIVE REPOSITORY` installs a release archive into a clean directory with only Git on PATH.

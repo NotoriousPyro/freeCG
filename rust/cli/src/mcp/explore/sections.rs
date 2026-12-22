@@ -9,8 +9,9 @@
 use super::{
     super::tools::{self, units, Outcome},
     budget::Budget,
+    excerpt::Excerpt,
     flow::Flow,
-    graph::{callable, inherits, Graph, Node, Source, Subgraph},
+    graph::{callable, inherits, Graph, Node, Source},
     rank::Ranked,
     text::space,
 };
@@ -18,6 +19,7 @@ use freecg_contracts::Direction::{Incoming, Outgoing};
 use std::{
     cmp::Reverse,
     collections::{HashMap, HashSet},
+    rc::Rc,
 };
 
 const GAP: &str = "\n\n... (gap) ...\n\n";
@@ -34,11 +36,12 @@ pub struct Section {
     /// Text after the path in the heading.
     pub heading: String,
     pub body: String,
+    /// Key symbols that did not fit.
+    pub missed: Vec<String>,
 }
 
 pub struct Files<'a> {
     pub g: &'a Graph<'a>,
-    pub graph: &'a Subgraph,
     pub ranked: &'a Ranked,
     pub flow: &'a Flow,
     /// Callers and callees added next to the entry points.
@@ -82,6 +85,8 @@ struct Cluster {
     start: u32,
     end: u32,
     names: Vec<String>,
+    /// Entry points and named symbols with their lines.
+    key: Vec<(String, u32)>,
     score: u32,
     importance: u32,
     spine: bool,
@@ -94,19 +99,26 @@ impl Cluster {
         (self.end + 1).saturating_sub(self.start)
     }
 
-    fn text(&self, source: &Source) -> String {
+    /// The lines to show. A long method on the path is cut to its start and
+    /// the lines around its next call.
+    fn lines(&self) -> Vec<(u32, u32)> {
         if let Some(call) = self.call.filter(|_| self.spine && self.span() > LONG) {
             let first = self.start.max(call.saturating_sub(WINDOW));
-            let window = numbered(source.cut(first, self.end.min(call + WINDOW)), first);
+            let window = (first, self.end.min(call + WINDOW));
             let head = (self.start + 4).min(first.saturating_sub(2));
             if head < self.start {
-                return window;
+                return vec![window];
             }
-            let head = numbered(source.cut(self.start, head), self.start);
-            return format!("{head}{GAP}{window}");
+            return vec![(self.start, head), window];
         }
         let first = self.start.saturating_sub(PADDING).max(1);
-        numbered(source.cut(first, self.end + PADDING), first)
+        vec![(first, self.end + PADDING)]
+    }
+
+    fn text(&self, source: &Source) -> String {
+        let parts = self.lines();
+        let parts = parts.iter().map(|(a, b)| numbered(source.cut(*a, *b), *a));
+        parts.collect::<Vec<_>>().join(GAP)
     }
 }
 
@@ -142,9 +154,12 @@ fn divide(ranges: &[Range], large: impl Fn(&Cluster) -> bool, gap: u32) -> Vec<C
 fn cluster(ranges: Vec<Range>, gap: u32) -> Vec<Cluster> {
     let mut out: Vec<Cluster> = Vec::new();
     for r in ranges {
+        let name = r.name.split('(').next().unwrap_or(&r.name);
+        let key = (r.importance > KEY * 2).then(|| (name.to_owned(), r.start));
         match out.last_mut().filter(|c| r.start <= c.end + gap) {
             Some(c) => {
                 c.end = c.end.max(r.end);
+                c.key.extend(key);
                 c.names.push(r.name);
                 c.score += r.importance;
                 c.importance = c.importance.max(r.importance);
@@ -154,6 +169,7 @@ fn cluster(ranges: Vec<Range>, gap: u32) -> Vec<Cluster> {
             None => out.push(Cluster {
                 start: r.start,
                 end: r.end,
+                key: key.into_iter().collect(),
                 names: vec![r.name],
                 score: r.importance,
                 importance: r.importance,
@@ -270,8 +286,8 @@ impl Files<'_> {
                 dropped += 1;
                 continue;
             }
-            let text = source.cut(line, line).trim_matches(space);
-            if !text.is_empty() {
+            let text = source.cut(line, line);
+            if !text.trim_matches(space).is_empty() {
                 lines.push(format!("{line}\t{text}"));
                 signatures += 1;
             }
@@ -292,6 +308,7 @@ impl Files<'_> {
         Ok(Some(Section {
             heading: format!("{} · {tag}", names.join(", ")),
             body: lines.join("\n"),
+            missed: vec![],
         }))
     }
 
@@ -301,6 +318,7 @@ impl Files<'_> {
         Section {
             heading: heading(&names, self.budget.names),
             body: numbered(source.text.trim_end_matches('\n'), 1),
+            missed: vec![],
         }
     }
 
@@ -362,11 +380,11 @@ impl Files<'_> {
                     continue;
                 };
                 if lines.insert((line, e.target.clone())) {
-                    let name = self.graph.nodes.get(&e.target).map_or(&e.kind, |n| &n.name);
                     ranges.push(Range {
                         start: line,
                         end: line,
-                        name: format!("{name}({})", e.kind),
+                        // Only definitions are named in the heading.
+                        name: String::new(),
                         importance: 2,
                         spine: false,
                         call: None,
@@ -384,7 +402,7 @@ impl Files<'_> {
         &self,
         file: &str,
         nodes: &[Node],
-        source: &Source,
+        source: &Rc<Source>,
         left: usize,
         limit: usize,
         divided: bool,
@@ -411,15 +429,17 @@ impl Files<'_> {
         });
         // The call path may take more, since it is the answer.
         let ceiling = (self.budget.per_file * 5 / 2).min(left);
-        let mut chosen: HashMap<usize, String> = HashMap::new();
+        let mut chosen: HashMap<usize, Vec<(u32, u32)>> = HashMap::new();
         let mut size = 0;
         for i in order {
             let mut text = clusters[i].text(source);
+            let mut lines = clusters[i].lines();
             if divided && chosen.is_empty() && !clusters[i].spine && units(&text) > limit {
                 // One long symbol. Its start says the most.
                 let kept = tools::prefix(&text, limit);
                 let end = kept.rfind('\n').unwrap_or(kept.len());
                 text.truncate(end);
+                lines[0].1 = lines[0].0 + text.matches('\n').count() as u32;
             }
             let gap = if chosen.is_empty() { 0 } else { units(GAP) };
             let more = units(&text) + gap;
@@ -429,19 +449,24 @@ impl Files<'_> {
                 budget
             };
             if chosen.is_empty() || size + more <= limit {
-                chosen.insert(i, text);
+                chosen.insert(i, lines);
                 size += more;
             }
         }
-        let mut texts = Vec::new();
+        let mut excerpt = Excerpt::new(source.clone());
+        let mut shown = 0;
+        let mut missed = Vec::new();
         let mut counts: Vec<(&String, usize)> = Vec::new();
         let mut at: HashMap<&String, usize> = HashMap::new();
         for (i, c) in clusters.iter().enumerate() {
-            let Some(text) = chosen.remove(&i) else {
+            let Some(lines) = chosen.remove(&i) else {
+                let key = c.key.iter();
+                missed.extend(key.map(|(name, line)| format!("`{name}` ({file}:{line})")));
                 continue;
             };
-            texts.push(text);
-            for name in &c.names {
+            lines.iter().for_each(|(a, b)| excerpt.show(*a, *b));
+            shown += 1;
+            for name in c.names.iter().filter(|n| !n.is_empty()) {
                 let i = *at.entry(name).or_insert_with(|| {
                     counts.push((name, 0));
                     counts.len() - 1
@@ -453,9 +478,10 @@ impl Files<'_> {
         let names: Vec<String> = counts.into_iter().map(|(n, _)| n.clone()).collect();
         let section = Section {
             heading: heading(&names, self.budget.names),
-            body: texts.join(GAP),
+            body: excerpt.text(&self.g.catalog.in_file(file)?, 6),
+            missed,
         };
-        Ok(Some((section, texts.len() < clusters.len())))
+        Ok(Some((section, shown < clusters.len())))
     }
 }
 

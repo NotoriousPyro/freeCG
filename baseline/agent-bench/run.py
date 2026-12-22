@@ -11,6 +11,11 @@ python baseline/agent-bench/run.py ask TOOLS.json WORK_DIR --out FILE [--repos .
     [--arms none,freecg,...] [--rounds 4] [--model claude-opus-5-6] [--effort low]
 python baseline/agent-bench/run.py report FILE
 
+`--questions FILE` replaces the default questions, for example with tuning.json
+of this directory. It maps a name to {"source": "owner/repo", "commit": ...,
+"question": ..., "parts": [...]}. Questions with one source share its clones.
+The default seven are held out: do not tune on them.
+
 `ask` starts headless `claude -p` sessions, which use the account that is logged in.
 
 The seven repositories and questions are those of the CodeGraph README, so that
@@ -25,7 +30,8 @@ Tokens are summed over all turns, including cache reads. `context` is the input
 of the last turn, which stays in the window. `named` is the share of the parts
 listed below that the answer mentions. They were chosen from the source, and
 `prepare` checks that each one exists. `outside` counts shell commands that
-mention a graph tool, which would spoil a comparison.
+mention a graph tool, which would spoil a comparison. `trail` lists the calls
+that read or search, in order.
 """
 import argparse, collections, json, os, re, statistics, subprocess, sys, time
 
@@ -50,13 +56,27 @@ GRAPHS = re.compile(r"codegraph|spannercg|freecg", re.I)
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("action", choices=("prepare", "ask", "report"))
 parser.add_argument("paths", nargs="+")
-parser.add_argument("--repos", default=",".join(REPOS))
+parser.add_argument("--questions")
+parser.add_argument("--repos")
 parser.add_argument("--arms")
 parser.add_argument("--rounds", type=int, default=4)
 parser.add_argument("--model", default="claude-opus-5-6")
 parser.add_argument("--effort", default="low")
 parser.add_argument("--out")
 args = parser.parse_args()
+# Commits to use instead of the newest one, by repository.
+COMMITS = {}
+if args.questions:
+    with open(args.questions, encoding="utf-8") as file:
+        given = json.load(file)
+    REPOS = {name: (q["source"], q["question"], q["parts"]) for name, q in given.items()}
+    COMMITS = {q["source"]: q["commit"] for q in given.values() if "commit" in q}
+args.repos = args.repos or ",".join(REPOS)
+
+
+def folder(name):
+    """Directory of the clone. The default questions have one repository each."""
+    return REPOS[name][0].split("/")[1].lower()
 
 
 def fill(value, repo, work):
@@ -74,14 +94,17 @@ def run(command, **options):
 def prepare(tools, work):
     for name in args.repos.split(","):
         source, _, parts = REPOS[name]
-        origin = os.path.join(work, "origin", name)
+        origin = os.path.join(work, "origin", folder(name))
         if not os.path.isdir(origin):
             run(["git", "clone", "-q", "--depth", "1", "-c", "core.autocrlf=false", "https://github.com/" + source, origin])
+            if source in COMMITS:
+                run(["git", "fetch", "-q", "--depth", "1", "origin", COMMITS[source]], cwd=origin)
+                run(["git", "checkout", "-q", "-B", "pinned", "FETCH_HEAD"], cwd=origin)
         for part in parts:
             if subprocess.run(["git", "grep", "-qF", part], cwd=origin).returncode:
                 sys.exit("%s: %s does not exist" % (name, part))
         for arm in ["none", *tools]:
-            repo = os.path.join(work, arm, name)
+            repo = os.path.join(work, arm, folder(name))
             if not os.path.isdir(repo):
                 run(["git", "clone", "-q", "-c", "core.autocrlf=false", "file:///" + origin.replace("\\", "/"), repo])
             if arm == "none" or os.path.exists(repo + ".json"):
@@ -99,7 +122,7 @@ def prepare(tools, work):
 
 
 def ask(tools, work, arm, name, number):
-    repo = os.path.join(work, arm, name)
+    repo = os.path.join(work, arm, folder(name))
     _, question, parts = REPOS[name]
     servers, allowed = {}, ["Read", "Grep", "Glob", "Agent"]
     if arm != "none":
@@ -113,7 +136,7 @@ def ask(tools, work, arm, name, number):
     start = time.perf_counter()
     done = subprocess.run(command, cwd=repo, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=1200)
     seconds = time.perf_counter() - start
-    used, calls, outside, result, connected = {}, collections.Counter(), 0, {}, None
+    used, calls, trail, outside, result, connected = {}, collections.Counter(), [], 0, {}, None
     for line in done.stdout.splitlines():
         event = json.loads(line)
         if event["type"] == "system" and event.get("subtype") == "init":
@@ -128,6 +151,7 @@ def ask(tools, work, arm, name, number):
         for block in message["content"]:
             if block["type"] == "tool_use":
                 calls[block["name"]] += 1
+                trail.append([block["name"].rsplit("__", 1)[-1], block["input"]])
                 outside += block["name"] in ("Bash", "PowerShell") and bool(GRAPHS.search(json.dumps(block["input"])))
     if not result or result.get("is_error"):
         sys.exit("%s %s failed: %s" % (arm, name, (done.stdout + done.stderr)[-1500:]))
@@ -135,7 +159,7 @@ def ask(tools, work, arm, name, number):
     own = [usage for usage, parent in used.values() if not parent]
     answer = result["result"]
     return dict(repo=name, arm=arm, round=number, seconds=round(seconds, 1), cost=result["total_cost_usd"], tokens=sum(total(u) for u, _ in used.values()),
-                context=total(own[-1]), calls=sum(calls.values()), reads=calls["Read"], tools=dict(calls), outside=outside, connected=connected,
+                context=total(own[-1]), calls=sum(calls.values()), reads=calls["Read"], tools=dict(calls), outside=outside, trail=trail, connected=connected,
                 named=round(sum(p.lower() in answer.lower() for p in parts) / len(parts), 3), answer=answer)
 
 
@@ -180,10 +204,10 @@ else:
             for at, name in enumerate(args.repos.split(",")):
                 shift = (number + at) % len(arms)
                 for arm in arms[shift:] + arms[:shift]:
-                    if (name, arm, number) in have or not os.path.isdir(os.path.join(work, arm, name)):
+                    if (name, arm, number) in have or not os.path.isdir(os.path.join(work, arm, folder(name))):
                         continue
                     row = ask(tools, work, arm, name, number)
                     data["runs"].append(row)
                     json.dump(data, open(args.out, "w", encoding="utf-8"), indent=1)
-                    print({k: v for k, v in row.items() if k != "answer"}, flush=True)
+                    print({k: v for k, v in row.items() if k not in ("answer", "trail")}, flush=True)
         report(data["runs"])

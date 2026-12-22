@@ -22,7 +22,7 @@ use std::{
 
 mod explore;
 pub mod rank;
-mod words;
+pub mod words;
 pub use explore::Infix;
 use rank::units;
 pub use words::Topic;
