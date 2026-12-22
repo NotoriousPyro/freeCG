@@ -41,7 +41,13 @@ fn unique(root: &Path, name: &str) -> PathBuf {
 impl Fixture {
     fn new(crlf: bool) -> Self {
         let name = format!("freecg-commits-{}", std::process::id());
-        let root = unique(&std::env::temp_dir(), &name);
+        let temp = std::env::temp_dir();
+        // On macOS this folder is behind a link, which the cache refuses.
+        let temp = match cfg!(windows) {
+            true => temp,
+            false => temp.canonicalize().unwrap(),
+        };
+        let root = unique(&temp, &name);
         let (repo, cache) = (root.join("main"), root.join("cache"));
         fs::create_dir_all(&repo).unwrap();
         fs::create_dir(&cache).unwrap();
