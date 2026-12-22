@@ -2,7 +2,7 @@
 
 `freecg` indexes a Git checkout into a local SQLite graph and answers questions about it, on the command line or for an agent over MCP. It needs Git on PATH. It does not need Node, a database server or an account.
 
-This is beta software. The [progress tracker](../../PROGRESS.md) lists known differences from the TypeScript reference.
+The [progress tracker](../../PROGRESS.md) lists known differences from the TypeScript reference.
 
 ## Install
 
