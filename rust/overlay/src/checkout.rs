@@ -7,7 +7,7 @@ use freecg_sqlite::SqliteReader;
 use freecg_worktrees::{
     cache::{self, Inventory, Pin},
     discover, inventory,
-    inventory::language,
+    inventory::Project,
     GitIdentity, Status,
 };
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
@@ -29,6 +29,7 @@ pub struct Checkout {
     root: PathBuf,
     config: Value,
     extractor: Extractor,
+    project: Project,
     git: GitIdentity,
     _pin: Option<Pin>,
     inventory: Inventory,
@@ -138,10 +139,26 @@ fn cache_db(root: &Path, git: &GitIdentity) -> Result<Connection> {
     Ok(db)
 }
 
+/// Cache identity of a local checkout with its project settings.
+pub fn config(extractor: &Extractor, project: &Project) -> Value {
+    let mut config = extractor.config();
+    let settings = project.settings();
+    if !settings.is_empty() {
+        config["project"] = settings.into();
+    }
+    config
+}
+
 fn config_matches(config: &Value, extractor: &Extractor) -> bool {
     match extractor {
         Extractor::Native => config.get("reference").is_none() && config.get("recovery").is_none(),
-        Extractor::Recovering | Extractor::Local { .. } => config == &extractor.config(),
+        Extractor::Recovering | Extractor::Local { .. } => {
+            let mut plain = config.clone();
+            if let Some(config) = plain.as_object_mut() {
+                config.remove("project");
+            }
+            plain == extractor.config()
+        }
     }
 }
 
@@ -175,6 +192,7 @@ type Decoded = Result<(Value, Option<Fresh>)>;
 /// Everything except the cache database, so that files can run in parallel.
 fn decode(
     extractor: &Extractor,
+    project: &Project,
     k: &str,
     job: &Job,
     content: impl FnOnce() -> Result<Vec<u8>>,
@@ -189,7 +207,7 @@ fn decode(
             if let Ok(mut data) = serde_json::from_str(text) {
                 // Terraform defaults are input data. Rebuild transient hints
                 // from verified bytes instead of storing them in extracts.
-                if language(path) == Some("terraform") {
+                if project.language(path) == Some("terraform") {
                     let bytes = source()?;
                     let source = utf8(extractor, &bytes)?;
                     freecg_extraction::resolve::annotate_terraform(&mut data, &source);
@@ -199,11 +217,11 @@ fn decode(
         }
     }
     let bytes = source()?;
-    let lang = language(path).ok_or(Error::Unsupported)?;
+    let lang = project.language(path).ok_or(Error::Unsupported)?;
     let source = utf8(extractor, &bytes)?;
     let lossy = matches!(source, Cow::Owned(_));
     let source = source.as_ref();
-    let lang = if path.ends_with(".h") {
+    let lang = if lang == "c" && path.to_lowercase().ends_with(".h") {
         freecg_extraction::header::language(source)
     } else {
         lang
@@ -232,6 +250,7 @@ fn decode(
 /// Returns the data in input order and the number of files parsed.
 fn decode_batch(
     extractor: &Extractor,
+    project: &Project,
     db: &mut Connection,
     extraction_key: &str,
     batch: Vec<(String, String)>,
@@ -274,8 +293,8 @@ fn decode_batch(
             let work = || loop {
                 let i = next.fetch_add(1, Ordering::Relaxed);
                 let Some((k, job)) = jobs.get(i) else { break };
-                let result =
-                    check(cancel).and_then(|_| decode(extractor, k, job, || content(i, &job.path)));
+                let result = check(cancel)
+                    .and_then(|_| decode(extractor, project, k, job, || content(i, &job.path)));
                 let failed = result.is_err();
                 if let Ok(mut slots) = results.lock() {
                     slots[i] = Some(result);
@@ -342,9 +361,6 @@ impl Checkout {
                 cache::pin(root, &candidate)?.ok_or(Error::WrongView)?
             }
         };
-        if pin.files.keys().any(|f| language(f).is_none()) {
-            return Err(Error::Unsupported);
-        }
         let base = SqliteReader::open(
             pin.path(),
             View {
@@ -360,6 +376,7 @@ impl Checkout {
             root: root.into(),
             config: config.clone(),
             extractor: Extractor::Native,
+            project: Project::default(),
             git,
             inventory: pin.files.clone(),
             _pin: Some(pin),
@@ -379,7 +396,7 @@ impl Checkout {
         base: SqliteReader,
         inventory: Inventory,
     ) -> Result<Self> {
-        if inventory.keys().any(|p| language(p).is_none()) {
+        if inventory.keys().any(|p| inventory::language(p).is_none()) {
             return Err(Error::Unsupported);
         }
         let git = discover(checkout, config)?;
@@ -391,6 +408,7 @@ impl Checkout {
             root: root.into(),
             config: config.clone(),
             extractor: Extractor::Native,
+            project: Project::default(),
             git,
             _pin: None,
             inventory,
@@ -402,11 +420,16 @@ impl Checkout {
     }
 
     /// Changing the extractor also changes the cache identity.
-    pub fn with_extractor(mut self, extractor: Extractor) -> Result<Self> {
-        if self.config != extractor.config() {
+    pub fn with_extractor(self, extractor: Extractor) -> Result<Self> {
+        self.with_project(extractor, Project::default())
+    }
+
+    pub fn with_project(mut self, extractor: Extractor, project: Project) -> Result<Self> {
+        if self.config != config(&extractor, &project) {
             return Err(Error::WrongView);
         }
         self.extractor = extractor;
+        self.project = project;
         Ok(self)
     }
 
@@ -425,7 +448,7 @@ impl Checkout {
             return Err(Error::WrongView);
         }
         let mut seen = self.seen.lock().map_err(storage)?;
-        inventory::scan_against(&now, &self.inventory, &mut seen, cancel)
+        inventory::scan_against(&now, &self.project, &self.inventory, &mut seen, cancel)
     }
 
     /// Whether the checkout still matches `snapshot`. After the first scan
@@ -453,6 +476,7 @@ impl Checkout {
         for batch in files.chunks(512) {
             let (data, count) = decode_batch(
                 &self.extractor,
+                &self.project,
                 &mut db,
                 &self.git.key.extraction,
                 batch.to_vec(),

@@ -199,7 +199,7 @@ impl Catalog {
                     .find(|n| n.kind == "file")
                     .map(|n| n.detail.language.clone())
                     .or_else(|| freecg_worktrees::inventory::language(path).map(str::to_owned))
-                    .ok_or(Error::Corrupt)?;
+                    .unwrap_or_else(|| "unknown".into());
                 files.insert(
                     path.clone(),
                     FileInfo {

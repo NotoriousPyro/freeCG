@@ -538,6 +538,10 @@ impl Context<'_> {
                     .map(|(path, reason)| format!("- {path}: {reason}")),
             );
         }
+        if !self.work.project.warnings.is_empty() {
+            lines.extend([String::new(), "**Ignored settings:**".into()]);
+            lines.extend(self.work.project.warnings.iter().map(|w| format!("- {w}")));
+        }
         if snapshot.volatile {
             lines.extend([
                 String::new(),

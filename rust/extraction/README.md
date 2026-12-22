@@ -287,6 +287,13 @@ It does not compare persisted unresolved rows or exercise server fallback.
 | v26 | 0 | 0 | 1593 | 0 |
 | v34 | 0 | 0 | 1592 | 0 |
 | v35 | 0 | 0 | 1598 | 0 |
+| v37 | 0 | 0 | 1586 | 0 |
+
+### Declared types and agreeing assignments
+
+- v37 recovers the 12 instance methods that the compiler confirmed and v35 missed. All 427 retained targets match the compiler, and no edge was added elsewhere.
+- Evidence now comes from every assignment to a variable, typed fields and constructor parameters, elements of a typed `Set`, inline function types and `InstanceType<typeof import(..)>`. Every assignment must lead to the same class. An unknown one rules out the inference.
+- The [paired measurement](../../baseline/syntax-v36-resolve.json) shows no speedup: a median difference of +3.5 ms and about 0.6 MB more memory.
 
 ### Typed map results
 
@@ -347,8 +354,8 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 ### Nullable TypeScript constructors
 
 - A constant initialized with a conditional between a named constructor and null can supply a receiver for optional calls. Both branch orders work. Two competing constructors, shadowed classes and type-only imports are excluded.
-- The resolver checks the class and instance method against the current snapshot. The compiler confirmed the recovered `router.warm()` at `src/mcp/engine.ts:249`. At v34 all 415 retained instance methods match the compiler. [12 confirmed misses remain](../../baseline/method-audit.json).
-- The [strict comparison](../../baseline/source-graph.json) still fails with 1,487 missing calls and 111 missing imports. The separate evidence replay checks the exact graph and audits.
+- The resolver checks the class and instance method against the current snapshot. The compiler confirmed the recovered `router.warm()` at `src/mcp/engine.ts:249`. The [method audit](../../baseline/method-audit.json) covers every retained target.
+- The [strict comparison](../../baseline/source-graph.json) still fails with 1,475 missing calls and 111 missing imports. The separate evidence replay checks the exact graph and audits.
 
 ### Solidity
 

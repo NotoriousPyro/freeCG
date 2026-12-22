@@ -1,7 +1,9 @@
 mod cache;
 mod mcp;
+mod migrate;
 mod query;
 mod remote;
+#[cfg(windows)]
 mod watch;
 mod workspace;
 
@@ -25,6 +27,7 @@ use workspace::Workspace;
 const USAGE: &str = "Experimental native CLI
 freecg mcp [--cache DIR] [--repo DIR]
 freecg index|status [--cache DIR] [--repo DIR]
+freecg migrate [--write] [--repo DIR]
 freecg list --port PORT
 freecg fetch|refresh --cache DIR --repository NAME --port PORT --generation N
 freecg rollback --cache DIR --repository NAME
@@ -34,6 +37,7 @@ SOURCE is one of
   --port PORT --repository NAME --generation N  running server, search limit 50
   --cache DIR --repository NAME [--repo DIR]    fetched graph, offline
 mcp serves an agent over standard input and output.
+migrate shows how to move a checkout from spannercg. --write creates freecg.json.
 Local commands index current changes. Without --cache they use the per-user cache directory.
 A cache directory must be private, exist already and lie outside the checkout.
 With a fetched graph, --repo adds that checkout's private changes.
@@ -108,7 +112,7 @@ fn local(
     let snap = work.catalog.snapshot();
     if matches!(command, "index" | "status") {
         return Ok(
-            json!({"nodes":snap.ids.len(),"baseParsed":work.base_parsed,"overlayParsed":snap.parsed,"changed":snap.changed,"degraded":snap.degraded,"volatile":snap.volatile,"reused":snap.reused}),
+            json!({"nodes":snap.ids.len(),"baseParsed":work.base_parsed,"overlayParsed":snap.parsed,"changed":snap.changed,"degraded":snap.degraded,"project":{"file":work.project.source,"warnings":work.project.warnings},"volatile":snap.volatile,"reused":snap.reused}),
         );
     }
     if command == "search" {
@@ -174,6 +178,21 @@ fn run() -> Result<Value, String> {
         .and_then(|v| v.into_string().ok())
         .ok_or(USAGE)?;
     let command = command.as_str();
+    if command == "migrate" {
+        let mut args = args.peekable();
+        let write = args.next_if(|a| a == "--write").is_some();
+        return match options(args)? {
+            Options {
+                repo,
+                cache: None,
+                repository: None,
+                port: None,
+                generation: None,
+                limit: None,
+            } => migrate::run(&repo.unwrap_or_else(|| ".".into()), write),
+            _ => Err(USAGE.into()),
+        };
+    }
     let argument = match command {
         "search" | "node" | "callers" | "callees" => Some(
             args.next()

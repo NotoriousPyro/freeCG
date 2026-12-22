@@ -45,6 +45,8 @@ pub enum Status {
     /// does not point back at this checkout's `.git` entry. Treat identity
     /// derived from it as untrustworthy until re-discovered elsewhere.
     Ambiguous,
+    /// HEAD names a branch without a commit yet. The commit id is all zeros.
+    Unborn,
     /// An in-progress operation marker (merge, cherry-pick, rebase, ...)
     /// exists in the common directory. Conservatively treated as dirty.
     ///
@@ -229,7 +231,8 @@ fn resolve_dirs(checkout_root: &Path, git_is_dir: bool) -> Result<(PathBuf, Path
 
 /// Read the exact HEAD commit id from the administrative directory,
 /// resolving symbolic refs via loose refs then packed-refs in the common dir.
-fn read_head(admin_dir: &Path, common_dir: &Path) -> Result<CommitKey, Error> {
+/// The flag is true for a branch without a commit.
+fn read_head(admin_dir: &Path, common_dir: &Path) -> Result<(CommitKey, bool), Error> {
     let head = fs::read_to_string(admin_dir.join("HEAD")).map_err(|e| io("read HEAD", e))?;
     let head = head.trim();
     if let Some(reference) = head.strip_prefix("ref:") {
@@ -244,12 +247,18 @@ fn read_head(admin_dir: &Path, common_dir: &Path) -> Result<CommitKey, Error> {
         }
         let loose = common_dir.join(reference);
         match fs::read_to_string(&loose) {
-            Ok(sha) => return validate_sha(sha.trim()),
+            Ok(sha) => return Ok((validate_sha(sha.trim())?, false)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
             Err(e) => return Err(io("loose ref", e)),
         }
-        let packed = fs::read_to_string(common_dir.join("packed-refs"))
-            .map_err(|e| io("read packed-refs", e))?;
+        if common_dir.join("reftable").exists() {
+            return Err(corrupt("the reftable format is not supported"));
+        }
+        let packed = match fs::read_to_string(common_dir.join("packed-refs")) {
+            Ok(packed) => packed,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(io("read packed-refs", e)),
+        };
         for line in packed.lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') || line.starts_with('^') {
@@ -258,15 +267,13 @@ fn read_head(admin_dir: &Path, common_dir: &Path) -> Result<CommitKey, Error> {
             let mut parts = line.split_whitespace();
             if let (Some(sha), Some(name)) = (parts.next(), parts.next()) {
                 if name == reference {
-                    return validate_sha(sha);
+                    return Ok((validate_sha(sha)?, false));
                 }
             }
         }
-        return Err(corrupt(
-            "HEAD points at a ref that exists neither loose nor packed",
-        ));
+        return Ok(("0".repeat(40), true));
     }
-    validate_sha(head)
+    Ok((validate_sha(head)?, false))
 }
 
 fn validate_sha(sha: &str) -> Result<CommitKey, Error> {
@@ -328,8 +335,11 @@ pub fn discover(
 ) -> Result<GitIdentity, Error> {
     let (checkout_root, git_is_dir) = find_git_entry(start.as_ref())?;
     let (admin_dir, common_dir) = resolve_dirs(&checkout_root, git_is_dir)?;
-    let head = read_head(&admin_dir, &common_dir)?;
-    let status = classify(&checkout_root, git_is_dir, &admin_dir);
+    let (head, unborn) = read_head(&admin_dir, &common_dir)?;
+    let mut status = classify(&checkout_root, git_is_dir, &admin_dir);
+    if unborn && status == Status::Stable {
+        status = Status::Unborn;
+    }
     let key = IdentityKey {
         clone: common_dir.to_str().ok_or(Error::Unsupported)?.to_owned(),
         commit: head.clone(),
@@ -567,13 +577,22 @@ mod tests {
         assert!(matches!(err, Error::Storage(_)));
     }
 
-    /// Malformed HEAD is corrupt, not silently accepted.
+    /// Malformed HEAD is corrupt. A branch without a commit is not.
     #[test]
     fn malformed_head_rejected() {
         let f = Fixture::new("badhead");
         f.write("repo/.git/HEAD", "ref: refs/heads/main\n");
-        let err = discover(f.path().join("repo"), &config()).unwrap_err();
-        assert!(matches!(err, Error::Storage(_)));
+        let id = discover(f.path().join("repo"), &config()).unwrap();
+        assert_eq!((id.status, id.head), (Status::Unborn, "0".repeat(40)));
+        for head in ["ref: refs/heads/../main\n", "not a commit\n", ""] {
+            f.write("repo/.git/HEAD", head);
+            let err = discover(f.path().join("repo"), &config()).unwrap_err();
+            assert!(matches!(err, Error::Storage(_)), "{head}");
+        }
+        // Reftable repositories keep a placeholder in HEAD.
+        f.write("repo/.git/HEAD", "ref: refs/heads/.invalid\n");
+        f.write("repo/.git/reftable/tables.list", "");
+        assert!(discover(f.path().join("repo"), &config()).is_err());
     }
 
     /// Key reuse: identical inputs give identical keys at every level;

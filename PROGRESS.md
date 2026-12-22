@@ -2,8 +2,7 @@
 
 Reference b4f30132ff1c80596efc96154861bfd3c344b17d. [PR #2](https://github.com/NotoriousPyro/freeCG/pull/2) merged as 3c03ec9 after all eight checks passed.
 [PR #1](https://github.com/NotoriousPyro/freeCG/pull/1) merged as 8c05960 after all six checks passed.
-[PR #3](https://github.com/NotoriousPyro/freeCG/pull/3) is the experimental Rust draft. Linux and Windows passed on 1cb634f, including hosted Windows PostgreSQL restart, Git ingestion, offline sync and both SQLite fixture families after expanding the temporary path before provisioning.
-Node 22 at bb2b4c7 failed with ENOTEMPTY during MCP test cleanup. The fixture now awaits server termination. Three handshake tests passed locally on Node 26. Hosted Node 22 passed at 6d41c9e along with the other three required checks.
+[PR #3](https://github.com/NotoriousPyro/freeCG/pull/3) added the Rust workspace and merged as ecf3ea7 after all eight checks passed.
 The lead owns integration, manifests, locks, shared builds and acceptance.
 Use T3 delegate_task only. New delegates are restricted to Opus 5.6 Low,
 Sonnet 5.6 Low and Mistral. No Astra subagents.
@@ -19,8 +18,8 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 |07 PostgreSQL|Graph gate verified|Rust bulk import, pooled reads, scoped discovery, rollback, restart and indexed lookups passed on 17.12. Ordered search differs in 5 of 14 cases. See rust/postgres/README.md|
 |08 Team API|Local fixture gate verified|Authenticated loopback queries, bounded edges, opt-in source, approved Git commits, retry, rollback, revocation and four sessions passed. See rust/server/README.md and baseline/network.json. No public deployment or sustained capacity claim|
 |09 Sync|Local fixture gate verified|Full 126,121 application bytes, one-file delta 63,198, unchanged 482. Drop, corruption, revocation, offline restart, rollback, private overlay rebase and clean TypeScript graph parity passed. See rust/sync/README.md and baseline/sync.json. Whole graph in memory, manual retention, native overlay limits|
-|10 Extraction|Active|218/218 TypeScript files match. Full graph parity remains open. [Results and next steps](#goal-10-extraction)|
-|11 Native CLI and MCP|Local, server and offline pilot active|[Rust CLI](rust/cli/README.md) passed on Windows. Linux covers local use only. Goal 10 still blocks cutover.|
+|10 Extraction|Active|Whole-repository comparison exposed larger gaps than the 218-file audit. [Results and next steps](#goal-10-extraction)|
+|11 Native CLI and MCP|Active|Native CLI, MCP server, migration and release archives work locally. The explore tool is being ported. [Details](#goal-11-native-cli-and-mcp)|
 |12 Release readiness|Pending|09 through 11, then paired CSR on/off across local and server workloads (baseline/DECISIONS.md) and full release checks|
 
 ## Goal 10. Extraction
@@ -32,14 +31,26 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - **Typed map cost** split [12 paired runs](baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
 - **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.
 - **Local verification** passed 340 workspace tests, 22 kernel tests and both SQLite fixture sets.
-- **Full graph parity still fails.** All 5,395 nodes match. Rust omits 1,598 reference edges and adds none. See the [graph comparison](baseline/source-graph.json).
+- **Full graph parity still fails.** All 5,395 nodes match. Rust omits 1,586 reference edges and adds none. See the [graph comparison](baseline/source-graph.json).
 
 ### Remaining work
 
-- Resolve [12 compiler-supported method calls](baseline/method-audit.json). All 415 retained instance-method targets agree with the compiler.
 - Investigate [120 standard-library calls](baseline/call-audit.json) that both engines still link to project methods.
 - Expand [language coverage](rust/extraction/language-audit/README.md) beyond samples, verify directory ordering and test real compiler data.
 - Keep the TypeScript reference executable until parity is demonstrated. Full CLI and MCP cutover depends on this work.
+
+### Whole repository
+
+`python baseline/whole_graph.py` compares all 896 files of this repository, tests and Rust included. Counts are for one commit and change with the source.
+
+| Source | Reference edges | Missing in Rust | Extra in Rust |
+|---|---|---|---|
+| TypeScript | 45,628 | 14,146 | 124 |
+| Rust | 20,558 | 13,345 | 152 |
+| Python | 1,069 | 232 | 18 |
+
+- Most missing TypeScript edges are errors in the reference. 8,322 of them link Vitest's `expect` to a Rust method of that name.
+- Real gaps: Rust type references, qualified calls and `self` methods, calls in TypeScript tests, framework routes and synthesized callback edges. Work on all five is under way, checked against rust-analyzer and the TypeScript compiler.
 
 ### Verified differences
 
@@ -49,7 +60,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - [Delphi](baseline/pascal.json) matched fresh graphs across all four states. Rust restored the handler and unit-to-form link after deletion. TypeScript sync lost the latter.
 - [Erlang](baseline/erlang.json) matched all 30 nodes. Rust rejected one incorrect link from `halk:shade` to `chalk:shade` during an edit.
 - [Nix](baseline/nix.json) matched all 30 nodes and 29 edges in three fresh graphs. TypeScript sync lost one option link after edit and rollback.
-- The 1,598 omitted edges comprise 1,487 calls and [111 built-in fs imports](baseline/import-audit.json) that TypeScript links to one unrelated constant.
+- The 1,586 omitted edges comprise 1,475 calls and [111 built-in fs imports](baseline/import-audit.json) that TypeScript links to one unrelated constant.
 - Rust removed 206 incorrect collection links, including [six resets](baseline/collection-audit/README.md), and 76 callback links while retaining all 3,450 compiler-confirmed exact calls.
 - Of 861 differing declaration positions, 81 share a binding or function value and 158 point to declared implementations.
 
@@ -72,8 +83,12 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 ## Goal 11. Native CLI and MCP
 
-- **Local pilot** supports index, status, search, node, callers and callees. The [command guide](rust/cli/README.md) describes JSON output and compatibility limits.
-- **Windows** passed nine query tests and a Git-only PATH replay with restarts, linked checkouts, malformed input and rollback. The same replay passed on hosted Linux at ec668c6.
+- **MCP server.** `freecg mcp` serves search, callers, callees, impact, node, files and status. Against the reference on this repository, 34 of 50 answers were identical, including all 12 searches. The other 16 follow from the graph differences above. `explore` is being ported.
+- **Latency.** Warm calls on an unchanged checkout took a median of 1.9 ms, against 2.3 ms for the reference with its file watcher off. Without the native watcher every call rescans the checkout, about 140 ms on this Windows machine. An answer after an edit took about 1.3 s with other builds running.
+- **Freshness.** 80 edits, each followed at once by a query, gave no stale answer. The integration test covers an edit, a merge conflict, a new commit and a linked worktree.
+- **Robustness.** Files with syntax errors keep what could be recovered. Checkouts without a commit, with nested repositories, mid-merge or with CRLF line endings work.
+- **Migration.** `freecg migrate` copies project settings on request. It never changes the old database or agent settings.
+- **Packaging.** [The release workflow](.github/workflows/freecg-release.yml) builds Windows, Linux and macOS archives, installs each into a clean directory with only Git on PATH and publishes on a version tag. The inherited npm workflow does nothing in this repository.
 - **Server mode** lists, searches and reads nodes and calls over the authenticated loopback service. Results matched direct server replies. Denied grants, wrong generations and hostile replies failed without printing a token.
 - **Offline mode** fetched a full graph and a delta, then answered queries without a token after access was revoked. Private checkout edits and rollback passed. These network checks run on Windows only.
-- **Remaining** work includes search parity, configuration migration, MCP and session replay. Measure ranking and context assembly separately from traversal.
+- **Remaining** work includes explore, replaying captured agent sessions and faster updates after an edit.

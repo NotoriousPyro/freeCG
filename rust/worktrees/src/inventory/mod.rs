@@ -21,6 +21,7 @@
 //! Keys are deterministic slash-separated relative paths; values are
 //! lowercase SHA-256 hex digests of the file bytes.
 
+mod project;
 mod scope;
 
 use super::io;
@@ -36,6 +37,7 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
+pub use project::{Project, FILES as PROJECT_FILES};
 use scope::{Scope, MAX_FILE_SIZE};
 
 /// Directory names excluded from the slice in any path component.
@@ -75,6 +77,7 @@ fn command(root: &Path) -> Command {
 /// Read one blob at a time and release the Git process on every exit path.
 pub fn committed(
     git: &GitIdentity,
+    project: &Project,
     cancel: &AtomicBool,
     mut consume: impl FnMut(&str, &[u8]) -> Result<()>,
 ) -> Result<()> {
@@ -89,6 +92,9 @@ pub fn committed(
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
+    if git.status == crate::Status::Unborn {
+        return Ok(());
+    }
     let output = command(&git.checkout_root)
         .args(["ls-tree", "-r", "-l", "-z", &git.head])
         .output()
@@ -101,11 +107,14 @@ pub fn committed(
         .stderr(Stdio::null())
         .output()
         .map_err(|e| io("git cat-file", e))?;
-    let scope = Scope::new(if ignore.status.success() {
-        &ignore.stdout
-    } else {
-        &[]
-    })?;
+    let scope = Scope::new(
+        if ignore.status.success() {
+            &ignore.stdout[..]
+        } else {
+            &[]
+        },
+        project,
+    )?;
     let mut child = command(&git.checkout_root)
         .args(["cat-file", "--batch"])
         .stdin(Stdio::piped())
@@ -124,7 +133,7 @@ pub fn committed(
                 .iter()
                 .position(|b| *b == b'\t')
                 .ok_or(Error::Corrupt)?;
-            let Some(path) = classify_entry(&entry[split + 1..])? else {
+            let Some(path) = classify_entry(&entry[split + 1..], project)? else {
                 continue;
             };
             if scope.excludes(&path) {
@@ -215,7 +224,12 @@ fn ls_files(root: &Path, cancel: &AtomicBool) -> Result<Vec<u8>> {
 /// Shared classification for committed blobs, dirty files and overlay decoding.
 /// Keep this list aligned with the supported subset of src/extraction/grammars.ts.
 pub fn language(path: &str) -> Option<&'static str> {
-    match Path::new(path).extension()?.to_str()? {
+    match Path::new(path)
+        .extension()?
+        .to_str()?
+        .to_lowercase()
+        .as_str()
+    {
         "ts" | "mts" | "cts" => Some("typescript"),
         "tsx" => Some("tsx"),
         "js" | "mjs" | "cjs" | "xsjs" | "xsjslib" => Some("javascript"),
@@ -234,7 +248,7 @@ pub fn language(path: &str) -> Option<&'static str> {
         "scala" | "sc" => Some("scala"),
         "php" | "module" | "install" | "theme" | "inc" => Some("php"),
         "rb" | "rake" => Some("ruby"),
-        "r" | "R" => Some("r"),
+        "r" => Some("r"),
         "lua" => Some("lua"),
         "yaml" | "yml" => Some("yaml"),
         "nix" => Some("nix"),
@@ -287,7 +301,12 @@ pub fn language(path: &str) -> Option<&'static str> {
 /// `Ok(Some(name))` includes the entry as a deterministic slash path,
 /// `Ok(None)` skips it (excluded directory or unsupported extension), and
 /// `Err` rejects it (invalid path).
-fn classify_entry(raw: &[u8]) -> Result<Option<String>> {
+fn classify_entry(raw: &[u8], project: &Project) -> Result<Option<String>> {
+    // Git lists an untracked nested repository as a directory. It is a
+    // checkout of its own.
+    if raw.len() > 1 && raw.ends_with(b"/") {
+        return Ok(None);
+    }
     let text = std::str::from_utf8(raw).map_err(|_| Error::Unsupported)?;
     if text.is_empty() || text.contains(['\\', '\0', ':']) {
         return Err(Error::Unsupported);
@@ -311,7 +330,7 @@ fn classify_entry(raw: &[u8]) -> Result<Option<String>> {
     {
         return Ok(None);
     }
-    Ok(language(&name).map(|_| name))
+    Ok(project.language(&name).map(|_| name))
 }
 
 /// Resolve `name` under `root`, rejecting a symlink or a Windows junction
@@ -390,6 +409,44 @@ pub fn matching(raw: Vec<u8>, expected: &str) -> Option<Vec<u8>> {
     (digest(&unix) == expected).then_some(unix)
 }
 
+/// Append files that the project includes although Git ignores them.
+fn included(root: &Path, scope: &Scope, out: &mut Vec<u8>, cancel: &AtomicBool) -> Result<()> {
+    let mut pending = vec![String::new()];
+    while let Some(directory) = pending.pop() {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Error::Cancelled);
+        }
+        let Ok(entries) = fs::read_dir(root.join(&directory)) else {
+            continue;
+        };
+        for entry in entries {
+            let entry = entry.map_err(|e| io("include", e))?;
+            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            if EXCLUDED.iter().any(|x| x.eq_ignore_ascii_case(&name)) {
+                continue;
+            }
+            let path = if directory.is_empty() {
+                name
+            } else {
+                format!("{directory}/{name}")
+            };
+            let kind = entry.file_type().map_err(|e| io("include", e))?;
+            if kind.is_dir() {
+                // A nested repository is a checkout of its own.
+                if !scope.prunes(&path) && !entry.path().join(".git").exists() {
+                    pending.push(path);
+                }
+            } else if kind.is_file() && scope.includes(&path) {
+                out.extend(path.as_bytes());
+                out.push(0);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Digests from earlier scans in this process, trusted while the size and
 /// modification time stay the same. A rewrite that keeps both goes unseen, so
 /// a new process always starts from an empty map and reads every file.
@@ -403,13 +460,20 @@ const SETTLED: Duration = Duration::from_secs(2);
 /// `git` and return path-to-SHA256 inventory. Read-only apart from running
 /// `git ls-files`; cooperatively cancellable via `cancel`.
 pub fn scan(git: &GitIdentity, cancel: &AtomicBool) -> Result<Inventory> {
-    scan_against(git, &Inventory::new(), &mut Seen::default(), cancel)
+    scan_against(
+        git,
+        &Project::default(),
+        &Inventory::new(),
+        &mut Seen::default(),
+        cancel,
+    )
 }
 
 /// As `scan`, but a file that differs from `base` only by CRLF line endings
 /// keeps its `base` digest. `seen` must always be used with the same `base`.
 pub fn scan_against(
     git: &GitIdentity,
+    project: &Project,
     base: &Inventory,
     seen: &mut Seen,
     cancel: &AtomicBool,
@@ -428,15 +492,21 @@ pub fn scan_against(
     {
         return Err(Error::Unsupported);
     }
-    let stdout = ls_files(root, cancel)?;
+    let mut stdout = ls_files(root, cancel)?;
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
     let mut checked = HashSet::new();
-    let scope = Scope::new(&match locate(root, ".gitignore", &mut checked)? {
-        Some((path, _)) => fs::read(path).map_err(|e| io("gitignore", e))?,
-        None => Vec::new(),
-    })?;
+    let scope = Scope::new(
+        &match locate(root, ".gitignore", &mut checked)? {
+            Some((path, _)) => fs::read(path).map_err(|e| io("gitignore", e))?,
+            None => Vec::new(),
+        },
+        project,
+    )?;
+    if !project.include.is_empty() {
+        included(root, &scope, &mut stdout, cancel)?;
+    }
     let mut inventory = Inventory::new();
     for raw in stdout.split(|b| *b == 0) {
         if raw.is_empty() {
@@ -445,10 +515,11 @@ pub fn scan_against(
         if cancel.load(Ordering::Relaxed) {
             return Err(Error::Cancelled);
         }
-        let Some(name) = classify_entry(raw)? else {
+        let Some(name) = classify_entry(raw, project)? else {
             continue;
         };
-        // Git lists a path with merge conflicts once per stage.
+        // Git lists a path with merge conflicts once per stage, and
+        // `included` can repeat a tracked path.
         if scope.excludes(&name) || inventory.contains_key(&name) {
             continue;
         }
@@ -489,7 +560,7 @@ mod tests {
     use super::*;
 
     fn classified(raw: &str) -> Result<Option<String>> {
-        classify_entry(raw.as_bytes())
+        classify_entry(raw.as_bytes(), &Project::default())
     }
 
     #[test]
@@ -549,6 +620,7 @@ mod tests {
             ("calc.lua", "lua"),
             ("calc.R", "r"),
             ("Runner.java", "java"),
+            ("x.TS", "typescript"),
             ("a.js", "javascript"),
             ("a.jsx", "jsx"),
             ("b.mjs", "javascript"),
@@ -595,7 +667,6 @@ mod tests {
             "a.tss",
             "Makefile",
             ".ts",
-            "x.TS",
         ] {
             assert_eq!(classified(skipped).unwrap(), None, "{skipped}");
         }
@@ -611,7 +682,6 @@ mod tests {
             "/abs/a.ts",
             "a//b.ts",
             "a/./b.ts",
-            "a/",
             "a\\b.ts",
             "a:b.ts",
             "C:/x.ts",
@@ -619,7 +689,7 @@ mod tests {
             assert!(classified(bad).is_err(), "{bad:?}");
         }
         // Invalid UTF-8 bytes are an invalid path, not a lossy conversion.
-        assert!(classify_entry(b"caf\xff.ts").is_err());
+        assert!(classify_entry(b"caf\xff.ts", &Project::default()).is_err());
     }
 
     #[test]

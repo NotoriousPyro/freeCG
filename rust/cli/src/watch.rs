@@ -1,8 +1,9 @@
 //! Tells whether a checkout can have changed since the last scan.
 //!
-//! Only where the system watches a whole tree natively. Linux needs one watch
-//! per directory, and Git and stat calls are cheap there, so it always scans.
-use freecg_worktrees::{inventory, GitIdentity};
+//! Windows only, where a scan is slow. Elsewhere Git and stat calls are cheap,
+//! Linux needs one watch per directory and macOS reports changes with a delay,
+//! so an edit followed at once by a query could be missed.
+use freecg_worktrees::{inventory::Project, GitIdentity};
 use notify::{
     event::{EventKind, ModifyKind},
     Event, RecommendedWatcher, RecursiveMode, Watcher,
@@ -41,7 +42,7 @@ fn stamp(git: &GitIdentity) -> Stamp {
     })
 }
 
-fn relevant(root: &Path, event: &Event) -> bool {
+fn relevant(root: &Path, project: &Project, event: &Event) -> bool {
     if event.need_rescan() {
         return true;
     }
@@ -63,7 +64,7 @@ fn relevant(root: &Path, event: &Event) -> bool {
             return false;
         }
         name == ".gitignore"
-            || inventory::language(&name).is_some()
+            || project.language(&name).is_some()
             // A directory can bring or take source files. A write inside one
             // also touches it, which its own event reports.
             || match fs::symlink_metadata(path) {
@@ -74,15 +75,13 @@ fn relevant(root: &Path, event: &Event) -> bool {
 }
 
 impl Watch {
-    pub fn start(git: &GitIdentity) -> Option<Self> {
-        if !cfg!(any(windows, target_os = "macos")) {
-            return None;
-        }
+    pub fn start(git: &GitIdentity, project: &Project) -> Option<Self> {
         let changed = Arc::new(AtomicBool::new(false));
         let flag = changed.clone();
         let root: PathBuf = git.checkout_root.clone();
+        let project = project.clone();
         let mut watcher = notify::recommended_watcher(move |event: notify::Result<Event>| {
-            if event.map_or(true, |e| relevant(&root, &e)) {
+            if event.map_or(true, |e| relevant(&root, &project, &e)) {
                 flag.store(true, Ordering::Release);
             }
         })
@@ -127,7 +126,8 @@ mod tests {
         fs::create_dir_all(root.join("dir")).unwrap();
         fs::write(root.join("notes.md"), "").unwrap();
         let sees = |kind: EventKind, name: &str| {
-            relevant(&root, &Event::new(kind).add_path(root.join(name)))
+            let event = Event::new(kind).add_path(root.join(name));
+            relevant(&root, &Project::default(), &event)
         };
         let write = EventKind::Modify(ModifyKind::Any);
         assert!(sees(write, "a.ts") && sees(write, ".gitignore"));
@@ -141,6 +141,7 @@ mod tests {
         assert!(sees(EventKind::Remove(RemoveKind::Any), "gone"));
         assert!(relevant(
             &root,
+            &Project::default(),
             &Event::new(EventKind::Other).set_flag(Flag::Rescan)
         ));
         fs::remove_dir_all(root).unwrap();

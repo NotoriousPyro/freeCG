@@ -12,7 +12,15 @@ pub fn bootstrap(
     config: &Value,
     cancel: &AtomicBool,
 ) -> Result<(Pin, usize)> {
-    bootstrap_with(root, checkout, backup, config, cancel, &Extractor::Native)
+    bootstrap_with(
+        root,
+        checkout,
+        backup,
+        config,
+        cancel,
+        &Extractor::Native,
+        &Project::default(),
+    )
 }
 
 pub fn bootstrap_with(
@@ -22,11 +30,20 @@ pub fn bootstrap_with(
     config: &Value,
     cancel: &AtomicBool,
     extractor: &Extractor,
+    project: &Project,
 ) -> Result<(Pin, usize)> {
     if config.get("scip_v1").is_some() {
         return Err(Error::WrongView);
     }
-    build(root, checkout, backup, config, cancel, extractor, None)
+    build(
+        root,
+        checkout,
+        backup,
+        config,
+        cancel,
+        (extractor, project),
+        None,
+    )
 }
 
 pub fn bootstrap_scip(
@@ -42,7 +59,7 @@ pub fn bootstrap_scip(
         backup,
         &index.config(),
         cancel,
-        &Extractor::Native,
+        (&Extractor::Native, &Project::default()),
         Some(index),
     )
 }
@@ -53,7 +70,7 @@ fn build(
     backup: &Path,
     config: &Value,
     cancel: &AtomicBool,
-    extractor: &Extractor,
+    (extractor, project): (&Extractor, &Project),
     scip: Option<&ScipIndex>,
 ) -> Result<(Pin, usize)> {
     if !config_matches(config, extractor) {
@@ -81,6 +98,7 @@ fn build(
     let mut decode = |batch: &mut Vec<(String, String)>, blobs: &mut Vec<Vec<u8>>| {
         let (data, count) = decode_batch(
             extractor,
+            project,
             &mut db,
             &extraction_key,
             std::mem::take(batch),
@@ -92,7 +110,7 @@ fn build(
         files.extend(data);
         Ok(())
     };
-    inventory::committed(&git, cancel, |path, bytes| {
+    inventory::committed(&git, project, cancel, |path, bytes| {
         let digest = hash(bytes);
         sizes.insert(path.to_owned(), bytes.len());
         inventory.insert(path.to_owned(), digest.clone());
@@ -106,7 +124,8 @@ fn build(
         Ok(())
     })?;
     decode(&mut batch, &mut blobs)?;
-    if files.is_empty() {
+    // A local checkout may hold nothing but uncommitted files.
+    if files.is_empty() && !matches!(extractor, Extractor::Recovering) {
         return Err(Error::Unsupported);
     }
     let evidence = scip
@@ -177,7 +196,7 @@ fn build(
     for (path, digest) in &inventory {
         check(cancel)?;
         // Templates can have component roots, and file-only formats have no nodes.
-        let known = language(path).ok_or(Error::Unsupported)?;
+        let known = project.language(path).ok_or(Error::Unsupported)?;
         let reason = files[path]["degraded"].as_str();
         let lang = match Some(known) {
             Some(

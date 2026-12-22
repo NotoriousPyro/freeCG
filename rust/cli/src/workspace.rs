@@ -1,11 +1,18 @@
 //! One local checkout, kept current between queries.
-use crate::{cache, watch::Watch};
+use crate::cache;
+#[cfg(windows)]
+use crate::watch::Watch;
 use freecg_contracts::Error;
 use freecg_overlay::{
     catalog::Catalog,
-    checkout::{bootstrap_with, Checkout, Extractor},
+    checkout::{bootstrap_with, config, Checkout, Extractor},
 };
-use freecg_worktrees::{discover, inventory, Status};
+use freecg_worktrees::{
+    discover,
+    inventory::{self, Project},
+    Status,
+};
+use serde_json::Value;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -21,6 +28,8 @@ pub struct Workspace {
     /// Files parsed to build the committed baseline. Zero when it was reused.
     pub base_parsed: usize,
     pub catalog: Catalog,
+    pub project: Project,
+    #[cfg(windows)]
     watch: Option<Watch>,
 }
 
@@ -39,8 +48,12 @@ impl Workspace {
     /// Index the checkout containing `repo`, reusing the committed baseline of
     /// any linked worktree at the same commit.
     pub fn open(cache: &Path, repo: &Path, cancel: &AtomicBool) -> Result<Self, String> {
-        let config = Extractor::Recovering.config();
-        let git = discover(repo, &config).map_err(|e| explain("Git checkout", e))?;
+        let extractor = Extractor::Recovering;
+        let fail = |e| explain("Git checkout", e);
+        let root = discover(repo, &Value::Null).map_err(fail)?.checkout_root;
+        let project = Project::load(&root);
+        let config = config(&extractor, &project);
+        let git = discover(&root, &config).map_err(fail)?;
         if git.status == Status::Ambiguous {
             return Err("Git checkout: this worktree was moved. Run `git worktree repair`".into());
         }
@@ -51,7 +64,8 @@ impl Workspace {
             return Err("cache must be outside the checkout and Git metadata".into());
         }
         // Before the first scan, so that no later change is missed.
-        let watch = Watch::start(&git);
+        #[cfg(windows)]
+        let watch = Watch::start(&git, &project);
         let root = cache::child(cache, "freecg-local-v1", true)?;
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let scratch = cache.join(format!(
@@ -66,12 +80,13 @@ impl Workspace {
             &scratch.join("base.db"),
             &config,
             cancel,
-            &Extractor::Recovering,
+            &extractor,
+            &project,
         );
         fs::remove_dir_all(&scratch).map_err(|e| format!("scratch cleanup: {e}"))?;
         let (_pin, base_parsed) = built.map_err(|e| explain("index", e))?;
         let checkout = Checkout::open(&root, &git.checkout_root, &git.checkout_root, &config)
-            .and_then(|c| c.with_extractor(Extractor::Recovering))
+            .and_then(|c| c.with_project(extractor, project.clone()))
             .map_err(|e| explain("open", e))?;
         let catalog = current(&checkout, &git.checkout_root, cancel)?;
         Ok(Self {
@@ -81,6 +96,8 @@ impl Workspace {
             root: git.checkout_root,
             base_parsed,
             catalog,
+            project,
+            #[cfg(windows)]
             watch,
         })
     }
@@ -88,14 +105,21 @@ impl Workspace {
     /// Bring the view up to date with the files on disk and with HEAD. `force`
     /// scans even if the file watcher saw no change.
     pub fn refresh(&mut self, force: bool, cancel: &AtomicBool) -> Result<(), String> {
+        if Project::load(&self.root) != self.project {
+            *self = Self::open(&self.cache, &self.root, cancel)?;
+            return Ok(());
+        }
+        #[cfg(windows)]
         if let Some(watch) = &mut self.watch {
-            let git = discover(&self.root, &Extractor::Recovering.config())
-                .map_err(|e| explain("Git checkout", e))?;
+            let git = discover(&self.root, &Value::Null).map_err(|e| explain("Git checkout", e))?;
             if watch.quiet(&git) && git.head == self.head && !force {
                 return Ok(());
             }
         }
+        #[cfg(not(windows))]
+        let _ = force;
         let result = self.scan(cancel);
+        #[cfg(windows)]
         if let (Err(_), Some(watch)) = (&result, &mut self.watch) {
             watch.expire();
         }
