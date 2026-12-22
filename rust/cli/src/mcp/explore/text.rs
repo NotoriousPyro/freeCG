@@ -74,6 +74,17 @@ pub fn tokens(query: &str) -> Vec<String> {
         .collect()
 }
 
+/// Whether a word is spelled as only symbols are.
+pub fn spelled(token: &str) -> bool {
+    token.contains(['.', '_', '$', ':']) || regex!("[a-z][A-Z]").is_match(token)
+}
+
+/// Whether a query lists symbols rather than asks about a subject. The links
+/// between the symbols then say more than the words do.
+pub fn lists_symbols(query: &str) -> bool {
+    tokens(query).iter().filter(|t| spelled(t)).count() >= 3
+}
+
 /// What V8 does for fewer than 64 items: a binary insertion sort after the
 /// leading run. The order of files is not transitive, so the algorithm
 /// decides the result. Rust's own sort may panic on such an order.
@@ -159,6 +170,26 @@ mod tests {
             }
         });
         assert_eq!(items.map(|i| i.1), [2, 0, 5, 9, 3, 1]);
+    }
+
+    #[test]
+    fn tells_lists_of_symbols_from_questions() {
+        for query in [
+            "getUser save_user Users.find",
+            "how do a_b, cDe and x::y meet",
+        ] {
+            assert!(lists_symbols(query), "{query}");
+        }
+        for query in [
+            "How does UserService call save_user?",
+            "encode decode Layer",
+        ] {
+            assert!(!lists_symbols(query), "{query}");
+        }
+    }
+
+    #[test]
+    fn groups_digits() {
         assert_eq!(grouped(1234567), "1,234,567");
         assert_eq!(grouped(999), "999");
     }

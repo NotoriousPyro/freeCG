@@ -1,0 +1,454 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
+//! Which files a question is about. Each file is a bag of word stems from its
+//! path, the names it defines and their comments. A word counts by its rarity,
+//! and several different words in one file count more than one word many times.
+use super::{rank, storage, Catalog, Symbol};
+use crate::check;
+use freecg_contracts::Result;
+use freecg_sqlite::SqliteReader;
+use rusqlite::Connection;
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{atomic::AtomicBool, Arc, Mutex, Weak},
+};
+
+/// Weights of a word in a file. A comment has many words, so each says less.
+const COMMENT: f32 = 0.5;
+const FILE_NAME: f32 = 4.0;
+const DIRECTORY: f32 = 2.0;
+/// Where more occurrences of one word stop to matter.
+const SATURATION: f64 = 2.0;
+/// How much a long file has to repeat a word, from 0 to 1.
+const LENGTH: f64 = 0.5;
+const LONE: f64 = 0.6;
+const TEST: f64 = 0.4;
+
+/// Words of a question that say nothing about its subject.
+const FILLER: &str =
+    "there their them these those while during after before again once both between
+same other another because about get gets got go goes going being were one two many much any
+without well whole several multiple already always never still again ever actually really
+automatically exactly instead different various certain like even though whether since until upon
+yes three first second last next";
+
+struct Posting {
+    file: u32,
+    /// Weighted uses in names and comments.
+    uses: f32,
+    /// Weight of the word in the path.
+    path: f32,
+}
+
+/// Words of some files of one graph.
+#[derive(Default)]
+pub(super) struct Words {
+    files: Vec<(String, f32)>,
+    postings: HashMap<String, Vec<Posting>>,
+    length: f64,
+}
+
+/// One stem for the usual forms of an English word. Both sides are reduced the
+/// same way, so a stem need not be a word.
+pub fn stem(word: &str) -> String {
+    let mut w = word.to_owned();
+    if w.ends_with("ies") && w.len() > 4 {
+        w.truncate(w.len() - 3);
+        w.push('y');
+    } else if w.ends_with("sses") {
+        w.truncate(w.len() - 2);
+    } else if w.ends_with('s') && !w.ends_with("ss") && !w.ends_with("us") && w.len() > 3 {
+        w.pop();
+    }
+    let vowel = |s: &str| s.contains(['a', 'e', 'i', 'o', 'u', 'y']);
+    let past = (w.strip_suffix("ing"))
+        .or_else(|| w.strip_suffix("ed").filter(|_| !w.ends_with("eed")))
+        .filter(|base| base.len() >= 3 && vowel(base))
+        .map(str::len);
+    if let Some(n) = past {
+        w.truncate(n);
+        let b = w.as_bytes();
+        if n > 3 && b[n - 1] == b[n - 2] && !matches!(b[n - 1], b'l' | b's' | b'z') {
+            w.pop();
+        }
+    }
+    let noun = ["ation", "ion", "ment", "er", "or"]
+        .iter()
+        .find_map(|s| w.strip_suffix(s).filter(|base| base.len() >= 4))
+        .map(str::len);
+    if let Some(n) = noun {
+        w.truncate(n);
+    }
+    if w.ends_with('e') && w.len() > 3 {
+        w.pop();
+    }
+    if w.ends_with('y') && w.len() > 3 {
+        w.pop();
+        w.push('i');
+    }
+    w
+}
+
+/// Words of a text in lower case, split inside compound names.
+fn split(text: &str, mut add: impl FnMut(&str)) {
+    let mut word = String::new();
+    let mut before = ' ';
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        let after = chars.peek().copied().unwrap_or(' ');
+        let start = !c.is_alphanumeric()
+            || (c.is_uppercase()
+                && (before.is_lowercase()
+                    || before.is_numeric()
+                    || (before.is_uppercase() && after.is_lowercase())));
+        if start {
+            if word.len() >= 2 {
+                add(&word);
+            }
+            word.clear();
+        }
+        // A digit can follow a letter but not start a word.
+        if c.is_alphabetic() || (c.is_numeric() && !word.is_empty()) {
+            word.extend(c.to_lowercase());
+        }
+        before = c;
+    }
+    if word.len() >= 2 {
+        add(&word);
+    }
+}
+
+/// Stems of the words that carry the meaning of a question.
+pub fn subject(query: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    split(query, |word| {
+        if !rank::stop_word(word) && !FILLER.split_whitespace().any(|f| f == word) {
+            let stem = stem(word);
+            if !out.contains(&stem) {
+                out.push(stem);
+            }
+        }
+    });
+    out
+}
+
+/// Stems of a name, for comparing it with a question.
+pub fn stems_of(text: &str) -> HashSet<String> {
+    let mut out = HashSet::new();
+    split(text, |w| {
+        out.insert(stem(w));
+    });
+    out
+}
+
+/// Collects the words of one graph side.
+#[derive(Default)]
+struct Builder {
+    out: Words,
+    at: HashMap<String, u32>,
+    /// Stems by word. The same words come again and again.
+    known: HashMap<String, u32>,
+    stems: Vec<String>,
+    uses: HashMap<(u32, u32), (f32, f32)>,
+}
+
+impl Builder {
+    fn add(&mut self, file: u32, text: &str, uses: f32, path: f32) {
+        split(text, |word| {
+            let id = match self.known.get(word) {
+                Some(id) => *id,
+                None => {
+                    let stem = stem(word);
+                    // Two words can share a stem.
+                    let id = self.known.get(&format!("\0{stem}")).copied();
+                    let id = id.unwrap_or_else(|| {
+                        let id = self.stems.len() as u32;
+                        self.known.insert(format!("\0{stem}"), id);
+                        self.stems.push(stem);
+                        id
+                    });
+                    self.known.insert(word.to_owned(), id);
+                    id
+                }
+            };
+            let slot = self.uses.entry((id, file)).or_default();
+            slot.0 += uses;
+            slot.1 = slot.1.max(path);
+            self.out.files[file as usize].1 += uses;
+        });
+    }
+
+    fn file(&mut self, path: &str) -> u32 {
+        if let Some(id) = self.at.get(path) {
+            return *id;
+        }
+        let id = self.out.files.len() as u32;
+        self.at.insert(path.to_owned(), id);
+        self.out.files.push((path.to_owned(), 0.0));
+        let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let name = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+        self.add(id, dir, 0.0, DIRECTORY);
+        self.add(id, name, 0.0, FILE_NAME);
+        // `reg-exp-router` is also the `regexp` router.
+        for part in path.split('/') {
+            let mut last = String::new();
+            let mut joined = String::new();
+            split(part, |word| {
+                if !last.is_empty() {
+                    joined += &format!(" {last}{word}");
+                }
+                last = word.to_owned();
+            });
+            self.add(id, &joined, 0.0, DIRECTORY);
+        }
+        id
+    }
+
+    fn symbol(&mut self, path: &str, kind: &str, name: &str, comment: Option<&str>) {
+        if matches!(kind, "file" | "import" | "export" | "parameter") {
+            return;
+        }
+        let file = self.file(path);
+        self.add(file, name, 1.0, 0.0);
+        if let Some(comment) = comment {
+            self.add(file, comment, COMMENT, 0.0);
+        }
+    }
+
+    fn finish(self) -> Words {
+        let mut out = self.out;
+        for ((stem, file), (uses, path)) in self.uses {
+            (out.postings
+                .entry(self.stems[stem as usize].clone())
+                .or_default())
+            .push(Posting { file, uses, path });
+        }
+        out.length = out.files.iter().map(|f| f64::from(f.1)).sum();
+        out
+    }
+}
+
+/// Words of a baseline. Every view of one baseline shares them, since an edit
+/// makes a new catalog but keeps the baseline.
+fn baseline(base: &Arc<SqliteReader>, cancel: &AtomicBool) -> Result<Arc<Words>> {
+    type Known = Vec<(Weak<SqliteReader>, Arc<Words>)>;
+    static KNOWN: Mutex<Known> = Mutex::new(Vec::new());
+    let find = |known: &mut Known| {
+        known.retain(|(reader, _)| reader.strong_count() > 0);
+        known
+            .iter()
+            .find(|(reader, _)| reader.as_ptr() == Arc::as_ptr(base))
+            .map(|(_, words)| words.clone())
+    };
+    if let Some(words) = find(&mut *KNOWN.lock().map_err(storage)?) {
+        return Ok(words);
+    }
+    let mut builder = Builder::default();
+    let done = base.query(|db: &Connection| {
+        let mut stmt = db.prepare("SELECT path FROM files")?;
+        let mut rows = stmt.query([])?;
+        while let Some(r) = rows.next()? {
+            builder.file(r.get_ref(0)?.as_str()?);
+        }
+        let mut stmt = db.prepare("SELECT file_path,kind,name,docstring FROM nodes")?;
+        let mut rows = stmt.query([])?;
+        let mut count = 0u32;
+        while let Some(r) = rows.next()? {
+            count += 1;
+            if count.is_multiple_of(256) && check(cancel).is_err() {
+                return Ok(false);
+            }
+            let comment = r.get_ref(3)?.as_str_or_null()?;
+            builder.symbol(
+                r.get_ref(0)?.as_str()?,
+                r.get_ref(1)?.as_str()?,
+                r.get_ref(2)?.as_str()?,
+                comment,
+            );
+        }
+        Ok(true)
+    })?;
+    if !done {
+        check(cancel)?;
+    }
+    let words = Arc::new(builder.finish());
+    let mut known = KNOWN.lock().map_err(storage)?;
+    if let Some(words) = find(&mut known) {
+        return Ok(words);
+    }
+    known.push((Arc::downgrade(base), words.clone()));
+    Ok(words)
+}
+
+/// How well files answer one question.
+#[derive(Default)]
+pub struct Topic {
+    /// Stems of the question with their rarity in the graph.
+    pub words: Vec<(String, f64)>,
+    /// Files by score, best first. The best has 1.
+    pub files: Vec<(String, f64)>,
+    scores: HashMap<String, f64>,
+}
+
+impl Topic {
+    pub fn score(&self, file: &str) -> f64 {
+        self.scores.get(file).copied().unwrap_or(0.0)
+    }
+
+    /// How much of the question a symbol covers with its name and comment.
+    pub fn covers(&self, n: &Symbol) -> f64 {
+        let name = stems_of(&n.name);
+        let comment = n.detail.docstring.as_deref().map(stems_of);
+        self.words
+            .iter()
+            .map(|(word, rarity)| {
+                if name.contains(word) {
+                    *rarity
+                } else if comment.as_ref().is_some_and(|c| c.contains(word)) {
+                    *rarity * 0.4
+                } else {
+                    0.0
+                }
+            })
+            .sum()
+    }
+}
+
+impl Catalog {
+    /// Rank all files for a question by the words they share with it.
+    pub fn topic(&self, query: &str, cancel: &AtomicBool) -> Result<Topic> {
+        let stems = subject(query);
+        if stems.is_empty() {
+            return Ok(Topic::default());
+        }
+        let base = baseline(&self.snapshot.base, cancel)?;
+        let own = match self.own_words.get() {
+            Some(own) => own,
+            None => {
+                let mut builder = Builder::default();
+                for path in &self.snapshot.changed {
+                    check(cancel)?;
+                    if self.snapshot.files.contains_key(path) {
+                        builder.file(path);
+                        for n in self.in_file(path)? {
+                            let comment = n.detail.docstring.as_deref();
+                            builder.symbol(path, &n.kind, &n.name, comment);
+                        }
+                    }
+                }
+                self.own_words.get_or_init(|| builder.finish())
+            }
+        };
+        let changed: HashSet<&str> = self.snapshot.changed.iter().map(String::as_str).collect();
+        let total = self.files.len().max(1) as f64;
+        let average = ((base.length + own.length) / total).max(1.0);
+        let mut sums: HashMap<&str, (f64, usize)> = HashMap::new();
+        let mut words = Vec::new();
+        for stem in &stems {
+            let mut found: Vec<(&str, f64)> = Vec::new();
+            for (side, masked) in [(&*base, true), (own, false)] {
+                for p in side.postings.get(stem).into_iter().flatten() {
+                    let (path, length) = &side.files[p.file as usize];
+                    if masked && changed.contains(path.as_str()) {
+                        continue;
+                    }
+                    let norm = 1.0 - LENGTH + LENGTH * f64::from(*length) / average;
+                    let uses = f64::from(p.uses) / norm + f64::from(p.path);
+                    found.push((path, uses / (uses + SATURATION)));
+                }
+            }
+            let hits = found.len() as f64;
+            let rarity = (1.0 + (total - hits + 0.5).max(0.5) / (hits + 0.5)).ln();
+            for (path, uses) in found {
+                let sum = sums.entry(path).or_default();
+                sum.0 += rarity * uses;
+                sum.1 += 1;
+            }
+            words.push((stem.clone(), rarity));
+        }
+        let tests = rank::words_about_tests(query);
+        let mut files: Vec<(String, f64)> = sums
+            .into_iter()
+            .map(|(path, (mut score, count))| {
+                if count == 1 && stems.len() > 2 {
+                    score *= LONE;
+                }
+                if !tests && rank::is_test_file(path) {
+                    score *= TEST;
+                }
+                (path.to_owned(), score)
+            })
+            .collect();
+        files.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let best = files.first().map_or(1.0, |f| f.1);
+        files.iter_mut().for_each(|f| f.1 /= best);
+        Ok(Topic {
+            scores: files.iter().cloned().collect(),
+            words,
+            files,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_stem_per_word_family() {
+        for family in [
+            &["route", "routes", "router", "routing", "routed"][..],
+            &["cookie", "cookies"],
+            &["compile", "compiled", "compiler", "compiling"],
+            &["verify", "verified", "verifies"],
+            &["cache", "cached", "caches", "caching"],
+            &["publish", "published", "publisher"],
+            &["map", "mapped", "maps"][..2],
+        ] {
+            let first = stem(family[0]);
+            for word in family {
+                assert_eq!(stem(word), first, "{word}");
+            }
+        }
+        assert_ne!(stem("speed"), stem("spe"));
+        assert_eq!(stem("status"), "status");
+        assert_eq!(stem("class"), "class");
+    }
+
+    #[test]
+    fn splits_names_and_questions() {
+        let mut words = Vec::new();
+        split("getHTTPServer2_url größe x9 2fa", |w| {
+            words.push(w.to_owned())
+        });
+        assert_eq!(
+            words,
+            ["get", "http", "server2", "url", "größe", "x9", "fa"]
+        );
+        assert_eq!(
+            subject("How does the Router compile its routes?"),
+            ["rout", "compil"]
+        );
+        assert!(subject("how does it work").is_empty());
+    }
+
+    #[test]
+    fn path_words_and_rare_words_count() {
+        let mut b = Builder::default();
+        b.symbol("server/main.rs", "function", "serve", None);
+        b.symbol("cli/list.rs", "function", "server", Some("Lists servers."));
+        b.symbol("cli/list.rs", "import", "ignored", None);
+        let words = b.finish();
+        let hits = &words.postings["serv"];
+        assert_eq!(hits.len(), 2);
+        let main = hits
+            .iter()
+            .find(|p| words.files[p.file as usize].0 == "server/main.rs");
+        assert_eq!(main.map(|p| (p.uses, p.path)), Some((1.0, 2.0)));
+        assert!(!words.postings.contains_key("ignor"));
+    }
+}

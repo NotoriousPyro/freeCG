@@ -10,9 +10,11 @@ use super::{
     super::tools::{dynamic, Outcome},
     boundaries,
     graph::{callable, Graph, Link, Node, Nodes},
+    seeds::{precise, ON_TOPIC},
     text::tokens,
 };
 use freecg_contracts::Direction::{Incoming, Outgoing};
+use freecg_overlay::catalog::Topic;
 use std::collections::{HashMap, HashSet};
 
 const MAX_HOPS: usize = 7;
@@ -58,7 +60,7 @@ fn both(g: &Graph, id: &str) -> Outcome<Vec<(Node, Link)>> {
     Ok(near)
 }
 
-fn resolve(g: &Graph, tokens: Vec<String>) -> Outcome<Named> {
+fn resolve(g: &Graph, tokens: Vec<String>, topic: Option<&Topic>) -> Outcome<Named> {
     let lower: Vec<String> = tokens.iter().map(|t| t.to_lowercase()).collect();
     let segments = |name: &str| -> Vec<String> {
         (name.split("::").flat_map(|s| s.split('.')))
@@ -74,7 +76,15 @@ fn resolve(g: &Graph, tokens: Vec<String>) -> Outcome<Named> {
         unique: HashSet::new(),
     };
     for text in tokens {
-        let hits = g.definitions(&text)?;
+        // An English word can be the name of anything.
+        let hits = match topic {
+            Some(topic) if !precise(&text) => {
+                let mut hits = g.named(&text)?;
+                hits.retain(|n| topic.score(&n.file) >= ON_TOPIC);
+                hits.into()
+            }
+            _ => g.definitions(&text)?,
+        };
         let family: Vec<Node> = hits.iter().filter(|n| callable(&n.kind)).cloned().collect();
         let specific = family.len() <= 3;
         // A common name counts only where its container is named as well.
@@ -260,12 +270,12 @@ fn section(text: String) -> String {
     }
 }
 
-pub fn build(g: &Graph, query: &str) -> Outcome<Flow> {
+pub fn build(g: &Graph, query: &str, topic: Option<&Topic>) -> Outcome<Flow> {
     let tokens = tokens(query);
     if tokens.len() < 2 {
         return Ok(Flow::default());
     }
-    let named = resolve(g, tokens)?;
+    let named = resolve(g, tokens, topic)?;
     let ids = || (named.nodes.iter().chain(named.data.iter())).map(|n| n.id.clone());
     if named.nodes.len() < 2 {
         let lines = links(g, &named, &HashSet::new())?;

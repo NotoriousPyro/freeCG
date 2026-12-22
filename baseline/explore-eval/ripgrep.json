@@ -1,0 +1,127 @@
+{
+ "repository": "ripgrep",
+ "url": "https://github.com/BurntSushi/ripgrep",
+ "commit": "4649aa9700619f94cf9c66876e9549d83420e16c",
+ "languages": [
+  "rust"
+ ],
+ "split": "held-out",
+ "questions": [
+  {
+   "id": "ripgrep-01",
+   "style": "how",
+   "question": "how does ripgrep decide that a file is binary and stop searching it",
+   "expected": [
+    "crates/searcher/src/searcher/mod.rs",
+    "crates/searcher/src/line_buffer.rs",
+    "crates/core/search.rs"
+   ],
+   "also": [
+    "crates/searcher/src/searcher/glue.rs",
+    "crates/searcher/src/searcher/core.rs",
+    "crates/core/flags/hiargs.rs"
+   ]
+  },
+  {
+   "id": "ripgrep-02",
+   "style": "where",
+   "question": "where are the arguments from the config file read and merged with the command line",
+   "expected": [
+    "crates/core/flags/config.rs",
+    "crates/core/flags/parse.rs"
+   ]
+  },
+  {
+   "id": "ripgrep-03",
+   "style": "how",
+   "question": "how does the parallel directory walker share work between threads and know when to quit",
+   "expected": [
+    "crates/ignore/src/walk.rs"
+   ]
+  },
+  {
+   "id": "ripgrep-04",
+   "style": "bug",
+   "question": "a gitignore pattern with a trailing slash also ignores regular files, where is that matched",
+   "expected": [
+    "crates/ignore/src/gitignore.rs"
+   ],
+   "also": [
+    "crates/ignore/src/dir.rs",
+    "crates/globset/src/glob.rs"
+   ]
+  },
+  {
+   "id": "ripgrep-05",
+   "style": "why",
+   "question": "why is searching a pattern with a literal inside it faster, how are inner literals pulled out of a regex",
+   "expected": [
+    "crates/regex/src/literal.rs",
+    "crates/regex/src/matcher.rs"
+   ],
+   "also": [
+    "crates/regex/src/config.rs"
+   ]
+  },
+  {
+   "id": "ripgrep-06",
+   "style": "names",
+   "question": "SearchWorker should_decompress DecompressionReader DecompressionMatcher",
+   "expected": [
+    "crates/core/search.rs",
+    "crates/cli/src/decompress.rs"
+   ]
+  },
+  {
+   "id": "ripgrep-07",
+   "style": "how",
+   "question": "how are clickable file links printed in the terminal output",
+   "expected": [
+    "crates/printer/src/hyperlink.rs"
+   ],
+   "also": [
+    "crates/printer/src/path.rs",
+    "crates/printer/src/hyperlink_aliases.rs",
+    "crates/printer/src/standard.rs",
+    "crates/core/flags/hiargs.rs"
+   ]
+  },
+  {
+   "id": "ripgrep-08",
+   "style": "bug",
+   "question": "long lines are cut off with an omitted message, how does max columns preview work in the printer",
+   "expected": [
+    "crates/printer/src/standard.rs"
+   ],
+   "also": [
+    "crates/printer/src/util.rs",
+    "crates/core/flags/hiargs.rs"
+   ]
+  },
+  {
+   "id": "ripgrep-09",
+   "style": "mixed",
+   "question": "how does Replacer interpolate capture groups into the replacement text",
+   "expected": [
+    "crates/printer/src/util.rs",
+    "crates/matcher/src/interpolate.rs"
+   ],
+   "also": [
+    "crates/matcher/src/lib.rs",
+    "crates/printer/src/standard.rs"
+   ]
+  },
+  {
+   "id": "ripgrep-10",
+   "style": "why",
+   "question": "when does it use memory maps instead of reading the file into a buffer",
+   "expected": [
+    "crates/searcher/src/searcher/mmap.rs",
+    "crates/searcher/src/searcher/mod.rs"
+   ],
+   "also": [
+    "crates/core/flags/hiargs.rs"
+   ]
+  }
+ ]
+}

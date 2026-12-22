@@ -17,7 +17,7 @@ use super::{
 use freecg_contracts::Direction::{Incoming, Outgoing};
 use freecg_overlay::catalog::{
     rank::{is_test_file, stemmed_terms, stems, words_about_tests, Paths},
-    Filter, Infix,
+    Filter, Infix, Topic,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -25,6 +25,11 @@ const ENTRIES: usize = 8;
 const DEPTH: usize = 3;
 const MAX_NODES: usize = 200;
 const MIN_SCORE: f64 = 0.2;
+/// Files whose symbols join the entry points, and their least score.
+const TOPIC_FILES: usize = 6;
+const TOPIC_MIN: f64 = 0.4;
+/// Entry points in one file.
+const PER_FILE: usize = 3;
 
 const KINDS: [&str; 14] = [
     "function",
@@ -369,7 +374,7 @@ fn inside_names(g: &Graph, query: &str, symbols: &[String], hits: &mut Vec<Hit>)
     Ok(())
 }
 
-fn entries(g: &Graph, query: &str) -> Outcome<Vec<Node>> {
+fn entries(g: &Graph, query: &str, topic: Option<&Topic>) -> Outcome<Vec<Node>> {
     let symbols = symbols(query);
     let terms = stemmed_terms(query);
     let exact = by_name(g, &symbols)?;
@@ -397,12 +402,50 @@ fn entries(g: &Graph, query: &str) -> Outcome<Vec<Node>> {
     }
     rank(&mut hits);
     hits.truncate(ENTRIES * 3);
-    Ok(hits
-        .into_iter()
-        .filter(|(_, score)| *score >= MIN_SCORE)
-        .take(ENTRIES)
-        .map(|(n, _)| n)
-        .collect())
+    hits.retain(|(_, score)| *score >= MIN_SCORE);
+    match topic {
+        Some(topic) => on_topic(g, topic, &symbols, hits),
+        None => Ok(hits.into_iter().take(ENTRIES).map(|(n, _)| n).collect()),
+    }
+}
+
+/// Prefer hits in the files that the question is about, and add the best
+/// symbols of those files. A name that was typed as a symbol stays first.
+fn on_topic(g: &Graph, topic: &Topic, symbols: &[String], hits: Vec<Hit>) -> Outcome<Vec<Node>> {
+    let typed: HashSet<&str> = (symbols.iter().map(String::as_str))
+        .filter(|s| distinctive(s))
+        .collect();
+    let mut pool: Vec<Node> = hits.into_iter().map(|(n, _)| n).collect();
+    let mut seen: HashSet<String> = pool.iter().map(|n| n.id.clone()).collect();
+    let near = |score: f64| score >= TOPIC_MIN;
+    for (file, _) in (topic.files.iter().take(TOPIC_FILES)).filter(|f| near(f.1)) {
+        g.check()?;
+        for n in g.catalog.in_file(file)? {
+            if KINDS.contains(&n.kind.as_str()) && seen.insert(n.id.clone()) {
+                pool.push(g.adopt(n));
+            }
+        }
+    }
+    let covers: Vec<f64> = pool.iter().map(|n| topic.covers(n)).collect();
+    let most = covers.iter().copied().fold(1e-9, f64::max);
+    let mut hits: Vec<Hit> = (pool.into_iter().zip(covers))
+        .map(|(n, covers)| {
+            let size = f64::from(n.detail.end_line.saturating_sub(n.line) + 1);
+            let named = f64::from(u8::from(typed.contains(n.name.as_str()))) * 3.0;
+            // A longer body shows more of the answer.
+            let body = size.ln().min(4.0) * 0.05;
+            let score = named + topic.score(&n.file) + covers / most + body;
+            (n, score)
+        })
+        .collect();
+    rank(&mut hits);
+    let mut files: HashMap<String, usize> = HashMap::new();
+    hits.retain(|(n, _)| {
+        let count = files.entry(n.file.clone()).or_default();
+        *count += 1;
+        *count <= PER_FILE
+    });
+    Ok(hits.into_iter().take(ENTRIES).map(|(n, _)| n).collect())
 }
 
 fn hierarchical(kind: &str) -> bool {
@@ -499,12 +542,12 @@ fn key(e: &Link) -> Key {
     (e.source.clone(), e.target.clone(), e.kind.clone())
 }
 
-pub fn relevant(g: &Graph, query: &str) -> Outcome<Subgraph> {
+pub fn relevant(g: &Graph, query: &str, topic: Option<&Topic>) -> Outcome<Subgraph> {
     let mut out = Subgraph::default();
     if query.trim_matches(space).is_empty() {
         return Ok(out);
     }
-    let entries = entries(g, query)?;
+    let entries = entries(g, query, topic)?;
     let mut nodes: Nodes = entries.iter().collect();
     let mut edges: Vec<Link> = Vec::new();
     let mut known: HashSet<Key> = HashSet::new();

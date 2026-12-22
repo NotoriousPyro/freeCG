@@ -1,0 +1,227 @@
+{
+ "repository": "freecg",
+ "url": "https://github.com/NotoriousPyro/freeCG",
+ "commit": "87aff428d7e2cf4345045e99def6e34cb5e008d1",
+ "languages": [
+  "rust",
+  "typescript",
+  "python"
+ ],
+ "split": "tuning",
+ "questions": [
+  {
+   "id": "freecg-01",
+   "style": "how",
+   "question": "how does the team server list repositories and answer search, node, edge and source requests for a generation, and how are generations published and stored",
+   "expected": [
+    "rust/server/src/main.rs",
+    "rust/postgres/src/lib.rs",
+    "rust/postgres/src/import.rs"
+   ],
+   "also": [
+    "rust/server/src/policy/mod.rs",
+    "rust/server/src/network.rs",
+    "rust/server/src/transfer.rs",
+    "rust/postgres/src/import/incremental.rs",
+    "rust/postgres/src/plan.rs",
+    "rust/server/src/bin/ingest.rs"
+   ]
+  },
+  {
+   "id": "freecg-02",
+   "style": "mixed",
+   "question": "freecg-server Request handling network policy publish",
+   "expected": [
+    "rust/server/src/main.rs",
+    "rust/server/src/network.rs",
+    "rust/server/src/policy/mod.rs"
+   ],
+   "also": [
+    "rust/server/src/publish/mod.rs",
+    "rust/server/src/transfer.rs"
+   ]
+  },
+  {
+   "id": "freecg-03",
+   "style": "how",
+   "question": "how does explore rank files",
+   "expected": [
+    "rust/cli/src/mcp/explore/rank.rs"
+   ],
+   "also": [
+    "rust/cli/src/mcp/explore/mod.rs",
+    "rust/cli/src/mcp/explore/context.rs",
+    "rust/cli/src/mcp/explore/seeds.rs"
+   ]
+  },
+  {
+   "id": "freecg-04",
+   "style": "what",
+   "question": "what happens when a file changes while an agent is asking",
+   "expected": [
+    "rust/cli/src/workspace.rs",
+    "rust/cli/src/watch.rs"
+   ],
+   "also": [
+    "rust/cli/src/mcp/mod.rs",
+    "rust/overlay/src/checkout.rs"
+   ]
+  },
+  {
+   "id": "freecg-05",
+   "style": "how",
+   "question": "how does the dashboard open a branch or commit that is not checked out",
+   "expected": [
+    "rust/cli/src/dashboard/views.rs"
+   ],
+   "also": [
+    "rust/cli/src/dashboard/mod.rs",
+    "rust/worktrees/src/refs.rs",
+    "rust/overlay/src/checkout/bootstrap.rs",
+    "rust/overlay/src/checkout.rs"
+   ]
+  },
+  {
+   "id": "freecg-06",
+   "style": "where",
+   "question": "where does the postgres reader limit how many edges it returns",
+   "expected": [
+    "rust/postgres/src/lib.rs"
+   ],
+   "also": [
+    "rust/postgres/src/queries.rs"
+   ]
+  },
+  {
+   "id": "freecg-07",
+   "style": "how",
+   "question": "how do offline clients download a generation in chunks and verify it",
+   "expected": [
+    "rust/sync/src/client.rs"
+   ],
+   "also": [
+    "rust/sync/src/apply/mod.rs",
+    "rust/sync/src/export/mod.rs",
+    "rust/server/src/transfer.rs"
+   ]
+  },
+  {
+   "id": "freecg-08",
+   "style": "why",
+   "question": "which files are left out of the index by default and how do project settings change that",
+   "expected": [
+    "rust/worktrees/src/inventory/scope.rs",
+    "rust/worktrees/src/inventory/project.rs"
+   ],
+   "also": [
+    "rust/worktrees/src/inventory/mod.rs",
+    "src/extraction/index.ts",
+    "src/project-config.ts"
+   ]
+  },
+  {
+   "id": "freecg-09",
+   "style": "names",
+   "question": "Csr encode decode checksum Layer prepare",
+   "expected": [
+    "rust/csr/src/lib.rs",
+    "rust/csr/src/layer.rs"
+   ]
+  },
+  {
+   "id": "freecg-10",
+   "style": "how",
+   "question": "how do uncommitted edits in a worktree get layered on top of the shared baseline graph",
+   "expected": [
+    "rust/overlay/src/lib.rs",
+    "rust/overlay/src/checkout.rs"
+   ],
+   "also": [
+    "rust/cli/src/workspace.rs",
+    "rust/overlay/src/projection/mod.rs"
+   ]
+  },
+  {
+   "id": "freecg-11",
+   "style": "bug",
+   "question": "two processes index the same commit at once, who wins and can a half written baseline be used",
+   "expected": [
+    "rust/worktrees/src/cache/mod.rs"
+   ],
+   "also": [
+    "rust/overlay/src/checkout/bootstrap.rs"
+   ]
+  },
+  {
+   "id": "freecg-12",
+   "style": "how",
+   "question": "how are python imports and attribute calls resolved to definitions",
+   "expected": [
+    "rust/extraction/src/resolve/python/mod.rs"
+   ],
+   "also": [
+    "rust/extraction/src/resolve/python/facts.rs",
+    "rust/extraction/src/resolve/python/external.rs"
+   ]
+  },
+  {
+   "id": "freecg-13",
+   "style": "names",
+   "question": "eventEmitterEdges cFnPointerDispatchEdges substituteMacro c-fnptr-synthesizer.ts callback-synthesizer.ts",
+   "expected": [
+    "src/resolution/c-fnptr-synthesizer.ts",
+    "src/resolution/callback-synthesizer.ts"
+   ],
+   "also": [
+    "rust/extraction/src/resolve/synth/cfnptr.rs",
+    "rust/extraction/src/resolve/synth/mod.rs"
+   ]
+  },
+  {
+   "id": "freecg-14",
+   "style": "mixed",
+   "question": "watcher.ts debounce pending files, when does the FileWatcher trigger a sync",
+   "expected": [
+    "src/sync/watcher.ts"
+   ],
+   "also": [
+    "src/sync/watch-policy.ts",
+    "src/index.ts",
+    "src/sync/index.ts"
+   ]
+  },
+  {
+   "id": "freecg-15",
+   "style": "how",
+   "question": "how does the mcp daemon get shared between several editor sessions",
+   "expected": [
+    "src/mcp/daemon.ts",
+    "src/mcp/proxy.ts"
+   ],
+   "also": [
+    "src/mcp/index.ts",
+    "src/mcp/daemon-manager.ts",
+    "src/mcp/daemon-registry.ts",
+    "src/mcp/daemon-paths.ts",
+    "src/mcp/session.ts"
+   ]
+  },
+  {
+   "id": "freecg-16",
+   "style": "how",
+   "question": "how are django and rails routes linked to the functions that handle them",
+   "expected": [
+    "rust/extraction/src/server/python.rs",
+    "rust/extraction/src/server/ruby.rs"
+   ],
+   "also": [
+    "rust/extraction/src/server/mod.rs",
+    "rust/extraction/src/resolve/server/mod.rs",
+    "rust/extraction/src/resolve/server/python.rs",
+    "rust/extraction/src/resolve/server/ruby.rs",
+    "src/resolution/frameworks/python.ts",
+    "src/resolution/frameworks/ruby.ts"
+   ]
+  }
+ ]
+}

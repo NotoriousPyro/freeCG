@@ -1,0 +1,7516 @@
+{
+ "summary": {
+  "tuning": {
+   "old": {
+    "questions": 47,
+    "recall": 0.589,
+    "first": 0.426,
+    "first_related": 0.553,
+    "share": 0.279,
+    "share_related": 0.373,
+    "size": 18018,
+    "p50": 31.4,
+    "p95": 100.3
+   },
+   "new": {
+    "questions": 47,
+    "recall": 0.759,
+    "first": 0.681,
+    "first_related": 0.787,
+    "share": 0.421,
+    "share_related": 0.522,
+    "size": 16050,
+    "p50": 20.7,
+    "p95": 69.6
+   },
+   "reference": {
+    "questions": 47,
+    "recall": 0.589,
+    "first": 0.447,
+    "first_related": 0.553,
+    "share": 0.267,
+    "share_related": 0.377,
+    "size": 18230,
+    "p50": 106.8,
+    "p95": 365.5
+   }
+  },
+  "held-out": {
+   "old": {
+    "questions": 51,
+    "recall": 0.611,
+    "first": 0.451,
+    "first_related": 0.529,
+    "share": 0.257,
+    "share_related": 0.375,
+    "size": 17564,
+    "p50": 27.4,
+    "p95": 77.7
+   },
+   "new": {
+    "questions": 51,
+    "recall": 0.859,
+    "first": 0.765,
+    "first_related": 0.863,
+    "share": 0.482,
+    "share_related": 0.572,
+    "size": 12724,
+    "p50": 18.6,
+    "p95": 48.3
+   },
+   "reference": {
+    "questions": 51,
+    "recall": 0.601,
+    "first": 0.471,
+    "first_related": 0.549,
+    "share": 0.266,
+    "share_related": 0.38,
+    "size": 17155,
+    "p50": 64.8,
+    "p95": 240.5
+   }
+  },
+  "bbolt": {
+   "old": {
+    "questions": 10,
+    "recall": 0.75,
+    "first": 0.5,
+    "first_related": 0.6,
+    "share": 0.264,
+    "share_related": 0.369,
+    "size": 14601,
+    "p50": 11.9,
+    "p95": 17.4
+   },
+   "new": {
+    "questions": 10,
+    "recall": 0.95,
+    "first": 0.9,
+    "first_related": 0.9,
+    "share": 0.484,
+    "share_related": 0.559,
+    "size": 13316,
+    "p50": 11.2,
+    "p95": 12.3
+   },
+   "reference": {
+    "questions": 10,
+    "recall": 0.8,
+    "first": 0.6,
+    "first_related": 0.6,
+    "share": 0.237,
+    "share_related": 0.335,
+    "size": 15543,
+    "p50": 40.0,
+    "p95": 63.7
+   }
+  },
+  "caddy": {
+   "old": {
+    "questions": 11,
+    "recall": 0.773,
+    "first": 0.455,
+    "first_related": 0.545,
+    "share": 0.25,
+    "share_related": 0.408,
+    "size": 19610,
+    "p50": 31.0,
+    "p95": 45.2
+   },
+   "new": {
+    "questions": 11,
+    "recall": 0.773,
+    "first": 0.727,
+    "first_related": 0.818,
+    "share": 0.383,
+    "share_related": 0.495,
+    "size": 14093,
+    "p50": 20.1,
+    "p95": 31.2
+   },
+   "reference": {
+    "questions": 11,
+    "recall": 0.773,
+    "first": 0.545,
+    "first_related": 0.636,
+    "share": 0.233,
+    "share_related": 0.378,
+    "size": 17826,
+    "p50": 80.7,
+    "p95": 117.3
+   }
+  },
+  "flask": {
+   "old": {
+    "questions": 10,
+    "recall": 0.65,
+    "first": 0.5,
+    "first_related": 0.6,
+    "share": 0.447,
+    "share_related": 0.54,
+    "size": 17515,
+    "p50": 27.9,
+    "p95": 45.5
+   },
+   "new": {
+    "questions": 10,
+    "recall": 0.85,
+    "first": 0.8,
+    "first_related": 0.9,
+    "share": 0.579,
+    "share_related": 0.688,
+    "size": 10167,
+    "p50": 18.5,
+    "p95": 23.5
+   },
+   "reference": {
+    "questions": 10,
+    "recall": 0.65,
+    "first": 0.5,
+    "first_related": 0.6,
+    "share": 0.463,
+    "share_related": 0.556,
+    "size": 17034,
+    "p50": 102.9,
+    "p95": 227.9
+   }
+  },
+  "freecg": {
+   "old": {
+    "questions": 16,
+    "recall": 0.49,
+    "first": 0.375,
+    "first_related": 0.438,
+    "share": 0.254,
+    "share_related": 0.352,
+    "size": 20381,
+    "p50": 74.3,
+    "p95": 161.2
+   },
+   "new": {
+    "questions": 16,
+    "recall": 0.604,
+    "first": 0.562,
+    "first_related": 0.625,
+    "share": 0.353,
+    "share_related": 0.463,
+    "size": 21935,
+    "p50": 44.9,
+    "p95": 101.9
+   },
+   "reference": {
+    "questions": 16,
+    "recall": 0.458,
+    "first": 0.375,
+    "first_related": 0.438,
+    "share": 0.231,
+    "share_related": 0.369,
+    "size": 21249,
+    "p50": 289.5,
+    "p95": 527.0
+   }
+  },
+  "gson": {
+   "old": {
+    "questions": 10,
+    "recall": 0.25,
+    "first": 0.2,
+    "first_related": 0.2,
+    "share": 0.109,
+    "share_related": 0.125,
+    "size": 18704,
+    "p50": 59.8,
+    "p95": 97.1
+   },
+   "new": {
+    "questions": 10,
+    "recall": 0.95,
+    "first": 0.6,
+    "first_related": 0.7,
+    "share": 0.386,
+    "share_related": 0.447,
+    "size": 14025,
+    "p50": 44.7,
+    "p95": 80.3
+   },
+   "reference": {
+    "questions": 10,
+    "recall": 0.25,
+    "first": 0.2,
+    "first_related": 0.2,
+    "share": 0.097,
+    "share_related": 0.112,
+    "size": 18670,
+    "p50": 202.6,
+    "p95": 292.3
+   }
+  },
+  "hono": {
+   "old": {
+    "questions": 11,
+    "recall": 0.53,
+    "first": 0.364,
+    "first_related": 0.636,
+    "share": 0.175,
+    "share_related": 0.257,
+    "size": 18144,
+    "p50": 23.3,
+    "p95": 52.9
+   },
+   "new": {
+    "questions": 11,
+    "recall": 0.727,
+    "first": 0.545,
+    "first_related": 0.818,
+    "share": 0.318,
+    "share_related": 0.422,
+    "size": 15324,
+    "p50": 17.2,
+    "p95": 28.0
+   },
+   "reference": {
+    "questions": 11,
+    "recall": 0.53,
+    "first": 0.364,
+    "first_related": 0.636,
+    "share": 0.168,
+    "share_related": 0.263,
+    "size": 17368,
+    "p50": 90.0,
+    "p95": 171.6
+   }
+  },
+  "httpx": {
+   "old": {
+    "questions": 10,
+    "recall": 0.65,
+    "first": 0.7,
+    "first_related": 0.7,
+    "share": 0.448,
+    "share_related": 0.608,
+    "size": 17498,
+    "p50": 19.8,
+    "p95": 29.1
+   },
+   "new": {
+    "questions": 10,
+    "recall": 0.9,
+    "first": 0.9,
+    "first_related": 0.9,
+    "share": 0.711,
+    "share_related": 0.75,
+    "size": 10560,
+    "p50": 13.9,
+    "p95": 25.2
+   },
+   "reference": {
+    "questions": 10,
+    "recall": 0.65,
+    "first": 0.7,
+    "first_related": 0.7,
+    "share": 0.5,
+    "share_related": 0.595,
+    "size": 17008,
+    "p50": 50.7,
+    "p95": 87.1
+   }
+  },
+  "ripgrep": {
+   "old": {
+    "questions": 10,
+    "recall": 0.617,
+    "first": 0.6,
+    "first_related": 0.7,
+    "share": 0.238,
+    "share_related": 0.372,
+    "size": 13101,
+    "p50": 33.4,
+    "p95": 48.5
+   },
+   "new": {
+    "questions": 10,
+    "recall": 0.783,
+    "first": 0.8,
+    "first_related": 0.9,
+    "share": 0.484,
+    "share_related": 0.578,
+    "size": 13020,
+    "p50": 22.3,
+    "p95": 33.9
+   },
+   "reference": {
+    "questions": 10,
+    "recall": 0.617,
+    "first": 0.6,
+    "first_related": 0.7,
+    "share": 0.238,
+    "share_related": 0.385,
+    "size": 13000,
+    "p50": 64.5,
+    "p95": 92.9
+   }
+  },
+  "sidekiq": {
+   "old": {
+    "questions": 10,
+    "recall": 0.75,
+    "first": 0.3,
+    "first_related": 0.5,
+    "share": 0.243,
+    "share_related": 0.357,
+    "size": 18702,
+    "p50": 18.3,
+    "p95": 35.9
+   },
+   "new": {
+    "questions": 10,
+    "recall": 0.9,
+    "first": 0.8,
+    "first_related": 1.0,
+    "share": 0.455,
+    "share_related": 0.6,
+    "size": 11788,
+    "p50": 12.6,
+    "p95": 18.0
+   },
+   "reference": {
+    "questions": 10,
+    "recall": 0.7,
+    "first": 0.3,
+    "first_related": 0.5,
+    "share": 0.266,
+    "share_related": 0.432,
+    "size": 19206,
+    "p50": 50.8,
+    "p95": 79.0
+   }
+  },
+  "how": {
+   "old": {
+    "questions": 42,
+    "recall": 0.607,
+    "first": 0.381,
+    "first_related": 0.5,
+    "share": 0.296,
+    "share_related": 0.374,
+    "size": 18152,
+    "p50": 29.2,
+    "p95": 98.7
+   },
+   "new": {
+    "questions": 42,
+    "recall": 0.778,
+    "first": 0.667,
+    "first_related": 0.786,
+    "share": 0.443,
+    "share_related": 0.549,
+    "size": 14361,
+    "p50": 18.3,
+    "p95": 68.6
+   },
+   "reference": {
+    "questions": 42,
+    "recall": 0.583,
+    "first": 0.405,
+    "first_related": 0.5,
+    "share": 0.281,
+    "share_related": 0.391,
+    "size": 17967,
+    "p50": 81.8,
+    "p95": 365.5
+   }
+  },
+  "why": {
+   "old": {
+    "questions": 11,
+    "recall": 0.545,
+    "first": 0.364,
+    "first_related": 0.455,
+    "share": 0.15,
+    "share_related": 0.294,
+    "size": 16857,
+    "p50": 28.2,
+    "p95": 99.5
+   },
+   "new": {
+    "questions": 11,
+    "recall": 0.727,
+    "first": 0.727,
+    "first_related": 0.727,
+    "share": 0.39,
+    "share_related": 0.496,
+    "size": 13128,
+    "p50": 18.4,
+    "p95": 59.5
+   },
+   "reference": {
+    "questions": 11,
+    "recall": 0.591,
+    "first": 0.364,
+    "first_related": 0.455,
+    "share": 0.154,
+    "share_related": 0.309,
+    "size": 18760,
+    "p50": 87.1,
+    "p95": 323.5
+   }
+  },
+  "bug": {
+   "old": {
+    "questions": 12,
+    "recall": 0.417,
+    "first": 0.25,
+    "first_related": 0.333,
+    "share": 0.123,
+    "share_related": 0.23,
+    "size": 17120,
+    "p50": 40.5,
+    "p95": 83.7
+   },
+   "new": {
+    "questions": 12,
+    "recall": 0.833,
+    "first": 0.75,
+    "first_related": 0.833,
+    "share": 0.429,
+    "share_related": 0.499,
+    "size": 14793,
+    "p50": 26.6,
+    "p95": 80.3
+   },
+   "reference": {
+    "questions": 12,
+    "recall": 0.417,
+    "first": 0.25,
+    "first_related": 0.333,
+    "share": 0.118,
+    "share_related": 0.179,
+    "size": 17768,
+    "p50": 108.0,
+    "p95": 292.3
+   }
+  },
+  "where": {
+   "old": {
+    "questions": 10,
+    "recall": 0.45,
+    "first": 0.2,
+    "first_related": 0.3,
+    "share": 0.067,
+    "share_related": 0.204,
+    "size": 19362,
+    "p50": 33.3,
+    "p95": 97.1
+   },
+   "new": {
+    "questions": 10,
+    "recall": 0.85,
+    "first": 0.7,
+    "first_related": 0.9,
+    "share": 0.431,
+    "share_related": 0.557,
+    "size": 14093,
+    "p50": 18.8,
+    "p95": 48.3
+   },
+   "reference": {
+    "questions": 10,
+    "recall": 0.45,
+    "first": 0.3,
+    "first_related": 0.4,
+    "share": 0.077,
+    "share_related": 0.188,
+    "size": 18155,
+    "p50": 83.5,
+    "p95": 285.2
+   }
+  },
+  "names": {
+   "old": {
+    "questions": 10,
+    "recall": 0.9,
+    "first": 1.0,
+    "first_related": 1.0,
+    "share": 0.594,
+    "share_related": 0.594,
+    "size": 15920,
+    "p50": 16.5,
+    "p95": 42.0
+   },
+   "new": {
+    "questions": 10,
+    "recall": 0.95,
+    "first": 1.0,
+    "first_related": 1.0,
+    "share": 0.648,
+    "share_related": 0.648,
+    "size": 14780,
+    "p50": 16.8,
+    "p95": 53.8
+   },
+   "reference": {
+    "questions": 10,
+    "recall": 0.9,
+    "first": 1.0,
+    "first_related": 1.0,
+    "share": 0.634,
+    "share_related": 0.634,
+    "size": 15326,
+    "p50": 47.9,
+    "p95": 293.8
+   }
+  },
+  "mixed": {
+   "old": {
+    "questions": 10,
+    "recall": 0.733,
+    "first": 0.7,
+    "first_related": 0.8,
+    "share": 0.347,
+    "share_related": 0.581,
+    "size": 17256,
+    "p50": 29.2,
+    "p95": 100.3
+   },
+   "new": {
+    "questions": 10,
+    "recall": 0.933,
+    "first": 0.8,
+    "first_related": 0.9,
+    "share": 0.487,
+    "share_related": 0.6,
+    "size": 13957,
+    "p50": 21.6,
+    "p95": 74.3
+   },
+   "reference": {
+    "questions": 10,
+    "recall": 0.733,
+    "first": 0.7,
+    "first_related": 0.8,
+    "share": 0.334,
+    "share_related": 0.571,
+    "size": 17367,
+    "p50": 74.7,
+    "p95": 305.8
+   }
+  },
+  "what": {
+   "old": {
+    "questions": 3,
+    "recall": 0.5,
+    "first": 0.333,
+    "first_related": 0.667,
+    "share": 0.192,
+    "share_related": 0.381,
+    "size": 21318,
+    "p50": 31.4,
+    "p95": 52.0
+   },
+   "new": {
+    "questions": 3,
+    "recall": 0.5,
+    "first": 0.333,
+    "first_related": 0.667,
+    "share": 0.212,
+    "share_related": 0.387,
+    "size": 16634,
+    "p50": 21.2,
+    "p95": 39.5
+   },
+   "reference": {
+    "questions": 3,
+    "recall": 0.5,
+    "first": 0.333,
+    "first_related": 0.667,
+    "share": 0.256,
+    "share_related": 0.408,
+    "size": 16358,
+    "p50": 99.1,
+    "p95": 221.9
+   }
+  }
+ },
+ "rows": [
+  {
+   "server": "old",
+   "id": "bbolt-01",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.3496619618076148,
+   "share_related": 0.3496619618076148,
+   "size": 16862,
+   "shown": [
+    "tx.go",
+    "internal/common/meta.go",
+    "internal/freelist/shared.go"
+   ],
+   "missed": [],
+   "times": [
+    12.87
+   ]
+  },
+  {
+   "server": "new",
+   "id": "bbolt-01",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5897106109324759,
+   "share_related": 0.7269292604501608,
+   "size": 12440,
+   "shown": [
+    "tx.go",
+    "tx_check.go",
+    "db.go"
+   ],
+   "missed": [],
+   "times": [
+    11.35
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "bbolt-01",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.238236884802596,
+   "share_related": 0.238236884802596,
+   "size": 18490,
+   "shown": [
+    "tx.go",
+    "internal/common/meta.go",
+    "internal/freelist/shared.go",
+    "internal/freelist/freelist.go"
+   ],
+   "missed": [],
+   "times": [
+    43.71
+   ]
+  },
+  {
+   "server": "new",
+   "id": "bbolt-02",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "why",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.24018034018717124,
+   "share_related": 0.3674431313614318,
+   "size": 14639,
+   "shown": [
+    "compact.go",
+    "cmd/bbolt/main.go",
+    "internal/btesting/btesting.go",
+    "bucket.go"
+   ],
+   "missed": [],
+   "times": [
+    11.32
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "bbolt-02",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "why",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 19697,
+   "shown": [
+    "bucket.go",
+    "node.go"
+   ],
+   "missed": [
+    "compact.go"
+   ],
+   "times": [
+    47.51
+   ]
+  },
+  {
+   "server": "old",
+   "id": "bbolt-02",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "why",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 19666,
+   "shown": [
+    "bucket.go",
+    "node.go"
+   ],
+   "missed": [
+    "compact.go"
+   ],
+   "times": [
+    17.39
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "bbolt-03",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.253812716422309,
+   "share_related": 0.6084137626169601,
+   "size": 13573,
+   "shown": [
+    "internal/freelist/shared.go",
+    "internal/freelist/freelist.go",
+    "internal/common/page.go",
+    "db.go"
+   ],
+   "missed": [],
+   "times": [
+    51.38
+   ]
+  },
+  {
+   "server": "old",
+   "id": "bbolt-03",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.34553941226743806,
+   "share_related": 0.6524225889159161,
+   "size": 15211,
+   "shown": [
+    "internal/freelist/freelist.go",
+    "internal/freelist/shared.go",
+    "internal/common/page.go",
+    "db.go"
+   ],
+   "missed": [],
+   "times": [
+    11.22
+   ]
+  },
+  {
+   "server": "new",
+   "id": "bbolt-03",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.42316922405643226,
+   "share_related": 0.7720165806123191,
+   "size": 13751,
+   "shown": [
+    "internal/freelist/shared.go",
+    "db.go",
+    "internal/freelist/freelist.go",
+    "internal/guts_cli/guts_cli.go"
+   ],
+   "missed": [],
+   "times": [
+    10.99
+   ]
+  },
+  {
+   "server": "old",
+   "id": "bbolt-04",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "bug",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.48454388984509467,
+   "share_related": 0.48454388984509467,
+   "size": 14525,
+   "shown": [
+    "db.go",
+    "internal/btesting/btesting.go"
+   ],
+   "missed": [
+    "bolt_unix.go"
+   ],
+   "times": [
+    14.94
+   ]
+  },
+  {
+   "server": "new",
+   "id": "bbolt-04",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "bug",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.5142259414225941,
+   "share_related": 0.5142259414225941,
+   "size": 14340,
+   "shown": [
+    "db.go",
+    "internal/btesting/btesting.go",
+    "compact.go"
+   ],
+   "missed": [
+    "bolt_unix.go"
+   ],
+   "times": [
+    12.29
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "bbolt-04",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "bug",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.4091653952647341,
+   "share_related": 0.4091653952647341,
+   "size": 17697,
+   "shown": [
+    "db.go",
+    "internal/btesting/btesting.go",
+    "tx.go"
+   ],
+   "missed": [
+    "bolt_unix.go"
+   ],
+   "times": [
+    63.67
+   ]
+  },
+  {
+   "server": "new",
+   "id": "bbolt-05",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "where",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6214576581068728,
+   "share_related": 0.6214576581068728,
+   "size": 12033,
+   "shown": [
+    "node.go",
+    "bucket.go",
+    "tx.go"
+   ],
+   "missed": [],
+   "times": [
+    10.2
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "bbolt-05",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "where",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.1747784498522999,
+   "share_related": 0.1747784498522999,
+   "size": 14218,
+   "shown": [
+    "node.go",
+    "internal/common/page.go",
+    "cmd/bbolt/page_command.go",
+    "internal/guts_cli/guts_cli.go"
+   ],
+   "missed": [],
+   "times": [
+    34.36
+   ]
+  },
+  {
+   "server": "old",
+   "id": "bbolt-05",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "where",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.17490576978834443,
+   "share_related": 0.17490576978834443,
+   "size": 13796,
+   "shown": [
+    "node.go",
+    "internal/common/page.go",
+    "cmd/bbolt/page_command.go",
+    "internal/guts_cli/guts_cli.go"
+   ],
+   "missed": [],
+   "times": [
+    11.34
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "bbolt-06",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.11431037984968515,
+   "share_related": 0.11431037984968515,
+   "size": 19692,
+   "shown": [
+    "cursor.go",
+    "node.go"
+   ],
+   "missed": [],
+   "times": [
+    34.22
+   ]
+  },
+  {
+   "server": "old",
+   "id": "bbolt-06",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.1127304562776805,
+   "share_related": 0.1127304562776805,
+   "size": 19418,
+   "shown": [
+    "cursor.go",
+    "node.go"
+   ],
+   "missed": [],
+   "times": [
+    9.93
+   ]
+  },
+  {
+   "server": "new",
+   "id": "bbolt-06",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.1127304562776805,
+   "share_related": 0.1127304562776805,
+   "size": 19418,
+   "shown": [
+    "cursor.go",
+    "node.go"
+   ],
+   "missed": [],
+   "times": [
+    9.79
+   ]
+  },
+  {
+   "server": "old",
+   "id": "bbolt-07",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.5927159432746025,
+   "share_related": 0.5927159432746025,
+   "size": 9308,
+   "shown": [
+    "cmd/bbolt/main.go",
+    "cmd/bbolt/page_command.go",
+    "cmd/bbolt/command_check.go",
+    "tx_check.go"
+   ],
+   "missed": [],
+   "times": [
+    15.19
+   ]
+  },
+  {
+   "server": "new",
+   "id": "bbolt-07",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.29180353511653373,
+   "share_related": 0.29180353511653373,
+   "size": 12786,
+   "shown": [
+    "cmd/bbolt/main.go",
+    "tx_check.go",
+    "cmd/bbolt/command_check.go"
+   ],
+   "missed": [],
+   "times": [
+    11.49
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "bbolt-07",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.6007588532883642,
+   "share_related": 0.6007588532883642,
+   "size": 9488,
+   "shown": [
+    "cmd/bbolt/main.go",
+    "cmd/bbolt/page_command.go",
+    "cmd/bbolt/command_check.go",
+    "tx_check.go"
+   ],
+   "missed": [],
+   "times": [
+    37.96
+   ]
+  },
+  {
+   "server": "new",
+   "id": "bbolt-08",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6991115024413672,
+   "share_related": 0.8362282878411911,
+   "size": 12493,
+   "shown": [
+    "cmd/bbolt/command_surgery.go",
+    "cmd/bbolt/command_surgery_meta.go",
+    "internal/surgeon/surgeon.go"
+   ],
+   "missed": [],
+   "times": [
+    9.64
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "bbolt-08",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.15151330613239145,
+   "share_related": 0.6507520857438646,
+   "size": 16421,
+   "shown": [
+    "db.go",
+    "cmd/bbolt/command_surgery_meta.go",
+    "cmd/bbolt/command_surgery.go"
+   ],
+   "missed": [
+    "internal/surgeon/surgeon.go"
+   ],
+   "times": [
+    39.09
+   ]
+  },
+  {
+   "server": "old",
+   "id": "bbolt-08",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.5964253529588465,
+   "size": 13316,
+   "shown": [
+    "db.go",
+    "cmd/bbolt/command_surgery_meta.go"
+   ],
+   "missed": [
+    "cmd/bbolt/command_surgery.go",
+    "internal/surgeon/surgeon.go"
+   ],
+   "times": [
+    11.72
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "bbolt-09",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.21042183622828783,
+   "share_related": 0.3335814722911497,
+   "size": 12090,
+   "shown": [
+    "bucket.go",
+    "internal/common/bucket.go",
+    "internal/common/page.go",
+    "tx.go"
+   ],
+   "missed": [],
+   "times": [
+    40.97
+   ]
+  },
+  {
+   "server": "old",
+   "id": "bbolt-09",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.3683033543996111,
+   "share_related": 0.5078269324258629,
+   "size": 10285,
+   "shown": [
+    "bucket.go",
+    "internal/common/bucket.go",
+    "internal/common/page.go"
+   ],
+   "missed": [],
+   "times": [
+    12.03
+   ]
+  },
+  {
+   "server": "new",
+   "id": "bbolt-09",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6787235971353458,
+   "share_related": 0.6787235971353458,
+   "size": 11031,
+   "shown": [
+    "bucket.go",
+    "cmd/bbolt/main.go"
+   ],
+   "missed": [],
+   "times": [
+    11.4
+   ]
+  },
+  {
+   "server": "old",
+   "id": "bbolt-10",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "why",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.21469465648854963,
+   "share_related": 0.21469465648854963,
+   "size": 13624,
+   "shown": [
+    "internal/freelist/shared.go",
+    "db.go"
+   ],
+   "missed": [],
+   "times": [
+    8.37
+   ]
+  },
+  {
+   "server": "new",
+   "id": "bbolt-10",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "why",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6695983582527119,
+   "share_related": 0.6695983582527119,
+   "size": 10233,
+   "shown": [
+    "db.go",
+    "internal/freelist/shared.go"
+   ],
+   "missed": [],
+   "times": [
+    10.67
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "bbolt-10",
+   "repository": "bbolt",
+   "split": "tuning",
+   "style": "why",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.2150575856675672,
+   "share_related": 0.2150575856675672,
+   "size": 14066,
+   "shown": [
+    "internal/freelist/shared.go",
+    "db.go"
+   ],
+   "missed": [],
+   "times": [
+    27.55
+   ]
+  },
+  {
+   "server": "old",
+   "id": "caddy-01",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.9291209231508935,
+   "share_related": 0.9291209231508935,
+   "size": 24958,
+   "shown": [
+    "modules/caddyhttp/reverseproxy/reverseproxy.go"
+   ],
+   "missed": [
+    "modules/caddyhttp/reverseproxy/selectionpolicies.go"
+   ],
+   "times": [
+    27.41
+   ]
+  },
+  {
+   "server": "new",
+   "id": "caddy-01",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.39804469273743015,
+   "share_related": 0.39804469273743015,
+   "size": 17184,
+   "shown": [
+    "modules/caddyhttp/reverseproxy/reverseproxy.go",
+    "modules/caddyhttp/reverseproxy/metrics.go",
+    "modules/caddyhttp/reverseproxy/forwardauth/caddyfile.go",
+    "modules/caddyhttp/reverseproxy/command.go",
+    "modules/caddyhttp/reverseproxy/caddyfile.go"
+   ],
+   "missed": [
+    "modules/caddyhttp/reverseproxy/selectionpolicies.go"
+   ],
+   "times": [
+    19.02
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "caddy-01",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.6022572595281307,
+   "share_related": 0.6022572595281307,
+   "size": 17632,
+   "shown": [
+    "modules/caddyhttp/reverseproxy/reverseproxy.go",
+    "modules/caddyhttp/reverseproxy/streaming.go",
+    "modules/caddyhttp/reverseproxy/metrics.go"
+   ],
+   "missed": [
+    "modules/caddyhttp/reverseproxy/selectionpolicies.go"
+   ],
+   "times": [
+    61.91
+   ]
+  },
+  {
+   "server": "new",
+   "id": "caddy-02",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.5,
+   "first": false,
+   "first_related": true,
+   "share": 0.13906336964299912,
+   "share_related": 0.8760435715989504,
+   "size": 12577,
+   "shown": [
+    "listen_unix.go",
+    "listeners.go",
+    "listen.go"
+   ],
+   "missed": [
+    "caddy.go"
+   ],
+   "times": [
+    19.32
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "caddy-02",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.5,
+   "first": false,
+   "first_related": true,
+   "share": 0.07232181897682553,
+   "share_related": 0.8846086576300831,
+   "size": 22870,
+   "shown": [
+    "listen_unix.go",
+    "usagepool.go",
+    "listen.go",
+    "logging.go",
+    "listeners.go"
+   ],
+   "missed": [
+    "caddy.go"
+   ],
+   "times": [
+    83.04
+   ]
+  },
+  {
+   "server": "old",
+   "id": "caddy-02",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.5,
+   "first": false,
+   "first_related": true,
+   "share": 0.0746861735753635,
+   "share_related": 0.8976790391041272,
+   "size": 22146,
+   "shown": [
+    "listen_unix.go",
+    "usagepool.go",
+    "listen.go",
+    "logging.go",
+    "listeners.go"
+   ],
+   "missed": [
+    "caddy.go"
+   ],
+   "times": [
+    30.99
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "caddy-03",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "where",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.1382301908617698,
+   "share_related": 0.1382301908617698,
+   "size": 17290,
+   "shown": [
+    "modules/caddyhttp/autohttps.go",
+    "modules/caddyhttp/httpredirectlistener.go",
+    "modules/caddyhttp/reverseproxy/fastcgi/client.go",
+    "modules/caddyhttp/fileserver/staticfiles.go",
+    "modules/caddyhttp/caddyhttp.go"
+   ],
+   "missed": [],
+   "times": [
+    55.4
+   ]
+  },
+  {
+   "server": "old",
+   "id": "caddy-03",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "where",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.10340053647140261,
+   "share_related": 0.10340053647140261,
+   "size": 23114,
+   "shown": [
+    "modules/caddyhttp/caddyhttp.go",
+    "modules/caddyhttp/autohttps.go",
+    "modules/caddyhttp/httpredirectlistener.go",
+    "modules/caddyhttp/reverseproxy/fastcgi/client.go",
+    "modules/caddyhttp/fileserver/staticfiles.go"
+   ],
+   "missed": [],
+   "times": [
+    27.09
+   ]
+  },
+  {
+   "server": "new",
+   "id": "caddy-03",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "where",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 11597,
+   "shown": [
+    "modules/caddyhttp/httpredirectlistener.go",
+    "modules/caddyhttp/server.go",
+    "modules/caddyhttp/reverseproxy/forwardauth/caddyfile.go"
+   ],
+   "missed": [
+    "modules/caddyhttp/autohttps.go"
+   ],
+   "times": [
+    22.48
+   ]
+  },
+  {
+   "server": "old",
+   "id": "caddy-04",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.13162873668846964,
+   "share_related": 0.13162873668846964,
+   "size": 18499,
+   "shown": [
+    "caddyconfig/caddyfile/dispenser.go",
+    "modules/caddyhttp/fileserver/caddyfile.go",
+    "caddyconfig/caddyfile/parse.go",
+    "modules/caddyhttp/headers/caddyfile.go",
+    "modules/caddyhttp/encode/caddyfile.go"
+   ],
+   "missed": [
+    "caddyconfig/caddyfile/importgraph.go"
+   ],
+   "times": [
+    42.92
+   ]
+  },
+  {
+   "server": "new",
+   "id": "caddy-04",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5217500882100913,
+   "share_related": 0.5217500882100913,
+   "size": 19839,
+   "shown": [
+    "caddyconfig/caddyfile/parse.go",
+    "caddyconfig/caddyfile/dispenser.go",
+    "modules/caddyhttp/errors.go",
+    "modules/caddyhttp/reverseproxy/reverseproxy.go",
+    "caddyconfig/caddyfile/importgraph.go"
+   ],
+   "missed": [],
+   "times": [
+    31.2
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "caddy-04",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.18526016304645182,
+   "share_related": 0.18526016304645182,
+   "size": 18277,
+   "shown": [
+    "caddyconfig/caddyfile/dispenser.go",
+    "modules/caddyhttp/headers/caddyfile.go",
+    "modules/caddyhttp/caddyhttp.go",
+    "caddyconfig/httpcaddyfile/directives.go",
+    "caddyconfig/caddyfile/parse.go"
+   ],
+   "missed": [
+    "caddyconfig/caddyfile/importgraph.go"
+   ],
+   "times": [
+    97.46
+   ]
+  },
+  {
+   "server": "new",
+   "id": "caddy-05",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5070449844881075,
+   "share_related": 0.6285548086866598,
+   "size": 15472,
+   "shown": [
+    "modules/caddyhttp/fileserver/browse.go",
+    "modules/caddyhttp/fileserver/staticfiles.go",
+    "modules/caddyhttp/fileserver/caddyfile.go",
+    "modules/caddyhttp/templates/tplcontext.go",
+    "modules/caddyhttp/fileserver/browsetplcontext.go"
+   ],
+   "missed": [],
+   "times": [
+    29.9
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "caddy-05",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 17073,
+   "shown": [
+    "listeners.go",
+    "modules/caddyhttp/fileserver/command.go",
+    "modules/caddyhttp/proxyprotocol/listenerwrapper.go"
+   ],
+   "missed": [
+    "modules/caddyhttp/fileserver/browse.go",
+    "modules/caddyhttp/fileserver/staticfiles.go"
+   ],
+   "times": [
+    80.68
+   ]
+  },
+  {
+   "server": "old",
+   "id": "caddy-05",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 16976,
+   "shown": [
+    "listeners.go",
+    "modules/caddyhttp/fileserver/command.go",
+    "modules/caddyhttp/proxyprotocol/listenerwrapper.go"
+   ],
+   "missed": [
+    "modules/caddyhttp/fileserver/browse.go",
+    "modules/caddyhttp/fileserver/staticfiles.go"
+   ],
+   "times": [
+    33.83
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "caddy-06",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "why",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.1506145251396648,
+   "share_related": 0.7551284916201118,
+   "size": 22375,
+   "shown": [
+    "modules/caddyhttp/server.go",
+    "modules/caddyhttp/reverseproxy/fastcgi/client.go",
+    "modules/caddyhttp/reverseproxy/reverseproxy.go"
+   ],
+   "missed": [],
+   "times": [
+    63.86
+   ]
+  },
+  {
+   "server": "old",
+   "id": "caddy-06",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "why",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.09448713962062992,
+   "share_related": 0.566212074097108,
+   "size": 22511,
+   "shown": [
+    "modules/caddyhttp/server.go",
+    "modules/caddyhttp/reverseproxy/fastcgi/client.go",
+    "modules/caddyhttp/reverseproxy/reverseproxy.go"
+   ],
+   "missed": [],
+   "times": [
+    25.44
+   ]
+  },
+  {
+   "server": "new",
+   "id": "caddy-06",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "why",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.563315864697475,
+   "share_related": 0.7412101000476418,
+   "size": 10495,
+   "shown": [
+    "modules/caddyhttp/server.go",
+    "modules/caddyhttp/templates/tplcontext.go",
+    "modules/caddyhttp/reverseproxy/reverseproxy.go"
+   ],
+   "missed": [],
+   "times": [
+    15.06
+   ]
+  },
+  {
+   "server": "old",
+   "id": "caddy-07",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.3483118971061093,
+   "share_related": 0.3483118971061093,
+   "size": 12440,
+   "shown": [
+    "modules/caddyhttp/reverseproxy/upstreams.go",
+    "modules/caddyhttp/reverseproxy/reverseproxy.go",
+    "modules/caddyhttp/reverseproxy/hosts.go"
+   ],
+   "missed": [],
+   "times": [
+    14.99
+   ]
+  },
+  {
+   "server": "new",
+   "id": "caddy-07",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.3483118971061093,
+   "share_related": 0.3483118971061093,
+   "size": 12440,
+   "shown": [
+    "modules/caddyhttp/reverseproxy/upstreams.go",
+    "modules/caddyhttp/reverseproxy/reverseproxy.go",
+    "modules/caddyhttp/reverseproxy/hosts.go"
+   ],
+   "missed": [],
+   "times": [
+    17.04
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "caddy-07",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.2842462845010616,
+   "share_related": 0.2842462845010616,
+   "size": 11775,
+   "shown": [
+    "modules/caddyhttp/reverseproxy/upstreams.go",
+    "modules/caddyhttp/reverseproxy/reverseproxy.go",
+    "modules/caddyhttp/reverseproxy/fastcgi/client.go",
+    "modules/caddyhttp/reverseproxy/hosts.go"
+   ],
+   "missed": [],
+   "times": [
+    42.99
+   ]
+  },
+  {
+   "server": "new",
+   "id": "caddy-08",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.5131863047501543,
+   "share_related": 0.703269586674892,
+   "size": 12968,
+   "shown": [
+    "modules/caddypki/ca.go",
+    "modules/caddytls/capools.go",
+    "modules/caddypki/certificates.go"
+   ],
+   "missed": [
+    "modules/caddypki/maintain.go"
+   ],
+   "times": [
+    15.19
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "caddy-08",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.38785397475264416,
+   "share_related": 0.5560559535994541,
+   "size": 14655,
+   "shown": [
+    "modules/caddypki/ca.go",
+    "modules/caddypki/certificates.go",
+    "modules/caddypki/adminapi.go",
+    "modules/caddytls/sessiontickets.go",
+    "modules/caddypki/maintain.go"
+   ],
+   "missed": [],
+   "times": [
+    55.58
+   ]
+  },
+  {
+   "server": "old",
+   "id": "caddy-08",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.3896887426299191,
+   "share_related": 0.5586864116275881,
+   "size": 14586,
+   "shown": [
+    "modules/caddypki/ca.go",
+    "modules/caddypki/certificates.go",
+    "modules/caddypki/adminapi.go",
+    "modules/caddytls/sessiontickets.go",
+    "modules/caddypki/maintain.go"
+   ],
+   "missed": [],
+   "times": [
+    23.9
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "caddy-09",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.3340489288429715,
+   "share_related": 0.3340489288429715,
+   "size": 22359,
+   "shown": [
+    "modules/caddypki/adminapi.go",
+    "caddy.go",
+    "admin.go",
+    "cmd/commandfuncs.go",
+    "service_windows.go"
+   ],
+   "missed": [],
+   "times": [
+    117.26
+   ]
+  },
+  {
+   "server": "old",
+   "id": "caddy-09",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.3249198537047907,
+   "share_related": 0.3249198537047907,
+   "size": 22147,
+   "shown": [
+    "modules/caddypki/adminapi.go",
+    "caddy.go",
+    "admin.go",
+    "cmd/commandfuncs.go",
+    "service_windows.go"
+   ],
+   "missed": [],
+   "times": [
+    31.81
+   ]
+  },
+  {
+   "server": "new",
+   "id": "caddy-09",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6428820048729551,
+   "share_related": 0.6428820048729551,
+   "size": 14365,
+   "shown": [
+    "admin.go",
+    "cmd/commandfuncs.go",
+    "caddy.go",
+    "modules/caddypki/adminapi.go"
+   ],
+   "missed": [],
+   "times": [
+    20.06
+   ]
+  },
+  {
+   "server": "old",
+   "id": "caddy-10",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.1909334378470181,
+   "share_related": 0.1909334378470181,
+   "size": 15309,
+   "shown": [
+    "modules/caddyhttp/encode/gzip/gzip.go",
+    "modules/caddyhttp/encode/gzip/gzip_precompressed.go",
+    "modules/caddyhttp/encode/encode.go",
+    "modules.go",
+    "modules/caddyhttp/encode/zstd/zstd.go"
+   ],
+   "missed": [],
+   "times": [
+    31.37
+   ]
+  },
+  {
+   "server": "new",
+   "id": "caddy-10",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.11759301791456132,
+   "share_related": 0.11759301791456132,
+   "size": 15239,
+   "shown": [
+    "modules/caddyhttp/encode/gzip/gzip.go",
+    "modules/caddyhttp/encode/zstd/zstd.go",
+    "modules/caddyhttp/encode/encode.go",
+    "modules/caddyhttp/encode/caddyfile.go",
+    "modules/caddyhttp/encode/gzip/gzip_precompressed.go"
+   ],
+   "missed": [],
+   "times": [
+    26.43
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "caddy-10",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.19467199467199467,
+   "share_related": 0.19467199467199467,
+   "size": 15015,
+   "shown": [
+    "modules/caddyhttp/encode/gzip/gzip.go",
+    "modules/caddyhttp/encode/gzip/gzip_precompressed.go",
+    "modules/caddyhttp/encode/encode.go",
+    "modules.go",
+    "modules/caddyhttp/encode/zstd/zstd.go"
+   ],
+   "missed": [],
+   "times": [
+    100.33
+   ]
+  },
+  {
+   "server": "new",
+   "id": "caddy-11",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "where",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.4638019617001401,
+   "share_related": 0.4638019617001401,
+   "size": 12846,
+   "shown": [
+    "caddyconfig/httpcaddyfile/directives.go",
+    "modules/caddyhttp/fileserver/browsetplcontext.go",
+    "caddyconfig/caddyfile/parse.go",
+    "modules/caddyhttp/rewrite/caddyfile.go"
+   ],
+   "missed": [],
+   "times": [
+    21.42
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "caddy-11",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "where",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.21874254354569314,
+   "share_related": 0.21874254354569314,
+   "size": 16764,
+   "shown": [
+    "caddyconfig/httpcaddyfile/directives.go",
+    "caddyconfig/caddyfile/parse.go",
+    "caddy.go",
+    "caddyconfig/caddyfile/dispenser.go"
+   ],
+   "missed": [],
+   "times": [
+    114.01
+   ]
+  },
+  {
+   "server": "old",
+   "id": "caddy-11",
+   "repository": "caddy",
+   "split": "held-out",
+   "style": "where",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.1592685892981237,
+   "share_related": 0.43537178596247395,
+   "size": 23024,
+   "shown": [
+    "caddyconfig/httpcaddyfile/directives.go",
+    "caddyconfig/caddyfile/parse.go",
+    "caddy.go",
+    "caddyconfig/caddyfile/dispenser.go",
+    "caddyconfig/httpcaddyfile/httptype.go"
+   ],
+   "missed": [],
+   "times": [
+    45.24
+   ]
+  },
+  {
+   "server": "old",
+   "id": "flask-01",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8764139527542484,
+   "share_related": 0.8764139527542484,
+   "size": 19007,
+   "shown": [
+    "src/flask/sessions.py",
+    "src/flask/globals.py"
+   ],
+   "missed": [],
+   "times": [
+    45.51
+   ]
+  },
+  {
+   "server": "new",
+   "id": "flask-01",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8333146884438976,
+   "share_related": 0.8333146884438976,
+   "size": 8939,
+   "shown": [
+    "src/flask/sessions.py"
+   ],
+   "missed": [],
+   "times": [
+    20.74
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "flask-01",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.9204315934942064,
+   "share_related": 0.9204315934942064,
+   "size": 18814,
+   "shown": [
+    "src/flask/sessions.py"
+   ],
+   "missed": [],
+   "times": [
+    149.57
+   ]
+  },
+  {
+   "server": "new",
+   "id": "flask-02",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8441133310757422,
+   "share_related": 0.8441133310757422,
+   "size": 8859,
+   "shown": [
+    "src/flask/cli.py"
+   ],
+   "missed": [],
+   "times": [
+    15.04
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "flask-02",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 13752,
+   "shown": [
+    "src/flask/app.py"
+   ],
+   "missed": [
+    "src/flask/cli.py"
+   ],
+   "times": [
+    138.23
+   ]
+  },
+  {
+   "server": "old",
+   "id": "flask-02",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 15515,
+   "shown": [
+    "src/flask/app.py"
+   ],
+   "missed": [
+    "src/flask/cli.py"
+   ],
+   "times": [
+    27.66
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "flask-03",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "where",
+   "recall": 0.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.0,
+   "share_related": 0.9303672101173244,
+   "size": 19689,
+   "shown": [
+    "src/flask/sansio/blueprints.py"
+   ],
+   "missed": [
+    "src/flask/sansio/app.py"
+   ],
+   "times": [
+    227.86
+   ]
+  },
+  {
+   "server": "old",
+   "id": "flask-03",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "where",
+   "recall": 0.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.0,
+   "share_related": 0.9287713050114474,
+   "size": 19655,
+   "shown": [
+    "src/flask/sansio/blueprints.py"
+   ],
+   "missed": [
+    "src/flask/sansio/app.py"
+   ],
+   "times": [
+    43.49
+   ]
+  },
+  {
+   "server": "new",
+   "id": "flask-03",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "where",
+   "recall": 1.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.147537044453344,
+   "share_related": 0.8497396876251502,
+   "size": 12485,
+   "shown": [
+    "src/flask/sansio/blueprints.py",
+    "src/flask/sansio/app.py",
+    "src/flask/sansio/scaffold.py"
+   ],
+   "missed": [],
+   "times": [
+    23.5
+   ]
+  },
+  {
+   "server": "old",
+   "id": "flask-04",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "bug",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.17932929621902194,
+   "share_related": 0.17932929621902194,
+   "size": 19651,
+   "shown": [
+    "src/flask/sansio/scaffold.py",
+    "src/flask/ctx.py",
+    "src/flask/sessions.py"
+   ],
+   "missed": [
+    "src/flask/globals.py"
+   ],
+   "times": [
+    33.52
+   ]
+  },
+  {
+   "server": "new",
+   "id": "flask-04",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "bug",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.37437356088310986,
+   "share_related": 0.6074766355140186,
+   "size": 7383,
+   "shown": [
+    "src/flask/ctx.py",
+    "src/flask/signals.py",
+    "src/flask/app.py"
+   ],
+   "missed": [
+    "src/flask/globals.py"
+   ],
+   "times": [
+    21.99
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "flask-04",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "bug",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.18815949675324675,
+   "share_related": 0.18815949675324675,
+   "size": 19712,
+   "shown": [
+    "src/flask/sansio/scaffold.py",
+    "src/flask/ctx.py",
+    "src/flask/sessions.py"
+   ],
+   "missed": [
+    "src/flask/globals.py"
+   ],
+   "times": [
+    203.14
+   ]
+  },
+  {
+   "server": "new",
+   "id": "flask-05",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.834935064935065,
+   "share_related": 0.834935064935065,
+   "size": 7700,
+   "shown": [
+    "src/flask/config.py"
+   ],
+   "missed": [],
+   "times": [
+    11.05
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "flask-05",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6769850402761796,
+   "share_related": 0.6769850402761796,
+   "size": 17380,
+   "shown": [
+    "src/flask/config.py",
+    "src/flask/sansio/app.py"
+   ],
+   "missed": [],
+   "times": [
+    98.1
+   ]
+  },
+  {
+   "server": "old",
+   "id": "flask-05",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6755850876161354,
+   "share_related": 0.6755850876161354,
+   "size": 17006,
+   "shown": [
+    "src/flask/config.py",
+    "src/flask/sansio/app.py"
+   ],
+   "missed": [],
+   "times": [
+    21.34
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "flask-06",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.5685547371094742,
+   "share_related": 0.5685547371094742,
+   "size": 19685,
+   "shown": [
+    "src/flask/wrappers.py",
+    "src/flask/sansio/blueprints.py"
+   ],
+   "missed": [],
+   "times": [
+    95.34
+   ]
+  },
+  {
+   "server": "old",
+   "id": "flask-06",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.570276030038563,
+   "share_related": 0.570276030038563,
+   "size": 19708,
+   "shown": [
+    "src/flask/wrappers.py",
+    "src/flask/sansio/blueprints.py"
+   ],
+   "missed": [],
+   "times": [
+    24.75
+   ]
+  },
+  {
+   "server": "new",
+   "id": "flask-06",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5912788805727303,
+   "share_related": 0.5912788805727303,
+   "size": 12292,
+   "shown": [
+    "src/flask/sansio/blueprints.py",
+    "src/flask/sansio/scaffold.py",
+    "src/flask/sansio/app.py"
+   ],
+   "missed": [],
+   "times": [
+    19.87
+   ]
+  },
+  {
+   "server": "old",
+   "id": "flask-07",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "why",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 17214,
+   "shown": [
+    "src/flask/sansio/scaffold.py"
+   ],
+   "missed": [
+    "src/flask/templating.py"
+   ],
+   "times": [
+    28.18
+   ]
+  },
+  {
+   "server": "new",
+   "id": "flask-07",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "why",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.150096215522771,
+   "size": 12472,
+   "shown": [
+    "src/flask/sansio/app.py",
+    "src/flask/sansio/scaffold.py",
+    "src/flask/sansio/blueprints.py",
+    "src/flask/debughelpers.py"
+   ],
+   "missed": [
+    "src/flask/templating.py"
+   ],
+   "times": [
+    17.1
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "flask-07",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "why",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 17580,
+   "shown": [
+    "src/flask/sansio/scaffold.py"
+   ],
+   "missed": [
+    "src/flask/templating.py"
+   ],
+   "times": [
+    106.77
+   ]
+  },
+  {
+   "server": "new",
+   "id": "flask-08",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.7940131366426187,
+   "share_related": 0.7940131366426187,
+   "size": 9287,
+   "shown": [
+    "src/flask/app.py",
+    "tests/type_check/typing_app_decorators.py"
+   ],
+   "missed": [],
+   "times": [
+    10.5
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "flask-08",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.9314741440617698,
+   "share_related": 0.9314741440617698,
+   "size": 19686,
+   "shown": [
+    "src/flask/app.py"
+   ],
+   "missed": [],
+   "times": [
+    54.72
+   ]
+  },
+  {
+   "server": "old",
+   "id": "flask-08",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.9518469656992085,
+   "share_related": 0.9518469656992085,
+   "size": 19708,
+   "shown": [
+    "src/flask/app.py"
+   ],
+   "missed": [],
+   "times": [
+    12.21
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "flask-09",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.7966716827476321,
+   "share_related": 0.7966716827476321,
+   "size": 11297,
+   "shown": [
+    "src/flask/json/tag.py",
+    "src/flask/sessions.py"
+   ],
+   "missed": [],
+   "times": [
+    44.23
+   ]
+  },
+  {
+   "server": "old",
+   "id": "flask-09",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8179347826086957,
+   "share_related": 0.8179347826086957,
+   "size": 10672,
+   "shown": [
+    "src/flask/json/tag.py",
+    "src/flask/sessions.py"
+   ],
+   "missed": [],
+   "times": [
+    11.33
+   ]
+  },
+  {
+   "server": "new",
+   "id": "flask-09",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8431261982632232,
+   "share_related": 0.8431261982632232,
+   "size": 8867,
+   "shown": [
+    "src/flask/json/tag.py"
+   ],
+   "missed": [],
+   "times": [
+    11.88
+   ]
+  },
+  {
+   "server": "old",
+   "id": "flask-10",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "what",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.4000117529529294,
+   "share_related": 0.4000117529529294,
+   "size": 17017,
+   "shown": [
+    "src/flask/app.py",
+    "src/flask/wrappers.py"
+   ],
+   "missed": [],
+   "times": [
+    31.44
+   ]
+  },
+  {
+   "server": "new",
+   "id": "flask-10",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "what",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5319784817692768,
+   "share_related": 0.5319784817692768,
+   "size": 13384,
+   "shown": [
+    "src/flask/app.py",
+    "src/flask/typing.py",
+    "src/flask/cli.py",
+    "src/flask/sansio/blueprints.py"
+   ],
+   "missed": [],
+   "times": [
+    21.2
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "flask-10",
+   "repository": "flask",
+   "split": "tuning",
+   "style": "what",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5459607843137255,
+   "share_related": 0.5459607843137255,
+   "size": 12750,
+   "shown": [
+    "src/flask/app.py",
+    "src/flask/cli.py"
+   ],
+   "missed": [],
+   "times": [
+    99.06
+   ]
+  },
+  {
+   "server": "old",
+   "id": "freecg-01",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 21543,
+   "shown": [
+    "rust/cli/src/dashboard/mod.rs",
+    "baseline/python-audit/oracle.py",
+    "rust/cli/src/mcp/tools.rs",
+    "rust/cli/src/query/mod.rs"
+   ],
+   "missed": [
+    "rust/postgres/src/import.rs",
+    "rust/postgres/src/lib.rs",
+    "rust/server/src/main.rs"
+   ],
+   "times": [
+    161.18
+   ]
+  },
+  {
+   "server": "new",
+   "id": "freecg-01",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.3333333333333333,
+   "first": false,
+   "first_related": false,
+   "share": 0.036901270772238516,
+   "share_related": 0.036901270772238516,
+   "size": 24552,
+   "shown": [
+    "rust/cli/src/remote/mod.rs",
+    "src/db/batching-store.ts",
+    "rust/postgres/src/lib.rs",
+    "rust/contracts/src/lib.rs",
+    "rust/cli/src/dashboard/mod.rs",
+    "src/db/spanner-store.ts",
+    "rust/cli/src/query/mod.rs"
+   ],
+   "missed": [
+    "rust/postgres/src/import.rs",
+    "rust/server/src/main.rs"
+   ],
+   "times": [
+    101.86
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "freecg-01",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 25162,
+   "shown": [
+    "rust/cli/src/dashboard/mod.rs",
+    "baseline/python-audit/oracle.py",
+    "rust/cli/src/mcp/tools.rs",
+    "rust/cli/src/query/mod.rs",
+    "rust/cli/src/mcp/explore/graph.rs"
+   ],
+   "missed": [
+    "rust/postgres/src/import.rs",
+    "rust/postgres/src/lib.rs",
+    "rust/server/src/main.rs"
+   ],
+   "times": [
+    526.97
+   ]
+  },
+  {
+   "server": "new",
+   "id": "freecg-02",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.3333333333333333,
+   "first": true,
+   "first_related": true,
+   "share": 0.5342600455906673,
+   "share_related": 0.5342600455906673,
+   "size": 22373,
+   "shown": [
+    "rust/server/src/policy/mod.rs",
+    "src/mcp/transport.ts",
+    "src/db/scip-guard.ts",
+    "rust/cli/src/mcp/mod.rs"
+   ],
+   "missed": [
+    "rust/server/src/main.rs",
+    "rust/server/src/network.rs"
+   ],
+   "times": [
+    42.83
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "freecg-02",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.3333333333333333,
+   "first": true,
+   "first_related": true,
+   "share": 0.2627962205042696,
+   "share_related": 0.2627962205042696,
+   "size": 19791,
+   "shown": [
+    "rust/server/src/policy/mod.rs",
+    "rust/cli/src/mcp/mod.rs"
+   ],
+   "missed": [
+    "rust/server/src/main.rs",
+    "rust/server/src/network.rs"
+   ],
+   "times": [
+    305.77
+   ]
+  },
+  {
+   "server": "old",
+   "id": "freecg-02",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.3333333333333333,
+   "first": true,
+   "first_related": true,
+   "share": 0.2907825746067526,
+   "share_related": 0.2907825746067526,
+   "size": 20407,
+   "shown": [
+    "rust/server/src/policy/mod.rs",
+    "rust/cli/src/mcp/mod.rs"
+   ],
+   "missed": [
+    "rust/server/src/main.rs",
+    "rust/server/src/network.rs"
+   ],
+   "times": [
+    53.34
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "freecg-03",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.5791522036394235,
+   "share_related": 0.7897864731250658,
+   "size": 19014,
+   "shown": [
+    "rust/overlay/src/catalog/mod.rs",
+    "rust/cli/src/mcp/explore/rank.rs",
+    "rust/cli/src/mcp/explore/context.rs"
+   ],
+   "missed": [],
+   "times": [
+    191.38
+   ]
+  },
+  {
+   "server": "old",
+   "id": "freecg-03",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.45238797791173124,
+   "share_related": 0.7101547021877502,
+   "size": 23723,
+   "shown": [
+    "rust/overlay/src/catalog/mod.rs",
+    "rust/cli/src/mcp/explore/rank.rs",
+    "rust/cli/src/mcp/explore/context.rs"
+   ],
+   "missed": [],
+   "times": [
+    54.19
+   ]
+  },
+  {
+   "server": "new",
+   "id": "freecg-03",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5480263493846704,
+   "share_related": 0.7000970229280499,
+   "size": 19583,
+   "shown": [
+    "rust/cli/src/mcp/explore/rank.rs",
+    "rust/cli/src/mcp/explore/context.rs",
+    "rust/cli/src/mcp/explore/graph.rs"
+   ],
+   "missed": [],
+   "times": [
+    32.22
+   ]
+  },
+  {
+   "server": "old",
+   "id": "freecg-04",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "what",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 22518,
+   "shown": [
+    "baseline/python-audit/oracle.py",
+    "baseline/traversal_bench.py"
+   ],
+   "missed": [
+    "rust/cli/src/watch.rs",
+    "rust/cli/src/workspace.rs"
+   ],
+   "times": [
+    51.97
+   ]
+  },
+  {
+   "server": "new",
+   "id": "freecg-04",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "what",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 22282,
+   "shown": [
+    "src/installer/targets/types.ts",
+    "baseline/mcp_compare.py",
+    "src/installer/index.ts",
+    "src/installer/targets/cursor.ts",
+    "baseline/python-audit/oracle.py",
+    "baseline/traversal_bench.py"
+   ],
+   "missed": [
+    "rust/cli/src/watch.rs",
+    "rust/cli/src/workspace.rs"
+   ],
+   "times": [
+    39.52
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "freecg-04",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "what",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 16394,
+   "shown": [
+    "baseline/mcp_compare.py",
+    "rust/extraction/src/resolve/go/mod.rs",
+    "rust/extraction/src/resolve/objc.rs",
+    "rust/extraction/src/resolve/php/mod.rs",
+    "rust/extraction/src/resolve/python/mod.rs",
+    "rust/extraction/src/resolve/ruby/mod.rs"
+   ],
+   "missed": [
+    "rust/cli/src/watch.rs",
+    "rust/cli/src/workspace.rs"
+   ],
+   "times": [
+    221.89
+   ]
+  },
+  {
+   "server": "new",
+   "id": "freecg-05",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.35113604223625905,
+   "share_related": 0.5001414160460074,
+   "size": 21214,
+   "shown": [
+    "rust/cli/src/dashboard/views.rs",
+    "src/portal/dashboard.ts",
+    "rust/cli/src/dashboard/mod.rs",
+    "rust/cli/src/workspace.rs",
+    "rust/worktrees/src/inventory/mod.rs"
+   ],
+   "missed": [],
+   "times": [
+    29.68
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "freecg-05",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.3680265244341935,
+   "share_related": 0.7467685358704531,
+   "size": 20811,
+   "shown": [
+    "rust/extraction/src/resolve/python/facts.rs",
+    "rust/cli/src/dashboard/views.rs",
+    "rust/cli/src/dashboard/mod.rs",
+    "rust/extraction/src/resolve/methods/shape.rs"
+   ],
+   "missed": [],
+   "times": [
+    278.4
+   ]
+  },
+  {
+   "server": "old",
+   "id": "freecg-05",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.38137415523243906,
+   "share_related": 0.38137415523243906,
+   "size": 19532,
+   "shown": [
+    "rust/extraction/src/resolve/python/facts.rs",
+    "rust/cli/src/dashboard/views.rs",
+    "rust/cli/src/dashboard/app.js"
+   ],
+   "missed": [],
+   "times": [
+    75.86
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "freecg-06",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "where",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.012628067667381462,
+   "share_related": 0.012628067667381462,
+   "size": 25182,
+   "shown": [
+    "rust/contracts/src/lib.rs",
+    "rust/postgres/src/lib.rs",
+    "rust/extraction/src/resolve/synth/tests.rs",
+    "baseline/synthesizers.py"
+   ],
+   "missed": [],
+   "times": [
+    285.21
+   ]
+  },
+  {
+   "server": "old",
+   "id": "freecg-06",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "where",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.012087475149105367,
+   "share_related": 0.012087475149105367,
+   "size": 25150,
+   "shown": [
+    "rust/contracts/src/lib.rs",
+    "rust/postgres/src/lib.rs",
+    "baseline/synthesizers.py",
+    "rust/extraction/src/resolve/synth/tests.rs"
+   ],
+   "missed": [],
+   "times": [
+    72.81
+   ]
+  },
+  {
+   "server": "new",
+   "id": "freecg-06",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "where",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6164067013287118,
+   "share_related": 0.6164067013287118,
+   "size": 20772,
+   "shown": [
+    "rust/postgres/src/lib.rs",
+    "rust/cli/src/remote/mod.rs",
+    "rust/cli/src/mcp/explore/graph.rs"
+   ],
+   "missed": [],
+   "times": [
+    46.5
+   ]
+  },
+  {
+   "server": "old",
+   "id": "freecg-07",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.3611073043716596,
+   "share_related": 0.3611073043716596,
+   "size": 21891,
+   "shown": [
+    "rust/sync/src/client.rs",
+    "rust/worktrees/src/cache/mod.rs"
+   ],
+   "missed": [],
+   "times": [
+    42.84
+   ]
+  },
+  {
+   "server": "new",
+   "id": "freecg-07",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.7818601583113457,
+   "share_related": 0.7818601583113457,
+   "size": 15160,
+   "shown": [
+    "rust/sync/src/client.rs"
+   ],
+   "missed": [],
+   "times": [
+    32.25
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "freecg-07",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.08075772681954138,
+   "share_related": 0.3976819541375872,
+   "size": 24072,
+   "shown": [
+    "rust/sync/src/client.rs",
+    "rust/server/src/policy/mod.rs",
+    "rust/sync/src/export/mod.rs",
+    "rust/sync/src/lib.rs",
+    "rust/worktrees/src/cache/mod.rs",
+    "src/db/spanner-hydrate.ts"
+   ],
+   "missed": [],
+   "times": [
+    244.91
+   ]
+  },
+  {
+   "server": "new",
+   "id": "freecg-08",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "why",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.3580520439636822,
+   "share_related": 0.6062383248620704,
+   "size": 23019,
+   "shown": [
+    "rust/worktrees/src/inventory/project.rs",
+    "src/extraction/index.ts",
+    "src/mcp/engine.ts",
+    "src/mcp/tools.ts",
+    "src/project-config.ts"
+   ],
+   "missed": [
+    "rust/worktrees/src/inventory/scope.rs"
+   ],
+   "times": [
+    59.52
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "freecg-08",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "why",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.25182789651293586,
+   "share_related": 0.25182789651293586,
+   "size": 21336,
+   "shown": [
+    "rust/worktrees/src/inventory/project.rs",
+    "rust/extraction/src/web/pages.rs",
+    "baseline/web-frameworks/vue/initial/app/pages/index.vue",
+    "baseline/web-frameworks/react/initial/web/pages/index.tsx",
+    "baseline/web-frameworks/astro/initial/src/pages/index.astro",
+    "baseline/web-frameworks/vue/initial/app/components/BaseButton.vue",
+    "baseline/server-frameworks/aspnet/edits/Controllers/ItemsController.cs",
+    "baseline/web-frameworks/vue/edits/app/pages/index.vue"
+   ],
+   "missed": [
+    "rust/worktrees/src/inventory/scope.rs"
+   ],
+   "times": [
+    323.47
+   ]
+  },
+  {
+   "server": "old",
+   "id": "freecg-08",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "why",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.5048002194386029,
+   "share_related": 0.5048002194386029,
+   "size": 10937,
+   "shown": [
+    "rust/worktrees/src/inventory/project.rs",
+    "rust/extraction/src/web/pages.rs",
+    "baseline/web-frameworks/vue/initial/app/pages/index.vue",
+    "baseline/server-frameworks/aspnet/edits/Controllers/ItemsController.cs",
+    "baseline/web-frameworks/react/initial/web/pages/index.tsx",
+    "baseline/web-frameworks/astro/edits/src/pages/index.astro",
+    "baseline/web-frameworks/astro/initial/src/pages/index.astro",
+    "baseline/web-frameworks/vue/initial/app/components/BaseButton.vue"
+   ],
+   "missed": [
+    "rust/worktrees/src/inventory/scope.rs"
+   ],
+   "times": [
+    99.46
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "freecg-09",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8738236988669099,
+   "share_related": 0.8738236988669099,
+   "size": 20828,
+   "shown": [
+    "rust/csr/src/lib.rs",
+    "rust/csr/src/layer.rs"
+   ],
+   "missed": [],
+   "times": [
+    249.2
+   ]
+  },
+  {
+   "server": "old",
+   "id": "freecg-09",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.765629008808689,
+   "share_related": 0.765629008808689,
+   "size": 23386,
+   "shown": [
+    "rust/csr/src/lib.rs",
+    "rust/csr/src/layer.rs",
+    "rust/extraction/src/resolve/ccpp/prepare.rs"
+   ],
+   "missed": [],
+   "times": [
+    31.35
+   ]
+  },
+  {
+   "server": "new",
+   "id": "freecg-09",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.7872684133474683,
+   "share_related": 0.7872684133474683,
+   "size": 19809,
+   "shown": [
+    "rust/csr/src/lib.rs",
+    "rust/csr/src/layer.rs"
+   ],
+   "missed": [],
+   "times": [
+    29.09
+   ]
+  },
+  {
+   "server": "old",
+   "id": "freecg-10",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 23110,
+   "shown": [
+    "rust/cli/src/mcp/explore/graph.rs",
+    "baseline/web-frameworks/astro/initial/src/pages/api/posts.ts",
+    "baseline/mcp_compare.py",
+    "baseline/scip.py",
+    "baseline/recovery.py"
+   ],
+   "missed": [
+    "rust/overlay/src/checkout.rs",
+    "rust/overlay/src/lib.rs"
+   ],
+   "times": [
+    98.73
+   ]
+  },
+  {
+   "server": "new",
+   "id": "freecg-10",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 24224,
+   "shown": [
+    "rust/worktrees/src/lib.rs",
+    "src/sync/worktree.ts",
+    "rust/worktrees/src/cache/mod.rs"
+   ],
+   "missed": [
+    "rust/overlay/src/checkout.rs",
+    "rust/overlay/src/lib.rs"
+   ],
+   "times": [
+    69.56
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "freecg-10",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 21553,
+   "shown": [
+    "rust/cli/src/mcp/explore/graph.rs",
+    "src/web-tree-sitter.d.ts",
+    "baseline/web-frameworks/astro/initial/src/pages/api/posts.ts",
+    "baseline/scip.py",
+    "baseline/recovery.py"
+   ],
+   "missed": [
+    "rust/overlay/src/checkout.rs",
+    "rust/overlay/src/lib.rs"
+   ],
+   "times": [
+    365.48
+   ]
+  },
+  {
+   "server": "new",
+   "id": "freecg-11",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "bug",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.10183371906711768,
+   "size": 22468,
+   "shown": [
+    "rust/cli/src/workspace.rs",
+    "rust/overlay/src/checkout/bootstrap.rs",
+    "src/registry/job-ledger.ts",
+    "baseline/import-audit/index.cjs",
+    "src/mcp/index.ts"
+   ],
+   "missed": [
+    "rust/worktrees/src/cache/mod.rs"
+   ],
+   "times": [
+    50.1
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "freecg-11",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "bug",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 20510,
+   "shown": [
+    "rust/extraction/src/resolve/methods/shape.rs",
+    "baseline/web-frameworks/react/initial/web/pages/index.tsx",
+    "baseline/web_frameworks.py"
+   ],
+   "missed": [
+    "rust/worktrees/src/cache/mod.rs"
+   ],
+   "times": [
+    263.25
+   ]
+  },
+  {
+   "server": "old",
+   "id": "freecg-11",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "bug",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 13792,
+   "shown": [
+    "rust/extraction/src/resolve/methods/shape.rs",
+    "baseline/mutable.py"
+   ],
+   "missed": [
+    "rust/worktrees/src/cache/mod.rs"
+   ],
+   "times": [
+    83.72
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "freecg-12",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 16949,
+   "shown": [
+    "rust/cli/src/mcp/explore/graph.rs",
+    "rust/cli/src/mcp/tools.rs",
+    "rust/contracts/src/lib.rs",
+    "src/web-tree-sitter.d.ts"
+   ],
+   "missed": [
+    "rust/extraction/src/resolve/python/mod.rs"
+   ],
+   "times": [
+    296.59
+   ]
+  },
+  {
+   "server": "old",
+   "id": "freecg-12",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 15937,
+   "shown": [
+    "rust/cli/src/mcp/explore/graph.rs",
+    "rust/cli/src/mcp/tools.rs",
+    "rust/contracts/src/lib.rs"
+   ],
+   "missed": [
+    "rust/extraction/src/resolve/python/mod.rs"
+   ],
+   "times": [
+    83.3
+   ]
+  },
+  {
+   "server": "new",
+   "id": "freecg-12",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0491099345478801,
+   "share_related": 0.0491099345478801,
+   "size": 23987,
+   "shown": [
+    "codegraph-kernel/src/python.rs",
+    "rust/extraction/src/resolve/server/python.rs",
+    "src/resolution/import-resolver.ts",
+    "rust/extraction/src/resolve/python/mod.rs",
+    "rust/extraction/src/server/python.rs",
+    "rust/extraction/src/resolve/rustlang/tests.rs"
+   ],
+   "missed": [],
+   "times": [
+    68.64
+   ]
+  },
+  {
+   "server": "old",
+   "id": "freecg-13",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8615070467648943,
+   "share_related": 0.8615070467648943,
+   "size": 24976,
+   "shown": [
+    "src/resolution/c-fnptr-synthesizer.ts",
+    "src/resolution/callback-synthesizer.ts"
+   ],
+   "missed": [],
+   "times": [
+    41.95
+   ]
+  },
+  {
+   "server": "new",
+   "id": "freecg-13",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8615070467648943,
+   "share_related": 0.8615070467648943,
+   "size": 24976,
+   "shown": [
+    "src/resolution/c-fnptr-synthesizer.ts",
+    "src/resolution/callback-synthesizer.ts"
+   ],
+   "missed": [],
+   "times": [
+    53.79
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "freecg-13",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "names",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.8301223076090486,
+   "share_related": 0.8301223076090486,
+   "size": 18478,
+   "shown": [
+    "src/resolution/callback-synthesizer.ts"
+   ],
+   "missed": [
+    "src/resolution/c-fnptr-synthesizer.ts"
+   ],
+   "times": [
+    293.8
+   ]
+  },
+  {
+   "server": "new",
+   "id": "freecg-14",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6412772740858822,
+   "share_related": 0.8318222576467071,
+   "size": 20074,
+   "shown": [
+    "src/sync/watcher.ts",
+    "src/sync/watch-policy.ts"
+   ],
+   "missed": [],
+   "times": [
+    74.32
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "freecg-14",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.0,
+   "share_related": 0.9070562512422977,
+   "size": 25155,
+   "shown": [
+    "src/index.ts"
+   ],
+   "missed": [
+    "src/sync/watcher.ts"
+   ],
+   "times": [
+    297.89
+   ]
+  },
+  {
+   "server": "old",
+   "id": "freecg-14",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.0,
+   "share_related": 0.9103062519834973,
+   "size": 25208,
+   "shown": [
+    "src/index.ts"
+   ],
+   "missed": [
+    "src/sync/watcher.ts"
+   ],
+   "times": [
+    100.31
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "freecg-15",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.4401378122308355,
+   "share_related": 0.8291533667730658,
+   "size": 19737,
+   "shown": [
+    "src/mcp/daemon.ts",
+    "src/mcp/proxy.ts",
+    "src/mcp/daemon-paths.ts"
+   ],
+   "missed": [],
+   "times": [
+    251.37
+   ]
+  },
+  {
+   "server": "old",
+   "id": "freecg-15",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.43964020830045764,
+   "share_related": 0.8347798642890958,
+   "size": 19011,
+   "shown": [
+    "src/mcp/daemon.ts",
+    "src/mcp/proxy.ts",
+    "src/mcp/daemon-paths.ts"
+   ],
+   "missed": [],
+   "times": [
+    69.91
+   ]
+  },
+  {
+   "server": "new",
+   "id": "freecg-15",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.5,
+   "first": false,
+   "first_related": true,
+   "share": 0.07848668381315856,
+   "share_related": 0.7302746204264499,
+   "size": 24106,
+   "shown": [
+    "src/mcp/index.ts",
+    "src/mcp/cli-client.ts",
+    "src/mcp/session.ts",
+    "src/mcp/daemon.ts"
+   ],
+   "missed": [
+    "src/mcp/proxy.ts"
+   ],
+   "times": [
+    40.34
+   ]
+  },
+  {
+   "server": "old",
+   "id": "freecg-16",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 14981,
+   "shown": [
+    "rust/extraction/src/resolve/synth/mod.rs",
+    "rust/extraction/src/resolve/rustlang/mod.rs"
+   ],
+   "missed": [
+    "rust/extraction/src/server/python.rs",
+    "rust/extraction/src/server/ruby.rs"
+   ],
+   "times": [
+    105.6
+   ]
+  },
+  {
+   "server": "new",
+   "id": "freecg-16",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.26784436493738817,
+   "size": 22360,
+   "shown": [
+    "rust/extraction/src/resolve/server/tests.rs",
+    "src/resolution/frameworks/python.ts",
+    "src/resolution/frameworks/laravel.ts",
+    "src/resolution/frameworks/ruby.ts"
+   ],
+   "missed": [
+    "rust/extraction/src/server/python.rs",
+    "rust/extraction/src/server/ruby.rs"
+   ],
+   "times": [
+    43.21
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "freecg-16",
+   "repository": "freecg",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 25015,
+   "shown": [
+    "rust/extraction/src/resolve/synth/mod.rs",
+    "rust/cli/src/mcp/mod.rs",
+    "rust/cli/src/dashboard/http.rs",
+    "rust/extraction/src/resolve/nix_options/mod.rs"
+   ],
+   "missed": [
+    "rust/extraction/src/server/python.rs",
+    "rust/extraction/src/server/ruby.rs"
+   ],
+   "times": [
+    371.89
+   ]
+  },
+  {
+   "server": "old",
+   "id": "gson-01",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.16615294901699434,
+   "share_related": 0.16615294901699434,
+   "size": 24008,
+   "shown": [
+    "gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java",
+    "gson/src/main/java/com/google/gson/TypeAdapterFactory.java",
+    "gson/src/main/java/com/google/gson/internal/UnsafeAllocator.java"
+   ],
+   "missed": [
+    "gson/src/main/java/com/google/gson/internal/ConstructorConstructor.java"
+   ],
+   "times": [
+    77.73
+   ]
+  },
+  {
+   "server": "new",
+   "id": "gson-01",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.10468210383287098,
+   "share_related": 0.10468210383287098,
+   "size": 17663,
+   "shown": [
+    "gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java",
+    "gson/src/main/java/com/google/gson/internal/ConstructorConstructor.java",
+    "gson/src/main/java/com/google/gson/internal/reflect/ReflectionHelper.java",
+    "gson/src/main/java/com/google/gson/internal/ObjectConstructor.java",
+    "gson/src/main/java/com/google/gson/InstanceCreator.java"
+   ],
+   "missed": [
+    "gson/src/main/java/com/google/gson/internal/UnsafeAllocator.java"
+   ],
+   "times": [
+    36.63
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "gson-01",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.06608305754243621,
+   "share_related": 0.06608305754243621,
+   "size": 9367,
+   "shown": [
+    "gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java",
+    "gson/src/main/java/com/google/gson/ReflectionAccessFilter.java",
+    "gson/src/main/java/com/google/gson/internal/UnsafeAllocator.java",
+    "gson/src/main/java/com/google/gson/internal/Excluder.java",
+    "gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java"
+   ],
+   "missed": [
+    "gson/src/main/java/com/google/gson/internal/ConstructorConstructor.java"
+   ],
+   "times": [
+    259.76
+   ]
+  },
+  {
+   "server": "new",
+   "id": "gson-02",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8162705667276051,
+   "share_related": 0.8162705667276051,
+   "size": 10940,
+   "shown": [
+    "gson/src/main/java/com/google/gson/internal/reflect/ReflectionHelper.java",
+    "gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java"
+   ],
+   "missed": [],
+   "times": [
+    44.1
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "gson-02",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 19120,
+   "shown": [
+    "gson/src/main/java/com/google/gson/stream/JsonReader.java",
+    "gson/src/main/java/com/google/gson/TypeAdapter.java",
+    "extras/src/main/java/com/google/gson/graph/GraphAdapterBuilder.java",
+    "gson/src/main/java/com/google/gson/Gson.java",
+    "extras/src/main/java/com/google/gson/typeadapters/UtcDateTypeAdapter.java"
+   ],
+   "missed": [
+    "gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java",
+    "gson/src/main/java/com/google/gson/internal/reflect/ReflectionHelper.java"
+   ],
+   "times": [
+    204.18
+   ]
+  },
+  {
+   "server": "old",
+   "id": "gson-02",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 18353,
+   "shown": [
+    "gson/src/main/java/com/google/gson/TypeAdapter.java",
+    "extras/src/main/java/com/google/gson/graph/GraphAdapterBuilder.java",
+    "gson/src/main/java/com/google/gson/Gson.java",
+    "extras/src/main/java/com/google/gson/typeadapters/UtcDateTypeAdapter.java",
+    "extras/src/main/java/com/google/gson/interceptors/InterceptorFactory.java"
+   ],
+   "missed": [
+    "gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java",
+    "gson/src/main/java/com/google/gson/internal/reflect/ReflectionHelper.java"
+   ],
+   "times": [
+    71.68
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "gson-03",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "where",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 18798,
+   "shown": [
+    "gson/src/main/java/com/google/gson/annotations/Expose.java",
+    "gson/src/main/java/com/google/gson/internal/JavaVersion.java",
+    "gson/src/main/java/com/google/gson/FieldAttributes.java",
+    "gson/src/main/java/com/google/gson/ExclusionStrategy.java"
+   ],
+   "missed": [
+    "gson/src/main/java/com/google/gson/internal/Excluder.java"
+   ],
+   "times": [
+    240.53
+   ]
+  },
+  {
+   "server": "old",
+   "id": "gson-03",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "where",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 17219,
+   "shown": [
+    "gson/src/main/java/com/google/gson/annotations/Expose.java",
+    "gson/src/main/java/com/google/gson/internal/JavaVersion.java",
+    "gson/src/main/java/com/google/gson/FieldAttributes.java",
+    "gson/src/main/java/com/google/gson/ExclusionStrategy.java"
+   ],
+   "missed": [
+    "gson/src/main/java/com/google/gson/internal/Excluder.java"
+   ],
+   "times": [
+    97.14
+   ]
+  },
+  {
+   "server": "new",
+   "id": "gson-03",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "where",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.45710791806786916,
+   "share_related": 0.5683888719046163,
+   "size": 16355,
+   "shown": [
+    "gson/src/main/java/com/google/gson/internal/Excluder.java",
+    "gson/src/main/java/com/google/gson/annotations/Expose.java",
+    "gson/src/main/java/com/google/gson/FieldAttributes.java",
+    "gson/src/main/java/com/google/gson/GsonBuilder.java"
+   ],
+   "missed": [],
+   "times": [
+    48.34
+   ]
+  },
+  {
+   "server": "old",
+   "id": "gson-04",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 19618,
+   "shown": [
+    "gson/src/main/java/com/google/gson/internal/bind/EnumTypeAdapter.java",
+    "gson/src/main/java/com/google/gson/internal/bind/TreeTypeAdapter.java",
+    "extras/src/main/java/com/google/gson/graph/GraphAdapterBuilder.java"
+   ],
+   "missed": [
+    "gson/src/main/java/com/google/gson/Gson.java"
+   ],
+   "times": [
+    80.15
+   ]
+  },
+  {
+   "server": "new",
+   "id": "gson-04",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.12422809092103534,
+   "share_related": 0.12422809092103534,
+   "size": 15222,
+   "shown": [
+    "gson/src/main/java/com/google/gson/internal/bind/JsonAdapterAnnotationTypeAdapterFactory.java",
+    "gson/src/main/java/com/google/gson/internal/bind/DefaultDateTypeAdapter.java",
+    "gson/src/main/java/com/google/gson/internal/bind/TreeTypeAdapter.java",
+    "gson/src/main/java/com/google/gson/Gson.java",
+    "gson/src/main/java/com/google/gson/TypeAdapter.java"
+   ],
+   "missed": [],
+   "times": [
+    80.29
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "gson-04",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 18176,
+   "shown": [
+    "gson/src/main/java/com/google/gson/internal/bind/EnumTypeAdapter.java",
+    "extras/src/main/java/com/google/gson/graph/GraphAdapterBuilder.java",
+    "gson/src/main/java/com/google/gson/internal/bind/TreeTypeAdapter.java"
+   ],
+   "missed": [
+    "gson/src/main/java/com/google/gson/Gson.java"
+   ],
+   "times": [
+    292.26
+   ]
+  },
+  {
+   "server": "new",
+   "id": "gson-05",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.36897171816249796,
+   "share_related": 0.36897171816249796,
+   "size": 12234,
+   "shown": [
+    "gson/src/main/java/com/google/gson/stream/JsonReader.java",
+    "gson/src/main/java/com/google/gson/JsonParser.java",
+    "gson/src/main/java/com/google/gson/stream/JsonWriter.java",
+    "gson/src/main/java/com/google/gson/JsonStreamParser.java"
+   ],
+   "missed": [],
+   "times": [
+    47.48
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "gson-05",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.15139719741047283,
+   "share_related": 0.15139719741047283,
+   "size": 24406,
+   "shown": [
+    "gson/src/main/java/com/google/gson/stream/JsonReader.java",
+    "metrics/src/main/java/com/google/gson/metrics/ParseBenchmark.java",
+    "gson/src/main/java/com/google/gson/JsonParser.java"
+   ],
+   "missed": [],
+   "times": [
+    216.57
+   ]
+  },
+  {
+   "server": "old",
+   "id": "gson-05",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.1460626226431192,
+   "share_related": 0.1460626226431192,
+   "size": 23442,
+   "shown": [
+    "gson/src/main/java/com/google/gson/stream/JsonReader.java",
+    "metrics/src/main/java/com/google/gson/metrics/ParseBenchmark.java",
+    "gson/src/main/java/com/google/gson/JsonParser.java"
+   ],
+   "missed": [],
+   "times": [
+    47.15
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "gson-06",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "why",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 24471,
+   "shown": [
+    "gson/src/main/java/com/google/gson/internal/LinkedTreeMap.java",
+    "gson/src/main/java/com/google/gson/JsonObject.java",
+    "gson/src/main/java/com/google/gson/internal/Streams.java"
+   ],
+   "missed": [
+    "gson/src/main/java/com/google/gson/ToNumberPolicy.java",
+    "gson/src/main/java/com/google/gson/internal/bind/ObjectTypeAdapter.java"
+   ],
+   "times": [
+    165.09
+   ]
+  },
+  {
+   "server": "old",
+   "id": "gson-06",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "why",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 18764,
+   "shown": [
+    "gson/src/main/java/com/google/gson/JsonObject.java",
+    "gson/src/main/java/com/google/gson/internal/LinkedTreeMap.java",
+    "gson/src/main/java/com/google/gson/internal/Streams.java",
+    "gson/src/main/java/com/google/gson/internal/ObjectConstructor.java"
+   ],
+   "missed": [
+    "gson/src/main/java/com/google/gson/ToNumberPolicy.java",
+    "gson/src/main/java/com/google/gson/internal/bind/ObjectTypeAdapter.java"
+   ],
+   "times": [
+    61.28
+   ]
+  },
+  {
+   "server": "new",
+   "id": "gson-06",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "why",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.08764971841040692,
+   "share_related": 0.08764971841040692,
+   "size": 12607,
+   "shown": [
+    "gson/src/main/java/com/google/gson/stream/JsonReader.java",
+    "gson/src/main/java/com/google/gson/JsonPrimitive.java",
+    "gson/src/main/java/com/google/gson/JsonObject.java",
+    "gson/src/main/java/com/google/gson/internal/bind/ObjectTypeAdapter.java",
+    "gson/src/main/java/com/google/gson/ToNumberPolicy.java"
+   ],
+   "missed": [],
+   "times": [
+    52.81
+   ]
+  },
+  {
+   "server": "old",
+   "id": "gson-07",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.7813852813852814,
+   "share_related": 0.7813852813852814,
+   "size": 7854,
+   "shown": [
+    "gson/src/main/java/com/google/gson/internal/LinkedTreeMap.java"
+   ],
+   "missed": [],
+   "times": [
+    25.27
+   ]
+  },
+  {
+   "server": "new",
+   "id": "gson-07",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.7813852813852814,
+   "share_related": 0.7813852813852814,
+   "size": 7854,
+   "shown": [
+    "gson/src/main/java/com/google/gson/internal/LinkedTreeMap.java"
+   ],
+   "missed": [],
+   "times": [
+    26.22
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "gson-07",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.7520661157024794,
+   "share_related": 0.7520661157024794,
+   "size": 8349,
+   "shown": [
+    "gson/src/main/java/com/google/gson/internal/LinkedTreeMap.java"
+   ],
+   "missed": [],
+   "times": [
+    142.28
+   ]
+  },
+  {
+   "server": "new",
+   "id": "gson-08",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.452966816647919,
+   "share_related": 0.5778965129358831,
+   "size": 14224,
+   "shown": [
+    "gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java",
+    "gson/src/main/java/com/google/gson/JsonObject.java",
+    "gson/src/main/java/com/google/gson/internal/LinkedTreeMap.java",
+    "gson/src/main/java/com/google/gson/GsonBuilder.java"
+   ],
+   "missed": [],
+   "times": [
+    37.51
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "gson-08",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.14775399577504086,
+   "size": 25089,
+   "shown": [
+    "proto/src/main/java/com/google/gson/protobuf/ProtoTypeAdapter.java",
+    "gson/src/main/java/com/google/gson/GsonBuilder.java",
+    "gson/src/main/java/com/google/gson/JsonSerializationContext.java",
+    "gson/src/main/java/com/google/gson/internal/bind/TreeTypeAdapter.java"
+   ],
+   "missed": [
+    "gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java"
+   ],
+   "times": [
+    174.56
+   ]
+  },
+  {
+   "server": "old",
+   "id": "gson-08",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.15761628645194056,
+   "size": 23627,
+   "shown": [
+    "gson/src/main/java/com/google/gson/internal/bind/TreeTypeAdapter.java",
+    "gson/src/main/java/com/google/gson/GsonBuilder.java",
+    "proto/src/main/java/com/google/gson/protobuf/ProtoTypeAdapter.java",
+    "gson/src/main/java/com/google/gson/JsonSerializationContext.java",
+    "gson/src/main/java/com/google/gson/LongSerializationPolicy.java"
+   ],
+   "missed": [
+    "gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java"
+   ],
+   "times": [
+    51.8
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "gson-09",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 20734,
+   "shown": [
+    "gson/src/main/java/com/google/gson/internal/bind/TreeTypeAdapter.java",
+    "gson/src/main/java/com/google/gson/TypeAdapter.java",
+    "test-shrinker/src/main/java/com/example/ClassWithJsonAdapterAnnotation.java",
+    "proto/src/main/java/com/google/gson/protobuf/ProtoTypeAdapter.java",
+    "gson/src/main/java/com/google/gson/Gson.java"
+   ],
+   "missed": [
+    "extras/src/main/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactory.java"
+   ],
+   "times": [
+    176.44
+   ]
+  },
+  {
+   "server": "old",
+   "id": "gson-09",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 16921,
+   "shown": [
+    "gson/src/main/java/com/google/gson/internal/bind/TreeTypeAdapter.java",
+    "test-shrinker/src/main/java/com/example/ClassWithJsonAdapterAnnotation.java",
+    "gson/src/main/java/com/google/gson/TypeAdapter.java",
+    "extras/src/main/java/com/google/gson/graph/GraphAdapterBuilder.java",
+    "gson/src/main/java/com/google/gson/Gson.java"
+   ],
+   "missed": [
+    "extras/src/main/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactory.java"
+   ],
+   "times": [
+    55.13
+   ]
+  },
+  {
+   "server": "new",
+   "id": "gson-09",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.41798107255520506,
+   "share_related": 0.41798107255520506,
+   "size": 17118,
+   "shown": [
+    "extras/src/main/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactory.java",
+    "gson/src/main/java/com/google/gson/JsonSerializer.java",
+    "extras/src/main/java/com/google/gson/graph/GraphAdapterBuilder.java",
+    "gson/src/main/java/com/google/gson/internal/bind/JsonElementTypeAdapter.java",
+    "gson/src/main/java/com/google/gson/JsonDeserializer.java"
+   ],
+   "missed": [],
+   "times": [
+    29.33
+   ]
+  },
+  {
+   "server": "old",
+   "id": "gson-10",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 17235,
+   "shown": [
+    "metrics/src/main/java/com/google/gson/metrics/ParseBenchmark.java",
+    "gson/src/main/java/com/google/gson/JsonParser.java",
+    "gson/src/main/java/com/google/gson/stream/JsonReader.java"
+   ],
+   "missed": [
+    "gson/src/main/java/com/google/gson/internal/PreJava9DateFormatProvider.java",
+    "gson/src/main/java/com/google/gson/internal/bind/DefaultDateTypeAdapter.java"
+   ],
+   "times": [
+    58.35
+   ]
+  },
+  {
+   "server": "new",
+   "id": "gson-10",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 1.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.2456019962570181,
+   "share_related": 0.6232064878353087,
+   "size": 16030,
+   "shown": [
+    "gson/src/main/java/com/google/gson/internal/bind/util/ISO8601Utils.java",
+    "extras/src/main/java/com/google/gson/typeadapters/UtcDateTypeAdapter.java",
+    "gson/src/main/java/com/google/gson/internal/bind/DefaultDateTypeAdapter.java",
+    "gson/src/main/java/com/google/gson/GsonBuilder.java",
+    "gson/src/main/java/com/google/gson/internal/PreJava9DateFormatProvider.java"
+   ],
+   "missed": [],
+   "times": [
+    45.3
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "gson-10",
+   "repository": "gson",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 18189,
+   "shown": [
+    "metrics/src/main/java/com/google/gson/metrics/ParseBenchmark.java",
+    "gson/src/main/java/com/google/gson/JsonParser.java",
+    "gson/src/main/java/com/google/gson/stream/JsonReader.java"
+   ],
+   "missed": [
+    "gson/src/main/java/com/google/gson/internal/PreJava9DateFormatProvider.java",
+    "gson/src/main/java/com/google/gson/internal/bind/DefaultDateTypeAdapter.java"
+   ],
+   "times": [
+    200.97
+   ]
+  },
+  {
+   "server": "old",
+   "id": "hono-01",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.3333333333333333,
+   "first": false,
+   "first_related": false,
+   "share": 0.4232955902728011,
+   "share_related": 0.4232955902728011,
+   "size": 20931,
+   "shown": [
+    "src/router/linear-router/router.ts",
+    "src/router/reg-exp-router/router.ts",
+    "src/hono-base.ts",
+    "perf-measures/type-check/scripts/generate-app.ts",
+    "src/router/smart-router/router.ts"
+   ],
+   "missed": [
+    "src/router/reg-exp-router/node.ts",
+    "src/router/reg-exp-router/trie.ts"
+   ],
+   "times": [
+    35.96
+   ]
+  },
+  {
+   "server": "new",
+   "id": "hono-01",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8304201875217039,
+   "share_related": 0.8304201875217039,
+   "size": 17278,
+   "shown": [
+    "src/router/reg-exp-router/router.ts",
+    "src/router/reg-exp-router/node.ts",
+    "src/router/reg-exp-router/trie.ts",
+    "benchmarks/routers/src/express.mts"
+   ],
+   "missed": [],
+   "times": [
+    17.22
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "hono-01",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.3333333333333333,
+   "first": false,
+   "first_related": false,
+   "share": 0.42488726042841035,
+   "share_related": 0.42488726042841035,
+   "size": 21288,
+   "shown": [
+    "src/router/linear-router/router.ts",
+    "src/router/reg-exp-router/router.ts",
+    "src/hono-base.ts",
+    "perf-measures/type-check/scripts/generate-app.ts",
+    "src/router/smart-router/router.ts"
+   ],
+   "missed": [
+    "src/router/reg-exp-router/node.ts",
+    "src/router/reg-exp-router/trie.ts"
+   ],
+   "times": [
+    91.94
+   ]
+  },
+  {
+   "server": "new",
+   "id": "hono-02",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "why",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.16147284122562675,
+   "size": 11488,
+   "shown": [
+    "src/helper/ssg/utils.ts",
+    "src/hono-base.ts",
+    "src/router/linear-router/router.ts",
+    "src/router.ts",
+    "src/request.ts"
+   ],
+   "missed": [
+    "src/router/smart-router/router.ts"
+   ],
+   "times": [
+    27.98
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "hono-02",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "why",
+   "recall": 1.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.12383118524134445,
+   "share_related": 0.4224159716957291,
+   "size": 15828,
+   "shown": [
+    "src/hono-base.ts",
+    "src/router/linear-router/router.ts",
+    "src/router/smart-router/router.ts",
+    "src/preset/quick.ts",
+    "src/hono.ts"
+   ],
+   "missed": [],
+   "times": [
+    171.62
+   ]
+  },
+  {
+   "server": "old",
+   "id": "hono-02",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "why",
+   "recall": 1.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.12029022403258656,
+   "share_related": 0.4325992871690428,
+   "size": 15712,
+   "shown": [
+    "src/hono-base.ts",
+    "src/router/linear-router/router.ts",
+    "src/router/smart-router/router.ts",
+    "src/hono.ts",
+    "src/preset/quick.ts"
+   ],
+   "missed": [],
+   "times": [
+    52.93
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "hono-03",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "bug",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 22179,
+   "shown": [
+    "src/adapter/cloudflare-pages/handler.ts",
+    "src/middleware/body-limit/index.ts",
+    "src/types.ts",
+    "src/middleware/language/language.ts",
+    "src/middleware/cache/index.ts"
+   ],
+   "missed": [
+    "src/request.ts"
+   ],
+   "times": [
+    136.32
+   ]
+  },
+  {
+   "server": "old",
+   "id": "hono-03",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "bug",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 24294,
+   "shown": [
+    "src/middleware/body-limit/index.ts",
+    "src/types.ts",
+    "src/adapter/cloudflare-pages/handler.ts",
+    "src/middleware/cache/index.ts",
+    "src/middleware/language/language.ts"
+   ],
+   "missed": [
+    "src/request.ts"
+   ],
+   "times": [
+    48.64
+   ]
+  },
+  {
+   "server": "new",
+   "id": "hono-03",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "bug",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.4917694056064467,
+   "share_related": 0.4917694056064467,
+   "size": 14519,
+   "shown": [
+    "src/request.ts",
+    "src/middleware/cache/index.ts",
+    "src/middleware/body-limit/index.ts",
+    "src/utils/body.ts"
+   ],
+   "missed": [],
+   "times": [
+    27.36
+   ]
+  },
+  {
+   "server": "old",
+   "id": "hono-04",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.20108066383635662,
+   "share_related": 0.20108066383635662,
+   "size": 20728,
+   "shown": [
+    "src/utils/cookie.ts",
+    "src/middleware/jwt/jwt.ts",
+    "src/context.ts",
+    "src/utils/jwt/jwt.ts"
+   ],
+   "missed": [
+    "src/helper/cookie/index.ts"
+   ],
+   "times": [
+    19.77
+   ]
+  },
+  {
+   "server": "new",
+   "id": "hono-04",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.7448604198225492,
+   "share_related": 0.7448604198225492,
+   "size": 13863,
+   "shown": [
+    "src/utils/cookie.ts",
+    "src/helper/cookie/index.ts",
+    "src/utils/jwt/jwt.ts"
+   ],
+   "missed": [],
+   "times": [
+    14.92
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "hono-04",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.12296353762606672,
+   "share_related": 0.12296353762606672,
+   "size": 18046,
+   "shown": [
+    "src/utils/cookie.ts",
+    "src/middleware/jwt/jwt.ts",
+    "src/utils/jwt/jwt.ts",
+    "src/context.ts"
+   ],
+   "missed": [
+    "src/helper/cookie/index.ts"
+   ],
+   "times": [
+    84.43
+   ]
+  },
+  {
+   "server": "new",
+   "id": "hono-05",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 17050,
+   "shown": [
+    "src/middleware/timing/timing.ts",
+    "src/middleware/combine/index.ts",
+    "src/middleware/logger/index.ts",
+    "src/middleware/serve-static/index.ts",
+    "src/middleware/timeout/index.ts"
+   ],
+   "missed": [
+    "src/compose.ts"
+   ],
+   "times": [
+    13.27
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "hono-05",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 18098,
+   "shown": [
+    "src/middleware/timing/timing.ts",
+    "src/middleware/logger/index.ts",
+    "src/middleware/timeout/index.ts",
+    "src/context.ts",
+    "src/adapter/cloudflare-pages/handler.ts"
+   ],
+   "missed": [
+    "src/compose.ts"
+   ],
+   "times": [
+    82.31
+   ]
+  },
+  {
+   "server": "old",
+   "id": "hono-05",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 14417,
+   "shown": [
+    "src/middleware/timing/timing.ts",
+    "src/middleware/timeout/index.ts",
+    "src/middleware/logger/index.ts",
+    "src/types.ts",
+    "src/context.ts"
+   ],
+   "missed": [
+    "src/compose.ts"
+   ],
+   "times": [
+    21.1
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "hono-06",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "where",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.1753009603679156,
+   "size": 22179,
+   "shown": [
+    "src/context.ts",
+    "src/utils/types.ts",
+    "src/utils/jwt/jws.ts",
+    "src/middleware/cors/index.ts",
+    "src/adapter/bun/websocket.ts"
+   ],
+   "missed": [
+    "src/middleware/jwk/jwk.ts",
+    "src/utils/jwt/jwt.ts"
+   ],
+   "times": [
+    89.98
+   ]
+  },
+  {
+   "server": "old",
+   "id": "hono-06",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "where",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.1655914915874815,
+   "size": 22942,
+   "shown": [
+    "src/context.ts",
+    "src/middleware/cors/index.ts",
+    "src/utils/jwt/jws.ts",
+    "src/adapter/bun/websocket.ts",
+    "src/middleware/jwt/jwt.ts"
+   ],
+   "missed": [
+    "src/middleware/jwk/jwk.ts",
+    "src/utils/jwt/jwt.ts"
+   ],
+   "times": [
+    19.07
+   ]
+  },
+  {
+   "server": "new",
+   "id": "hono-06",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "where",
+   "recall": 1.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.1770462056898451,
+   "share_related": 0.6177175814918022,
+   "size": 15431,
+   "shown": [
+    "src/utils/jwt/jws.ts",
+    "src/utils/jwt/types.ts",
+    "src/utils/jwt/jwt.ts",
+    "src/middleware/jwk/jwk.ts",
+    "src/middleware/bearer-auth/index.ts"
+   ],
+   "missed": [],
+   "times": [
+    13.7
+   ]
+  },
+  {
+   "server": "old",
+   "id": "hono-07",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.32054699842022116,
+   "share_related": 0.6017969984202212,
+   "size": 20256,
+   "shown": [
+    "src/client/types.ts",
+    "src/adapter/lambda-edge/handler.ts",
+    "src/client/client.ts",
+    "perf-measures/type-check/client.ts"
+   ],
+   "missed": [],
+   "times": [
+    31.56
+   ]
+  },
+  {
+   "server": "new",
+   "id": "hono-07",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.12431504588367333,
+   "share_related": 0.5004291278801083,
+   "size": 15147,
+   "shown": [
+    "src/client/types.ts",
+    "src/client/client.ts",
+    "src/adapter/aws-lambda/types.ts",
+    "src/jsx/types.ts",
+    "src/adapter/service-worker/types.ts"
+   ],
+   "missed": [],
+   "times": [
+    16.87
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "hono-07",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.3243413405656722,
+   "share_related": 0.6085819449825649,
+   "size": 20648,
+   "shown": [
+    "src/client/types.ts",
+    "src/adapter/lambda-edge/handler.ts",
+    "src/client/client.ts"
+   ],
+   "missed": [],
+   "times": [
+    81.22
+   ]
+  },
+  {
+   "server": "new",
+   "id": "hono-08",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.3899538267804673,
+   "share_related": 0.3899538267804673,
+   "size": 14294,
+   "shown": [
+    "src/helper/streaming/sse.ts",
+    "src/utils/stream.ts",
+    "src/helper/streaming/stream.ts",
+    "src/context.ts",
+    "src/helper/streaming/text.ts"
+   ],
+   "missed": [],
+   "times": [
+    15.31
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "hono-08",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.419841212032923,
+   "share_related": 0.419841212032923,
+   "size": 13729,
+   "shown": [
+    "src/helper/streaming/sse.ts",
+    "src/utils/stream.ts",
+    "src/helper/streaming/stream.ts",
+    "src/context.ts",
+    "src/helper/streaming/text.ts"
+   ],
+   "missed": [],
+   "times": [
+    60.62
+   ]
+  },
+  {
+   "server": "old",
+   "id": "hono-08",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.3899538267804673,
+   "share_related": 0.3899538267804673,
+   "size": 14294,
+   "shown": [
+    "src/helper/streaming/sse.ts",
+    "src/utils/stream.ts",
+    "src/helper/streaming/stream.ts",
+    "src/context.ts",
+    "src/helper/streaming/text.ts"
+   ],
+   "missed": [],
+   "times": [
+    16.73
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "hono-09",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.3340876124165941,
+   "share_related": 0.3340876124165941,
+   "size": 17235,
+   "shown": [
+    "src/jsx/streaming.ts",
+    "src/jsx/dom/components.ts",
+    "src/jsx/types.ts",
+    "src/jsx/dom/render.ts",
+    "src/jsx/dom/server.ts"
+   ],
+   "missed": [],
+   "times": [
+    94.72
+   ]
+  },
+  {
+   "server": "old",
+   "id": "hono-09",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.33726670680313064,
+   "share_related": 0.33726670680313064,
+   "size": 16610,
+   "shown": [
+    "src/jsx/streaming.ts",
+    "src/jsx/dom/components.ts",
+    "src/jsx/types.ts",
+    "src/jsx/dom/server.ts",
+    "src/jsx/dom/render.ts"
+   ],
+   "missed": [],
+   "times": [
+    34.78
+   ]
+  },
+  {
+   "server": "new",
+   "id": "hono-09",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.4343982630272953,
+   "share_related": 0.4343982630272953,
+   "size": 12896,
+   "shown": [
+    "src/jsx/streaming.ts",
+    "src/jsx/dom/server.ts",
+    "src/jsx/dom/components.ts",
+    "src/middleware/jsx-renderer/index.ts"
+   ],
+   "missed": [],
+   "times": [
+    24.69
+   ]
+  },
+  {
+   "server": "old",
+   "id": "hono-10",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.0,
+   "share_related": 0.14275809907979325,
+   "size": 15866,
+   "shown": [
+    "src/helper/ssg/utils.ts",
+    "src/router/reg-exp-router/router.ts",
+    "perf-measures/type-check/scripts/generate-app.ts",
+    "src/hono.ts",
+    "src/preset/quick.ts"
+   ],
+   "missed": [
+    "src/helper/ssg/ssg.ts"
+   ],
+   "times": [
+    23.28
+   ]
+  },
+  {
+   "server": "new",
+   "id": "hono-10",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.0,
+   "share_related": 0.16515969082689222,
+   "size": 13714,
+   "shown": [
+    "src/helper/ssg/utils.ts",
+    "src/router/reg-exp-router/router.ts",
+    "src/adapter/cloudflare-workers/serve-static.ts",
+    "src/adapter/deno/serve-static.ts",
+    "src/middleware/serve-static/index.ts"
+   ],
+   "missed": [
+    "src/helper/ssg/ssg.ts"
+   ],
+   "times": [
+    17.64
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "hono-10",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.0,
+   "share_related": 0.2877201625815987,
+   "size": 8119,
+   "shown": [
+    "src/helper/ssg/utils.ts",
+    "perf-measures/type-check/scripts/generate-app.ts",
+    "src/hono.ts",
+    "src/preset/quick.ts",
+    "src/router/trie-router/router.ts"
+   ],
+   "missed": [
+    "src/helper/ssg/ssg.ts"
+   ],
+   "times": [
+    80.6
+   ]
+  },
+  {
+   "server": "new",
+   "id": "hono-11",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "bug",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.3058067898807183,
+   "share_related": 0.3058067898807183,
+   "size": 22887,
+   "shown": [
+    "src/adapter/aws-lambda/handler.ts",
+    "src/adapter/lambda-edge/handler.ts",
+    "src/adapter/aws-lambda/types.ts",
+    "src/utils/ipaddr.ts"
+   ],
+   "missed": [],
+   "times": [
+    25.84
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "hono-11",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "bug",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.10087591240875912,
+   "share_related": 0.10087591240875912,
+   "size": 13700,
+   "shown": [
+    "src/adapter/aws-lambda/handler.ts",
+    "runtime-tests/lambda/mock.ts",
+    "runtime-tests/lambda/stream-mock.ts",
+    "src/adapter/lambda-edge/handler.ts",
+    "src/utils/encode.ts"
+   ],
+   "missed": [],
+   "times": [
+    118.6
+   ]
+  },
+  {
+   "server": "old",
+   "id": "hono-11",
+   "repository": "hono",
+   "split": "tuning",
+   "style": "bug",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.13430851063829788,
+   "share_related": 0.13430851063829788,
+   "size": 13536,
+   "shown": [
+    "src/adapter/aws-lambda/handler.ts",
+    "src/adapter/lambda-edge/handler.ts",
+    "runtime-tests/lambda/mock.ts",
+    "runtime-tests/lambda/stream-mock.ts",
+    "src/utils/encode.ts"
+   ],
+   "missed": [],
+   "times": [
+    23.28
+   ]
+  },
+  {
+   "server": "old",
+   "id": "httpx-01",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.16868519647991637,
+   "share_related": 0.16868519647991637,
+   "size": 11477,
+   "shown": [
+    "httpx/_client.py",
+    "httpx/_api.py"
+   ],
+   "missed": [],
+   "times": [
+    20.57
+   ]
+  },
+  {
+   "server": "new",
+   "id": "httpx-01",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6886315595993016,
+   "share_related": 0.6886315595993016,
+   "size": 10881,
+   "shown": [
+    "httpx/_client.py",
+    "httpx/_models.py"
+   ],
+   "missed": [],
+   "times": [
+    25.18
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "httpx-01",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.16960258701387115,
+   "share_related": 0.16960258701387115,
+   "size": 11751,
+   "shown": [
+    "httpx/_client.py",
+    "httpx/_api.py"
+   ],
+   "missed": [],
+   "times": [
+    49.33
+   ]
+  },
+  {
+   "server": "new",
+   "id": "httpx-02",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8347368421052631,
+   "share_related": 0.8347368421052631,
+   "size": 8550,
+   "shown": [
+    "httpx/_auth.py"
+   ],
+   "missed": [],
+   "times": [
+    12.16
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "httpx-02",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8617116668327189,
+   "share_related": 0.8617116668327189,
+   "size": 10037,
+   "shown": [
+    "httpx/_auth.py"
+   ],
+   "missed": [],
+   "times": [
+    39.63
+   ]
+  },
+  {
+   "server": "old",
+   "id": "httpx-02",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.36261558784676357,
+   "share_related": 0.36261558784676357,
+   "size": 19682,
+   "shown": [
+    "httpx/_auth.py",
+    "httpx/_models.py"
+   ],
+   "missed": [],
+   "times": [
+    13.54
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "httpx-03",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "where",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.22667546040282077,
+   "share_related": 0.22667546040282077,
+   "size": 19711,
+   "shown": [
+    "tests/conftest.py",
+    "httpx/_utils.py",
+    "httpx/_urlparse.py"
+   ],
+   "missed": [
+    "httpx/_client.py"
+   ],
+   "times": [
+    76.63
+   ]
+  },
+  {
+   "server": "old",
+   "id": "httpx-03",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "where",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.22184300341296928,
+   "share_related": 0.22184300341296928,
+   "size": 19631,
+   "shown": [
+    "tests/conftest.py",
+    "httpx/_utils.py",
+    "httpx/_urlparse.py"
+   ],
+   "missed": [
+    "httpx/_client.py"
+   ],
+   "times": [
+    18.96
+   ]
+  },
+  {
+   "server": "new",
+   "id": "httpx-03",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "where",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.7682505006371746,
+   "share_related": 0.7682505006371746,
+   "size": 10986,
+   "shown": [
+    "httpx/_utils.py",
+    "httpx/_client.py",
+    "httpx/_urls.py"
+   ],
+   "missed": [],
+   "times": [
+    11.66
+   ]
+  },
+  {
+   "server": "old",
+   "id": "httpx-04",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "why",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.11592731702365242,
+   "share_related": 0.9129022434270633,
+   "size": 19702,
+   "shown": [
+    "httpx/_models.py",
+    "httpx/_decoders.py",
+    "httpx/_client.py"
+   ],
+   "missed": [],
+   "times": [
+    26.47
+   ]
+  },
+  {
+   "server": "new",
+   "id": "httpx-04",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "why",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.583340219816544,
+   "share_related": 0.7383687298570366,
+   "size": 12101,
+   "shown": [
+    "httpx/_models.py",
+    "httpx/_decoders.py",
+    "httpx/_content.py"
+   ],
+   "missed": [],
+   "times": [
+    18.41
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "httpx-04",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "why",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.1269672047923647,
+   "share_related": 0.9268453650116764,
+   "size": 19698,
+   "shown": [
+    "httpx/_models.py",
+    "httpx/_decoders.py",
+    "httpx/_client.py"
+   ],
+   "missed": [],
+   "times": [
+    87.09
+   ]
+  },
+  {
+   "server": "new",
+   "id": "httpx-05",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5103728623493131,
+   "share_related": 0.7457246986262966,
+   "size": 7134,
+   "shown": [
+    "httpx/_multipart.py",
+    "httpx/_content.py"
+   ],
+   "missed": [],
+   "times": [
+    14.19
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "httpx-05",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 19696,
+   "shown": [
+    "httpx/_models.py"
+   ],
+   "missed": [
+    "httpx/_multipart.py"
+   ],
+   "times": [
+    52.04
+   ]
+  },
+  {
+   "server": "old",
+   "id": "httpx-05",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 19662,
+   "shown": [
+    "httpx/_models.py"
+   ],
+   "missed": [
+    "httpx/_multipart.py"
+   ],
+   "times": [
+    22.85
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "httpx-06",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.14773710736649187,
+   "size": 19643,
+   "shown": [
+    "httpx/_models.py",
+    "httpx/_urls.py",
+    "httpx/_client.py"
+   ],
+   "missed": [
+    "httpx/_urlparse.py"
+   ],
+   "times": [
+    84.7
+   ]
+  },
+  {
+   "server": "old",
+   "id": "httpx-06",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.8103589678884613,
+   "size": 15851,
+   "shown": [
+    "httpx/_models.py",
+    "httpx/_urls.py"
+   ],
+   "missed": [
+    "httpx/_urlparse.py"
+   ],
+   "times": [
+    25.55
+   ]
+  },
+  {
+   "server": "new",
+   "id": "httpx-06",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8302996359563147,
+   "share_related": 0.8302996359563147,
+   "size": 7142,
+   "shown": [
+    "httpx/_urlparse.py"
+   ],
+   "missed": [],
+   "times": [
+    11.21
+   ]
+  },
+  {
+   "server": "old",
+   "id": "httpx-07",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8945071388490554,
+   "share_related": 0.8945071388490554,
+   "size": 16039,
+   "shown": [
+    "httpx/_transports/default.py",
+    "httpx/_exceptions.py"
+   ],
+   "missed": [],
+   "times": [
+    15.16
+   ]
+  },
+  {
+   "server": "new",
+   "id": "httpx-07",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8289858331459411,
+   "share_related": 0.8289858331459411,
+   "size": 8894,
+   "shown": [
+    "httpx/_transports/default.py",
+    "httpx/_exceptions.py"
+   ],
+   "missed": [],
+   "times": [
+    18.47
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "httpx-07",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8937371040174779,
+   "share_related": 0.8937371040174779,
+   "size": 16478,
+   "shown": [
+    "httpx/_transports/default.py",
+    "httpx/_exceptions.py"
+   ],
+   "missed": [],
+   "times": [
+    43.52
+   ]
+  },
+  {
+   "server": "new",
+   "id": "httpx-08",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8972972972972973,
+   "share_related": 0.8972972972972973,
+   "size": 12765,
+   "shown": [
+    "httpx/_transports/asgi.py",
+    "httpx/_transports/wsgi.py"
+   ],
+   "missed": [],
+   "times": [
+    11.38
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "httpx-08",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8566446268982053,
+   "share_related": 0.8566446268982053,
+   "size": 13763,
+   "shown": [
+    "httpx/_transports/asgi.py",
+    "httpx/_transports/wsgi.py",
+    "httpx/_transports/default.py"
+   ],
+   "missed": [],
+   "times": [
+    36.64
+   ]
+  },
+  {
+   "server": "old",
+   "id": "httpx-08",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.8471266918127357,
+   "share_related": 0.8471266918127357,
+   "size": 13521,
+   "shown": [
+    "httpx/_transports/asgi.py",
+    "httpx/_transports/wsgi.py",
+    "httpx/_transports/default.py"
+   ],
+   "missed": [],
+   "times": [
+    13.27
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "httpx-09",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "names",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.928971201790984,
+   "share_related": 0.928971201790984,
+   "size": 19654,
+   "shown": [
+    "httpx/_models.py"
+   ],
+   "missed": [
+    "httpx/_decoders.py"
+   ],
+   "times": [
+    41.86
+   ]
+  },
+  {
+   "server": "old",
+   "id": "httpx-09",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "names",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.9324200913242009,
+   "share_related": 0.9324200913242009,
+   "size": 19710,
+   "shown": [
+    "httpx/_models.py"
+   ],
+   "missed": [
+    "httpx/_decoders.py"
+   ],
+   "times": [
+    16.35
+   ]
+  },
+  {
+   "server": "new",
+   "id": "httpx-09",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "names",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.9324200913242009,
+   "share_related": 0.9324200913242009,
+   "size": 19710,
+   "shown": [
+    "httpx/_models.py"
+   ],
+   "missed": [
+    "httpx/_decoders.py"
+   ],
+   "times": [
+    16.5
+   ]
+  },
+  {
+   "server": "old",
+   "id": "httpx-10",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.9340168510811085,
+   "share_related": 0.9340168510811085,
+   "size": 19702,
+   "shown": [
+    "httpx/_client.py"
+   ],
+   "missed": [
+    "httpx/_config.py"
+   ],
+   "times": [
+    29.14
+   ]
+  },
+  {
+   "server": "new",
+   "id": "httpx-10",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.2372174381054898,
+   "share_related": 0.2372174381054898,
+   "size": 7432,
+   "shown": [
+    "httpx/_exceptions.py",
+    "httpx/_client.py"
+   ],
+   "missed": [
+    "httpx/_config.py"
+   ],
+   "times": [
+    13.7
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "httpx-10",
+   "repository": "httpx",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.9387308533916849,
+   "share_related": 0.9387308533916849,
+   "size": 19651,
+   "shown": [
+    "httpx/_client.py"
+   ],
+   "missed": [
+    "httpx/_config.py"
+   ],
+   "times": [
+    64.84
+   ]
+  },
+  {
+   "server": "old",
+   "id": "ripgrep-01",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.6666666666666666,
+   "first": true,
+   "first_related": true,
+   "share": 0.4048879378308368,
+   "share_related": 0.5687014303412546,
+   "size": 17758,
+   "shown": [
+    "crates/searcher/src/searcher/mod.rs",
+    "crates/core/search.rs",
+    "crates/printer/src/stats.rs",
+    "crates/core/flags/hiargs.rs"
+   ],
+   "missed": [
+    "crates/searcher/src/line_buffer.rs"
+   ],
+   "times": [
+    33.21
+   ]
+  },
+  {
+   "server": "new",
+   "id": "ripgrep-01",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.3333333333333333,
+   "first": true,
+   "first_related": true,
+   "share": 0.5602968460111317,
+   "share_related": 0.5910946196660483,
+   "size": 13475,
+   "shown": [
+    "crates/searcher/src/searcher/mod.rs",
+    "crates/searcher/src/sink.rs",
+    "crates/core/main.rs",
+    "crates/core/flags/hiargs.rs"
+   ],
+   "missed": [
+    "crates/core/search.rs",
+    "crates/searcher/src/line_buffer.rs"
+   ],
+   "times": [
+    22.66
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "ripgrep-01",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.6666666666666666,
+   "first": true,
+   "first_related": true,
+   "share": 0.3696512623020967,
+   "share_related": 0.5724219084296106,
+   "size": 18696,
+   "shown": [
+    "crates/searcher/src/searcher/mod.rs",
+    "crates/core/flags/hiargs.rs",
+    "crates/core/search.rs",
+    "crates/printer/src/stats.rs"
+   ],
+   "missed": [
+    "crates/searcher/src/line_buffer.rs"
+   ],
+   "times": [
+    64.18
+   ]
+  },
+  {
+   "server": "new",
+   "id": "ripgrep-02",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "where",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.37466397849462363,
+   "share_related": 0.37466397849462363,
+   "size": 11904,
+   "shown": [
+    "crates/core/flags/config.rs",
+    "crates/cli/src/process.rs",
+    "crates/cli/src/decompress.rs",
+    "crates/printer/src/color.rs"
+   ],
+   "missed": [
+    "crates/core/flags/parse.rs"
+   ],
+   "times": [
+    16.25
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "ripgrep-02",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "where",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 11199,
+   "shown": [
+    "crates/cli/src/process.rs",
+    "crates/cli/src/decompress.rs",
+    "crates/ignore/src/walk.rs",
+    "crates/globset/src/lib.rs"
+   ],
+   "missed": [
+    "crates/core/flags/config.rs",
+    "crates/core/flags/parse.rs"
+   ],
+   "times": [
+    76.95
+   ]
+  },
+  {
+   "server": "old",
+   "id": "ripgrep-02",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "where",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 12758,
+   "shown": [
+    "crates/cli/src/process.rs",
+    "crates/cli/src/decompress.rs",
+    "crates/ignore/src/walk.rs",
+    "crates/searcher/src/line_buffer.rs"
+   ],
+   "missed": [
+    "crates/core/flags/config.rs",
+    "crates/core/flags/parse.rs"
+   ],
+   "times": [
+    39.42
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "ripgrep-03",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.34898642365631394,
+   "share_related": 0.34898642365631394,
+   "size": 10754,
+   "shown": [
+    "crates/ignore/src/walk.rs",
+    "crates/core/flags/hiargs.rs",
+    "crates/core/main.rs"
+   ],
+   "missed": [],
+   "times": [
+    59.94
+   ]
+  },
+  {
+   "server": "old",
+   "id": "ripgrep-03",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.3912445564978226,
+   "share_related": 0.3912445564978226,
+   "size": 8726,
+   "shown": [
+    "crates/ignore/src/walk.rs",
+    "crates/core/flags/hiargs.rs"
+   ],
+   "missed": [],
+   "times": [
+    27.68
+   ]
+  },
+  {
+   "server": "new",
+   "id": "ripgrep-03",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5768223146863923,
+   "share_related": 0.5768223146863923,
+   "size": 12978,
+   "shown": [
+    "crates/ignore/src/walk.rs",
+    "crates/core/main.rs",
+    "crates/core/flags/hiargs.rs"
+   ],
+   "missed": [],
+   "times": [
+    16.75
+   ]
+  },
+  {
+   "server": "old",
+   "id": "ripgrep-04",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 1.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.13056351480420247,
+   "share_related": 0.34565425023877744,
+   "size": 10470,
+   "shown": [
+    "crates/ignore/src/dir.rs",
+    "crates/ignore/src/overrides.rs",
+    "crates/ignore/src/gitignore.rs",
+    "crates/printer/src/color.rs"
+   ],
+   "missed": [],
+   "times": [
+    37.98
+   ]
+  },
+  {
+   "server": "new",
+   "id": "ripgrep-04",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5432583860874627,
+   "share_related": 0.6787455431856217,
+   "size": 13743,
+   "shown": [
+    "crates/ignore/src/gitignore.rs",
+    "crates/ignore/src/dir.rs",
+    "crates/ignore/src/overrides.rs",
+    "crates/ignore/src/walk.rs"
+   ],
+   "missed": [],
+   "times": [
+    25.0
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "ripgrep-04",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 1.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.11372130272290443,
+   "share_related": 0.41452215696743194,
+   "size": 9365,
+   "shown": [
+    "crates/ignore/src/dir.rs",
+    "crates/ignore/src/overrides.rs",
+    "crates/ignore/src/gitignore.rs",
+    "crates/printer/src/color.rs"
+   ],
+   "missed": [],
+   "times": [
+    84.26
+   ]
+  },
+  {
+   "server": "new",
+   "id": "ripgrep-05",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "why",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.570448343079922,
+   "share_related": 0.7166471734892788,
+   "size": 12825,
+   "shown": [
+    "crates/regex/src/literal.rs",
+    "crates/globset/src/glob.rs",
+    "crates/regex/src/config.rs",
+    "crates/regex/src/matcher.rs"
+   ],
+   "missed": [],
+   "times": [
+    23.78
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "ripgrep-05",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "why",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.23423703519462755,
+   "share_related": 0.23423703519462755,
+   "size": 16082,
+   "shown": [
+    "crates/regex/src/literal.rs",
+    "crates/globset/src/glob.rs",
+    "crates/regex/src/non_matching.rs",
+    "crates/searcher/src/searcher/mod.rs"
+   ],
+   "missed": [
+    "crates/regex/src/matcher.rs"
+   ],
+   "times": [
+    87.14
+   ]
+  },
+  {
+   "server": "old",
+   "id": "ripgrep-05",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "why",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.26429497335445773,
+   "share_related": 0.26429497335445773,
+   "size": 13886,
+   "shown": [
+    "crates/regex/src/literal.rs",
+    "crates/globset/src/glob.rs",
+    "crates/regex/src/non_matching.rs",
+    "crates/searcher/src/searcher/mod.rs"
+   ],
+   "missed": [
+    "crates/regex/src/matcher.rs"
+   ],
+   "times": [
+    34.99
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "ripgrep-06",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6983018568481193,
+   "share_related": 0.6983018568481193,
+   "size": 12602,
+   "shown": [
+    "crates/core/search.rs",
+    "crates/cli/src/decompress.rs",
+    "crates/ignore/src/lib.rs",
+    "crates/cli/src/process.rs"
+   ],
+   "missed": [],
+   "times": [
+    51.62
+   ]
+  },
+  {
+   "server": "old",
+   "id": "ripgrep-06",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6473837655362897,
+   "share_related": 0.6473837655362897,
+   "size": 13034,
+   "shown": [
+    "crates/core/search.rs",
+    "crates/cli/src/decompress.rs",
+    "crates/cli/src/process.rs"
+   ],
+   "missed": [],
+   "times": [
+    25.69
+   ]
+  },
+  {
+   "server": "new",
+   "id": "ripgrep-06",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6473837655362897,
+   "share_related": 0.6473837655362897,
+   "size": 13034,
+   "shown": [
+    "crates/core/search.rs",
+    "crates/cli/src/decompress.rs",
+    "crates/cli/src/process.rs"
+   ],
+   "missed": [],
+   "times": [
+    24.34
+   ]
+  },
+  {
+   "server": "old",
+   "id": "ripgrep-07",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.14114134491416164,
+   "size": 14737,
+   "shown": [
+    "crates/matcher/src/lib.rs",
+    "crates/printer/src/stats.rs",
+    "crates/printer/src/standard.rs",
+    "crates/printer/src/json.rs"
+   ],
+   "missed": [
+    "crates/printer/src/hyperlink.rs"
+   ],
+   "times": [
+    29.23
+   ]
+  },
+  {
+   "server": "new",
+   "id": "ripgrep-07",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 12447,
+   "shown": [
+    "crates/printer/src/stats.rs",
+    "crates/printer/src/summary.rs",
+    "crates/core/main.rs",
+    "crates/printer/src/color.rs"
+   ],
+   "missed": [
+    "crates/printer/src/hyperlink.rs"
+   ],
+   "times": [
+    18.61
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "ripgrep-07",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.031317575124897475,
+   "size": 13411,
+   "shown": [
+    "crates/matcher/src/lib.rs",
+    "crates/printer/src/stats.rs",
+    "crates/core/search.rs",
+    "crates/printer/src/standard.rs"
+   ],
+   "missed": [
+    "crates/printer/src/hyperlink.rs"
+   ],
+   "times": [
+    64.81
+   ]
+  },
+  {
+   "server": "new",
+   "id": "ripgrep-08",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5867669413553084,
+   "share_related": 0.5867669413553084,
+   "size": 12499,
+   "shown": [
+    "crates/printer/src/standard.rs",
+    "crates/core/flags/defs.rs",
+    "crates/printer/src/json.rs"
+   ],
+   "missed": [],
+   "times": [
+    33.86
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "ripgrep-08",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.2730846308000617,
+   "share_related": 0.547325420070911,
+   "size": 12974,
+   "shown": [
+    "crates/printer/src/standard.rs",
+    "crates/printer/src/util.rs",
+    "crates/printer/src/color.rs",
+    "crates/printer/src/hyperlink.rs"
+   ],
+   "missed": [],
+   "times": [
+    92.93
+   ]
+  },
+  {
+   "server": "old",
+   "id": "ripgrep-08",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.2690834070144415,
+   "share_related": 0.5241674034777483,
+   "size": 13572,
+   "shown": [
+    "crates/printer/src/standard.rs",
+    "crates/printer/src/util.rs",
+    "crates/printer/src/color.rs",
+    "crates/printer/src/hyperlink.rs"
+   ],
+   "missed": [],
+   "times": [
+    48.53
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "ripgrep-09",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "mixed",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.08186868226937437,
+   "share_related": 0.7496585010472635,
+   "size": 10981,
+   "shown": [
+    "crates/printer/src/util.rs",
+    "crates/printer/src/standard.rs",
+    "crates/matcher/src/lib.rs",
+    "crates/searcher/src/line_buffer.rs"
+   ],
+   "missed": [
+    "crates/matcher/src/interpolate.rs"
+   ],
+   "times": [
+    51.87
+   ]
+  },
+  {
+   "server": "old",
+   "id": "ripgrep-09",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.26766905815905967,
+   "share_related": 0.8421615020607541,
+   "size": 13102,
+   "shown": [
+    "crates/printer/src/util.rs",
+    "crates/printer/src/standard.rs",
+    "crates/matcher/src/lib.rs",
+    "crates/matcher/src/interpolate.rs"
+   ],
+   "missed": [],
+   "times": [
+    27.05
+   ]
+  },
+  {
+   "server": "new",
+   "id": "ripgrep-09",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.22653180640307616,
+   "share_related": 0.8536320320989719,
+   "size": 11963,
+   "shown": [
+    "crates/matcher/src/lib.rs",
+    "crates/matcher/src/interpolate.rs",
+    "crates/printer/src/util.rs"
+   ],
+   "missed": [],
+   "times": [
+    16.27
+   ]
+  },
+  {
+   "server": "old",
+   "id": "ripgrep-10",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "why",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 12964,
+   "shown": [
+    "crates/searcher/src/line_buffer.rs",
+    "crates/cli/src/process.rs",
+    "crates/cli/src/decompress.rs"
+   ],
+   "missed": [
+    "crates/searcher/src/searcher/mmap.rs",
+    "crates/searcher/src/searcher/mod.rs"
+   ],
+   "times": [
+    33.59
+   ]
+  },
+  {
+   "server": "new",
+   "id": "ripgrep-10",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "why",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.7546800600091318,
+   "share_related": 0.7546800600091318,
+   "size": 15331,
+   "shown": [
+    "crates/searcher/src/searcher/mod.rs",
+    "crates/searcher/src/line_buffer.rs",
+    "crates/searcher/src/searcher/mmap.rs"
+   ],
+   "missed": [],
+   "times": [
+    21.99
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "ripgrep-10",
+   "repository": "ripgrep",
+   "split": "held-out",
+   "style": "why",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.2559575078954924,
+   "share_related": 0.2559575078954924,
+   "size": 13932,
+   "shown": [
+    "crates/searcher/src/line_buffer.rs",
+    "crates/searcher/src/searcher/mod.rs",
+    "crates/cli/src/process.rs",
+    "crates/cli/src/decompress.rs"
+   ],
+   "missed": [
+    "crates/searcher/src/searcher/mmap.rs"
+   ],
+   "times": [
+    62.94
+   ]
+  },
+  {
+   "server": "old",
+   "id": "sidekiq-01",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.11855637579658022,
+   "share_related": 0.4329610700990599,
+   "size": 15849,
+   "shown": [
+    "lib/sidekiq/api.rb",
+    "lib/sidekiq/job.rb",
+    "lib/sidekiq/web.rb",
+    "lib/sidekiq/job_retry.rb",
+    "lib/sidekiq/web/application.rb"
+   ],
+   "missed": [],
+   "times": [
+    17.62
+   ]
+  },
+  {
+   "server": "new",
+   "id": "sidekiq-01",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.14359504132231404,
+   "share_related": 0.6457406230133503,
+   "size": 12584,
+   "shown": [
+    "lib/sidekiq/api.rb",
+    "lib/sidekiq/job_retry.rb",
+    "lib/sidekiq/job.rb",
+    "lib/sidekiq/client.rb"
+   ],
+   "missed": [],
+   "times": [
+    12.4
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "sidekiq-01",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "how",
+   "recall": 0.0,
+   "first": false,
+   "first_related": true,
+   "share": 0.0,
+   "share_related": 0.9078375086986779,
+   "size": 22992,
+   "shown": [
+    "lib/sidekiq/api.rb",
+    "lib/sidekiq/job.rb"
+   ],
+   "missed": [
+    "lib/sidekiq/job_retry.rb"
+   ],
+   "times": [
+    63.39
+   ]
+  },
+  {
+   "server": "new",
+   "id": "sidekiq-02",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.32785263938682163,
+   "share_related": 0.32785263938682163,
+   "size": 8089,
+   "shown": [
+    "lib/sidekiq/scheduled.rb",
+    "lib/sidekiq/api.rb",
+    "lib/sidekiq/config.rb"
+   ],
+   "missed": [],
+   "times": [
+    10.47
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "sidekiq-02",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.1170464825744195,
+   "share_related": 0.1170464825744195,
+   "size": 23213,
+   "shown": [
+    "lib/sidekiq/api.rb",
+    "lib/sidekiq/scheduled.rb",
+    "lib/sidekiq/config.rb",
+    "lib/sidekiq/processor.rb",
+    "lib/sidekiq/component.rb"
+   ],
+   "missed": [],
+   "times": [
+    51.08
+   ]
+  },
+  {
+   "server": "old",
+   "id": "sidekiq-02",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.11062445250907271,
+   "share_related": 0.11062445250907271,
+   "size": 23973,
+   "shown": [
+    "lib/sidekiq/api.rb",
+    "lib/sidekiq/scheduled.rb",
+    "lib/sidekiq/config.rb",
+    "lib/sidekiq/processor.rb",
+    "lib/sidekiq/component.rb"
+   ],
+   "missed": [],
+   "times": [
+    17.86
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "sidekiq-03",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "what",
+   "recall": 0.5,
+   "first": false,
+   "first_related": true,
+   "share": 0.22242849974912193,
+   "share_related": 0.6793778223783241,
+   "size": 19930,
+   "shown": [
+    "lib/sidekiq/processor.rb",
+    "lib/sidekiq.rb",
+    "lib/sidekiq/manager.rb"
+   ],
+   "missed": [
+    "lib/sidekiq/launcher.rb"
+   ],
+   "times": [
+    40.51
+   ]
+  },
+  {
+   "server": "old",
+   "id": "sidekiq-03",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "what",
+   "recall": 0.5,
+   "first": false,
+   "first_related": true,
+   "share": 0.17605864526169218,
+   "share_related": 0.744246047997379,
+   "size": 24418,
+   "shown": [
+    "lib/sidekiq/processor.rb",
+    "lib/sidekiq.rb",
+    "lib/sidekiq/manager.rb",
+    "lib/sidekiq/cli.rb"
+   ],
+   "missed": [
+    "lib/sidekiq/launcher.rb"
+   ],
+   "times": [
+    12.5
+   ]
+  },
+  {
+   "server": "new",
+   "id": "sidekiq-03",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "what",
+   "recall": 0.5,
+   "first": false,
+   "first_related": true,
+   "share": 0.10368080921607194,
+   "share_related": 0.6286878336611408,
+   "size": 14236,
+   "shown": [
+    "lib/sidekiq/processor.rb",
+    "lib/sidekiq/launcher.rb",
+    "lib/sidekiq/api.rb",
+    "lib/sidekiq.rb",
+    "lib/sidekiq/testing.rb"
+   ],
+   "missed": [
+    "lib/sidekiq/manager.rb"
+   ],
+   "times": [
+    9.09
+   ]
+  },
+  {
+   "server": "old",
+   "id": "sidekiq-04",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.1474650600434444,
+   "share_related": 0.1474650600434444,
+   "size": 24399,
+   "shown": [
+    "lib/sidekiq/processor.rb",
+    "lib/sidekiq/api.rb",
+    "lib/sidekiq/job/iterable.rb",
+    "lib/sidekiq/scheduled.rb",
+    "lib/sidekiq/web/helpers.rb"
+   ],
+   "missed": [
+    "lib/sidekiq/launcher.rb"
+   ],
+   "times": [
+    21.05
+   ]
+  },
+  {
+   "server": "new",
+   "id": "sidekiq-04",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6066218223115226,
+   "share_related": 0.6066218223115226,
+   "size": 11447,
+   "shown": [
+    "lib/sidekiq/launcher.rb",
+    "web/assets/javascripts/application.js",
+    "lib/sidekiq/api.rb",
+    "lib/sidekiq/web/helpers.rb"
+   ],
+   "missed": [],
+   "times": [
+    13.08
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "sidekiq-04",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "bug",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.1491358891130801,
+   "share_related": 0.1491358891130801,
+   "size": 22798,
+   "shown": [
+    "lib/sidekiq/processor.rb",
+    "lib/sidekiq/api.rb",
+    "lib/sidekiq/job/iterable.rb",
+    "lib/sidekiq/scheduled.rb",
+    "lib/sidekiq/web/helpers.rb"
+   ],
+   "missed": [
+    "lib/sidekiq/launcher.rb"
+   ],
+   "times": [
+    47.67
+   ]
+  },
+  {
+   "server": "new",
+   "id": "sidekiq-05",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.2271729120918042,
+   "share_related": 0.3994474746759226,
+   "size": 14117,
+   "shown": [
+    "lib/sidekiq/job/iterable.rb",
+    "lib/sidekiq/job/iterable/enumerators.rb",
+    "myapp/app/jobs/post_creator.rb",
+    "lib/sidekiq/job/interrupt_handler.rb",
+    "lib/sidekiq/iterable_job.rb"
+   ],
+   "missed": [],
+   "times": [
+    14.48
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "sidekiq-05",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.33909871749617604,
+   "share_related": 0.6345452406165432,
+   "size": 8499,
+   "shown": [
+    "lib/sidekiq/job/iterable.rb",
+    "lib/sidekiq/iterable_job.rb",
+    "lib/sidekiq/job/interrupt_handler.rb",
+    "myapp/app/jobs/application_job.rb",
+    "myapp/app/jobs/exit_job.rb"
+   ],
+   "missed": [],
+   "times": [
+    53.74
+   ]
+  },
+  {
+   "server": "old",
+   "id": "sidekiq-05",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.39450222882615155,
+   "share_related": 0.6526215240925494,
+   "size": 9422,
+   "shown": [
+    "lib/sidekiq/job/iterable.rb",
+    "lib/sidekiq/job/interrupt_handler.rb",
+    "lib/sidekiq/iterable_job.rb",
+    "myapp/app/jobs/application_job.rb",
+    "myapp/app/jobs/exit_job.rb"
+   ],
+   "missed": [],
+   "times": [
+    18.7
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "sidekiq-06",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "where",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 16522,
+   "shown": [
+    "lib/sidekiq/job/iterable.rb",
+    "lib/sidekiq/web/application.rb",
+    "lib/sidekiq/testing.rb",
+    "myapp/app/jobs/exit_job.rb",
+    "myapp/app/jobs/some_job.rb"
+   ],
+   "missed": [
+    "lib/sidekiq/client.rb",
+    "lib/sidekiq/job_util.rb"
+   ],
+   "times": [
+    53.04
+   ]
+  },
+  {
+   "server": "old",
+   "id": "sidekiq-06",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "where",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 16327,
+   "shown": [
+    "lib/sidekiq/job/iterable.rb",
+    "lib/sidekiq/web/application.rb",
+    "lib/sidekiq/testing.rb",
+    "myapp/app/jobs/exit_job.rb",
+    "myapp/app/jobs/some_job.rb"
+   ],
+   "missed": [
+    "lib/sidekiq/client.rb",
+    "lib/sidekiq/job_util.rb"
+   ],
+   "times": [
+    22.64
+   ]
+  },
+  {
+   "server": "new",
+   "id": "sidekiq-06",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "where",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.684640522875817,
+   "share_related": 0.684640522875817,
+   "size": 16524,
+   "shown": [
+    "lib/sidekiq/client.rb",
+    "lib/sidekiq/job_util.rb",
+    "lib/sidekiq/transaction_aware_client.rb",
+    "lib/sidekiq/job.rb"
+   ],
+   "missed": [],
+   "times": [
+    12.73
+   ]
+  },
+  {
+   "server": "old",
+   "id": "sidekiq-07",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "why",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.33801232514917345,
+   "share_related": 0.33801232514917345,
+   "size": 20446,
+   "shown": [
+    "lib/sidekiq/config.rb",
+    "lib/sidekiq/capsule.rb",
+    "lib/sidekiq/api.rb",
+    "lib/sidekiq/fetch.rb",
+    "web/assets/javascripts/dashboard-charts.js"
+   ],
+   "missed": [],
+   "times": [
+    13.09
+   ]
+  },
+  {
+   "server": "new",
+   "id": "sidekiq-07",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "why",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.4636136190579789,
+   "share_related": 0.4636136190579789,
+   "size": 9193,
+   "shown": [
+    "lib/sidekiq/capsule.rb",
+    "lib/sidekiq/config.rb",
+    "lib/sidekiq/scheduled.rb"
+   ],
+   "missed": [
+    "lib/sidekiq/fetch.rb"
+   ],
+   "times": [
+    10.93
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "sidekiq-07",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "why",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.33491452188615445,
+   "share_related": 0.33491452188615445,
+   "size": 21292,
+   "shown": [
+    "lib/sidekiq/config.rb",
+    "lib/sidekiq/capsule.rb",
+    "lib/sidekiq/api.rb",
+    "lib/sidekiq/fetch.rb",
+    "web/assets/javascripts/dashboard-charts.js"
+   ],
+   "missed": [],
+   "times": [
+    45.28
+   ]
+  },
+  {
+   "server": "new",
+   "id": "sidekiq-08",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.7741586700905527,
+   "share_related": 0.7741586700905527,
+   "size": 7399,
+   "shown": [
+    "lib/sidekiq/middleware/current_attributes.rb",
+    "lib/sidekiq/middleware/chain.rb"
+   ],
+   "missed": [],
+   "times": [
+    13.14
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "sidekiq-08",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6407047099300036,
+   "share_related": 0.6407047099300036,
+   "size": 16858,
+   "shown": [
+    "lib/sidekiq/middleware/current_attributes.rb",
+    "myapp/app/lib/myapp/current.rb",
+    "lib/sidekiq/metrics/shared.rb",
+    "lib/sidekiq/middleware/modules.rb",
+    "lib/sidekiq/middleware/chain.rb"
+   ],
+   "missed": [],
+   "times": [
+    40.82
+   ]
+  },
+  {
+   "server": "old",
+   "id": "sidekiq-08",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "names",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.2872372148501566,
+   "share_related": 0.2872372148501566,
+   "size": 13414,
+   "shown": [
+    "lib/sidekiq/middleware/current_attributes.rb",
+    "lib/sidekiq/metrics/shared.rb",
+    "myapp/app/lib/myapp/current.rb",
+    "lib/sidekiq/logger.rb",
+    "lib/sidekiq/middleware/modules.rb"
+   ],
+   "missed": [
+    "lib/sidekiq/middleware/chain.rb"
+   ],
+   "times": [
+    12.33
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "sidekiq-09",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.4372874831590428,
+   "share_related": 0.4372874831590428,
+   "size": 15587,
+   "shown": [
+    "lib/sidekiq/web/action.rb",
+    "lib/sidekiq/web/router.rb",
+    "lib/sidekiq/web/csrf_protection.rb"
+   ],
+   "missed": [],
+   "times": [
+    50.58
+   ]
+  },
+  {
+   "server": "old",
+   "id": "sidekiq-09",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.44338235294117645,
+   "share_related": 0.44338235294117645,
+   "size": 14960,
+   "shown": [
+    "lib/sidekiq/web/action.rb",
+    "lib/sidekiq/web/router.rb",
+    "lib/sidekiq/web/csrf_protection.rb"
+   ],
+   "missed": [],
+   "times": [
+    22.81
+   ]
+  },
+  {
+   "server": "new",
+   "id": "sidekiq-09",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5765396544085069,
+   "share_related": 0.5765396544085069,
+   "size": 9028,
+   "shown": [
+    "lib/sidekiq/web/csrf_protection.rb",
+    "lib/sidekiq/web/router.rb"
+   ],
+   "missed": [],
+   "times": [
+    12.54
+   ]
+  },
+  {
+   "server": "old",
+   "id": "sidekiq-10",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.41197966984500356,
+   "share_related": 0.41197966984500356,
+   "size": 23807,
+   "shown": [
+    "lib/sidekiq/metrics/query.rb",
+    "web/assets/javascripts/metrics.js",
+    "lib/active_job/queue_adapters/sidekiq_adapter.rb",
+    "lib/sidekiq/metrics/tracking.rb"
+   ],
+   "missed": [],
+   "times": [
+    35.94
+   ]
+  },
+  {
+   "server": "new",
+   "id": "sidekiq-10",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6425576519916143,
+   "share_related": 0.8903301886792453,
+   "size": 15264,
+   "shown": [
+    "lib/sidekiq/metrics/query.rb",
+    "lib/sidekiq/metrics/shared.rb",
+    "lib/sidekiq/metrics/tracking.rb"
+   ],
+   "missed": [],
+   "times": [
+    18.03
+   ]
+  },
+  {
+   "server": "reference",
+   "id": "sidekiq-10",
+   "repository": "sidekiq",
+   "split": "held-out",
+   "style": "how",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.4150525279054498,
+   "share_related": 0.4150525279054498,
+   "size": 24368,
+   "shown": [
+    "lib/sidekiq/metrics/query.rb",
+    "web/assets/javascripts/metrics.js",
+    "lib/active_job/queue_adapters/sidekiq_adapter.rb",
+    "lib/sidekiq/metrics/tracking.rb"
+   ],
+   "missed": [],
+   "times": [
+    78.95
+   ]
+  }
+ ]
+}

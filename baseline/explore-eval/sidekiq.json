@@ -1,0 +1,113 @@
+{
+ "repository": "sidekiq",
+ "url": "https://github.com/sidekiq/sidekiq",
+ "commit": "71fbcd82fbbc7db6db83e21e58879ebb6ad35d18",
+ "languages": [
+  "ruby"
+ ],
+ "split": "held-out",
+ "questions": [
+  {
+   "id": "sidekiq-01",
+   "style": "how",
+   "question": "how does a failed job get retried and when does it end up in the dead set",
+   "expected": [
+    "lib/sidekiq/job_retry.rb"
+   ],
+   "also": [
+    "lib/sidekiq/api.rb"
+   ]
+  },
+  {
+   "id": "sidekiq-02",
+   "style": "how",
+   "question": "how often does each process look for scheduled jobs so that redis is not hit by all of them at once",
+   "expected": [
+    "lib/sidekiq/scheduled.rb"
+   ]
+  },
+  {
+   "id": "sidekiq-03",
+   "style": "what",
+   "question": "what happens to running jobs when the process is told to shut down",
+   "expected": [
+    "lib/sidekiq/manager.rb",
+    "lib/sidekiq/launcher.rb"
+   ],
+   "also": [
+    "lib/sidekiq/processor.rb",
+    "lib/sidekiq/fetch.rb",
+    "lib/sidekiq/cli.rb",
+    "lib/sidekiq/job_retry.rb"
+   ]
+  },
+  {
+   "id": "sidekiq-04",
+   "style": "bug",
+   "question": "the busy page shows processes that are gone, where is the heartbeat written and cleaned up",
+   "expected": [
+    "lib/sidekiq/launcher.rb",
+    "lib/sidekiq/api.rb"
+   ]
+  },
+  {
+   "id": "sidekiq-05",
+   "style": "mixed",
+   "question": "IterableJob cursor, how is a long job interrupted and resumed",
+   "expected": [
+    "lib/sidekiq/job/iterable.rb"
+   ],
+   "also": [
+    "lib/sidekiq/job/interrupt_handler.rb",
+    "lib/sidekiq/iterable_job.rb"
+   ]
+  },
+  {
+   "id": "sidekiq-06",
+   "style": "where",
+   "question": "where are job arguments checked for being plain json types before pushing",
+   "expected": [
+    "lib/sidekiq/job_util.rb",
+    "lib/sidekiq/client.rb"
+   ]
+  },
+  {
+   "id": "sidekiq-07",
+   "style": "why",
+   "question": "in which order are queues polled, strict or weighted",
+   "expected": [
+    "lib/sidekiq/fetch.rb",
+    "lib/sidekiq/capsule.rb"
+   ]
+  },
+  {
+   "id": "sidekiq-08",
+   "style": "names",
+   "question": "Middleware::Chain CurrentAttributes Save Load persist",
+   "expected": [
+    "lib/sidekiq/middleware/chain.rb",
+    "lib/sidekiq/middleware/current_attributes.rb"
+   ]
+  },
+  {
+   "id": "sidekiq-09",
+   "style": "how",
+   "question": "how does the web ui protect forms against cross site request forgery",
+   "expected": [
+    "lib/sidekiq/web/csrf_protection.rb"
+   ]
+  },
+  {
+   "id": "sidekiq-10",
+   "style": "how",
+   "question": "how are execution time metrics per job collected and queried for the dashboard",
+   "expected": [
+    "lib/sidekiq/metrics/tracking.rb",
+    "lib/sidekiq/metrics/query.rb"
+   ],
+   "also": [
+    "lib/sidekiq/metrics/shared.rb"
+   ]
+  }
+ ]
+}

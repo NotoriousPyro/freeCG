@@ -1,0 +1,126 @@
+{
+ "repository": "hono",
+ "url": "https://github.com/honojs/hono",
+ "commit": "42039738802133f6d28e2e2ab30bb7a5c13d560b",
+ "languages": [
+  "typescript"
+ ],
+ "split": "tuning",
+ "questions": [
+  {
+   "id": "hono-01",
+   "style": "how",
+   "question": "how does the regexp router compile all routes into one regular expression",
+   "expected": [
+    "src/router/reg-exp-router/router.ts",
+    "src/router/reg-exp-router/trie.ts",
+    "src/router/reg-exp-router/node.ts"
+   ]
+  },
+  {
+   "id": "hono-02",
+   "style": "why",
+   "question": "how is the router chosen automatically when one does not support a path",
+   "expected": [
+    "src/router/smart-router/router.ts"
+   ],
+   "also": [
+    "src/hono.ts",
+    "src/hono-base.ts"
+   ]
+  },
+  {
+   "id": "hono-03",
+   "style": "bug",
+   "question": "reading the request body twice in a middleware and in the handler, where is it cached",
+   "expected": [
+    "src/request.ts"
+   ]
+  },
+  {
+   "id": "hono-04",
+   "style": "how",
+   "question": "how do cookies get signed and verified",
+   "expected": [
+    "src/utils/cookie.ts",
+    "src/helper/cookie/index.ts"
+   ]
+  },
+  {
+   "id": "hono-05",
+   "style": "how",
+   "question": "how does middleware run in order and what if next is called multiple times",
+   "expected": [
+    "src/compose.ts"
+   ],
+   "also": [
+    "src/hono-base.ts"
+   ]
+  },
+  {
+   "id": "hono-06",
+   "style": "where",
+   "question": "where are json web tokens verified against a remote key set",
+   "expected": [
+    "src/utils/jwt/jwt.ts",
+    "src/middleware/jwk/jwk.ts"
+   ],
+   "also": [
+    "src/utils/jwt/jws.ts"
+   ]
+  },
+  {
+   "id": "hono-07",
+   "style": "how",
+   "question": "how does the typed rpc client turn property access into a fetch call",
+   "expected": [
+    "src/client/client.ts"
+   ],
+   "also": [
+    "src/client/utils.ts",
+    "src/client/types.ts"
+   ]
+  },
+  {
+   "id": "hono-08",
+   "style": "names",
+   "question": "StreamingApi SSEStreamingApi streamSSE writeSSE",
+   "expected": [
+    "src/utils/stream.ts",
+    "src/helper/streaming/sse.ts"
+   ]
+  },
+  {
+   "id": "hono-09",
+   "style": "mixed",
+   "question": "jsx Suspense renderToReadableStream, how are async components streamed",
+   "expected": [
+    "src/jsx/streaming.ts"
+   ],
+   "also": [
+    "src/jsx/base.ts",
+    "src/utils/html.ts"
+   ]
+  },
+  {
+   "id": "hono-10",
+   "style": "how",
+   "question": "how does static site generation write every route to a file",
+   "expected": [
+    "src/helper/ssg/ssg.ts"
+   ],
+   "also": [
+    "src/helper/ssg/utils.ts",
+    "src/helper/ssg/middleware.ts"
+   ]
+  },
+  {
+   "id": "hono-11",
+   "style": "bug",
+   "question": "aws lambda returns garbled images, how is a binary response encoded",
+   "expected": [
+    "src/adapter/aws-lambda/handler.ts"
+   ]
+  }
+ ]
+}

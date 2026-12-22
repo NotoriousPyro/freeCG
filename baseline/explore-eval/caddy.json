@@ -1,0 +1,129 @@
+{
+ "repository": "caddy",
+ "url": "https://github.com/caddyserver/caddy",
+ "commit": "0e570e0cc717f02cf3800ae741df70cd074c7275",
+ "languages": [
+  "go"
+ ],
+ "split": "held-out",
+ "questions": [
+  {
+   "id": "caddy-01",
+   "style": "how",
+   "question": "how does the reverse proxy pick a backend and retry when one is down",
+   "expected": [
+    "modules/caddyhttp/reverseproxy/reverseproxy.go",
+    "modules/caddyhttp/reverseproxy/selectionpolicies.go"
+   ],
+   "also": [
+    "modules/caddyhttp/reverseproxy/hosts.go",
+    "modules/caddyhttp/reverseproxy/healthchecks.go"
+   ]
+  },
+  {
+   "id": "caddy-02",
+   "style": "how",
+   "question": "how does a config reload swap the old servers for the new ones without closing the listening sockets",
+   "expected": [
+    "caddy.go",
+    "listeners.go"
+   ],
+   "also": [
+    "listen.go",
+    "listen_unix.go",
+    "usagepool.go",
+    "modules/caddyhttp/app.go"
+   ]
+  },
+  {
+   "id": "caddy-03",
+   "style": "where",
+   "question": "where are http requests redirected to https automatically",
+   "expected": [
+    "modules/caddyhttp/autohttps.go"
+   ]
+  },
+  {
+   "id": "caddy-04",
+   "style": "bug",
+   "question": "importing a caddyfile that imports itself should give an error instead of looping",
+   "expected": [
+    "caddyconfig/caddyfile/importgraph.go",
+    "caddyconfig/caddyfile/parse.go"
+   ]
+  },
+  {
+   "id": "caddy-05",
+   "style": "how",
+   "question": "how is the directory listing rendered by the file server and how are hidden files left out",
+   "expected": [
+    "modules/caddyhttp/fileserver/browse.go",
+    "modules/caddyhttp/fileserver/staticfiles.go"
+   ],
+   "also": [
+    "modules/caddyhttp/fileserver/browsetplcontext.go"
+   ]
+  },
+  {
+   "id": "caddy-06",
+   "style": "why",
+   "question": "which client ip is trusted when the request came through another proxy",
+   "expected": [
+    "modules/caddyhttp/server.go"
+   ],
+   "also": [
+    "modules/caddyhttp/ip_range.go",
+    "modules/caddyhttp/ip_matchers.go",
+    "modules/caddyhttp/reverseproxy/reverseproxy.go"
+   ]
+  },
+  {
+   "id": "caddy-07",
+   "style": "names",
+   "question": "SRVUpstreams AUpstreams MultiUpstreams GetUpstreams isFresh",
+   "expected": [
+    "modules/caddyhttp/reverseproxy/upstreams.go"
+   ]
+  },
+  {
+   "id": "caddy-08",
+   "style": "how",
+   "question": "how are root and intermediate certificates of the internal CA generated and renewed",
+   "expected": [
+    "modules/caddypki/ca.go",
+    "modules/caddypki/maintain.go"
+   ],
+   "also": [
+    "modules/caddypki/certificates.go"
+   ]
+  },
+  {
+   "id": "caddy-09",
+   "style": "how",
+   "question": "how does the admin api change part of the running config and detect concurrent edits with etags",
+   "expected": [
+    "admin.go",
+    "caddy.go"
+   ]
+  },
+  {
+   "id": "caddy-10",
+   "style": "mixed",
+   "question": "encode handler gzip zstd, how is the best Accept-Encoding chosen and small responses skipped",
+   "expected": [
+    "modules/caddyhttp/encode/encode.go"
+   ]
+  },
+  {
+   "id": "caddy-11",
+   "style": "where",
+   "question": "in what order do caddyfile directives run and where are the handlers sorted",
+   "expected": [
+    "caddyconfig/httpcaddyfile/directives.go"
+   ],
+   "also": [
+    "caddyconfig/httpcaddyfile/httptype.go"
+   ]
+  }
+ ]
+}

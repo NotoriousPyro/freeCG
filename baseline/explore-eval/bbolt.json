@@ -1,0 +1,122 @@
+{
+ "repository": "bbolt",
+ "url": "https://github.com/etcd-io/bbolt",
+ "commit": "0d516858c4bad9ad7c7ccb637adc32bcd78ca8cb",
+ "languages": [
+  "go"
+ ],
+ "split": "tuning",
+ "questions": [
+  {
+   "id": "bbolt-01",
+   "style": "how",
+   "question": "how does a write transaction commit its pages to disk and in which order",
+   "expected": [
+    "tx.go"
+   ],
+   "also": [
+    "node.go",
+    "bucket.go",
+    "db.go"
+   ]
+  },
+  {
+   "id": "bbolt-02",
+   "style": "why",
+   "question": "why does the database file not shrink after deleting keys and how can it be compacted",
+   "expected": [
+    "compact.go"
+   ],
+   "also": [
+    "cmd/bbolt/main.go"
+   ]
+  },
+  {
+   "id": "bbolt-03",
+   "style": "how",
+   "question": "how are pages freed by old transactions made available again once no reader needs them",
+   "expected": [
+    "internal/freelist/shared.go"
+   ],
+   "also": [
+    "db.go",
+    "tx.go",
+    "internal/freelist/freelist.go",
+    "internal/freelist/hashmap.go",
+    "internal/freelist/array.go"
+   ]
+  },
+  {
+   "id": "bbolt-04",
+   "style": "bug",
+   "question": "opening the same database from two processes hangs, where is the file lock and its timeout",
+   "expected": [
+    "bolt_unix.go",
+    "db.go"
+   ],
+   "also": [
+    "bolt_windows.go",
+    "bolt_aix.go",
+    "bolt_android.go",
+    "bolt_solaris.go"
+   ]
+  },
+  {
+   "id": "bbolt-05",
+   "style": "where",
+   "question": "where is a node split when a page is too full",
+   "expected": [
+    "node.go"
+   ]
+  },
+  {
+   "id": "bbolt-06",
+   "style": "names",
+   "question": "Cursor.Seek searchPage searchNode nsearch keyValue",
+   "expected": [
+    "cursor.go"
+   ]
+  },
+  {
+   "id": "bbolt-07",
+   "style": "how",
+   "question": "how does the check command find corrupted or unreachable pages",
+   "expected": [
+    "tx_check.go",
+    "cmd/bbolt/command_check.go"
+   ]
+  },
+  {
+   "id": "bbolt-08",
+   "style": "mixed",
+   "question": "surgery revert-meta-page, how is a broken meta page repaired",
+   "expected": [
+    "internal/surgeon/surgeon.go",
+    "cmd/bbolt/command_surgery.go"
+   ],
+   "also": [
+    "cmd/bbolt/command_surgery_meta.go",
+    "internal/common/meta.go"
+   ]
+  },
+  {
+   "id": "bbolt-09",
+   "style": "how",
+   "question": "how are small nested buckets stored inside their parent",
+   "expected": [
+    "bucket.go"
+   ],
+   "also": [
+    "internal/common/bucket.go"
+   ]
+  },
+  {
+   "id": "bbolt-10",
+   "style": "why",
+   "question": "how do many goroutines share one fsync with batch",
+   "expected": [
+    "db.go"
+   ]
+  }
+ ]
+}
