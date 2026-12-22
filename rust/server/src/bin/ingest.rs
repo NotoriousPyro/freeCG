@@ -8,6 +8,7 @@
 use freecg_contracts::View;
 use freecg_overlay::checkout::{self, bootstrap_scip, bootstrap_with, Extractor, ScipIndex};
 use freecg_postgres::import::publish_native;
+use freecg_server::bodies::Bodies;
 use freecg_worktrees::{discover, inventory::Project, Status};
 use serde::Deserialize;
 use serde_json::json;
@@ -150,9 +151,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         if git.head != job.commit {
             return Err("wrong revision".into());
         }
+        let mut bodies = Bodies::new(root, &job.repository, job.generation, job.expected);
         freecg_worktrees::inventory::committed(&git, &project, &cancel, |path, raw| {
             use freecg_contracts::Error;
-            use std::io::Write;
             if raw.len() > 131072 {
                 return Ok(());
             }
@@ -160,26 +161,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             if pin.files.get(path) != Some(&hash) {
                 return Err(Error::Conflict);
             }
-            let file = root.join(freecg_server::body_key(
-                &job.repository,
-                job.generation,
-                &hash,
-            ));
-            match fs::File::create_new(&file) {
-                Ok(mut out) => out
-                    .write_all(raw)
-                    .and_then(|_| out.sync_all())
-                    .map_err(|_| Error::Corrupt),
-                Err(e)
-                    if e.kind() == io::ErrorKind::AlreadyExists
-                        && fs::read(file).is_ok_and(|data| data == raw) =>
-                {
-                    Ok(())
-                }
-                Err(_) => Err(Error::Corrupt),
-            }
+            bodies.add(&hash, raw).map_err(|_| Error::Corrupt)
         })
         .map_err(|_| "source")?;
+        bodies.flush()?;
     }
     let mut db = std::env::var("FREECG_WRITER_DATABASE")?.parse::<postgres::Config>()?;
     db.connect_timeout(Duration::from_secs(3))

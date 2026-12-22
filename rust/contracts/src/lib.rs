@@ -16,7 +16,7 @@ pub const LAYOUT: i64 = 1001;
 /// This also participates in the checkout key and CI file fingerprint.
 pub const NATIVE_SCOPE: &str = "native-source-v53";
 /// The same rules, but a file with errors keeps what could be recovered.
-pub const RECOVERY_SCOPE: &str = "local-recovery-source-v52";
+pub const RECOVERY_SCOPE: &str = "local-recovery-source-v53";
 pub type Id = String;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct View {
@@ -149,4 +149,13 @@ pub fn adjacency(
         }
     }
     base.edges(ids, direction, cancel)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn both_scopes_have_the_same_version() {
+        let version = |scope: &'static str| scope.rsplit_once("-v").unwrap().1;
+        assert_eq!(version(super::NATIVE_SCOPE), version(super::RECOVERY_SCOPE));
+    }
 }

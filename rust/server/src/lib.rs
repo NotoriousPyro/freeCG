@@ -4,6 +4,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
+pub mod bodies;
 pub mod policy;
 pub mod publish;
 /// Scope source blobs to a single authorized repository and publication.

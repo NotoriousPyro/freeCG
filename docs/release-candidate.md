@@ -121,6 +121,7 @@ Median time and cost of a question:
 - One server on 2 CPUs and 4 GB answered 8 clients with 2,230 answers per second over a minute, p95 9.4 ms and no errors. During a publication it answered 4 clients with 1,937 per second, p95 5.9 ms. Four requests were rejected at the switch to the new generation, which is intended, and the clients asked again. Server, publisher and PostgreSQL together peaked at 739 MB ([data](../baseline/drills/load.json)).
 - The server answers 8 connections at a time. Up to 32 more wait, for 3 seconds at most. Any beyond that are refused.
 - Publishing a one-file commit of TypeORM writes about 2 MB, before 482 MB. 20 generations take 108 MB, before 2.2 GB. Generations that were published before the upgrade stay full copies until they are deleted.
+- With source files stored, a commit of one file in TypeORM publishes in 2.6 s, before 11.0 s, and the first publication in 5.8 s, before 13.2 s. Six generations need 20 MB for source files, before 120 MB. Measured with `baseline/drills/commits.py` on Linux, twice each. 0.3.0-beta.1 still has the old behaviour.
 - SpannerCG's own server mode needs Google Spanner. No figures for it are published here.
 
 ## What still needs TypeScript
