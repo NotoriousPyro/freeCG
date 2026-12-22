@@ -129,6 +129,11 @@ impl NativeGraph {
         }
 
         let resolution = resolve(files);
+        for (id, name) in &resolution.renames {
+            if let Some(node) = nodes.get_mut(id) {
+                node.name.clone_from(name);
+            }
+        }
         let mut outgoing: BTreeMap<Id, Vec<Edge>> = BTreeMap::new();
         let mut incoming: BTreeMap<Id, Vec<Edge>> = BTreeMap::new();
         let mut seen = HashSet::new();

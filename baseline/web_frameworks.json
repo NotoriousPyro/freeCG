@@ -268,9 +268,9 @@
     },
     "native_only": {
      "not wired: RouterModule prefix": [
-      "node src/users/users.controller.ts:10 route GET /users",
-      "node src/users/users.controller.ts:13 route POST /users/new",
-      "node src/users/users.controller.ts:18 route DELETE /users/:id"
+      "node src/users/users.controller.ts:10 route GET /admin/v1/users",
+      "node src/users/users.controller.ts:13 route POST /admin/v1/users/new",
+      "node src/users/users.controller.ts:18 route DELETE /admin/v1/users/:id"
      ]
     }
    },
@@ -300,9 +300,9 @@
     },
     "native_only": {
      "not wired: RouterModule prefix": [
-      "references src/users/users.controller.ts:10 route GET /users -> src/users/users.controller.ts:11 method findAll @10:0 exact-match 0.7",
-      "references src/users/users.controller.ts:13 route POST /users/new -> src/users/users.controller.ts:16 method create @13:0 exact-match 0.7",
-      "references src/users/users.controller.ts:18 route DELETE /users/:id -> src/users/users.controller.ts:19 method remove @18:0 exact-match 0.9"
+      "references src/users/users.controller.ts:10 route GET /admin/v1/users -> src/users/users.controller.ts:11 method findAll @10:0 exact-match 0.7",
+      "references src/users/users.controller.ts:13 route POST /admin/v1/users/new -> src/users/users.controller.ts:16 method create @13:0 exact-match 0.7",
+      "references src/users/users.controller.ts:18 route DELETE /admin/v1/users/:id -> src/users/users.controller.ts:19 method remove @18:0 exact-match 0.9"
      ]
     }
    }
@@ -323,8 +323,8 @@
     },
     "native_only": {
      "not wired: RouterModule prefix": [
-      "node src/users/users.controller.ts:11 route PUT /people/:id",
-      "node src/users/users.controller.ts:8 route GET /people/all"
+      "node src/users/users.controller.ts:11 route PUT /admin/v1/people/:id",
+      "node src/users/users.controller.ts:8 route GET /admin/v1/people/all"
      ]
     }
    },
@@ -351,8 +351,8 @@
     },
     "native_only": {
      "not wired: RouterModule prefix": [
-      "references src/users/users.controller.ts:11 route PUT /people/:id -> src/users/users.controller.ts:12 method rename @11:0 exact-match 0.9",
-      "references src/users/users.controller.ts:8 route GET /people/all -> src/users/users.controller.ts:9 method findAll @8:0 exact-match 0.7"
+      "references src/users/users.controller.ts:11 route PUT /admin/v1/people/:id -> src/users/users.controller.ts:12 method rename @11:0 exact-match 0.9",
+      "references src/users/users.controller.ts:8 route GET /admin/v1/people/all -> src/users/users.controller.ts:9 method findAll @8:0 exact-match 0.7"
      ]
     }
    }
