@@ -104,8 +104,9 @@ def short(row):
         n = json.loads(row)
         return "node %s:%s %s %s" % (n["file_path"], n["start_line"], n["kind"], n["name"])
     kind, source, target, line, column, how, meta, _ = row
-    detail = json.loads(meta or "{}").get("confidence", "")
-    return "%s %s -> %s @%s:%s %s %s" % (kind, source, target, line, column, how, detail)
+    detail = json.loads(meta or "{}")
+    use = " use" if "resolvedBy" in detail and "refName" not in detail else ""
+    return "%s %s -> %s @%s:%s %s %s%s" % (kind, source, target, line, column, how, detail.get("confidence", ""), use)
 
 
 # Checked in order. A row that no reason covers fails the run.
@@ -136,6 +137,8 @@ REASONS = [
     ("a namespace call has another label", "native_only", r"^express\|calls src/routes/users.ts:1 file users.ts -> .* function record"),
     ("a call on a declared field reaches its class", "reference_only native_only",
      r"^nestjs\|calls src/users/users.controller.ts:\d+ method (findAll|create) -> src/users/users\.(controller|service)\.ts:\d+ method \1 "),
+    # These carry no refName. The tests in rust/extraction/src/resolve/uses cover them.
+    ("a use of a type or function outside a call", "native_only", r"\|(imports|references) .* (import|exact-match) 0.9 use$"),
     ("Swift calls inside a trailing closure", "reference_only", r"definition -> .* method run"),
     ("Kotlin and Objective-C import nodes", "reference_only", r"\|imports \S+\.(kt|mm?):1 file .* qualified-name 0.95$"),
 ]
