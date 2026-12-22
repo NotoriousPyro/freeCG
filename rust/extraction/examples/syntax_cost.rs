@@ -1,15 +1,18 @@
 //! Time native extraction with and without checkout-only syntax evidence.
+//! The resolve mode also times resolution of the complete file set.
 use freecg_extraction::local::Extractor;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::io::{self, BufRead, Write};
 use std::time::Instant;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let hints = match std::env::args().nth(1).as_deref() {
-        Some("raw") => false,
-        Some("hints") => true,
-        _ => return Err("expected raw or hints".into()),
+    let (hints, link) = match std::env::args().nth(1).as_deref() {
+        Some("raw") => (false, false),
+        Some("hints") => (true, false),
+        Some("resolve") => (true, true),
+        _ => return Err("expected raw, hints or resolve".into()),
     };
     let mut input = io::stdin().lock();
     let mut line = String::new();
@@ -17,7 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cases: Vec<(String, String)> = serde_json::from_str(&line)?;
     drop(line);
     let start = Instant::now();
-    let results: Vec<_> = cases
+    let mut results: Vec<_> = cases
         .iter()
         .map(|(file, source)| {
             if hints {
@@ -27,6 +30,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         })
         .collect();
+    let mut links = None;
+    let mut files = BTreeMap::new();
+    if link {
+        for ((file, _), result) in cases.iter().zip(results.drain(..)) {
+            files.insert(file.clone(), result?);
+        }
+        links = Some(freecg_extraction::resolve::resolve(&files));
+    }
     let elapsed = start.elapsed().as_nanos();
     println!("{elapsed}");
     io::stdout().flush()?;
@@ -34,6 +45,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     input.read_line(&mut String::new())?;
     let mut rows = Vec::new();
     let mut full = Sha256::new();
+    if let Some(links) = links {
+        serde_json::to_writer(&mut full, &links.edges)?;
+        println!("{:x}", full.finalize());
+        println!("{}", links.edges.len());
+        return Ok(());
+    }
     for ((file, _), result) in cases.iter().zip(results) {
         let mut data = match result {
             Ok(data) => data,

@@ -6,10 +6,10 @@
       "same_declaration": 346
     },
     "matched/0.65": {
-      "same_declaration": 16
+      "same_declaration": 21
     },
     "matched/0.7": {
-      "same_declaration": 46
+      "same_declaration": 53
     },
     "matched/0.8": {
       "same_declaration": 7
@@ -17,12 +17,10 @@
     "missing/0.7": {
       "standard_library": 820,
       "no_signature": 23,
-      "other_declaration": 244,
-      "same_declaration": 7
+      "other_declaration": 244
     },
     "missing/0.65": {
       "other_declaration": 43,
-      "same_declaration": 5,
       "no_signature": 5,
       "standard_library": 9
     }
@@ -65,102 +63,5 @@
       "location": "lib.es2015.collection.d.ts:20"
     }
   },
-  "supportedMisses": [
-    {
-      "file": "src/registry/drop-repo.ts",
-      "line": 130,
-      "column": 12,
-      "name": "store.dropDatabase",
-      "location": "src/db/spanner-store.ts:455:2",
-      "receiver": "SpannerStore"
-    },
-    {
-      "file": "src/registry/drop-repo.ts",
-      "line": 142,
-      "column": 12,
-      "name": "store.close",
-      "location": "src/db/spanner-store.ts:527:2",
-      "receiver": "SpannerStore"
-    },
-    {
-      "file": "src/mcp/daemon.ts",
-      "line": 344,
-      "column": 12,
-      "name": "session.stop",
-      "location": "src/mcp/session.ts:161:2",
-      "receiver": "MCPSession"
-    },
-    {
-      "file": "src/mcp/daemon.ts",
-      "line": 502,
-      "column": 12,
-      "name": "session.stop",
-      "location": "src/mcp/session.ts:161:2",
-      "receiver": "MCPSession"
-    },
-    {
-      "file": "src/mcp/tools.ts",
-      "line": 5046,
-      "column": 13,
-      "name": "cg.getWatcherDegradedReason",
-      "location": "src/index.ts:1447:2",
-      "receiver": "CodeGraph"
-    },
-    {
-      "file": "src/setup/omni.ts",
-      "line": 190,
-      "column": 23,
-      "name": "store.listRepos",
-      "location": "src/registry/registry-store.ts:334:2",
-      "receiver": "RegistryStore"
-    },
-    {
-      "file": "src/bin/codegraph.ts",
-      "line": 2763,
-      "column": 24,
-      "name": "cg.getFiles",
-      "location": "src/index.ts:2037:2",
-      "receiver": "CodeGraph"
-    },
-    {
-      "file": "src/mcp/tools.ts",
-      "line": 5014,
-      "column": 30,
-      "name": "cg.getPendingReferenceCount",
-      "location": "src/index.ts:1600:2",
-      "receiver": "CodeGraph"
-    },
-    {
-      "file": "src/mcp/query-worker.ts",
-      "line": 102,
-      "column": 39,
-      "name": "handler.executeReadTool",
-      "location": "src/mcp/tools.ts:1748:2",
-      "receiver": "ToolHandler"
-    },
-    {
-      "file": "src/resolution/resolver-worker.ts",
-      "line": 116,
-      "column": 44,
-      "name": "r.getResolutionContext",
-      "location": "src/resolution/index.ts:1507:2",
-      "receiver": "ReferenceResolver"
-    },
-    {
-      "file": "src/mcp/tools.ts",
-      "line": 4956,
-      "column": 66,
-      "name": "cg.getProjectRoot",
-      "location": "src/index.ts:608:2",
-      "receiver": "CodeGraph"
-    },
-    {
-      "file": "src/mcp/tools.ts",
-      "line": 5042,
-      "column": 8,
-      "name": "cg.isWatcherDegraded",
-      "location": "src/index.ts:1442:2",
-      "receiver": "CodeGraph"
-    }
-  ]
+  "supportedMisses": []
 }

@@ -1,27 +1,71 @@
-# Native CLI pilot
+# freeCG command line and MCP server
 
-Build from the repository root with Rust and a C/C++ toolchain. The executable needs Git on PATH. Use a trusted Git checkout with a commit and a private, existing cache directory outside the checkout and Git metadata. The cache holds source-derived data.
+`freecg` indexes a Git checkout into a local SQLite graph and answers questions about it, on the command line or for an agent over MCP. It needs Git on PATH. It does not need Node, a database server or an account.
+
+This is beta software. The [progress tracker](../../PROGRESS.md) lists known differences from the TypeScript reference.
+
+## Install
+
+Download the archive for your system from the [releases page](https://github.com/NotoriousPyro/freeCG/releases), check it against `SHA256SUMS`, unpack it and put `freecg` on your PATH. To build it instead, use stable Rust and a C/C++ toolchain:
 
 ```sh
 cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-cli
-mkdir ../freecg-cache
-rust/target/release/freecg index --repo ../example --cache ../freecg-cache
-rust/target/release/freecg search sum --repo ../example --cache ../freecg-cache
-rust/target/release/freecg callers "<id from search>" --repo ../example --cache ../freecg-cache
 ```
 
-On Windows the binary is `rust/target/release/freecg.exe`. Omit `--repo` to use the current checkout. Each invocation synchronises local changes, including queries. Linked worktrees can share a cache. The committed SQLite base is keyed by clone, commit and extraction settings. Each checkout gets a private overlay.
+## Use it from an agent
 
-## JSON interface
+Add this server to your agent's MCP settings. freeCG never edits them for you.
+
+```json
+{"mcpServers": {"freecg": {"command": "freecg", "args": ["mcp"]}}}
+```
+
+The server uses the client's workspace folder, or `--repo DIR`. Every tool also takes `projectPath` for another checkout or worktree. Answers include uncommitted edits. On Windows a file watcher lets unchanged checkouts skip the scan.
+
+| Tool | Answers |
+| --- | --- |
+| `freecg_search` | Symbols by name, ranked as in the reference |
+| `freecg_node` | A symbol with source, callers and callees, or a file with its dependents |
+| `freecg_callers`, `freecg_callees`, `freecg_impact` | Call relationships and what a change affects |
+| `freecg_files`, `freecg_status` | Project layout, index size, incomplete files |
+
+Names map to the reference by prefix: `spannercg_search` is `freecg_search`.
+
+## Use it from a shell
+
+```sh
+freecg index
+freecg search sum
+freecg callers "<id from search>"
+```
+
+Commands print JSON. Errors go to stderr with a nonzero exit status. Each command first picks up local changes.
 
 | Command | Result |
 | --- | --- |
-| `index` or `status` | Node count, base and overlay parse counts, changed paths, volatility and reuse. Both may write to the cache. |
-| `search TERM` | Ranked `nodes`. Use a returned ID verbatim in the other commands. |
-| `node ID` | One `node` or null. |
-| `callers ID` or `callees ID` | Incoming or outgoing call `edges` and corresponding `nodes`. Repeated calls remain separate. Unknown IDs return empty arrays. |
+| `index` or `status` | Node count, files parsed, changed paths, incomplete files and project settings |
+| `search TERM` | Ranked `nodes`. Use a returned ID verbatim in the other commands |
+| `node ID` | One `node` or null |
+| `callers ID` or `callees ID` | Call `edges` and their `nodes`. Repeated calls stay separate |
+| `migrate` | How to move a checkout from spannercg |
 
-Local search and call queries accept `--limit` from 1 to 1000, default 20. Node attributes and edge metadata are JSON strings. Errors go to stderr with nonzero exit status. A malformed native input can fail the entire command. There is no automatic Node fallback.
+`--limit` takes 1 to 1000, default 20. `--repo DIR` selects a checkout. `--cache DIR` replaces the per-user cache directory with another private directory outside the checkout. The cache holds names, signatures and comments from your source.
+
+Worktrees of one clone share the index of a commit. Each keeps its own changes private. A nested Git repository or submodule is a separate checkout.
+
+## Project settings
+
+An optional `freecg.json` in the checkout root adjusts what is indexed:
+
+```json
+{"extensions": {".tpl": "php"}, "exclude": ["static/"], "include": ["Tools/"]}
+```
+
+`extensions` maps a file extension to a supported language. `exclude` drops files that Git tracks. `include` adds files that Git ignores. Patterns use `.gitignore` syntax. Built-in exclusions such as `node_modules` cannot be included. `freecg_status` reports entries it ignored.
+
+## Move from spannercg
+
+`freecg migrate` prints a plan and changes nothing. `freecg migrate --write` creates `freecg.json` from `spannercg.json` and never overwrites one. Without `freecg.json`, the old file is read directly. The `.spannercg` database and your agent settings stay as they are, so you can go back at any time. Remote Spanner settings have no equivalent and are listed as unused.
 
 ## Server and offline use
 
@@ -44,10 +88,12 @@ freecg rollback --cache ../freecg-cache --repository NAME
 
 Server results omit node `attributes` and edge `metadata`. Server searches accept at most 256 bytes and a limit of 50. The server refuses a call query when the node has more than 256 edges of any kind in that direction, whatever the limit.
 
-## Compatibility limits
+## Limits
 
-- The npm CLI, MCP and existing databases are unchanged. This pilot provides no config migration or MCP transport.
-- Local and offline search scans the catalog in batches of 256 using fixed weights. Ordering and matches can differ from SQLite BM25. Call queries load the full adjacency list before truncating.
-- Native extraction and resolution still have [known differences](../../PROGRESS.md#goal-10-extraction). This pilot cannot replace the reference yet.
+- Calls are resolved from syntax without type checking, so dynamic calls can be missing. A file with syntax errors keeps the symbols that could be recovered and is listed as incomplete.
+- Files over 1 MB are skipped, as in the reference. Git repositories in the reftable format are not supported.
+- Searches of a fetched graph use fixed weights and can order results differently from local search.
 
-Run `cargo test --manifest-path rust/Cargo.toml --locked -p freecg-cli` for query tests and a temporary two-worktree replay with a Git-only PATH. The PostgreSQL replay in the [sync notes](../sync/README.md) covers server, fetch and offline commands on Windows.
+## Tests
+
+`cargo test --manifest-path rust/Cargo.toml --locked -p freecg-cli` drives the commands and the MCP server through edits, a merge conflict, linked worktrees and migration. `python baseline/mcp_compare.py` compares MCP output with the reference. `python rust/smoke.py ARCHIVE REPOSITORY` installs a release archive into a clean directory with only Git on PATH.

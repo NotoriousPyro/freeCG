@@ -20,6 +20,7 @@ fn main() -> Result<(), String> {
         &config,
         &cancel,
         &extractor,
+        &Default::default(),
     )
     .map_err(map)?;
     let workspace = Checkout::open(&cache, &main, &main, &config)

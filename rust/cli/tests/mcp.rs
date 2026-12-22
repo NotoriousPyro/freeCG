@@ -1,0 +1,177 @@
+//! Drives `freecg mcp` over stdio through an edit, a merge conflict, a linked
+//! worktree and malformed input.
+use serde_json::{json, Value};
+use std::{
+    fs,
+    io::{BufRead, BufReader, Write},
+    path::Path,
+    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
+};
+
+struct Client {
+    child: Child,
+    input: Option<ChildStdin>,
+    output: BufReader<ChildStdout>,
+    next: u64,
+}
+
+impl Client {
+    fn start(repo: &Path, cache: &Path) -> Self {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_freecg"))
+            .arg("mcp")
+            .arg("--repo")
+            .arg(repo)
+            .arg("--cache")
+            .arg(cache)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("HOME", cache)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        Self {
+            input: child.stdin.take(),
+            output: BufReader::new(child.stdout.take().unwrap()),
+            child,
+            next: 0,
+        }
+    }
+
+    fn send(&mut self, line: &str) {
+        writeln!(self.input.as_mut().unwrap(), "{line}").unwrap();
+    }
+
+    fn read(&mut self) -> Value {
+        let mut line = String::new();
+        assert_ne!(self.output.read_line(&mut line).unwrap(), 0, "closed");
+        serde_json::from_str(&line).unwrap()
+    }
+
+    fn request(&mut self, method: &str, params: Value) -> Value {
+        self.next += 1;
+        let id = self.next;
+        self.send(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}).to_string());
+        let reply = self.read();
+        assert_eq!(reply["id"], id, "{reply}");
+        reply
+    }
+
+    /// Text of a tool result, and whether the tool reported an error.
+    fn call(&mut self, tool: &str, arguments: Value) -> (String, bool) {
+        let reply = self.request(
+            "tools/call",
+            json!({"name": format!("freecg_{tool}"), "arguments": arguments}),
+        );
+        let result = &reply["result"];
+        (
+            result["content"][0]["text"].as_str().unwrap().to_owned(),
+            result["isError"] == true,
+        )
+    }
+
+    fn ok(&mut self, tool: &str, arguments: Value) -> String {
+        let (text, error) = self.call(tool, arguments);
+        assert!(!error, "{tool}: {text}");
+        text
+    }
+}
+
+fn git(repo: &Path, cache: &Path, args: &[&str]) -> bool {
+    Command::new("git")
+        .current_dir(repo)
+        .args(args)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("HOME", cache)
+        .output()
+        .unwrap()
+        .status
+        .success()
+}
+
+#[test]
+fn serves_a_changing_checkout() {
+    let root = std::env::temp_dir().join(format!("freecg-mcp-{}", std::process::id()));
+    let (repo, linked, cache) = (root.join("main"), root.join("linked"), root.join("cache"));
+    fs::create_dir_all(&repo).unwrap();
+    fs::create_dir(&cache).unwrap();
+    let run = |args: &[&str]| assert!(git(&repo, &cache, args), "{args:?}");
+    let source = |value: &str| {
+        format!("export function sum(x:number){{return x+{value};}}\nexport function total(){{return sum(1);}}\n")
+    };
+    run(&["init", "-q", "-b", "main"]);
+    run(&["config", "--local", "user.name", "Test"]);
+    run(&["config", "--local", "user.email", "test@example.com"]);
+    fs::write(repo.join("a.ts"), source("1")).unwrap();
+    run(&["add", "a.ts"]);
+    run(&["commit", "-qm", "one"]);
+    run(&["worktree", "add", "-qb", "topic", "../linked"]);
+
+    let mut mcp = Client::start(&repo, &cache);
+    let hello = mcp.request("initialize", json!({"capabilities": {}}));
+    assert_eq!(hello["result"]["serverInfo"]["name"], "freecg");
+    mcp.send(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
+    let tools = mcp.request("tools/list", json!({}));
+    for tool in tools["result"]["tools"].as_array().unwrap() {
+        assert!(tool["name"].as_str().unwrap().starts_with("freecg_"));
+        assert_eq!(tool["inputSchema"]["type"], "object", "{tool}");
+    }
+
+    // Protocol errors leave the server running.
+    mcp.send("{not json");
+    assert_eq!(mcp.read()["error"]["code"], -32700);
+    assert_eq!(mcp.request("nope", json!({}))["error"]["code"], -32601);
+    assert_eq!(
+        mcp.request("tools/call", json!({"name": "rm"}))["error"]["code"],
+        -32602
+    );
+    assert!(mcp.call("search", json!({"query": 7})).1);
+    assert!(
+        mcp.call("search", json!({"query":"sum","projectPath":"relative"}))
+            .1
+    );
+    assert_eq!(mcp.request("ping", json!({}))["result"], json!({}));
+
+    assert!(mcp.ok("search", json!({"query":"sum"})).contains("a.ts:1"));
+    assert!(mcp.ok("callers", json!({"symbol":"sum"})).contains("total"));
+    assert!(mcp.ok("callees", json!({"symbol":"total"})).contains("sum"));
+    assert!(mcp.ok("impact", json!({"symbol":"sum"})).contains("total"));
+    assert!(mcp.ok("files", json!({})).contains("a.ts"));
+
+    // An unsaved-to-Git edit is visible at once, and only in its own worktree.
+    let edited = format!("// moved\n{}", source("1").replace("total", "renamed"));
+    fs::write(repo.join("a.ts"), edited).unwrap();
+    let callers = mcp.ok("callers", json!({"symbol":"sum"}));
+    assert!(
+        callers.contains("renamed") && !callers.contains("total"),
+        "{callers}"
+    );
+    assert!(mcp
+        .ok("node", json!({"symbol":"sum","includeCode":true}))
+        .contains("x+1"));
+    let other = mcp.ok("callers", json!({"symbol":"sum","projectPath":linked}));
+    assert!(
+        other.contains("total") && !other.contains("renamed"),
+        "{other}"
+    );
+
+    // Git lists a conflicted path once per stage. Queries keep working.
+    fs::write(repo.join("a.ts"), source("2")).unwrap();
+    run(&["commit", "-qam", "two"]);
+    fs::write(linked.join("a.ts"), source("3")).unwrap();
+    assert!(git(&linked, &cache, &["commit", "-qam", "three"]));
+    assert!(!git(&repo, &cache, &["merge", "topic"]));
+    assert!(fs::read_to_string(repo.join("a.ts"))
+        .unwrap()
+        .contains("<<<<<<<"));
+    assert!(mcp.ok("search", json!({"query":"total"})).contains("a.ts"));
+    fs::write(repo.join("a.ts"), source("4")).unwrap();
+    run(&["add", "a.ts"]);
+    run(&["commit", "-qm", "merged"]);
+    assert!(mcp
+        .ok("node", json!({"symbol":"sum","includeCode":true}))
+        .contains("x+4"));
+
+    drop(mcp.input.take());
+    assert!(mcp.child.wait().unwrap().success());
+    fs::remove_dir_all(root).unwrap();
+}

@@ -12,7 +12,15 @@ pub fn bootstrap(
     config: &Value,
     cancel: &AtomicBool,
 ) -> Result<(Pin, usize)> {
-    bootstrap_with(root, checkout, backup, config, cancel, &Extractor::Native)
+    bootstrap_with(
+        root,
+        checkout,
+        backup,
+        config,
+        cancel,
+        &Extractor::Native,
+        &Project::default(),
+    )
 }
 
 pub fn bootstrap_with(
@@ -22,11 +30,20 @@ pub fn bootstrap_with(
     config: &Value,
     cancel: &AtomicBool,
     extractor: &Extractor,
+    project: &Project,
 ) -> Result<(Pin, usize)> {
     if config.get("scip_v1").is_some() {
         return Err(Error::WrongView);
     }
-    build(root, checkout, backup, config, cancel, extractor, None)
+    build(
+        root,
+        checkout,
+        backup,
+        config,
+        cancel,
+        (extractor, project),
+        None,
+    )
 }
 
 pub fn bootstrap_scip(
@@ -42,7 +59,7 @@ pub fn bootstrap_scip(
         backup,
         &index.config(),
         cancel,
-        &Extractor::Native,
+        (&Extractor::Native, &Project::default()),
         Some(index),
     )
 }
@@ -53,7 +70,7 @@ fn build(
     backup: &Path,
     config: &Value,
     cancel: &AtomicBool,
-    extractor: &Extractor,
+    (extractor, project): (&Extractor, &Project),
     scip: Option<&ScipIndex>,
 ) -> Result<(Pin, usize)> {
     if !config_matches(config, extractor) {
@@ -64,7 +81,7 @@ fn build(
     if let Some(pin) = cache::pin(root, &git)? {
         return Ok((pin, 0));
     }
-    let db = cache_db(root, &git)?;
+    let mut db = cache_db(root, &git)?;
     let mut files = BTreeMap::new();
     let mut inventory = Inventory::new();
     let mut sizes = BTreeMap::new();
@@ -74,18 +91,41 @@ fn build(
     } else {
         git.key.extraction.clone()
     };
-    inventory::committed(&git, cancel, |path, bytes| {
+    // Bound the source text held while a batch is waiting.
+    let mut batch = Vec::new();
+    let mut blobs: Vec<Vec<u8>> = Vec::new();
+    let mut held = 0;
+    let mut decode = |batch: &mut Vec<(String, String)>, blobs: &mut Vec<Vec<u8>>| {
+        let (data, count) = decode_batch(
+            extractor,
+            project,
+            &mut db,
+            &extraction_key,
+            std::mem::take(batch),
+            &|i, _| Ok(blobs[i].clone()),
+            cancel,
+        )?;
+        blobs.clear();
+        parsed += count;
+        files.extend(data);
+        Ok(())
+    };
+    inventory::committed(&git, project, cancel, |path, bytes| {
         let digest = hash(bytes);
-        let (file, n) = decode(extractor, &db, &extraction_key, path, &digest, || {
-            Ok(bytes.to_vec())
-        })?;
-        parsed += n;
         sizes.insert(path.to_owned(), bytes.len());
-        files.insert(path.to_owned(), file);
-        inventory.insert(path.to_owned(), digest);
+        inventory.insert(path.to_owned(), digest.clone());
+        batch.push((path.to_owned(), digest));
+        blobs.push(bytes.to_vec());
+        held += bytes.len();
+        if batch.len() == 512 || held > 32 * 1024 * 1024 {
+            held = 0;
+            decode(&mut batch, &mut blobs)?;
+        }
         Ok(())
     })?;
-    if files.is_empty() {
+    decode(&mut batch, &mut blobs)?;
+    // A local checkout may hold nothing but uncommitted files.
+    if files.is_empty() && !matches!(extractor, Extractor::Recovering) {
         return Err(Error::Unsupported);
     }
     let evidence = scip
@@ -124,19 +164,23 @@ fn build(
     let tx = dest.transaction().map_err(storage)?;
     tx.execute_batch(include_str!("../../../../src/db/schema.sql"))
         .map_err(storage)?;
-    let ids = graph.ids();
+    // The reference inserts in path and extraction order, and row order breaks
+    // search ties. It also keeps the nodes of one file on neighbouring pages.
+    let mut rest: BTreeSet<Id> = graph.ids().into_iter().collect();
+    let mut ids = Vec::with_capacity(rest.len());
+    for node in files
+        .values()
+        .filter_map(|f| f["nodes"].as_array())
+        .flatten()
+    {
+        if let Some(id) = node["id"].as_str().and_then(|id| rest.take(id)) {
+            ids.push(id);
+        }
+    }
+    ids.extend(rest);
     for batch in ids.chunks(256) {
         for node in graph.nodes(batch, cancel)? {
-            let n = node.ok_or(Error::Corrupt)?;
-            tx.prepare_cached("INSERT INTO nodes(id,kind,name,file_path,start_line,start_column,
-                qualified_name,language,end_line,end_column,docstring,signature,visibility,is_exported,
-                is_async,is_static,is_abstract,decorators,type_parameters,return_type,updated_at)
-                VALUES (?1,?2,?3,?4,?5,?6,
-                ?7->>'qualified_name',?7->>'language',?7->>'end_line',?7->>'end_column',
-                ?7->>'docstring',?7->>'signature',?7->>'visibility',?7->>'is_exported',
-                ?7->>'is_async',?7->>'is_static',?7->>'is_abstract',?7->>'decorators',
-                ?7->>'type_parameters',?7->>'return_type',0)").map_err(storage)?
-                .execute(params![n.id,n.kind,n.name,n.file,n.line,n.column,n.attributes]).map_err(storage)?;
+            crate::catalog::insert(&tx, &node.ok_or(Error::Corrupt)?).map_err(storage)?;
         }
     }
     for batch in ids.chunks(256) {
@@ -152,7 +196,9 @@ fn build(
     for (path, digest) in &inventory {
         check(cancel)?;
         // Templates can have component roots, and file-only formats have no nodes.
-        let lang = match language(path) {
+        let known = project.language(path).ok_or(Error::Unsupported)?;
+        let reason = files[path]["degraded"].as_str();
+        let lang = match Some(known) {
             Some(
                 lang @ ("yaml" | "twig" | "properties" | "razor" | "astro" | "vue" | "svelte"),
             ) => lang,
@@ -160,12 +206,19 @@ fn build(
                 .as_array()
                 .and_then(|nodes| nodes.iter().find(|n| n["kind"] == "file"))
                 .and_then(|node| node["language"].as_str())
+                .or(reason.map(|_| known))
                 .ok_or(Error::Corrupt)?,
         };
         tx.execute(
-            "INSERT INTO files(path,content_hash,language,size,modified_at,indexed_at,node_count)
-            VALUES(?1,?2,?3,?4,0,0,(SELECT count(*) FROM nodes WHERE file_path=?1))",
-            params![path, digest, lang, sizes[path]],
+            "INSERT INTO files(path,content_hash,language,size,modified_at,indexed_at,node_count,errors)
+            VALUES(?1,?2,?3,?4,0,0,(SELECT count(*) FROM nodes WHERE file_path=?1),?5)",
+            params![
+                path,
+                digest,
+                lang,
+                sizes[path],
+                reason.map(|r| json!([{"message":r,"severity":"warning"}]).to_string())
+            ],
         )
         .map_err(storage)?;
         for site in graph.unresolved.get(path).into_iter().flatten() {
@@ -184,7 +237,8 @@ fn build(
     }
     let scope = match extractor {
         Extractor::Native => freecg_contracts::NATIVE_SCOPE,
-        Extractor::Local { .. } => "local-reference-source-v35",
+        Extractor::Recovering => "local-recovery-source-v37",
+        Extractor::Local { .. } => "local-reference-source-v37",
     };
     tx.execute("INSERT INTO project_metadata(key,value,updated_at) VALUES ('freecg_commit',?,0),('freecg_scope',?,0)",params![git.head,scope]).map_err(storage)?;
     check(cancel)?;

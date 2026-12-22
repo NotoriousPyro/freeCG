@@ -14,11 +14,48 @@ use std::{
 pub enum Extractor {
     #[default]
     Native,
+    /// Native, but a file that cannot be read cleanly keeps what could be
+    /// recovered and a `degraded` reason instead of failing the whole index.
+    /// It has its own cache identity and is never published to a server.
+    Recovering,
     Local {
         node: PathBuf,
         script: PathBuf,
         force: bool,
     },
+}
+
+fn recover(path: &str, language: &str, source: &str) -> Value {
+    // Walkers are only proven on clean trees, so a recovered one may panic.
+    let (result, used) = codegraph_kernel::recovering(|| {
+        std::panic::catch_unwind(|| {
+            Extractor::Native.extract_for_resolution(path, language, source)
+        })
+    });
+    let reason = match result {
+        Ok(Ok(mut data)) => {
+            if used {
+                data["degraded"] = "syntax errors, symbols may be incomplete".into();
+            }
+            return data;
+        }
+        Ok(Err(e)) => e.trim_start_matches("defer: ").to_owned(),
+        Err(_) => "native extractor failed on malformed source".into(),
+    };
+    // Keep the file itself visible.
+    let mut data = Extractor::Native
+        .extract(path, language, "")
+        .unwrap_or_else(|_| json!({"nodes":[],"edges":[],"unresolvedReferences":[],"errors":[]}));
+    if let Some(nodes) = data["nodes"].as_array_mut() {
+        nodes.retain(|n| n["kind"] == "file");
+        for node in nodes {
+            node["endLine"] = source.split('\n').count().into();
+        }
+    }
+    data["edges"] = json!([]);
+    data["unresolvedReferences"] = json!([]);
+    data["degraded"] = reason.into();
+    data
 }
 
 impl Extractor {
@@ -47,6 +84,9 @@ impl Extractor {
     }
     pub fn config(&self) -> Value {
         let mut config = json!({"kernel":freecg_contracts::NATIVE_SCOPE});
+        if matches!(self, Self::Recovering) {
+            config["recovery"] = 1.into();
+        }
         if let Self::Local {
             node,
             script,
@@ -67,6 +107,9 @@ impl Extractor {
         language: &str,
         source: &str,
     ) -> Result<Value, String> {
+        if matches!(self, Self::Recovering) {
+            return Ok(recover(path, language, source));
+        }
         let mut data = self.extract_inner(path, language, source, true)?;
         if language == "go" {
             crate::resolve::annotate_go(&mut data, source);

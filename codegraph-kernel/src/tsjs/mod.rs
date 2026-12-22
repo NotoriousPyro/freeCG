@@ -216,6 +216,7 @@ pub fn extract_with_hints(
     if tree.root_node().has_error()
         && !(language == "typescript"
             && import_array::equivalent(&mut parser, tree.root_node(), source))
+        && crate::rejects(tree.root_node())
     {
         return Err("defer: parse tree contains errors — wasm recovery is canonical".to_string());
     }

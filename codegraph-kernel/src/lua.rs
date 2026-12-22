@@ -99,7 +99,7 @@ pub fn extract(file_path: &str, source: &str, language: &str) -> Result<EmitOut,
     let tree = parser
         .parse(source, None)
         .ok_or_else(|| "parser returned null tree".to_string())?;
-    if tree.root_node().has_error() {
+    if crate::rejects(tree.root_node()) {
         return Err("defer: parse tree contains errors — wasm recovery is canonical".to_string());
     }
 

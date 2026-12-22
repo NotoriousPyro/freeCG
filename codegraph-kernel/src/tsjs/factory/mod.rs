@@ -1,6 +1,9 @@
 //! Syntax evidence only. The caller resolves the factory and its return type.
-use std::collections::HashMap;
+use evidence::{Evidence, Finder};
+use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
+
+mod evidence;
 
 const MAX_NODES: usize = 250_000;
 const MAX_DEPTH: usize = 256;
@@ -17,7 +20,12 @@ enum Binding<'a> {
     Factory(Factory),
     MapValue(usize, &'a str),
     NestedFunction(u32),
-    Parameter,
+    // The parameter node, if its syntax can carry a type.
+    Parameter(Option<Node<'a>>),
+    // A const or let declarator without a direct factory. True for let.
+    Declared(Node<'a>, bool),
+    // The for...of statement that declares this name.
+    Element(Node<'a>),
     Other,
 }
 
@@ -28,6 +36,19 @@ struct Scope<'a> {
     // Local declarations mask outer bindings even before initialization.
     dynamic: HashMap<&'a str, (usize, Module<'a>, bool)>,
     bindings: HashMap<&'a str, Binding<'a>>,
+}
+
+fn lookup<'s, 'a>(
+    scopes: &'s [Scope<'a>],
+    mut at: usize,
+    name: &str,
+) -> Option<(usize, &'s Binding<'a>)> {
+    loop {
+        if let Some(binding) = scopes[at].bindings.get(name) {
+            return Some((at, binding));
+        }
+        at = scopes[at].parent?;
+    }
 }
 
 fn member<'a>(node: Node<'a>, allow_optional: bool) -> Option<(Node<'a>, Node<'a>)> {
@@ -109,6 +130,14 @@ fn map_value<'a>(parent: Node<'_>, decl: Node<'_>, source: &'a str) -> Option<Bi
         .then(|| Binding::MapValue(decl.end_byte(), &source[ty.byte_range()]))
 }
 
+fn awaitable(value: Node<'_>) -> Option<(Node<'_>, bool)> {
+    if value.kind() == "await_expression" {
+        let last = value.named_child_count().checked_sub(1)?;
+        return Some((value.named_child(last)?, true));
+    }
+    Some((value, false))
+}
+
 fn initializer(parent: Node<'_>, decl: Node<'_>, source: &str) -> Option<Factory> {
     let kind = parent.child_by_field_name("kind")?.kind();
     if kind == "let" && decl.child_by_field_name("value").is_none() {
@@ -138,12 +167,7 @@ fn initializer(parent: Node<'_>, decl: Node<'_>, source: &str) -> Option<Factory
             awaited: false,
         });
     }
-    let awaited = value.kind() == "await_expression";
-    let call = if awaited {
-        value.named_child(value.named_child_count().checked_sub(1)?)?
-    } else {
-        value
-    };
+    let (call, awaited) = awaitable(value)?;
     let function = callee(call, false)?;
     let name = if function.kind() == "identifier" {
         source.get(function.byte_range())?.to_owned()
@@ -315,7 +339,7 @@ fn literal_import<'a>(call: Node<'_>, source: &'a str) -> Option<&'a str> {
 // Direct parameters can mask a project function in a nested closure.
 // A default value can be overridden by the caller. Destructured bindings
 // can be exports of dynamic imports, so keep those out of this classification.
-fn mark_parameter<'a>(scope: &mut Scope<'a>, node: Node<'_>, source: &'a str) {
+fn mark_parameter<'a>(scope: &mut Scope<'a>, node: Node<'a>, source: &'a str) {
     let pattern = match node.kind() {
         "identifier" => node,
         "assignment_pattern" => {
@@ -333,15 +357,61 @@ fn mark_parameter<'a>(scope: &mut Scope<'a>, node: Node<'_>, source: &'a str) {
         _ => return,
     };
     if pattern.kind() == "identifier" {
+        let typed = node.child_by_field_name("type").map(|_| node);
         scope
             .bindings
-            .insert(&source[pattern.byte_range()], Binding::Parameter);
+            .insert(&source[pattern.byte_range()], Binding::Parameter(typed));
     }
 }
 
-pub(super) fn factories(
-    root: Node<'_>,
-    source: &str,
+// Lookup a factory owner in the initializer's scope. A parameter or local
+// variable masks an outer class or import.
+fn bind(scopes: &[Scope<'_>], mut scope: usize, factory: &Factory) -> Option<Evidence> {
+    let constructor = factory.callee.strip_prefix("new ");
+    let owner = constructor.unwrap_or(factory.callee.split('.').next()?);
+    let mut module = None;
+    let mut default = false;
+    let mut nested = None;
+    while owner != "this" {
+        if let Some(&(ready, origin, is_default)) = scopes[scope].dynamic.get(owner) {
+            if constructor.is_some() || ready > factory.ready {
+                return None;
+            }
+            module = Some(origin.resolve(scopes, scope)?);
+            default = is_default;
+            break;
+        }
+        if scope == 0 {
+            break;
+        }
+        if let Some(binding) = scopes[scope].bindings.get(owner) {
+            if let Binding::NestedFunction(line) = binding {
+                if owner == factory.callee {
+                    nested = Some(*line);
+                    break;
+                }
+            }
+            return None;
+        }
+        scope = scopes[scope].parent?;
+    }
+    Some(Evidence {
+        callee: if default {
+            format!("default.{}", factory.callee.split_once('.')?.1)
+        } else {
+            factory.callee.clone()
+        },
+        awaited: factory.awaited,
+        module: module.map(str::to_owned),
+        nested,
+    })
+}
+
+/// A site can have several rows when a variable is assigned more than once.
+/// The resolver must find the same class for each of them.
+pub(super) fn factories<'a>(
+    root: Node<'a>,
+    source: &'a str,
     parameters: &mut Vec<(u32, u32, String)>,
     collection_calls: &mut Vec<(u32, u32, String)>,
 ) -> Vec<crate::FactorySite> {
@@ -353,6 +423,8 @@ pub(super) fn factories(
     let mut map_import = false;
     let mut scopes = vec![Scope::default()];
     let mut calls = Vec::new();
+    let mut writes = Vec::new();
+    let mut local_types = HashSet::new();
     // Retain only the active ancestor chain. A wide block needs no
     // pending sibling buffer, and declarators can read their parent directly.
     let mut cursor = root.walk();
@@ -389,6 +461,9 @@ pub(super) fn factories(
         ) {
             if let Some(name) = node.child_by_field_name("name") {
                 mask(&mut scopes[scope], name, source);
+                if scope != 0 && !function {
+                    local_types.insert(&source[name.byte_range()]);
+                }
                 if scope != 0
                     && kind == "function_declaration"
                     && node.child_by_field_name("return_type").is_some()
@@ -434,6 +509,9 @@ pub(super) fn factories(
             if matches!(kind, "function_expression" | "generator_function" | "class") {
                 if let Some(name) = node.child_by_field_name("name") {
                     mask(&mut scopes[scope], name, source);
+                    if kind == "class" {
+                        local_types.insert(&source[name.byte_range()]);
+                    }
                 }
             }
             for field in ["parameters", "parameter"] {
@@ -475,10 +553,17 @@ pub(super) fn factories(
                             } else {
                                 None
                             };
-                            let binding = map.unwrap_or_else(|| {
-                                initializer(parent, node, source)
-                                    .map_or(Binding::Other, Binding::Factory)
-                            });
+                            let binding =
+                                map.unwrap_or_else(|| match initializer(parent, node, source) {
+                                    Some(factory) => Binding::Factory(factory),
+                                    None if var => Binding::Other,
+                                    None => Binding::Declared(
+                                        node,
+                                        parent
+                                            .child_by_field_name("kind")
+                                            .is_some_and(|k| k.kind() == "let"),
+                                    ),
+                                });
                             scopes[target].bindings.insert(name, binding);
                         }
                     } else {
@@ -524,6 +609,42 @@ pub(super) fn factories(
                         scope
                     };
                     mask(&mut scopes[target], left, source);
+                    if left.kind() == "identifier"
+                        && keyword.kind() != "var"
+                        && node
+                            .child_by_field_name("operator")
+                            .is_some_and(|o| o.kind() == "of")
+                        && !node
+                            .children(&mut node.walk())
+                            .any(|child| child.kind() == "await")
+                    {
+                        scopes[target]
+                            .bindings
+                            .insert(&source[left.byte_range()], Binding::Element(node));
+                    }
+                } else if let Some(left) = node.child_by_field_name("left") {
+                    evidence::record(&mut writes, scope, left, None, source);
+                }
+            }
+            "assignment_expression" => {
+                if let Some(left) = node.child_by_field_name("left") {
+                    let right = node.child_by_field_name("right");
+                    evidence::record(&mut writes, scope, left, right, source);
+                }
+            }
+            "augmented_assignment_expression" => {
+                if let Some(left) = node.child_by_field_name("left") {
+                    evidence::record(&mut writes, scope, left, None, source);
+                }
+            }
+            "update_expression" => {
+                if let Some(target) = node.child_by_field_name("argument") {
+                    evidence::record(&mut writes, scope, target, None, source);
+                }
+            }
+            "type_parameter" | "type_alias_declaration" | "interface_declaration" => {
+                if let Some(name) = node.child_by_field_name("name") {
+                    local_types.insert(&source[name.byte_range()]);
                 }
             }
             "call_expression" => {
@@ -576,10 +697,13 @@ pub(super) fn factories(
     if let Some(scan) = collections {
         *collection_calls = scan.finish(source);
     }
+    let mut finder = Finder::new(root, source, &scopes, writes, local_types);
+    // A site with several assignments needs one row for each of them.
+    let mut declared = Vec::new();
     // Calls are in source order. Count each prefix once even on minified lines.
     let mut previous = (usize::MAX, 0usize, 0u32);
     let mut budget = MAX_OUTPUT_BYTES;
-    calls
+    let mut sites: Vec<_> = calls
         .into_iter()
         .filter_map(|(mut scope, receiver, bare)| {
             let name = source.get(receiver.byte_range())?;
@@ -598,7 +722,7 @@ pub(super) fn factories(
             let column =
                 previous.2 + crate::textutil::utf16_len(source.get(previous.1..byte)?) as u32;
             previous = (row, byte, column);
-            if bare && matches!(binding, Binding::Parameter) {
+            if bare && matches!(binding, Binding::Parameter(_)) {
                 budget = budget.checked_sub(name.len())?;
                 parameters.push((row as u32 + 1, column, name.to_owned()));
                 return None;
@@ -623,14 +747,23 @@ pub(super) fn factories(
                     ));
                 }
             }
-            let Binding::Factory(factory) = binding else {
-                return None;
-            };
-            if bare || receiver.start_byte() < factory.ready {
+            if bare {
                 return None;
             }
-            // Lookup the factory owner in the initializer's scope.
-            // A parameter or local variable masks an outer class/import.
+            let Binding::Factory(factory) = binding else {
+                for found in finder.receiver(scope, receiver, binding)? {
+                    budget = budget.checked_sub(
+                        name.len()
+                            + found.callee.len()
+                            + found.module.as_ref().map_or(0, String::len),
+                    )?;
+                    declared.push(row_of(row, column, name, found));
+                }
+                return None;
+            };
+            if receiver.start_byte() < factory.ready {
+                return None;
+            }
             if builtin_map && !factory.awaited {
                 if let Some(map) = factory.callee.strip_suffix(".get") {
                     let mut lookup = scope;
@@ -659,52 +792,29 @@ pub(super) fn factories(
                     }
                 }
             }
-            let constructor = factory.callee.strip_prefix("new ");
-            let owner = constructor.unwrap_or(factory.callee.split('.').next()?);
-            let mut module = None;
-            let mut default = false;
-            let mut nested = None;
-            while owner != "this" {
-                if let Some(&(ready, origin, is_default)) = scopes[scope].dynamic.get(owner) {
-                    if constructor.is_some() || ready > factory.ready {
-                        return None;
-                    }
-                    let spec = origin.resolve(&scopes, scope)?;
-                    default = is_default;
-                    module = Some(spec);
-                    break;
-                }
-                if scope == 0 {
-                    break;
-                }
-                if let Some(binding) = scopes[scope].bindings.get(owner) {
-                    if let Binding::NestedFunction(line) = binding {
-                        if owner == factory.callee {
-                            nested = Some(*line);
-                            break;
-                        }
-                    }
-                    return None;
-                }
-                scope = scopes[scope].parent?;
-            }
-            budget = budget
-                .checked_sub(name.len() + factory.callee.len() + module.map_or(0, str::len))?;
-            Some((
-                row as u32 + 1,
-                column,
-                name.to_owned(),
-                if default {
-                    format!("default.{}", factory.callee.split_once('.')?.1)
-                } else {
-                    factory.callee.clone()
-                },
-                factory.awaited,
-                module.map(str::to_owned),
-                nested,
-            ))
+            let found = finder
+                .parameter_result(scope, &factory.callee, factory.awaited)
+                .or_else(|| bind(&scopes, scope, factory))?;
+            budget = budget.checked_sub(
+                name.len() + found.callee.len() + found.module.as_ref().map_or(0, String::len),
+            )?;
+            Some(row_of(row, column, name, found))
         })
-        .collect()
+        .collect();
+    sites.append(&mut declared);
+    sites
+}
+
+fn row_of(row: usize, column: u32, name: &str, found: Evidence) -> crate::FactorySite {
+    (
+        row as u32 + 1,
+        column,
+        name.to_owned(),
+        found.callee,
+        found.awaited,
+        found.module,
+        found.nested,
+    )
 }
 
 #[cfg(test)]
@@ -970,7 +1080,7 @@ class A {
         let source = r#"const x = make();
 // x.run()
 "x.run()"; obj.x.run(); x.child.run(); x['run']();
-let a = make(); a.run();
+var a = make(); a.run();
 const b = ns.Owner.make(); b.run();
 const c = make().open(); c.run();
 const d = new Owner(); d.run();"#;

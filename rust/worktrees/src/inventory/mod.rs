@@ -7,7 +7,9 @@
 //! output bytes map one-to-one onto repository paths.
 //!
 //! Only files selected by `language` are kept. Entries below `.git`,
-//! `.spannercg` or `node_modules` (in any component) are excluded. Tracked
+//! `.spannercg` or `node_modules` (in any component) are excluded, and so is
+//! everything the reference leaves out by default (see `scope`): dependency
+//! and build directories, files over 1 MB and symlinked files. Tracked
 //! files deleted from the working tree still appear under `--cached` but
 //! have no bytes on disk, so they are skipped. Every component of every
 //! candidate path is checked with `symlink_metadata`: a symlink or a
@@ -19,16 +21,24 @@
 //! Keys are deterministic slash-separated relative paths; values are
 //! lowercase SHA-256 hex digests of the file bytes.
 
+mod project;
+mod scope;
+
 use super::io;
 use crate::cache::Inventory;
 use crate::GitIdentity;
 use freecg_contracts::{Error, Result};
 use sha2::{Digest, Sha256};
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, SystemTime};
+
+pub use project::{Project, FILES as PROJECT_FILES};
+use scope::{Scope, MAX_FILE_SIZE};
 
 /// Directory names excluded from the slice in any path component.
 const EXCLUDED: [&str; 3] = [".git", ".spannercg", "node_modules"];
@@ -67,11 +77,12 @@ fn command(root: &Path) -> Command {
 /// Read one blob at a time and release the Git process on every exit path.
 pub fn committed(
     git: &GitIdentity,
+    project: &Project,
     cancel: &AtomicBool,
     mut consume: impl FnMut(&str, &[u8]) -> Result<()>,
 ) -> Result<()> {
     use std::io::{BufRead, BufReader, Read, Write};
-    if git.status != crate::Status::Stable
+    if git.status == crate::Status::Ambiguous
         || !matches!(git.head.len(), 40 | 64)
         || !git.head.bytes().all(|b| b.is_ascii_hexdigit())
         || git.key.commit != git.head
@@ -81,13 +92,29 @@ pub fn committed(
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
+    if git.status == crate::Status::Unborn {
+        return Ok(());
+    }
     let output = command(&git.checkout_root)
-        .args(["ls-tree", "-r", "-z", &git.head])
+        .args(["ls-tree", "-r", "-l", "-z", &git.head])
         .output()
         .map_err(|e| io("git ls-tree", e))?;
     if !output.status.success() {
         return Err(Error::WrongView);
     }
+    let ignore = command(&git.checkout_root)
+        .args(["cat-file", "blob", &format!("{}:.gitignore", git.head)])
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|e| io("git cat-file", e))?;
+    let scope = Scope::new(
+        if ignore.status.success() {
+            &ignore.stdout[..]
+        } else {
+            &[]
+        },
+        project,
+    )?;
     let mut child = command(&git.checkout_root)
         .args(["cat-file", "--batch"])
         .stdin(Stdio::piped())
@@ -106,17 +133,30 @@ pub fn committed(
                 .iter()
                 .position(|b| *b == b'\t')
                 .ok_or(Error::Corrupt)?;
-            let Some(path) = classify_entry(&entry[split + 1..])? else {
+            let Some(path) = classify_entry(&entry[split + 1..], project)? else {
                 continue;
             };
+            if scope.excludes(&path) {
+                continue;
+            }
             let header = std::str::from_utf8(&entry[..split]).map_err(|_| Error::Corrupt)?;
-            let mut parts = header.split(' ');
-            if !matches!(parts.next(), Some("100644" | "100755")) || parts.next() != Some("blob") {
-                return Err(Error::Unsupported);
+            let mut parts = header.split_ascii_whitespace();
+            match (parts.next(), parts.next()) {
+                (Some("100644" | "100755"), Some("blob")) => {}
+                // A link's text is a path, not source. `scan` skips it too.
+                (Some("120000"), Some("blob")) => continue,
+                _ => return Err(Error::Unsupported),
             }
             let id = parts.next().ok_or(Error::Corrupt)?;
             if id.len() != git.head.len() || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
                 return Err(Error::Corrupt);
+            }
+            let size: u64 = parts
+                .next()
+                .and_then(|n| n.parse().ok())
+                .ok_or(Error::Corrupt)?;
+            if size > MAX_FILE_SIZE {
+                continue;
             }
             writeln!(input, "{id}").map_err(|e| io("request blob", e))?;
             let mut response = String::new();
@@ -129,8 +169,8 @@ pub fn committed(
                 .ok_or(Error::Corrupt)?
                 .parse()
                 .map_err(|_| Error::Corrupt)?;
-            if size > 64 * 1024 * 1024 {
-                return Err(Error::Unsupported);
+            if size as u64 > MAX_FILE_SIZE {
+                return Err(Error::Corrupt);
             }
             let mut raw = vec![0; size + 1];
             blobs.read_exact(&mut raw).map_err(|e| io("blob", e))?;
@@ -184,7 +224,12 @@ fn ls_files(root: &Path, cancel: &AtomicBool) -> Result<Vec<u8>> {
 /// Shared classification for committed blobs, dirty files and overlay decoding.
 /// Keep this list aligned with the supported subset of src/extraction/grammars.ts.
 pub fn language(path: &str) -> Option<&'static str> {
-    match Path::new(path).extension()?.to_str()? {
+    match Path::new(path)
+        .extension()?
+        .to_str()?
+        .to_lowercase()
+        .as_str()
+    {
         "ts" | "mts" | "cts" => Some("typescript"),
         "tsx" => Some("tsx"),
         "js" | "mjs" | "cjs" | "xsjs" | "xsjslib" => Some("javascript"),
@@ -203,7 +248,7 @@ pub fn language(path: &str) -> Option<&'static str> {
         "scala" | "sc" => Some("scala"),
         "php" | "module" | "install" | "theme" | "inc" => Some("php"),
         "rb" | "rake" => Some("ruby"),
-        "r" | "R" => Some("r"),
+        "r" => Some("r"),
         "lua" => Some("lua"),
         "yaml" | "yml" => Some("yaml"),
         "nix" => Some("nix"),
@@ -256,7 +301,12 @@ pub fn language(path: &str) -> Option<&'static str> {
 /// `Ok(Some(name))` includes the entry as a deterministic slash path,
 /// `Ok(None)` skips it (excluded directory or unsupported extension), and
 /// `Err` rejects it (invalid path).
-fn classify_entry(raw: &[u8]) -> Result<Option<String>> {
+fn classify_entry(raw: &[u8], project: &Project) -> Result<Option<String>> {
+    // Git lists an untracked nested repository as a directory. It is a
+    // checkout of its own.
+    if raw.len() > 1 && raw.ends_with(b"/") {
+        return Ok(None);
+    }
     let text = std::str::from_utf8(raw).map_err(|_| Error::Unsupported)?;
     if text.is_empty() || text.contains(['\\', '\0', ':']) {
         return Err(Error::Unsupported);
@@ -280,25 +330,43 @@ fn classify_entry(raw: &[u8]) -> Result<Option<String>> {
     {
         return Ok(None);
     }
-    Ok(language(&name).map(|_| name))
+    Ok(project.language(&name).map(|_| name))
 }
 
 /// Resolve `name` under `root`, rejecting a symlink or a Windows junction
 /// (reparse point) in every component. `Ok(None)` means a tracked file
-/// deleted from the working tree. A non-regular final entry (for example a
-/// gitlink directory) is an unsupported input.
-fn locate(root: &Path, name: &str) -> Result<Option<PathBuf>> {
+/// deleted from the working tree, or a file that is itself a symlink, whose
+/// target may be outside the checkout. A non-regular final entry (for example a
+/// gitlink directory) is an unsupported input. `checked` holds directories
+/// already verified in this scan.
+fn locate(
+    root: &Path,
+    name: &str,
+    checked: &mut HashSet<String>,
+) -> Result<Option<(PathBuf, fs::Metadata)>> {
     let mut full = root.to_path_buf();
     let mut meta = None;
+    let mut end = 0;
     for part in name.split('/') {
         full.push(part);
+        end += part.len();
+        let directory = name.get(..end).filter(|_| end < name.len());
+        end += 1;
+        if directory.is_some_and(|d| checked.contains(d)) {
+            continue;
+        }
         let m = match full.symlink_metadata() {
             Ok(m) => m,
             Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(io("inventory", e)),
         };
         if m.is_symlink() {
-            return Err(Error::Corrupt);
+            // Only the last component. Git never lists files below a link.
+            return if directory.is_none() {
+                Ok(None)
+            } else {
+                Err(Error::Corrupt)
+            };
         }
         #[cfg(windows)]
         {
@@ -307,18 +375,109 @@ fn locate(root: &Path, name: &str) -> Result<Option<PathBuf>> {
                 return Err(Error::Corrupt);
             }
         }
-        meta = Some(m);
+        match directory {
+            Some(d) => {
+                checked.insert(d.into());
+            }
+            None => meta = Some(m),
+        }
     }
-    if !meta.ok_or(Error::Unsupported)?.is_file() {
+    let meta = meta.ok_or(Error::Unsupported)?;
+    if !meta.is_file() {
         return Err(Error::Unsupported);
     }
-    Ok(Some(full))
+    Ok(Some((full, meta)))
 }
+
+/// The bytes that `expected` identifies, if `raw` is that content apart from
+/// CRLF line endings. Git for Windows checks text out with CRLF by default,
+/// which must not make every file differ from its committed blob.
+pub fn matching(raw: Vec<u8>, expected: &str) -> Option<Vec<u8>> {
+    let digest = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes));
+    if digest(&raw) == expected {
+        return Some(raw);
+    }
+    if !raw.windows(2).any(|pair| pair == b"\r\n") {
+        return None;
+    }
+    let mut unix = Vec::with_capacity(raw.len());
+    for (i, byte) in raw.iter().enumerate() {
+        if *byte != b'\r' || raw.get(i + 1) != Some(&b'\n') {
+            unix.push(*byte);
+        }
+    }
+    (digest(&unix) == expected).then_some(unix)
+}
+
+/// Append files that the project includes although Git ignores them.
+fn included(root: &Path, scope: &Scope, out: &mut Vec<u8>, cancel: &AtomicBool) -> Result<()> {
+    let mut pending = vec![String::new()];
+    while let Some(directory) = pending.pop() {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Error::Cancelled);
+        }
+        let Ok(entries) = fs::read_dir(root.join(&directory)) else {
+            continue;
+        };
+        for entry in entries {
+            let entry = entry.map_err(|e| io("include", e))?;
+            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            if EXCLUDED.iter().any(|x| x.eq_ignore_ascii_case(&name)) {
+                continue;
+            }
+            let path = if directory.is_empty() {
+                name
+            } else {
+                format!("{directory}/{name}")
+            };
+            let kind = entry.file_type().map_err(|e| io("include", e))?;
+            if kind.is_dir() {
+                // A nested repository is a checkout of its own.
+                if !scope.prunes(&path) && !entry.path().join(".git").exists() {
+                    pending.push(path);
+                }
+            } else if kind.is_file() && scope.includes(&path) {
+                out.extend(path.as_bytes());
+                out.push(0);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Digests from earlier scans in this process, trusted while the size and
+/// modification time stay the same. A rewrite that keeps both goes unseen, so
+/// a new process always starts from an empty map and reads every file.
+#[derive(Default)]
+pub struct Seen(HashMap<String, (u64, SystemTime, String)>);
+
+/// Coarse file clocks could hide a second write soon after the first.
+const SETTLED: Duration = Duration::from_secs(2);
 
 /// Scan the supported source slice of the worktree identified by
 /// `git` and return path-to-SHA256 inventory. Read-only apart from running
 /// `git ls-files`; cooperatively cancellable via `cancel`.
 pub fn scan(git: &GitIdentity, cancel: &AtomicBool) -> Result<Inventory> {
+    scan_against(
+        git,
+        &Project::default(),
+        &Inventory::new(),
+        &mut Seen::default(),
+        cancel,
+    )
+}
+
+/// As `scan`, but a file that differs from `base` only by CRLF line endings
+/// keeps its `base` digest. `seen` must always be used with the same `base`.
+pub fn scan_against(
+    git: &GitIdentity,
+    project: &Project,
+    base: &Inventory,
+    seen: &mut Seen,
+    cancel: &AtomicBool,
+) -> Result<Inventory> {
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
     }
@@ -333,9 +492,20 @@ pub fn scan(git: &GitIdentity, cancel: &AtomicBool) -> Result<Inventory> {
     {
         return Err(Error::Unsupported);
     }
-    let stdout = ls_files(root, cancel)?;
+    let mut stdout = ls_files(root, cancel)?;
     if cancel.load(Ordering::Relaxed) {
         return Err(Error::Cancelled);
+    }
+    let mut checked = HashSet::new();
+    let scope = Scope::new(
+        &match locate(root, ".gitignore", &mut checked)? {
+            Some((path, _)) => fs::read(path).map_err(|e| io("gitignore", e))?,
+            None => Vec::new(),
+        },
+        project,
+    )?;
+    if !project.include.is_empty() {
+        included(root, &scope, &mut stdout, cancel)?;
     }
     let mut inventory = Inventory::new();
     for raw in stdout.split(|b| *b == 0) {
@@ -345,17 +515,42 @@ pub fn scan(git: &GitIdentity, cancel: &AtomicBool) -> Result<Inventory> {
         if cancel.load(Ordering::Relaxed) {
             return Err(Error::Cancelled);
         }
-        let Some(name) = classify_entry(raw)? else {
+        let Some(name) = classify_entry(raw, project)? else {
             continue;
         };
-        let Some(full) = locate(root, &name)? else {
+        // Git lists a path with merge conflicts once per stage, and
+        // `included` can repeat a tracked path.
+        if scope.excludes(&name) || inventory.contains_key(&name) {
             continue;
-        };
-        let bytes = fs::read(&full).map_err(|e| io("source", e))?;
-        let digest = format!("{:x}", Sha256::digest(&bytes));
-        if inventory.insert(name, digest).is_some() {
-            return Err(Error::Corrupt);
         }
+        let Some((full, meta)) = locate(root, &name, &mut checked)? else {
+            continue;
+        };
+        if meta.len() > MAX_FILE_SIZE {
+            continue;
+        }
+        let modified = meta.modified().map_err(|e| io("source", e))?;
+        if let Some((size, time, digest)) = seen.0.get(&name) {
+            if (*size, *time) == (meta.len(), modified) {
+                inventory.insert(name, digest.clone());
+                continue;
+            }
+        }
+        let read = SystemTime::now();
+        let bytes = fs::read(&full).map_err(|e| io("source", e))?;
+        let mut digest = format!("{:x}", Sha256::digest(&bytes));
+        if let Some(expected) = base.get(&name).filter(|e| **e != digest) {
+            if matching(bytes, expected).is_some() {
+                digest.clone_from(expected);
+            }
+        }
+        if read.duration_since(modified).is_ok_and(|d| d > SETTLED) {
+            seen.0
+                .insert(name.clone(), (meta.len(), modified, digest.clone()));
+        } else {
+            seen.0.remove(&name);
+        }
+        inventory.insert(name, digest);
     }
     Ok(inventory)
 }
@@ -365,7 +560,7 @@ mod tests {
     use super::*;
 
     fn classified(raw: &str) -> Result<Option<String>> {
-        classify_entry(raw.as_bytes())
+        classify_entry(raw.as_bytes(), &Project::default())
     }
 
     #[test]
@@ -425,6 +620,7 @@ mod tests {
             ("calc.lua", "lua"),
             ("calc.R", "r"),
             ("Runner.java", "java"),
+            ("x.TS", "typescript"),
             ("a.js", "javascript"),
             ("a.jsx", "jsx"),
             ("b.mjs", "javascript"),
@@ -471,7 +667,6 @@ mod tests {
             "a.tss",
             "Makefile",
             ".ts",
-            "x.TS",
         ] {
             assert_eq!(classified(skipped).unwrap(), None, "{skipped}");
         }
@@ -487,7 +682,6 @@ mod tests {
             "/abs/a.ts",
             "a//b.ts",
             "a/./b.ts",
-            "a/",
             "a\\b.ts",
             "a:b.ts",
             "C:/x.ts",
@@ -495,7 +689,18 @@ mod tests {
             assert!(classified(bad).is_err(), "{bad:?}");
         }
         // Invalid UTF-8 bytes are an invalid path, not a lossy conversion.
-        assert!(classify_entry(b"caf\xff.ts").is_err());
+        assert!(classify_entry(b"caf\xff.ts", &Project::default()).is_err());
+    }
+
+    #[test]
+    fn matches_committed_content_checked_out_with_crlf() {
+        let digest = |b: &[u8]| format!("{:x}", Sha256::digest(b));
+        let unix = b"a\nb\rc\n".to_vec();
+        let expected = digest(&unix);
+        assert_eq!(matching(unix.clone(), &expected), Some(unix.clone()));
+        assert_eq!(matching(b"a\r\nb\rc\r\n".to_vec(), &expected), Some(unix));
+        assert_eq!(matching(b"a\r\nb\rd\r\n".to_vec(), &expected), None);
+        assert_eq!(matching(b"a\nbc\n".to_vec(), &expected), None);
     }
 
     #[test]

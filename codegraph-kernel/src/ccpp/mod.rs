@@ -373,7 +373,7 @@ pub fn extract(file_path: &str, source: &str, language: &str) -> Result<EmitOut,
     // the defer so the sweep can QUANTIFY how often UTF-8 vs UTF-16 error
     // recovery actually diverges on this language's erroring files.
     let no_defer = std::env::var("SPANNERCG_KERNEL_CCPP_ERROR_EXTRACT").or_else(|_| std::env::var("CODEGRAPH_KERNEL_CCPP_ERROR_EXTRACT")).as_deref() == Ok("1");
-    if tree.root_node().has_error() && !no_defer {
+    if !no_defer && crate::rejects(tree.root_node()) {
         return Err("defer: parse tree contains errors — wasm recovery is canonical".to_string());
     }
 

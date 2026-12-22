@@ -267,6 +267,36 @@ pub struct ScriptHints {
 pub use tsjs::extract_arkts;
 pub use tsjs::extract_with_hints as extract_script_with_hints;
 
+thread_local! {
+    /// (recovery allowed, recovery used). Off unless inside `recovering`.
+    static RECOVERY: std::cell::Cell<(bool, bool)> = const { std::cell::Cell::new((false, false)) };
+}
+
+/// Whether a tree with syntax errors must be deferred. Only `recovering` lets
+/// one through, because UTF-8 and UTF-16 parses can recover differently.
+pub fn rejects(root: tree_sitter::Node<'_>) -> bool {
+    root.has_error()
+        && RECOVERY.with(|state| {
+            let (allowed, used) = state.get();
+            state.set((allowed, used || allowed));
+            !allowed
+        })
+}
+
+/// Run one extraction that accepts recovered trees on this thread. The flag
+/// reports whether any tree had syntax errors. Results are best effort.
+pub fn recovering<T>(run: impl FnOnce() -> T) -> (T, bool) {
+    struct Restore((bool, bool));
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            RECOVERY.with(|state| state.set(self.0));
+        }
+    }
+    let _restore = Restore(RECOVERY.with(|state| state.replace((true, false))));
+    let value = run();
+    (value, RECOVERY.with(|state| state.get().1))
+}
+
 /// Native entry point with the same table layout as the Node binding.
 pub fn extract(
     file_path: &str,

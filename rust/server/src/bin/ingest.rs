@@ -126,7 +126,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         if git.head != job.commit {
             return Err("wrong revision".into());
         }
-        freecg_worktrees::inventory::committed(&git, &cancel, |path, raw| {
+        freecg_worktrees::inventory::committed(&git, &Default::default(), &cancel, |path, raw| {
             use freecg_contracts::Error;
             use std::io::Write;
             if raw.len() > 131072 {

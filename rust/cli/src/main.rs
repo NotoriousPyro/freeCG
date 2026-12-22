@@ -1,30 +1,45 @@
+mod cache;
+mod mcp;
+mod migrate;
 mod query;
 mod remote;
+#[cfg(windows)]
+mod watch;
+mod workspace;
 
-use freecg_overlay::checkout::{bootstrap, Checkout, Extractor};
+use cache::{child, existing};
+use freecg_overlay::{
+    catalog::Filter,
+    checkout::{Checkout, Extractor},
+};
 use freecg_sync::client::{self, Offline, Update};
 use serde_json::{json, Value};
 use std::{
     env,
     ffi::OsString,
-    fs,
     path::{Path, PathBuf},
     process,
     str::FromStr,
     sync::atomic::AtomicBool,
 };
+use workspace::Workspace;
 
 const USAGE: &str = "Experimental native CLI
-freecg index|status --cache DIR [--repo DIR]
+freecg mcp [--cache DIR] [--repo DIR]
+freecg index|status [--cache DIR] [--repo DIR]
+freecg migrate [--write] [--repo DIR]
 freecg list --port PORT
 freecg fetch|refresh --cache DIR --repository NAME --port PORT --generation N
 freecg rollback --cache DIR --repository NAME
 freecg search TERM|node ID|callers ID|callees ID SOURCE [--limit 1..1000]
 SOURCE is one of
-  --cache DIR [--repo DIR]                      local checkout
+  [--cache DIR] [--repo DIR]                    local checkout
   --port PORT --repository NAME --generation N  running server, search limit 50
   --cache DIR --repository NAME [--repo DIR]    fetched graph, offline
-Use a private existing cache directory outside the checkout. Local commands index current changes.
+mcp serves an agent over standard input and output.
+migrate shows how to move a checkout from spannercg. --write creates freecg.json.
+Local commands index current changes. Without --cache they use the per-user cache directory.
+A cache directory must be private, exist already and lie outside the checkout.
 With a fetched graph, --repo adds that checkout's private changes.
 The server is reached on loopback. Its token is read from FREECG_TOKEN.";
 
@@ -68,31 +83,9 @@ fn options(mut args: impl Iterator<Item = OsString>) -> Result<Options, String> 
     Ok(o)
 }
 
-fn existing(cache: PathBuf) -> Result<PathBuf, String> {
-    let cache = cache
-        .canonicalize()
-        .map_err(|e| format!("cache directory: {e}"))?;
-    if !cache.is_dir() {
-        return Err("cache must be an existing directory".into());
-    }
-    Ok(cache)
-}
-
-/// A real child directory of the cache, not a link to somewhere else.
-fn child(cache: &Path, name: &str, create: bool) -> Result<PathBuf, String> {
-    let root = cache.join(name);
-    if create {
-        match fs::create_dir(&root) {
-            Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => {
-                return Err(format!("cache: {e}"))
-            }
-            _ => {}
-        }
-    }
-    if root.is_dir() && root.canonicalize().ok().as_ref() == Some(&root) {
-        return Ok(root);
-    }
-    Err("cache: no usable freeCG data".into())
+/// The cache for local use.
+fn own(cache: Option<PathBuf>) -> Result<PathBuf, String> {
+    cache.map_or_else(cache::default, existing)
 }
 
 fn synced(cache: PathBuf, create: bool) -> Result<PathBuf, String> {
@@ -114,37 +107,25 @@ fn local(
     repo: Option<PathBuf>,
     limit: usize,
 ) -> Result<Value, String> {
-    let repo = repo.unwrap_or_else(|| PathBuf::from("."));
-    let config = Extractor::Native.config();
-    let git =
-        freecg_worktrees::discover(&repo, &config).map_err(|e| format!("Git checkout: {e:?}"))?;
-    let cache = existing(cache)?;
-    if [&git.checkout_root, &git.common_dir, &git.admin_dir]
-        .iter()
-        .any(|dir| cache.starts_with(dir))
-    {
-        return Err("cache must be outside the checkout and Git metadata".into());
-    }
-    let root = child(&cache, "freecg-local-v1", true)?;
     let cancel = AtomicBool::new(false);
-    let scratch = cache.join(format!("freecg-build-{}", process::id()));
-    fs::create_dir(&scratch).map_err(|e| format!("scratch: {e}"))?;
-    let built = bootstrap(
-        &root,
-        &git.checkout_root,
-        &scratch.join("base.db"),
-        &config,
-        &cancel,
-    );
-    fs::remove_dir_all(&scratch).map_err(|e| format!("scratch cleanup: {e}"))?;
-    let (_pin, parsed) = built.map_err(|e| format!("native index: {e:?}"))?;
-    let checkout = Checkout::open(&root, &git.checkout_root, &git.checkout_root, &config)
-        .map_err(|e| format!("open: {e:?}"))?;
-    let snap = checkout.sync(&cancel).map_err(|e| format!("sync: {e:?}"))?;
+    let work = Workspace::open(&cache, &repo.unwrap_or_else(|| ".".into()), &cancel)?;
+    let snap = work.catalog.snapshot();
     if matches!(command, "index" | "status") {
         return Ok(
-            json!({"nodes":snap.ids.len(),"baseParsed":parsed,"overlayParsed":snap.parsed,"changed":snap.changed,"volatile":snap.volatile,"reused":snap.reused}),
+            json!({"nodes":snap.ids.len(),"baseParsed":work.base_parsed,"overlayParsed":snap.parsed,"changed":snap.changed,"degraded":snap.degraded,"project":{"file":work.project.source,"warnings":work.project.warnings},"volatile":snap.volatile,"reused":snap.reused}),
         );
+    }
+    if command == "search" {
+        let rows = work
+            .catalog
+            .search(argument, limit, &Filter::default())
+            .map_err(|e| format!("query: {e:?}"))?;
+        let ids: Vec<_> = rows.into_iter().map(|(n, _)| n.id).collect();
+        let nodes = snap
+            .reader()
+            .nodes(&ids, &cancel)
+            .map_err(|e| format!("query: {e:?}"))?;
+        return Ok(json!({ "nodes": nodes }));
     }
     query::run(snap.reader(), &snap.ids, command, argument, limit, &cancel)
         .map_err(|e| format!("query: {e:?}"))
@@ -176,8 +157,15 @@ fn offline(
         .into_iter()
         .map(|(path, file)| (path, file.content_hash))
         .collect();
-    let checkout = Checkout::synced(root, &repo, &Extractor::Native.config(), reader, inventory)
-        .map_err(|e| format!("checkout: {e:?}"))?;
+    let checkout = Checkout::synced(
+        root,
+        &repo,
+        &Extractor::Recovering.config(),
+        reader,
+        inventory,
+    )
+    .and_then(|c| c.with_extractor(Extractor::Recovering))
+    .map_err(|e| format!("checkout: {e:?}"))?;
     let snap = checkout.sync(&cancel).map_err(|e| format!("sync: {e:?}"))?;
     query::run(snap.reader(), &snap.ids, command, argument, limit, &cancel)
         .map_err(|e| format!("query: {e:?}"))
@@ -190,6 +178,21 @@ fn run() -> Result<Value, String> {
         .and_then(|v| v.into_string().ok())
         .ok_or(USAGE)?;
     let command = command.as_str();
+    if command == "migrate" {
+        let mut args = args.peekable();
+        let write = args.next_if(|a| a == "--write").is_some();
+        return match options(args)? {
+            Options {
+                repo,
+                cache: None,
+                repository: None,
+                port: None,
+                generation: None,
+                limit: None,
+            } => migrate::run(&repo.unwrap_or_else(|| ".".into()), write),
+            _ => Err(USAGE.into()),
+        };
+    }
     let argument = match command {
         "search" | "node" | "callers" | "callees" => Some(
             args.next()
@@ -197,7 +200,7 @@ fn run() -> Result<Value, String> {
                 .filter(|v| !v.trim().is_empty())
                 .ok_or(USAGE)?,
         ),
-        "index" | "status" | "list" | "fetch" | "refresh" | "rollback" => None,
+        "mcp" | "index" | "status" | "list" | "fetch" | "refresh" | "rollback" => None,
         _ => return Err(USAGE.into()),
     };
     let Options {
@@ -213,8 +216,12 @@ fn run() -> Result<Value, String> {
     }
     let limit = limit.unwrap_or(20);
     match (command, argument, cache, repo, repository, port, generation) {
-        ("index" | "status", None, Some(cache), repo, None, None, None) => {
-            local(command, "", cache, repo, limit)
+        ("mcp", None, cache, repo, None, None, None) => {
+            mcp::serve(own(cache)?, repo)?;
+            Ok(Value::Null)
+        }
+        ("index" | "status", None, cache, repo, None, None, None) => {
+            local(command, "", own(cache)?, repo, limit)
         }
         ("list", None, None, None, None, Some(port), None) => remote::list(send(port)),
         (
@@ -239,8 +246,8 @@ fn run() -> Result<Value, String> {
                 .map(|_| json!({ "rolledBack": true }))
                 .map_err(|e| format!("rollback: {e}"))
         }
-        (_, Some(argument), Some(cache), repo, None, None, None) => {
-            local(command, &argument, cache, repo, limit)
+        (_, Some(argument), cache, repo, None, None, None) => {
+            local(command, &argument, own(cache)?, repo, limit)
         }
         (_, Some(argument), None, None, Some(repository), Some(port), Some(generation)) => {
             remote::run(
@@ -276,6 +283,7 @@ fn main() {
         }
     }
     match run() {
+        Ok(Value::Null) => {}
         Ok(result) => println!("{result}"),
         Err(message) => {
             eprintln!("freecg: {message}");

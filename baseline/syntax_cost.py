@@ -13,18 +13,23 @@ payload=json.dumps(cases).encode()+b"\n"
 parser=argparse.ArgumentParser()
 parser.add_argument("--previous",type=Path,help="Earlier syntax_cost binary with full hint digest support")
 parser.add_argument("--compare-hint-changes",action="store_true",help="Require distinct old/new hint digests but identical raw graphs")
+parser.add_argument("--resolve",action="store_true",help="Time extraction and resolution together. Report resolved edge digests and counts, without a raw run")
 parser.add_argument("--pairs",type=int,default=6)
 parser.add_argument("--output",type=Path,default=Path("baseline/syntax-cost.json"))
 args=parser.parse_args()
 assert args.pairs>0
 if args.compare_hint_changes and not args.previous:
     parser.error("--compare-hint-changes requires --previous")
-modes=["raw","hints"]
+modes=["resolve"] if args.resolve else ["raw","hints"]
 if args.previous:
     modes.append("previous")
+if args.resolve and not args.previous:
+    parser.error("--resolve requires --previous")
 runs=[]
 full_digest={}
 digest=None
+deferred=[]
+edges={}
 for i in range(args.pairs):
     # Rotate the first process, then reverse for the second block.
     j=i%len(modes)
@@ -32,8 +37,8 @@ for i in range(args.pairs):
     if (i//len(modes))%2:
         order.reverse()
     for mode in order:
-        exe=args.previous if mode=="previous" else "rust/target/release/examples/syntax_cost.exe"
-        with subprocess.Popen([exe,"hints" if mode=="previous" else mode],
+        exe=args.previous if mode=="previous" else Path("rust/target/release/examples/syntax_cost.exe")
+        with subprocess.Popen([exe,"resolve" if args.resolve else "hints" if mode=="previous" else mode],
                               stdin=subprocess.PIPE,stdout=subprocess.PIPE) as p:
             p.stdin.write(payload)
             p.stdin.flush()
@@ -44,6 +49,10 @@ for i in range(args.pairs):
         full, result=result.split(b"\n",1)
         key=mode if args.compare_hint_changes else ("raw" if mode=="raw" else "hints")
         assert full_digest.setdefault(key,full.decode())==full.decode(),(mode,i,"hint mismatch")
+        if args.resolve:
+            edges[mode]=int(result)
+            runs.append(dict(pair=i,mode=mode,ns=elapsed,private=mem.private,peak_ws=mem.peak_wset))
+            continue
         checksum=hashlib.sha256(result).hexdigest()
         if not digest:
             digest=checksum
@@ -53,9 +62,14 @@ for i in range(args.pairs):
         assert digest==checksum,(mode,i)
         runs.append(dict(pair=i,mode=mode,ns=elapsed,private=mem.private,peak_ws=mem.peak_wset))
 if args.compare_hint_changes:
-    assert full_digest["hints"]!=full_digest["previous"],"expected a change to the hints"
+    assert full_digest["resolve" if args.resolve else "hints"]!=full_digest["previous"],"expected a change to the hints"
 summary={mode:{key:statistics.median(r[key] for r in runs if r["mode"]==mode)
                for key in ("ns","private","peak_ws")} for mode in modes}
 report=dict(revision=revision,files=len(cases),deferred=deferred,normalized_sha256=digest,full_sha256=full_digest,medians=summary,runs=runs)
-print(summary,deferred)
+if args.resolve:
+    del report["normalized_sha256"]
+    report["resolved_edges"]=edges
+    report["pairs_won"]=sum(a["ns"]<b["ns"] for i in range(args.pairs) for a in runs for b in runs
+                            if a["pair"]==b["pair"]==i and a["mode"]=="resolve" and b["mode"]=="previous")
+print(summary,deferred,edges)
 args.output.write_text(json.dumps(report,indent=2)+"\n")

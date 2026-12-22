@@ -67,7 +67,8 @@ fn hex(s: &str, size: usize) -> bool {
 
 fn location(root: &Path, git: &GitIdentity) -> Result<PathBuf> {
     let key = &git.key;
-    if git.status != Status::Stable
+    // HEAD stays exact during a merge or rebase, and only its content counts.
+    if git.status == Status::Ambiguous
         || key.schema != VERSION
         || git.head != key.commit
         || git.common_dir.to_str() != Some(key.clone.as_str())

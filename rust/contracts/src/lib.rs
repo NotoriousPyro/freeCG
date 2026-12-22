@@ -5,7 +5,7 @@ use std::sync::atomic::AtomicBool;
 pub const VERSION: u32 = 1;
 /// Bump when the native file set or projected graph semantics change.
 /// This also participates in the checkout key and CI file fingerprint.
-pub const NATIVE_SCOPE: &str = "native-source-v35";
+pub const NATIVE_SCOPE: &str = "native-source-v37";
 pub type Id = String;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct View {
@@ -85,6 +85,22 @@ pub trait Reader: Send + Sync {
         direction: Direction,
         cancel: &AtomicBool,
     ) -> Result<Vec<Vec<Edge>>>;
+}
+impl<R: Reader + ?Sized> Reader for &R {
+    fn view(&self) -> &View {
+        (**self).view()
+    }
+    fn nodes(&self, ids: &[Id], cancel: &AtomicBool) -> Result<Vec<Option<Node>>> {
+        (**self).nodes(ids, cancel)
+    }
+    fn edges(
+        &self,
+        ids: &[Id],
+        direction: Direction,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<Vec<Edge>>> {
+        (**self).edges(ids, direction, cancel)
+    }
 }
 pub trait Store {
     fn open(&self, view: &View) -> Result<Box<dyn Reader>>;

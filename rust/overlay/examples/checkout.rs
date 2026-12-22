@@ -3,7 +3,7 @@ use freecg_overlay::checkout::{Checkout, Snapshot};
 use freecg_sqlite::SqliteReader;
 use std::{path::Path, sync::atomic::AtomicBool};
 
-fn compare(s: &Snapshot<'_>, path: &Path) {
+fn compare(s: &Snapshot, path: &Path) {
     let cancel = AtomicBool::new(false);
     let reader = s.reader();
     let fresh = SqliteReader::open(path, reader.view().clone()).unwrap();

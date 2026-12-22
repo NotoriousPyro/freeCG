@@ -3,6 +3,8 @@
 //! Reader identities are authoritative. Never reuse a View for different content.
 #![forbid(unsafe_code)]
 #[cfg(feature = "native")]
+pub mod catalog;
+#[cfg(feature = "native")]
 pub mod checkout;
 pub mod invalidation;
 #[cfg(feature = "native")]
@@ -10,11 +12,12 @@ mod projection;
 
 use freecg_contracts::{Direction, Edge, Error, Id, Node, Reader, Result, View, VERSION};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
-use std::collections::BTreeSet;
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Mutex,
+    Arc, Mutex,
 };
 
 #[derive(Default, Debug, PartialEq, Eq)]
@@ -97,22 +100,107 @@ fn write_delta(
     cancel: &AtomicBool,
 ) -> Result<Stats> {
     let tx = db.transaction().map_err(storage)?;
-    let stats = populate(&tx, base, edited, base_ids, edited_ids, cancel)?;
+    let known = Digests::new(base, base_ids, cancel)?;
+    let stats = populate(&tx, base.view(), &known, edited, edited_ids, cancel)?;
     tx.commit().map_err(storage)?;
     Ok(stats)
 }
 
+type Digest128 = [u8; 16];
+
+/// Digests of a graph's nodes and of its incoming and outgoing edge lists.
+/// The base does not change, so one pass over it serves every later edit.
+#[derive(Default)]
+struct Digests(HashMap<Id, [Digest128; 3]>);
+
+fn node_text(n: Option<Node>) -> Result<String> {
+    let data: Option<NodeData> =
+        n.map(|n| (n.kind, n.name, n.file, n.line, n.column, n.attributes));
+    serde_json::to_string(&data).map_err(storage)
+}
+
+fn edge_text(edges: Vec<Edge>) -> Result<String> {
+    let data: Vec<EdgeData> = edges
+        .into_iter()
+        .map(|e| {
+            (
+                e.source,
+                e.target,
+                e.kind,
+                e.line,
+                e.column,
+                e.metadata,
+                e.provenance,
+            )
+        })
+        .collect();
+    serde_json::to_string(&data).map_err(storage)
+}
+
+fn digest(text: &str) -> Digest128 {
+    let mut out = Digest128::default();
+    out.copy_from_slice(&Sha256::digest(text)[..16]);
+    out
+}
+
+/// Stored form of a batch: per ID its node, incoming and outgoing lists.
+fn texts(
+    graph: &dyn Reader,
+    batch: &[Id],
+    present: impl Fn(&Id) -> bool,
+    cancel: &AtomicBool,
+) -> Result<Vec<[String; 3]>> {
+    check(cancel)?;
+    let nodes = graph.nodes(batch, cancel)?;
+    let incoming = graph.edges(batch, Direction::Incoming, cancel)?;
+    let outgoing = graph.edges(batch, Direction::Outgoing, cancel)?;
+    if [nodes.len(), incoming.len(), outgoing.len()] != [batch.len(); 3] {
+        return Err(Error::Corrupt);
+    }
+    let lists = incoming.into_iter().zip(outgoing);
+    batch
+        .iter()
+        .zip(nodes)
+        .zip(lists)
+        .map(|((id, node), (incoming, outgoing))| {
+            check(cancel)?;
+            if node.as_ref().map(|n| &n.id) != present(id).then_some(id) {
+                return Err(Error::Corrupt);
+            }
+            Ok([node_text(node)?, edge_text(incoming)?, edge_text(outgoing)?])
+        })
+        .collect()
+}
+
+impl Digests {
+    fn new(base: &dyn Reader, ids: &[Id], cancel: &AtomicBool) -> Result<Self> {
+        let mut out = HashMap::with_capacity(ids.len());
+        for batch in ids.chunks(256) {
+            for (id, slots) in batch.iter().zip(texts(base, batch, |_| true, cancel)?) {
+                out.insert(id.clone(), slots.map(|text| digest(&text)));
+            }
+        }
+        Ok(Self(out))
+    }
+}
+
 fn populate(
     tx: &rusqlite::Transaction<'_>,
-    base: &dyn Reader,
+    base: &View,
+    known: &Digests,
     edited: &dyn Reader,
-    base_ids: &[Id],
     edited_ids: &[Id],
     cancel: &AtomicBool,
 ) -> Result<Stats> {
-    let before: BTreeSet<_> = base_ids.iter().collect();
     let after: BTreeSet<_> = edited_ids.iter().collect();
-    let ids: Vec<_> = before.union(&after).copied().cloned().collect();
+    let ids: Vec<Id> = known
+        .0
+        .keys()
+        .chain(edited_ids)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .cloned()
+        .collect();
     tx.execute_batch(
         "CREATE TABLE manifest(version INTEGER NOT NULL, base TEXT NOT NULL, edited TEXT NOT NULL);
          CREATE TABLE delta(id TEXT NOT NULL, slot INTEGER NOT NULL, value TEXT NOT NULL,
@@ -121,80 +209,30 @@ fn populate(
     .map_err(storage)?;
     tx.execute(
         "INSERT INTO manifest VALUES(?,?,?)",
-        params![VERSION, key(base.view()), key(edited.view())],
+        params![VERSION, key(base), key(edited.view())],
     )
     .map_err(storage)?;
     let mut insert = tx
         .prepare("INSERT INTO delta VALUES(?,?,?)")
         .map_err(storage)?;
+    let absent = [digest("null"), digest("[]"), digest("[]")];
     let mut stats = Stats::default();
     for batch in ids.chunks(256) {
-        check(cancel)?;
-        let old = base.nodes(batch, cancel)?;
-        let new = edited.nodes(batch, cancel)?;
-        if old.len() != batch.len() || new.len() != batch.len() {
-            return Err(Error::Corrupt);
-        }
-        for ((id, a), b) in batch.iter().zip(old).zip(new) {
-            check(cancel)?;
-            if a.as_ref().map(|n| &n.id) != before.get(id).copied()
-                || b.as_ref().map(|n| &n.id) != after.get(id).copied()
-            {
-                return Err(Error::Corrupt);
-            }
-            if a == b {
-                continue;
-            }
-            if b.is_some() {
-                stats.nodes += 1;
-            } else {
-                stats.tombstones += 1;
-            }
-            let data = b.map(|n| (n.kind, n.name, n.file, n.line, n.column, n.attributes));
-            insert
-                .execute(params![
-                    id,
-                    0,
-                    serde_json::to_string(&data).map_err(storage)?
-                ])
-                .map_err(storage)?;
-        }
+        let new = texts(edited, batch, |id| after.contains(id), cancel)?;
         // Compare independent ordered lists even when both endpoint nodes
         // are identical. A stored [] overrides all inherited edges.
-        for direction in [Direction::Incoming, Direction::Outgoing] {
-            check(cancel)?;
-            let old = base.edges(batch, direction, cancel)?;
-            let new = edited.edges(batch, direction, cancel)?;
-            if old.len() != batch.len() || new.len() != batch.len() {
-                return Err(Error::Corrupt);
-            }
-            for ((id, a), b) in batch.iter().zip(old).zip(new) {
-                check(cancel)?;
-                if a == b {
+        for (id, slots) in batch.iter().zip(new) {
+            let old = known.0.get(id).unwrap_or(&absent);
+            for (slot, (text, old)) in slots.iter().zip(old).enumerate() {
+                if digest(text) == *old {
                     continue;
                 }
-                let data: Vec<EdgeData> = b
-                    .into_iter()
-                    .map(|e| {
-                        (
-                            e.source,
-                            e.target,
-                            e.kind,
-                            e.line,
-                            e.column,
-                            e.metadata,
-                            e.provenance,
-                        )
-                    })
-                    .collect();
-                insert
-                    .execute(params![
-                        id,
-                        side(direction),
-                        serde_json::to_string(&data).map_err(storage)?
-                    ])
-                    .map_err(storage)?;
-                stats.adjacency += 1;
+                match (slot, text.as_str()) {
+                    (0, "null") => stats.tombstones += 1,
+                    (0, _) => stats.nodes += 1,
+                    _ => stats.adjacency += 1,
+                }
+                insert.execute(params![id, slot, text]).map_err(storage)?;
             }
         }
     }
@@ -204,7 +242,7 @@ fn populate(
 }
 
 pub struct OverlayReader<'a> {
-    base: &'a dyn Reader,
+    base: Arc<dyn Reader + 'a>,
     view: View,
     db: Mutex<Connection>,
 }
@@ -213,10 +251,10 @@ impl<'a> OverlayReader<'a> {
     pub fn open(path: impl AsRef<Path>, base: &'a dyn Reader, expected: &View) -> Result<Self> {
         let db =
             Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(storage)?;
-        Self::pin(db, base, expected)
+        Self::pin(db, Arc::new(base), expected)
     }
 
-    fn pin(db: Connection, base: &'a dyn Reader, expected: &View) -> Result<Self> {
+    fn pin(db: Connection, base: Arc<dyn Reader + 'a>, expected: &View) -> Result<Self> {
         db.execute_batch("PRAGMA query_only=ON; BEGIN")
             .map_err(storage)?;
         let (version, original, edited): (u32, String, String) = db
@@ -455,7 +493,7 @@ mod tests {
                 adjacency: 3
             }
         );
-        let first = OverlayReader::pin(db, &base, edited.view()).unwrap();
+        let first = OverlayReader::pin(db, Arc::new(&base), edited.view()).unwrap();
         let (db, stats) = build(&base, &other);
         assert_eq!(
             stats,
@@ -465,7 +503,7 @@ mod tests {
                 adjacency: 3
             }
         );
-        let second = OverlayReader::pin(db, &base, other.view()).unwrap();
+        let second = OverlayReader::pin(db, Arc::new(&base), other.view()).unwrap();
         let ids = ["gone", "caller", "missing", "caller", "keep", "new", "gone"].map(String::from);
         let cancel = AtomicBool::new(false);
         for (reader, expected) in [(&first, &edited), (&second, &other)] {
@@ -498,11 +536,11 @@ mod tests {
         let (db, stats) = build(&base, &edited);
         assert_eq!(stats, Stats::default());
         assert!(matches!(
-            OverlayReader::pin(db, &wrong, edited.view()),
+            OverlayReader::pin(db, Arc::new(&wrong), edited.view()),
             Err(Error::WrongView)
         ));
         assert!(matches!(
-            OverlayReader::pin(build(&base, &edited).0, &base, wrong.view()),
+            OverlayReader::pin(build(&base, &edited).0, Arc::new(&base), wrong.view()),
             Err(Error::WrongView)
         ));
         let mut db = Connection::open_in_memory().unwrap();
