@@ -5,6 +5,8 @@
 // https://opensource.org/licenses/MIT.
 
 use super::super::dynamic::testing::{links, NONE};
+use crate::local::Extractor;
+use crate::value::Value;
 
 #[test]
 fn a_prototype_leads_to_its_one_definition() {
@@ -108,4 +110,144 @@ fn methods_through_typed_receivers() {
 fn standard_names_never_link_to_the_project() {
     let source = "#include <vector>\n#include <string>\nstruct vector { void push_back(int); };\n        void vector::push_back(int) {}\n        void run(std::vector<int> &v, std::string s) {\n  v.push_back(1);\n  std::vector<int> w;\n  s.size();\n}\n        int size() { return 0; }\n";
     assert_eq!(links("calls", &[("a.cpp", source)]), NONE);
+}
+
+/// Calls as "file:line > target", with operators.
+fn calls(sources: &[(&str, &str)]) -> Vec<String> {
+    let extract = |&(path, source): &(&str, &str)| {
+        let data = Extractor::Native.extract_for_resolution(path, "cpp", source);
+        (path.to_owned(), data.unwrap())
+    };
+    let files: super::Files = sources.iter().map(extract).collect();
+    let name = |id: &Value| {
+        let node = files
+            .values()
+            .flat_map(super::nodes)
+            .find(|n| n["id"] == *id);
+        let node = node.unwrap();
+        let path = node["filePath"].as_str().unwrap();
+        (path, node["qualifiedName"].as_str().unwrap().to_owned())
+    };
+    let edges = super::super::resolve(&files).edges;
+    let calls = edges.iter().filter(|edge| edge["kind"] == "calls");
+    let shown = calls.map(|edge| {
+        let (from, _) = name(&edge["source"]);
+        format!("{from}:{} > {}", edge["line"], name(&edge["target"]).1)
+    });
+    let mut found: Vec<_> = shown.collect();
+    found.sort();
+    found
+}
+
+#[test]
+fn a_chain_of_operators_selects_each_overload() {
+    let source = "#include <vector>\n#include <string>\nenum Mode { Begin };\nstruct Out {};\n\
+        Out& operator<<(Out& o, int v) { return o; }\n\
+        Out& operator<<(Out& o, const char* v) { return o; }\n\
+        Out& operator<<(Out& o, Mode v) { return o; }\n\
+        template <typename T> Out& operator<<(Out& o, const std::vector<T>& v) { return o; }\n\
+        void run(Out& out, std::vector<int> list) {\n\
+        out << Begin;\nout << \"a\"\n<< 3\n<< list;\nout << other(1)\n<< 4;\n}\n";
+    let found = calls(&[("a.cpp", source)]);
+    let nodes: Vec<_> = found.iter().map(|l| l.split(' ').next().unwrap()).collect();
+    // `other` is unknown, but every overload gives the same type.
+    assert_eq!(
+        nodes,
+        ["a.cpp:10", "a.cpp:11", "a.cpp:12", "a.cpp:13", "a.cpp:15"],
+        "{found:?}"
+    );
+}
+
+#[test]
+fn library_streams_reach_an_own_operator_behind_other_values() {
+    let source = "#include <ostream>\nenum class Color { Red };\n\
+        std::ostream& operator<<(std::ostream& s, Color c) { return s; }\n\
+        void run(std::ostream& s) {\ns << \"x\" << 3\n<< Color::Red;\n}\n";
+    assert_eq!(calls(&[("a.cpp", source)]), ["a.cpp:6 > operator<<"]);
+}
+
+#[test]
+fn a_unary_operator_gives_its_own_type() {
+    let source = "struct Vec {\nVec operator-() const { return *this; }\n\
+        float size() const { return 1; }\n};\n\
+        float run(Vec a) {\nreturn (-a).size();\n}\n\
+        enum E { A };\nstruct Big { Big(int n); };\nBig operator~(Big b) { return b; }\n\
+        int plain(E e) {\nreturn ~e;\n}\n";
+    let found = calls(&[("a.cpp", source)]);
+    assert!(found.iter().any(|l| l.ends_with("Vec::size")), "{found:?}");
+    // The built-in operator is better than a conversion.
+    assert!(
+        !found.iter().any(|l| l.starts_with("a.cpp:12")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn explicit_template_arguments_select_the_template() {
+    let source = "struct Reader {\n\
+        template <class Flags> bool parse(const char* s) { return true; }\n\
+        bool parse(const char* s) { return true; }\n};\n\
+        bool one(Reader& r) { return r.parse(\"a\"); }\n\
+        bool two(Reader& r) { return r.parse<int>(\"a\"); }\n";
+    assert_eq!(
+        calls(&[("a.cpp", source)]),
+        ["a.cpp:5 > Reader::parse", "a.cpp:6 > Reader::parse"]
+    );
+}
+
+#[test]
+fn a_macro_can_open_a_namespace() {
+    let config = (
+        "config.h",
+        "#define LIB lib\n#define LIB_BEGIN_NAMESPACE namespace LIB { inline namespace v1 {\n\
+         #define LIB_END_NAMESPACE } }\n",
+    );
+    let library = (
+        "lib.h",
+        "#include \"config.h\"\nLIB_BEGIN_NAMESPACE\nclass Box {\npublic:\n\
+         int size() { return 1; }\n};\nLIB_END_NAMESPACE\n",
+    );
+    let user = (
+        "a.cpp",
+        "#include \"lib.h\"\nint run(lib::Box& b) { return b.size(); }\n",
+    );
+    let found = calls(&[config, library, user]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    // Without a definition, the macro opens nothing.
+    let user = (
+        "a.cpp",
+        "#include \"lib.h\"\nint run(lib::Box& b) { return b.size(); }\n",
+    );
+    let library = (
+        "lib.h",
+        library.1.trim_start_matches("#include \"config.h\"\n"),
+    );
+    assert_eq!(calls(&[library, user]), NONE);
+}
+
+#[test]
+fn lock_annotations_keep_the_type_of_a_member() {
+    let source = "struct Set { int size() { return 1; } };\nclass Db {\n\
+        Set* const all_ GUARDED_BY(mutex_);\nSet other_ GUARDED_BY(mutex_);\n\
+        int run() { return all_->size(); }\nint go() { return other_.size(); }\n};\n";
+    assert_eq!(calls(&[("a.cpp", source)]).len(), 2);
+}
+
+#[test]
+fn a_variable_with_a_rival_in_another_branch_stays_open() {
+    let value = |source: &str| {
+        let data = Extractor::Native.extract_for_resolution("a.c", "c", source);
+        let data = data.unwrap();
+        let edges = data["edges"].as_array().unwrap().iter();
+        edges
+            .filter(|edge| edge["metadata"]["valueRef"] == true)
+            .count()
+    };
+    let table = "static const int lengths_table[2] = { 1, 2 };\n";
+    let user = "int run(int n) { return lengths_table[n]; }\n";
+    assert_eq!(value(&format!("{table}{user}")), 1);
+    let rival = format!("#ifdef OWN\n{table}#else\n#include \"tables.h\"\n#endif\n{user}");
+    assert_eq!(value(&rival), 0);
+    let alone = format!("#ifdef OWN\n{table}#endif\n{user}");
+    assert_eq!(value(&alone), 1);
 }

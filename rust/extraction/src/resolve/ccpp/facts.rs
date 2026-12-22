@@ -9,12 +9,13 @@
 //! `file["cc"]` holds tables whose rows refer to each other by index:
 //! - `macros`: names that a directive of this file replaces, with the new name if
 //!   the directive only renames.
-//! - `scopes`: `p` parent, `k` kind, `n` name of a namespace, `d` definition of a
+//! - `openers`: macros that open namespaces, with the path of the innermost one.
+//! - `scopes`: `p` parent, `k` kind, `n` name of a namespace, `by` macro that opens it, `d` definition of a
 //!   class or function, `q` class that qualifies an out-of-line member, `gen`
 //!   template parameters, `use` namespaces and `with` single names it imports.
 //! - `defs`: `n` name, `k` kind, `s` scope, `o` own scope, `l` line and column of
 //!   its graph node, `t` type, `ps` parameter types, `a` accepted argument counts,
-//!   `sg` parameters as written, `st` static, `c` const method, `mu` mutable field,
+//!   `sg` parameters as written, `g` least count of template arguments of a template, `st` static, `c` const method, `mu` mutable field,
 //!   `ref` a result by reference, true for `&&`, `win` only for Windows,
 //!   `ex` explicit constructor,//!   `if` inside of a conditional directive, `b` bases.
 //! - `exprs`: types and expressions. The first element is the operation, see
@@ -35,6 +36,7 @@ type Place = (u64, u64);
 struct Facts<'s> {
     t: Table<'s>,
     macros: Vec<Value>,
+    openers: Vec<Value>,
     scopes: Vec<Value>,
     defs: Vec<Value>,
     scope: usize,
@@ -47,6 +49,8 @@ struct Facts<'s> {
     signature: bool,
     /// Parameters of the template declaration around the next item.
     template: Vec<&'s str>,
+    /// The same parameters for the next function, and whether they have a default.
+    generic: Vec<(&'s str, bool)>,
     mentions: HashSet<(usize, &'s str)>,
     /// Namespaces by braces, and the scopes of those that the tree closes early.
     spaces: Vec<Space<'s>>,
@@ -66,7 +70,8 @@ struct Named<'t> {
     function: Option<Node<'t>>,
 }
 
-pub(crate) fn annotate(file: &mut Value, src: &str, language: &str) {
+/// `raw` is the source before `prepare` hid its macros.
+pub(crate) fn annotate(file: &mut Value, src: &str, raw: &str, language: &str) {
     let grammar = if language == "objc" {
         Some(crate::objc_language())
     } else {
@@ -80,6 +85,7 @@ pub(crate) fn annotate(file: &mut Value, src: &str, language: &str) {
     let mut facts = Facts {
         t: Table::new(src),
         macros: Vec::new(),
+        openers: Vec::new(),
         scopes: vec![json!({"k":"file"})],
         defs: Vec::new(),
         scope: 0,
@@ -88,9 +94,10 @@ pub(crate) fn annotate(file: &mut Value, src: &str, language: &str) {
         typed: Vec::new(),
         signature: false,
         template: Vec::new(),
+        generic: Vec::new(),
         mentions: HashSet::new(),
         spaces: if language == "cpp" {
-            super::prepare::namespaces(src)
+            super::prepare::namespaces(src, raw)
         } else {
             Vec::new()
         },
@@ -130,6 +137,33 @@ impl<'s> Facts<'s> {
                     "referenceKind":"references", "line":line, "column":column, "cc":row}));
             }
         }
+        // The kernel links a use to a variable of the same file. Another branch of a
+        // directive can hold the one that a compiler sees.
+        let groups = super::prepare::divided(self.t.src);
+        let lines: Vec<&str> = if groups.is_empty() {
+            Vec::new()
+        } else {
+            self.t.src.lines().collect()
+        };
+        let doubtful: HashSet<String> = nodes(file)
+            .filter(|n| matches!(n["kind"].as_str(), Some("variable" | "constant")))
+            .filter(|n| {
+                let line = n["startLine"].as_u64().unwrap_or(1) as usize - 1;
+                let name = n["name"].as_str().unwrap_or_default();
+                super::prepare::rivalled(&lines, &groups, line, name)
+            })
+            .filter_map(|n| n["id"].as_str().map(str::to_owned))
+            .collect();
+        if !doubtful.is_empty() {
+            if let Some(list) = file["edges"].as_array_mut() {
+                list.retain(|edge| {
+                    edge["metadata"]["valueRef"] != true
+                        || !edge["target"]
+                            .as_str()
+                            .is_some_and(|id| doubtful.contains(id))
+                });
+            }
+        }
         // The kernel reports the type of a pointer field as a base class.
         let fields: HashSet<Place> = self.typed.iter().map(|t| t.1).collect();
         if let Some(list) = file["unresolvedReferences"].as_array_mut() {
@@ -158,7 +192,7 @@ impl<'s> Facts<'s> {
                 _ => "references",
             })
         });
-        file["cc"] = json!({"macros":self.macros, "scopes":self.scopes,
+        file["cc"] = json!({"macros":self.macros, "openers":self.openers, "scopes":self.scopes,
                             "defs":self.defs, "exprs":self.t.rows, "cpp":self.cpp});
     }
 
@@ -169,6 +203,9 @@ impl<'s> Facts<'s> {
     fn open(&mut self, mut scope: Value) -> usize {
         scope["p"] = self.scope.into();
         let template = std::mem::take(&mut self.template);
+        if scope["k"] == "class" {
+            self.generic.clear();
+        }
         if !template.is_empty() {
             scope["gen"] = json!(template);
         }
@@ -611,14 +648,19 @@ impl<'s> Facts<'s> {
 
     fn items(&mut self, node: Node<'_>) {
         for item in children(node) {
-            match self.reopen(item) {
-                Some(scope) => self.within(scope, |facts| facts.item(item)),
-                None => self.item(item),
-            }
+            self.placed(item);
         }
     }
 
-    /// The namespace around an item that an earlier syntax error moved out of it.
+    fn placed(&mut self, item: Node<'_>) {
+        match self.reopen(item) {
+            Some(scope) => self.within(scope, |facts| facts.item(item)),
+            None => self.item(item),
+        }
+    }
+
+    /// The namespace around an item that an earlier syntax error moved out of it, or
+    /// that a macro opens.
     fn reopen(&mut self, item: Node<'_>) -> Option<usize> {
         if self.spaces.is_empty() {
             return None;
@@ -644,7 +686,11 @@ impl<'s> Facts<'s> {
                     let name: String = self.spaces[n].name.split_whitespace().collect();
                     let inline = self.spaces[n].inline;
                     let own = self.within(scope, |facts| {
-                        facts.open(json!({"k":"ns", "n":name, "inline":inline}))
+                        facts.open(if facts.spaces[n].by_macro {
+                            json!({"k":"ns", "by":name})
+                        } else {
+                            json!({"k":"ns", "n":name, "inline":inline})
+                        })
                     });
                     self.reopened.insert(n, own);
                     own
@@ -690,6 +736,9 @@ impl<'s> Facts<'s> {
                     && (node.kind() == "preproc_function_def" || !value.trim().is_empty())
                 {
                     let value = value.trim();
+                    if let Some(path) = super::prepare::opened(value) {
+                        self.openers.push(json!([name, path]));
+                    }
                     let rename = node.kind() == "preproc_def"
                         && value.chars().all(|c| c == '_' || c.is_alphanumeric());
                     self.macros.push(json!([name, rename.then_some(value)]));
@@ -703,14 +752,14 @@ impl<'s> Facts<'s> {
                 self.conditions += 1;
                 for inner in children(node) {
                     if !off || other == Some(inner) {
-                        self.branch(inner, |facts| facts.item(inner));
+                        self.branch(inner, |facts| facts.placed(inner));
                     }
                 }
                 self.conditions -= 1;
             }
             "preproc_elif" => {
                 for inner in children(node) {
-                    self.branch(inner, |facts| facts.item(inner));
+                    self.branch(inner, |facts| facts.placed(inner));
                 }
             }
             "preproc_ifdef" => {
@@ -724,7 +773,7 @@ impl<'s> Facts<'s> {
                 self.conditions += usize::from(!guard);
                 if self.platform(node).is_some() {
                     for inner in children(node) {
-                        self.branch(inner, |facts| facts.item(inner));
+                        self.branch(inner, |facts| facts.placed(inner));
                     }
                 } else {
                     self.items(node);
@@ -748,6 +797,18 @@ impl<'s> Facts<'s> {
                         value.or(name).map_or("", |n| self.text(n))
                     })
                     .collect();
+                self.generic = node
+                    .child_by_field_name("parameters")
+                    .map(children)
+                    .into_iter()
+                    .flatten()
+                    .zip(&self.template)
+                    .map(|(n, name)| {
+                        let free =
+                            n.kind().starts_with("optional") || n.kind().contains("variadic");
+                        (*name, free)
+                    })
+                    .collect();
                 if self.template.is_empty() {
                     // A full specialization.
                     self.template.push("");
@@ -758,6 +819,7 @@ impl<'s> Facts<'s> {
                     }
                 }
                 self.template.clear();
+                self.generic.clear();
             }
             "function_definition" => self.function(node),
             "declaration" | "field_declaration" => self.declaration(node),
@@ -856,7 +918,18 @@ impl<'s> Facts<'s> {
     /// Class, struct, union or enum with a body. `at` is its graph node.
     fn tagged(&mut self, node: Node<'_>, at: Node<'_>) -> usize {
         let name = node.child_by_field_name("name");
-        let (path, arguments) = name.map_or_else(Default::default, |n| self.path(n));
+        let special = name.is_some_and(|n| n.kind() == "template_type");
+        let (path, arguments) = if special && !self.template.is_empty() {
+            // The parameters stand in the name of a specialization too.
+            let template = self.template.clone();
+            let own = self.open(json!({"k":"block"}));
+            self.template = template;
+            self.within(own, |facts| {
+                name.map_or_else(Default::default, |n| facts.path(n))
+            })
+        } else {
+            name.map_or_else(Default::default, |n| self.path(n))
+        };
         let kind = if node.kind() == "enum_specifier" {
             "enum"
         } else {
@@ -865,7 +938,7 @@ impl<'s> Facts<'s> {
         // Unions have no graph node.
         let place = (node.kind() != "union_specifier" || at != node).then_some(at);
         let def = self.define(&path, kind, place, json!({}));
-        if !arguments.is_empty() || name.is_some_and(|n| n.kind() == "template_type") {
+        if !arguments.is_empty() || special {
             self.defs[def]["special"] = true.into();
         }
         if kind == "enum" {
@@ -959,6 +1032,7 @@ impl<'s> Facts<'s> {
         row: usize,
     ) -> (Value, Vec<(&'s str, usize)>) {
         let mut locals = Vec::new();
+        let generic = std::mem::take(&mut self.generic);
         let (mut types, mut shapes) = (Vec::new(), Vec::new());
         let (mut least, mut most) = (0, Some(0));
         for (name, row, shape, optional) in self.parameters(declarator) {
@@ -980,7 +1054,18 @@ impl<'s> Facts<'s> {
         if empty && !self.cpp && node.kind() != "function_definition" {
             most = None;
         }
+        // Template arguments that no parameter can give.
+        let needed = generic
+            .iter()
+            .rposition(|(name, free)| {
+                let word = |c: char| c != '_' && !c.is_alphanumeric();
+                !free && !shapes.iter().any(|s| s.split(word).any(|w| w == *name))
+            })
+            .map_or(0, |at| at + 1);
         let mut def = json!({"a":[least, most], "ps":types, "sg":shapes, "t":row});
+        if !generic.is_empty() {
+            def["g"] = needed.into();
+        }
         let mut cursor = declarator.walk();
         if declarator
             .children(&mut cursor)
@@ -1726,7 +1811,7 @@ impl<'s> Facts<'s> {
                 }
                 match operator {
                     "+" | "-" | "*" | "/" | "%" | "&" | "|" | "^" | "<<" | ">>" => {
-                        self.t.add(json!(["b", operator, left, right]))
+                        self.t.add(json!(["b", operator, left, right, self.scope]))
                     }
                     _ => self.t.add(json!(["X", "bool"])),
                 }
@@ -1742,7 +1827,8 @@ impl<'s> Facts<'s> {
                 }
                 match node.child(0).map_or("", |n| n.kind()) {
                     "!" | "not" => self.t.add(json!(["X", "bool"])),
-                    _ => self.wrap("u", row),
+                    _ if row == 0 => 0,
+                    text => self.t.add(json!(["u", row, text, self.scope])),
                 }
             }
             "update_expression" => {

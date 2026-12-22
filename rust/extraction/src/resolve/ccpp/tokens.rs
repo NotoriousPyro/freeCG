@@ -22,10 +22,22 @@ pub(in crate::resolve) struct Token<'s> {
     pub first: bool,
 }
 
+/// A preprocessor directive with its continuation lines, without the last newline.
+pub(in crate::resolve) struct Directive {
+    pub from: usize,
+    pub to: usize,
+}
+
 /// Tokens outside comments and directives.
 pub(in crate::resolve) fn tokens(src: &str) -> Vec<Token<'_>> {
+    scan(src).0
+}
+
+/// Tokens outside comments and directives, and the directives.
+pub(in crate::resolve) fn scan(src: &str) -> (Vec<Token<'_>>, Vec<Directive>) {
     let bytes = src.as_bytes();
     let mut found = Vec::new();
+    let mut directives = Vec::new();
     let (mut at, mut first) = (0, true);
     while at < bytes.len() {
         let start = at;
@@ -53,6 +65,10 @@ pub(in crate::resolve) fn tokens(src: &str) -> Vec<Token<'_>> {
                 if at == start || !src[at..].starts_with('\n') {
                     at = bytes.len();
                 }
+                directives.push(Directive {
+                    from: start,
+                    to: at,
+                });
                 continue;
             }
             b'/' if rest.starts_with("//") => {
@@ -114,7 +130,7 @@ pub(in crate::resolve) fn tokens(src: &str) -> Vec<Token<'_>> {
             first: std::mem::take(&mut first),
         });
     }
-    found
+    (found, directives)
 }
 
 /// A name in capitals, as macros usually have.

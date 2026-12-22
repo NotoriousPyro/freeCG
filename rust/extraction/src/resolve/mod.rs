@@ -385,7 +385,7 @@ pub mod table;
 pub(crate) use outline::Outline;
 use table::{Ids, Names};
 mod ccpp;
-pub(crate) use ccpp::{annotate as annotate_ccpp, prepare as prepare_ccpp};
+pub(crate) use ccpp::{annotate as annotate_ccpp, later_cpp, prepare as prepare_ccpp};
 mod csharp;
 pub(crate) use csharp::{annotate as annotate_csharp, annotate_msbuild};
 pub(crate) use dart::{annotate as annotate_dart, mend as mend_dart};
