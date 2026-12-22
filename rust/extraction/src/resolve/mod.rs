@@ -794,7 +794,8 @@ fn script_reference<'a>(
         return None;
     }
     let spec = import["name"].as_str()?;
-    let Some(target) = files.find(path, spec, language) else {
+    let target = files.find(path, spec, language);
+    let Some(target) = target.filter(|_| !shapes.declares_module(spec)) else {
         // Bare module names must have a matching ambient declaration.
         // Never use an arbitrary same-named project symbol for a package.
         if original != &name && matches!(mode, Binding::Value | Binding::Type) {
