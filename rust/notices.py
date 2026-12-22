@@ -4,7 +4,7 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
-"""Collect licence texts of every crate linked into the released programs.
+"""Collect licence texts of every crate, grammar and list in the released programs.
 
 python rust/notices.py OUTPUT.txt
 """
@@ -39,5 +39,17 @@ for package in sorted((packages[i] for i in seen), key=lambda p: (p["name"], p["
     out += [f.read_text(encoding="utf8", errors="replace").strip() for f in files]
 if missing:
     out.append("%s\nThese crates publish no licence file. The licence named above applies.\n%s" % ("=" * 78, "\n".join(missing)))
+# Code in this repository that comes from elsewhere. Each folder must have its licence.
+REPO = ROOT.parent
+vendored = [d for parent in ("codegraph-kernel/third_party/grammars", "rust/extraction/vendor")
+            for d in sorted((REPO / parent).iterdir()) if d.is_dir()]
+vendored.append(ROOT / "extraction/src/resolve/lean")
+for folder in vendored:
+    files = sorted(folder.glob("LICENSE*"))
+    name = folder.relative_to(REPO).as_posix()
+    if not files:
+        sys.exit("no licence file in " + name)
+    out.append("%s\n%s" % ("=" * 78, name))
+    out += [f.read_text(encoding="utf8").strip() for f in files]
 pathlib.Path(sys.argv[1]).write_text("\n\n".join(out) + "\n", encoding="utf8")
-print("%d crates, %d without a licence file" % (len(seen), len(missing)))
+print("%d crates, %d without a licence file, %d vendored parts" % (len(seen), len(missing), len(vendored)))

@@ -9,7 +9,7 @@
 //! The attributes make a second declaration whose name follows from the first by fixed
 //! rules (`Mathlib/Tactic/Translate/GuessName.lean`): the words of the last part are replaced
 //! one by one, and a few combinations are corrected. The word lists are those of Mathlib
-//! (Apache-2.0).
+//! (Apache-2.0), see LICENSE-mathlib.
 
 use crate::files::FastMap;
 use std::sync::LazyLock;
