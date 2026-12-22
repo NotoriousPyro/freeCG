@@ -2386,9 +2386,16 @@ impl<'a> Index<'a> {
                 let found = self.pick(&call, level);
                 if java || !found.is_empty() {
                     let kotlin = self.language(id.0) == "kotlin" && call.receiver != 0;
-                    if kotlin && matches!(&found[..], [only] if !self.certain(&call, only)) {
+                    let member = match &found[..] {
+                        [only] if kotlin && !self.certain(&call, only) => Some(only),
+                        _ => None,
+                    };
+                    if let Some(member) = member {
                         // Nobody declares an extension that a member always hides.
-                        let mut later = levels.map(|level| self.pick(&call, level));
+                        let mut later = levels.map(|mut level| {
+                            level.retain(|f| self.rivals(f, member));
+                            self.pick(&call, level)
+                        });
                         if let Some(other) = later.find(|found| !found.is_empty()) {
                             let certain = matches!(&other[..], [only] if self.certain(&call, only));
                             return Rc::new(if certain {
@@ -2403,6 +2410,17 @@ impl<'a> Index<'a> {
             }
             Rc::default()
         })
+    }
+
+    /// Whether an extension is made for the class that declares a member, and not for
+    /// a supertype, whose other subtypes can need it.
+    fn rivals(&self, extension: &Found, member: &Found) -> bool {
+        let row = self.member(extension.member).receiver;
+        let Some(owner) = member.owner.filter(|_| row != 0) else {
+            return false;
+        };
+        self.above(&self.ty((extension.member.0, row)), owner)
+            .is_some()
     }
 
     /// Whether the arguments of a call are known to have the types of the parameters.

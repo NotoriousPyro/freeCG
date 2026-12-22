@@ -416,10 +416,11 @@ annotation class Mark(val of: Any)
 fn an_extension_can_be_meant_instead_of_a_member() {
     let main = "package app
 import other.Buffer
-class Box {
+class Box : Base() {
     fun put(b: Buffer) {}
     fun add(b: Buffer) {}
     fun set(b: String) {}
+    fun get(b: Buffer) {}
 }
 fun Box.put(s: String) {}
 fun Box.set(s: String) {}
@@ -429,19 +430,28 @@ fun use(box: Box, b: Buffer) {
     box.put(b.text())
     box.add(b.text())
     box.set(\"\")
+    box.get(b.text())
+    Tool.run(b.text())
 }
+open class Base
+fun Base.get(s: String) {}
+object Tool { fun run(s: String) {} }
 ";
     let found = calls(&[("a.kt", main)]);
     assert_eq!(
         found,
         [
-            "11 box.put > a.kt:8",
-            "12 box.put > a.kt:4",
-            "13 box.put > -",
-            "13 b.text > -",
-            "14 box.add > a.kt:5",
+            "12 box.put > a.kt:9",
+            "13 box.put > a.kt:4",
+            "14 box.put > -",
             "14 b.text > -",
-            "15 box.set > a.kt:6"
+            "15 box.add > a.kt:5",
+            "15 b.text > -",
+            "16 box.set > a.kt:6",
+            "17 box.get > a.kt:7",
+            "17 b.text > -",
+            "18 Tool.run > a.kt:22",
+            "18 b.text > -"
         ]
     );
 }
