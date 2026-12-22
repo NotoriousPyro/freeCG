@@ -10,6 +10,7 @@
 //! One thread runs requests in order.
 mod explore;
 mod files;
+mod folder;
 mod symbols;
 mod tools;
 
@@ -234,29 +235,32 @@ impl Server {
                     .filter(|p| !p.is_empty() && p.len() <= 4096)
                     .ok_or("projectPath must be a path of at most 4096 bytes")?;
                 let path = Path::new(path);
-                if !path.is_absolute() {
-                    return Err("projectPath must be absolute".into());
+                if path.is_absolute() {
+                    path.to_path_buf()
+                } else {
+                    let name = path.to_string_lossy().into_owned();
+                    folder::named(&self.default_repo()?, &name)?
                 }
-                path.to_path_buf()
             }
         };
-        let i = self.workspace(&start, cancel)?;
+        let (root, note) = match freecg_worktrees::discover(&start, &Value::Null) {
+            Ok(git) => (git.checkout_root, String::new()),
+            Err(_) => folder::first(&start)?,
+        };
+        let i = self.workspace(root, cancel)?;
         // A file saved during the call would mix two states. Start over then.
         for _ in 0..3 {
             match tools::run(&self.open[i].1, name, args, cancel) {
                 Err(tools::Failure::Changed) => self.open[i].1.refresh(true, cancel)?,
                 Err(tools::Failure::Message(m)) => return Err(m),
-                Ok(text) => return Ok(text),
+                Ok(text) => return Ok(note + &text),
             }
         }
         Err("files kept changing while they were read. Try again".into())
     }
 
-    /// Index of the current workspace for a directory.
-    fn workspace(&mut self, start: &Path, cancel: &AtomicBool) -> Result<usize, String> {
-        let root = freecg_worktrees::discover(start, &Value::Null)
-            .map_err(|_| "no Git checkout with a commit was found at or above that path")?
-            .checkout_root;
+    /// Index of the current workspace for a checkout.
+    fn workspace(&mut self, root: PathBuf, cancel: &AtomicBool) -> Result<usize, String> {
         if let Some(i) = self.open.iter().position(|(path, _)| *path == root) {
             let mut entry = self.open.remove(i);
             // A failed refresh drops the entry, so the next call starts clean.

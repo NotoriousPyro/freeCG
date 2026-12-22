@@ -68,6 +68,16 @@ An optional `freecg.json` in the checkout root adjusts what is indexed and shown
 
 `extensions` maps a file extension to a supported language. `exclude` drops files that Git tracks. `include` adds files that Git ignores. Patterns use `.gitignore` syntax. `aside` names code that stays indexed but gives way to the rest, such as an old implementation or vendored code. Answers show it if the question names its path, or if nothing else fits. Callers and other links are complete either way, and a change to this setting needs no new index. Built-in exclusions such as `node_modules` cannot be included. `freecg_status` reports entries it ignored.
 
+### A folder with several checkouts
+
+If the client's workspace folder is not in a Git checkout, its `freecg.json` can name the checkouts to use:
+
+```json
+{"checkouts": ["app", "services/api", "../shared-lib"]}
+```
+
+Paths are relative to that folder or absolute. The MCP server answers from the first one that exists. If there are several, each such answer says which one it used and names the others, and an agent can pass a name from the list as `projectPath`. One call always answers from one checkout. Without the setting, the error names the checkouts directly in the folder. Inside a Git checkout `checkouts` has no effect, so a cloned project cannot lead to other folders.
+
 ## Move from spannercg
 
 `freecg migrate` prints a plan and changes nothing. `freecg migrate --write` creates `freecg.json` from `spannercg.json` and never overwrites one. Without `freecg.json`, the old file is read directly. The `.spannercg` database and your agent settings stay as they are, so you can go back at any time. Remote Spanner settings have no equivalent and are listed as unused.
