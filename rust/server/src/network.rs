@@ -9,13 +9,10 @@
 use super::{open_store, serve, PgStore, MAX_INPUT};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Arc,
-};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -109,10 +106,76 @@ fn connection(socket: TcpStream, store: PgStore) -> Result<()> {
     Ok(())
 }
 
-struct Slot(Arc<AtomicUsize>);
+/// Connections that are served at the same time. Each uses at most one
+/// connection to PostgreSQL.
+const OPEN: usize = 8;
+/// Connections that may wait for one of those to end, and for how long.
+/// Waiting costs a thread and a socket. Nothing is read from it.
+const WAITING: usize = 32;
+const PATIENCE: Duration = Duration::from_secs(3);
+
+#[derive(Default)]
+struct Turns {
+    open: usize,
+    /// In order of arrival.
+    waiting: VecDeque<u64>,
+    next: u64,
+}
+
+struct Gate {
+    turns: Mutex<Turns>,
+    changed: Condvar,
+    patience: Duration,
+}
+
+struct Slot(Arc<Gate>);
 impl Drop for Slot {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::Relaxed);
+        self.0.turns().open -= 1;
+        self.0.changed.notify_all();
+    }
+}
+
+impl Gate {
+    fn turns(&self) -> MutexGuard<'_, Turns> {
+        self.turns.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A place in the queue, or none if that is full.
+    fn arrive(&self) -> Option<u64> {
+        let mut turns = self.turns();
+        // Those that will be let in at once do not count as waiting.
+        if turns.open + turns.waiting.len() >= OPEN + WAITING {
+            return None;
+        }
+        let ticket = turns.next;
+        turns.next += 1;
+        turns.waiting.push_back(ticket);
+        Some(ticket)
+    }
+
+    fn leave(&self, ticket: u64) {
+        self.turns().waiting.retain(|t| *t != ticket);
+        self.changed.notify_all();
+    }
+
+    fn enter(self: &Arc<Self>, ticket: u64) -> Option<Slot> {
+        let blocked = |t: &mut Turns| t.open >= OPEN || t.waiting.front() != Some(&ticket);
+        let (mut turns, wait) = self
+            .changed
+            .wait_timeout_while(self.turns(), self.patience, blocked)
+            .unwrap_or_else(PoisonError::into_inner);
+        if wait.timed_out() {
+            drop(turns);
+            self.leave(ticket);
+            return None;
+        }
+        turns.waiting.pop_front();
+        turns.open += 1;
+        drop(turns);
+        // The next one may find another free slot.
+        self.changed.notify_all();
+        Some(Slot(self.clone()))
     }
 }
 
@@ -121,20 +184,25 @@ pub(super) fn listen(port: &str) -> Result<()> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port.parse::<u16>()?))?;
     println!("{}", listener.local_addr()?.port());
     io::stdout().flush()?;
-    accept(listener.incoming(), move |socket| {
+    accept(listener.incoming(), PATIENCE, move |socket| {
         let _ = connection(socket, store.clone());
     });
     Ok(())
 }
 
-/// Serve up to eight connections at a time and close the others. One that
-/// cannot be accepted, for example without a free file descriptor, must not end
-/// the service for everybody.
+/// Serve up to eight connections at a time. Some more wait for a moment, and
+/// the others are closed. One that cannot be accepted, for example without a
+/// free file descriptor, must not end the service for everybody.
 fn accept(
     incoming: impl Iterator<Item = io::Result<TcpStream>>,
+    patience: Duration,
     handle: impl Fn(TcpStream) + Clone + Send + 'static,
 ) {
-    let active = Arc::new(AtomicUsize::new(0));
+    let gate = Arc::new(Gate {
+        turns: Mutex::default(),
+        changed: Condvar::new(),
+        patience,
+    });
     for socket in incoming {
         let socket = match socket {
             Ok(socket) => socket,
@@ -144,22 +212,19 @@ fn accept(
                 continue;
             }
         };
-        if active
-            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
-                (n < 8).then_some(n + 1)
-            })
-            .is_err()
-        {
-            eprintln!("closed a connection: eight are open");
+        let Some(ticket) = gate.arrive() else {
+            eprintln!("closed a connection: {OPEN} are open and {WAITING} wait");
             continue;
-        }
-        let slot = Slot(active.clone());
-        let handle = handle.clone();
-        // Without a thread the connection is closed and its slot is free again.
-        let _ = std::thread::Builder::new().spawn(move || {
-            let _slot = slot;
-            handle(socket);
+        };
+        let (own, handle) = (gate.clone(), handle.clone());
+        let started = std::thread::Builder::new().spawn(move || match own.enter(ticket) {
+            Some(_slot) => handle(socket),
+            None => eprintln!("closed a connection: {OPEN} stayed open"),
         });
+        // Without a thread the connection is closed and its place is free again.
+        if started.is_err() {
+            gate.leave(ticket);
+        }
     }
 }
 
@@ -186,10 +251,77 @@ mod tests {
         let client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
         let failed = Err(io::Error::other("too many open files"));
         let (sent, served) = mpsc::channel();
-        accept([failed, Ok(listener.accept().unwrap().0)].into_iter(), {
-            move |socket| sent.send(socket.peer_addr().unwrap()).unwrap()
+        let incoming = [failed, Ok(listener.accept().unwrap().0)].into_iter();
+        accept(incoming, PATIENCE, move |socket| {
+            sent.send(socket.peer_addr().unwrap()).unwrap()
         });
         let peer = served.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(peer, client.local_addr().unwrap());
+    }
+
+    /// Start `accept` with this patience. Each connection is served until its
+    /// client closes it. Returns clients that connected one after the other.
+    fn crowd(patience: Duration, clients: usize) -> (Vec<TcpStream>, mpsc::Receiver<u16>) {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        let (sent, served) = mpsc::channel();
+        std::thread::spawn(move || {
+            accept(listener.incoming(), patience, move |mut socket| {
+                sent.send(socket.peer_addr().unwrap().port()).unwrap();
+                let _ = io::copy(&mut socket, &mut io::sink());
+            });
+        });
+        let connect = |_| TcpStream::connect(address).unwrap();
+        ((0..clients).map(connect).collect(), served)
+    }
+
+    fn port(client: &TcpStream) -> u16 {
+        client.local_addr().unwrap().port()
+    }
+
+    fn closed(mut client: &TcpStream) -> bool {
+        client
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        match io::Read::read(&mut client, &mut [0]) {
+            Ok(n) => n == 0,
+            Err(e) => e.kind() == io::ErrorKind::ConnectionReset,
+        }
+    }
+
+    #[test]
+    fn a_connection_waits_for_its_turn() {
+        let (clients, served) = crowd(Duration::from_secs(60), OPEN + 3);
+        let next = || served.recv_timeout(Duration::from_secs(5)).unwrap();
+        let mut first: Vec<_> = (0..OPEN).map(|_| next()).collect();
+        let mut expected: Vec<_> = clients[..OPEN].iter().map(port).collect();
+        first.sort();
+        expected.sort();
+        assert_eq!(first, expected);
+        assert!(served.recv_timeout(Duration::from_millis(50)).is_err());
+        // Every client that leaves lets in the one that waited longest.
+        for n in 0..3 {
+            clients[n].shutdown(std::net::Shutdown::Both).unwrap();
+            assert_eq!(next(), port(&clients[OPEN + n]));
+        }
+    }
+
+    #[test]
+    fn waiting_is_bounded_in_time_and_number() {
+        let (clients, served) = crowd(Duration::from_secs(2), OPEN + WAITING + 1);
+        // One too many is closed at once, and the rest when their time is over.
+        let started = Instant::now();
+        assert!(closed(&clients[OPEN + WAITING]));
+        assert!(started.elapsed() < Duration::from_millis(1500));
+        assert!(clients[OPEN..].iter().all(closed));
+        assert_eq!(served.iter().take(OPEN).count(), OPEN);
+        // Those that gave up leave no trace: a free slot is used again.
+        let address = clients[0].peer_addr().unwrap();
+        drop(clients);
+        let late = TcpStream::connect(address).unwrap();
+        assert_eq!(
+            served.recv_timeout(Duration::from_secs(5)).unwrap(),
+            port(&late)
+        );
     }
 }
