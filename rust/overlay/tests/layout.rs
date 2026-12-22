@@ -22,6 +22,15 @@ use std::{
 
 static GO: AtomicBool = AtomicBool::new(false);
 
+/// On macOS this folder is behind a link, which the cache refuses.
+fn temp() -> std::path::PathBuf {
+    let temp = std::env::temp_dir();
+    match cfg!(windows) {
+        true => temp,
+        false => temp.canonicalize().unwrap(),
+    }
+}
+
 fn view() -> View {
     View {
         repository: "layout".into(),
@@ -185,7 +194,7 @@ fn copy(from: &Path, to: &Path) {
 #[test]
 fn compact_answers_like_the_reference() {
     let name = format!("freecg-layout-{}", std::process::id());
-    let folder = Folder(std::env::temp_dir().join(name));
+    let folder = Folder(temp().join(name));
     let (repo, cache) = (folder.0.join("repo"), folder.0.join("cache"));
     fs::create_dir_all(&cache).unwrap();
     let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -252,7 +261,7 @@ fn two_databases_answer_alike() {
 #[test]
 fn other_versions_are_refused() {
     let name = format!("freecg-layout-version-{}", std::process::id());
-    let folder = Folder(std::env::temp_dir().join(name));
+    let folder = Folder(temp().join(name));
     fs::create_dir(&folder.0).unwrap();
     let path = folder.0.join("base.db");
     let db = Connection::open(&path).unwrap();
