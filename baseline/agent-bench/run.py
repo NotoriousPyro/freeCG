@@ -26,6 +26,12 @@ other than `none` also has one MCP server. The order of the arms rotates.
 TOOLS.json describes each server. {repo} and {work} are replaced:
 {"freecg": {"index": [...], "serve": [...], "env": {...}}, ...}
 
+A tool that is a command and not an MCP server has "shell" instead of "serve": a
+directory for PATH and the name of the command, which the agent may then run. Its
+"rules" file in the clone is added to the system prompt, as an agent would read
+it from the project: {"shell": ["DIR", "NAME"], "rules": "AGENTS.md"}.
+"repos" limits a tool to the repositories whose language it knows.
+
 Tokens are summed over all turns, including cache reads. `context` is the input
 of the last turn, which stays in the window. `named` is the share of the parts
 listed below that the answer mentions. They were chosen from the source, and
@@ -51,7 +57,7 @@ REPOS = {
     "alamofire": ("Alamofire/Alamofire", "How does Alamofire build, send, and validate a request?",
                   ["Session", "SessionDelegate", "RequestInterceptor", "validate", "performSetupOperations", "URLRequestConvertible"]),
 }
-GRAPHS = re.compile(r"codegraph|spannercg|freecg", re.I)
+GRAPHS = re.compile(r"codegraph|spannercg|freecg|tectum", re.I)
 
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 parser.add_argument("action", choices=("prepare", "ask", "report"))
@@ -104,6 +110,8 @@ def prepare(tools, work):
             if subprocess.run(["git", "grep", "-qF", part], cwd=origin).returncode:
                 sys.exit("%s: %s does not exist" % (name, part))
         for arm in ["none", *tools]:
+            if arm != "none" and name not in tools[arm].get("repos", [name]):
+                continue
             repo = os.path.join(work, arm, folder(name))
             if not os.path.isdir(repo):
                 run(["git", "clone", "-q", "-c", "core.autocrlf=false", "file:///" + origin.replace("\\", "/"), repo])
@@ -125,14 +133,21 @@ def ask(tools, work, arm, name, number):
     repo = os.path.join(work, arm, folder(name))
     _, question, parts = REPOS[name]
     servers, allowed = {}, ["Read", "Grep", "Glob", "Agent"]
-    if arm != "none":
+    rules, path, shell = [], os.environ["PATH"], tools.get(arm, {}).get("shell")
+    if shell:
+        path = fill(shell[0], repo, work) + os.pathsep + path
+        allowed += ["Bash(%s:*)" % shell[1], "PowerShell(%s:*)" % shell[1]]
+        with open(os.path.join(repo, tools[arm]["rules"]), encoding="utf-8") as file:
+            rules = ["--append-system-prompt", file.read()]
+    elif arm != "none":
         command = [fill(part, repo, work) for part in tools[arm]["serve"]]
         servers["graph"] = {"command": command[0], "args": command[1:], "env": environment(tools[arm], repo, work)}
         allowed.append("mcp__graph")
     command = ["claude", "-p", question, "--model", args.model, "--effort", args.effort, "--output-format", "stream-json", "--verbose",
                "--setting-sources", "", "--strict-mcp-config", "--mcp-config", json.dumps({"mcpServers": servers}),
-               "--no-session-persistence", "--allowedTools", ",".join(allowed), "--disallowedTools", "Edit,Write,NotebookEdit,WebFetch,WebSearch"]
+               "--no-session-persistence", "--allowedTools", ",".join(allowed), "--disallowedTools", "Edit,Write,NotebookEdit,WebFetch,WebSearch", *rules]
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDECODE", "CLAUDE_CODE_", "CLAUDE_EFFORT"))}
+    env.update({**environment(tools.get(arm, {}), repo, work), "PATH": path} if shell else {})
     start = time.perf_counter()
     done = subprocess.run(command, cwd=repo, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=1200)
     seconds = time.perf_counter() - start
@@ -152,7 +167,7 @@ def ask(tools, work, arm, name, number):
             if block["type"] == "tool_use":
                 calls[block["name"]] += 1
                 trail.append([block["name"].rsplit("__", 1)[-1], block["input"]])
-                outside += block["name"] in ("Bash", "PowerShell") and bool(GRAPHS.search(json.dumps(block["input"])))
+                outside += block["name"] in ("Bash", "PowerShell") and not shell and bool(GRAPHS.search(json.dumps(block["input"])))
     if not result or result.get("is_error"):
         sys.exit("%s %s failed: %s" % (arm, name, (done.stdout + done.stderr)[-1500:]))
     total = lambda usage: sum(usage.get(k) or 0 for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"))

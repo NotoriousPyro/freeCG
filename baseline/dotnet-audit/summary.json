@@ -158,5 +158,103 @@
     "references": {"sites": 4170, "expected": 803, "confirmed": 796, "unjudged": 19, "missed": 7, "precision": 100.0, "recall": 99.13}
    }
   }
+ },
+ "VB.NET": {
+  "note": "Measured by baseline/accuracy/score.py against oracle --plain, so not comparable with the totals above. One fix followed the blind run: a function whose arguments belong to its result no longer hides an overload that takes them.",
+  "projects": {
+   "PolicyPlus": {
+    "commit": "e26bca2f190902189933e1e6e75db2bceac8306a",
+    "licence": "CC-BY-4.0",
+    "set": "tuned",
+    "links": {"type": 849, "data": 4921, "call": 580},
+    "before": {"correct": 77.63, "found": 42.41, "found_with_data": 9.89, "confirmed": 628, "wrong": 181, "unjudged": 1},
+    "after": {"correct": 100.0, "found": 99.3, "found_with_data": 22.82, "confirmed": 1449, "wrong": 0, "unjudged": 0},
+    "spannercg": {"correct": 77.63, "found": 42.41, "found_with_data": 9.89, "confirmed": 628, "wrong": 181, "unjudged": 1},
+    "codegraph": {"correct": 99.74, "found": 60.81, "found_with_data": 77.12, "confirmed": 4897, "wrong": 13, "unjudged": 0}
+   },
+   "staxrip": {
+    "commit": "2283bfd0a892542feecdbb813b1fcda144f7d610",
+    "licence": "MIT",
+    "set": "tuned",
+    "links": {"type": 12058, "call": 11941, "data": 61584},
+    "before": {"correct": 45.52, "found": 31.91, "found_with_data": 9.23, "confirmed": 7903, "wrong": 9457, "unjudged": 91},
+    "after": {"correct": 99.99, "found": 98.5, "found_with_data": 28.04, "confirmed": 23995, "wrong": 3, "unjudged": 193},
+    "spannercg": {"correct": 45.5, "found": 31.91, "found_with_data": 9.23, "confirmed": 7902, "wrong": 9464, "unjudged": 91},
+    "codegraph": {"correct": 98.61, "found": 60.08, "found_with_data": 76.14, "confirmed": 65159, "wrong": 916, "unjudged": 126}
+   },
+   "LibOptimization": {
+    "commit": "323fb6144be973ddd9e1ec494113f49d035c6711",
+    "licence": "MIT",
+    "set": "tuned",
+    "links": {"type": 1444, "data": 2530, "call": 887},
+    "before": {"correct": 69.19, "found": 40.24, "found_with_data": 21.74, "confirmed": 1060, "wrong": 472, "unjudged": 125},
+    "after": {"correct": 100.0, "found": 99.91, "found_with_data": 51.86, "confirmed": 2521, "wrong": 0, "unjudged": 197},
+    "spannercg": {"correct": 68.83, "found": 39.77, "found_with_data": 21.52, "confirmed": 1049, "wrong": 475, "unjudged": 125},
+    "codegraph": {"correct": 99.8, "found": 60.66, "found_with_data": 70.29, "confirmed": 3420, "wrong": 7, "unjudged": 163}
+   },
+   "SimplySql": {
+    "commit": "3f6ca0716fb873114c12d7431b930767289b4d8a",
+    "licence": "MIT",
+    "set": "tuned",
+    "links": {"call": 184, "data": 551, "type": 188},
+    "before": {"correct": 83.23, "found": 37.37, "found_with_data": 15.06, "confirmed": 139, "wrong": 28, "unjudged": 0},
+    "after": {"correct": 100.0, "found": 98.92, "found_with_data": 39.87, "confirmed": 368, "wrong": 0, "unjudged": 0},
+    "spannercg": {"correct": 83.23, "found": 37.37, "found_with_data": 15.06, "confirmed": 139, "wrong": 28, "unjudged": 0},
+    "codegraph": {"correct": 98.82, "found": 62.63, "found_with_data": 54.6, "confirmed": 504, "wrong": 6, "unjudged": 0}
+   },
+   "OpenWithPlusPlus": {
+    "commit": "97c5abfea92d53ba973832aab6576a3257ad3280",
+    "licence": "MIT",
+    "set": "tuned",
+    "links": {"data": 1046, "call": 51, "type": 56},
+    "before": {"correct": 82.81, "found": 49.53, "found_with_data": 4.6, "confirmed": 53, "wrong": 11, "unjudged": 0},
+    "after": {"correct": 100.0, "found": 100.0, "found_with_data": 9.28, "confirmed": 107, "wrong": 0, "unjudged": 0},
+    "spannercg": {"correct": 82.81, "found": 49.53, "found_with_data": 4.6, "confirmed": 53, "wrong": 11, "unjudged": 0},
+    "codegraph": {"correct": 99.9, "found": 68.22, "found_with_data": 88.55, "confirmed": 1021, "wrong": 1, "unjudged": 0}
+   },
+   "display-drivers-uninstaller": {
+    "commit": "3045afe0726d343970973ba499d5e8f049b3a7dc",
+    "licence": "MIT",
+    "set": "tuned",
+    "links": {"call": 5033, "data": 5927, "type": 3797},
+    "before": {"correct": 90.45, "found": 55.2, "found_with_data": 33.05, "confirmed": 4879, "wrong": 515, "unjudged": 121},
+    "after": {"correct": 100.0, "found": 99.94, "found_with_data": 59.95, "confirmed": 8860, "wrong": 0, "unjudged": 35},
+    "spannercg": {"correct": 90.46, "found": 55.13, "found_with_data": 32.99, "confirmed": 4882, "wrong": 515, "unjudged": 121},
+    "codegraph": {"correct": 99.5, "found": 53.75, "found_with_data": 48.72, "confirmed": 7203, "wrong": 36, "unjudged": 87}
+   },
+   "WinNUT-Client": {
+    "commit": "bb30da005201ad41bf0dad6886ad347285e55ec9",
+    "licence": "GPL-3.0",
+    "set": "held out",
+    "links": {"data": 3847, "type": 711, "call": 483},
+    "before": {"correct": 89.06, "found": 37.35, "found_with_data": 9.01, "confirmed": 456, "wrong": 56, "unjudged": 0},
+    "blind": {"correct": 100.0, "found": 99.83, "found_with_data": 23.73, "confirmed": 1196, "wrong": 0, "unjudged": 0},
+    "after": {"correct": 100.0, "found": 99.83, "found_with_data": 23.73, "confirmed": 1196, "wrong": 0, "unjudged": 0},
+    "spannercg": {"correct": 89.06, "found": 37.35, "found_with_data": 9.01, "confirmed": 456, "wrong": 56, "unjudged": 0},
+    "codegraph": {"correct": 99.05, "found": 81.49, "found_with_data": 66.3, "confirmed": 3346, "wrong": 32, "unjudged": 0}
+   },
+   "Owl": {
+    "commit": "d86de4ce3f5bda57611d3f2570ccfb76a88cf057",
+    "licence": "MIT",
+    "set": "held out",
+    "links": {"type": 1250, "data": 2441, "call": 598},
+    "before": {"correct": 71.42, "found": 41.5, "found_with_data": 19.84, "confirmed": 852, "wrong": 341, "unjudged": 63},
+    "blind": {"correct": 99.79, "found": 97.73, "found_with_data": 45.33, "confirmed": 1944, "wrong": 4, "unjudged": 61},
+    "after": {"correct": 99.79, "found": 97.73, "found_with_data": 45.33, "confirmed": 1944, "wrong": 4, "unjudged": 61},
+    "spannercg": {"correct": 69.05, "found": 41.4, "found_with_data": 19.79, "confirmed": 850, "wrong": 381, "unjudged": 63},
+    "codegraph": {"correct": 97.2, "found": 54.76, "found_with_data": 51.81, "confirmed": 2223, "wrong": 64, "unjudged": 137}
+   },
+   "DiskImageTool": {
+    "commit": "63f14b8db007a400d0f20d74ef699f9a63f4c8c3",
+    "licence": "GPL-3.0",
+    "set": "held out",
+    "links": {"type": 7685, "data": 38362, "call": 8269},
+    "before": {"correct": 44.46, "found": 40.98, "found_with_data": 12.43, "confirmed": 6759, "wrong": 8445, "unjudged": 161},
+    "blind": {"correct": 99.91, "found": 98.99, "found_with_data": 29.61, "confirmed": 16082, "wrong": 14, "unjudged": 131},
+    "after": {"correct": 99.96, "found": 99.03, "found_with_data": 29.62, "confirmed": 16089, "wrong": 7, "unjudged": 131},
+    "spannercg": {"correct": 44.45, "found": 40.98, "found_with_data": 12.43, "confirmed": 6759, "wrong": 8446, "unjudged": 161},
+    "codegraph": {"correct": 98.66, "found": 66.96, "found_with_data": 63.96, "confirmed": 34750, "wrong": 471, "unjudged": 137}
+   }
+  }
  }
 }

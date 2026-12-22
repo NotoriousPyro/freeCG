@@ -52,7 +52,7 @@ The [command line guide](rust/cli/README.md) lists every command, tool and setti
 
 freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosystem/spannercg), which itself grew out of [CodeGraph](https://github.com/colbymchenry/codegraph). The tables below compare them.
 
-**The links are right.** freeCG follows imports, scopes and types. We checked the links of all three tools against the compiler or type checker of each language, on 128 projects and with the same rule for each:
+**The links are right.** freeCG follows imports, scopes and types. We checked the links of all three tools against the compiler or type checker of each language, on 137 projects and with the same rule for each:
 
 | Language (projects) | Judge | freeCG correct | SpannerCG correct | CodeGraph correct | freeCG found | SpannerCG found | CodeGraph found |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -66,6 +66,7 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 | Kotlin (5) | Kotlin compiler | **99.9%** | 63.0% | 88.9% | **93.4%** | 51.2% | 64.8% |
 | Scala (5) | Scala compiler | **99.7%** | 62.0% | 83.4% | **92.1%** | 34.0% | 41.3% |
 | C# (9) | Roslyn | **99.8%** | 72.0% | 92.9% | **97.8%** | 40.3% | 63.4% |
+| VB.NET (9) | Roslyn | **100%** | 53.7% | 98.8% | **99.0%** | 39.2% | 61.4% |
 | Dart (6) | Dart analyzer | **99.9%** | 73.7% | 94.7% | **98.3%** | 56.9% | 80.7% |
 | Swift (6) | Swift compiler | **99.7%** | 74.2% | 90.5% | **95.0%** | 53.9% | 61.7% |
 | Objective-C (2) | clang | **99.7%** | 86.5% | 94.6% | **96.3%** | 61.6% | 63.2% |
@@ -78,12 +79,19 @@ Some code picks what to call only while it runs, for example by a name from a fi
 
 We fixed mistakes in freeCG on many of these projects, so other code can score lower. In TypeScript and C++ about 40% of freeCG's links are in code that the compiler did not build, and they are not scored. [Rule, limits and every project](baseline/accuracy/README.md).
 
-**Answers are quick.** The same 108 questions about this repository, on one Windows machine:
+**It is fast, also on large code.** Medians of five rounds on an idle Windows PC:
 
-| | freeCG | SpannerCG |
-| --- | ---: | ---: |
-| Median answer | **13.5 ms** | 61.9 ms |
-| 95th percentile | **46 ms** | 155 ms |
+| | freeCG | SpannerCG | CodeGraph |
+| --- | ---: | ---: | ---: |
+| Index VS Code, 21,743 files | **46 s** | 143 s | 262 s |
+| Peak memory for that | **3.0 GB** | 10.2 GB | 12.7 GB |
+| Answer a question there (`explore`) | **14 ms** | 8,524 ms | 452 ms |
+| See an edit there | **2.5 s** | 10.7 s | 44.7 s |
+| Index TypeORM, 3,620 files | **2.6 s** | 5.9 s | 7.6 s |
+| Answer a question there | **9 ms** | 172 ms | 24 ms |
+| See an edit there | **0.25 s** | 0.63 s | 0.93 s |
+
+Other tools win in places: `impact` on TypeORM takes 9 ms in freeCG and 2 to 3 ms in the others. [All figures](docs/release-candidate.md#speed-and-size).
 
 **It finds the code a question is about.** We asked 51 questions in plain English and by name about five projects that played no part in tuning, and checked which files the answer showed:
 
@@ -129,15 +137,15 @@ flowchart TB
 | [`extraction`](rust/extraction) | Parsing and linking for each language |
 | [`worktrees`](rust/worktrees), [`overlay`](rust/overlay) | Shared commits and private edits |
 | [`sqlite`](rust/sqlite), [`postgres`](rust/postgres) | Storage |
-| [`csr`](rust/csr) | Optional in-memory call graph, still an experiment |
+| [`csr`](rust/csr) | Optional in-memory call graph, off by default |
 | [`server`](rust/server), [`sync`](rust/sync) | Optional team server and offline copies |
 
 Storage and graph traversal sit behind [one interface](rust/contracts), so a new idea can be swapped in and measured against plain SQLite.
 
 ## What it does not do yet
 
-- **Other languages.** 41 languages are indexed. VB.NET still links mostly by name and has not been measured. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository stays unlinked.
-- **Very large repositories.** VS Code (21,743 files) takes about a minute and 3 GB of memory to index, and 2 GB of disk. The first answer after an edit takes about 3 s there. In a repository of 3,600 files it takes 0.3 s.
+- **Other languages.** 41 languages are indexed. For VB.NET, most links to fields and constants are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository stays unlinked.
+- **Very large repositories.** VS Code (21,743 files) takes 46 s and 3 GB of memory to index, and 2 GB of disk. An answer after an edit takes 2.5 s there, and 5.9 s for the first edit after a start. In a repository of 3,600 files it takes 0.3 s.
 
 [The progress tracker](PROGRESS.md) has the current state, including results that went against us.
 

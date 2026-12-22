@@ -12,5 +12,5 @@ Scripts that install, upgrade, damage, back up, restore and roll back freeCG, an
 - Each needs Python 3.11 or later and about one to two minutes. The top of each script explains its arguments.
 - Each empties its `--work` directory, uses private home directories and stops what it started.
 - The team drills need the programs of PostgreSQL 17 with `pg_dump` and `psql`. They were unpacked from the Debian packages of postgresql.org with `dpkg -x`, without an installation.
-- The times come from a busy machine and are trial numbers. For a quiet run, repeat `load.py` with `--label quiet --seconds 60`.
+- `load.json` comes from an idle machine, with `--label quiet --seconds 60`. The other times come from a busy one and are trial numbers.
 - `load.py` holds PostgreSQL, server and publisher in one systemd slice with `MemoryMax=4G`, no swap and `CPUQuota=200%`, and pins them to two CPUs. It reads the limits back from the kernel. The CPUs are not reserved, so other work can still slow them. The clients run outside.

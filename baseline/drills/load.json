@@ -2,8 +2,8 @@
  "date": "2026-12-22",
  "system": "Linux",
  "cpus": 24,
- "label": "trial",
- "load_average_before": 1.9,
+ "label": "quiet",
+ "load_average_before": 0.0,
  "limits": {
   "cpus": "taskset 0,1 and CPUQuota=200%",
   "memory": "MemoryMax=4G, MemorySwapMax=0"
@@ -24,186 +24,186 @@
      "files": 1282,
      "nodes": 23226,
      "edges": 95210,
-     "ms": 6417,
-     "peak_group_megabytes": 636,
+     "ms": 6032,
+     "peak_group_megabytes": 707,
      "database_megabytes": 85
     },
     {
      "step": "queries",
      "clients": 1,
-     "seconds": 8.0,
-     "answers": 2780,
-     "per_second": 348,
+     "seconds": 60.0,
+     "answers": 27349,
+     "per_second": 456,
      "errors": {},
-     "p50_ms": 1.81,
-     "p95_ms": 10.3,
-     "p99_ms": 16.02,
+     "p50_ms": 1.51,
+     "p95_ms": 8.2,
+     "p99_ms": 10.06,
      "by_operation": {
       "edges": {
-       "p50_ms": 1.52,
-       "p95_ms": 2.51
+       "p50_ms": 1.26,
+       "p95_ms": 1.51
       },
       "list": {
-       "p50_ms": 0.68,
-       "p95_ms": 1.22
+       "p50_ms": 0.56,
+       "p95_ms": 0.73
       },
       "nodes": {
-       "p50_ms": 1.67,
-       "p95_ms": 2.73
+       "p50_ms": 1.4,
+       "p95_ms": 1.66
       },
       "search": {
-       "p50_ms": 2.48,
-       "p95_ms": 11.24
+       "p50_ms": 1.71,
+       "p95_ms": 9.16
       }
      },
-     "cpus_used": 0.92,
-     "group_memory_megabytes": 387
+     "cpus_used": 0.93,
+     "group_memory_megabytes": 460
     },
     {
      "step": "queries",
      "clients": 4,
-     "seconds": 8.0,
-     "answers": 9173,
-     "per_second": 1146,
+     "seconds": 60.0,
+     "answers": 123199,
+     "per_second": 2053,
      "errors": {},
-     "p50_ms": 1.38,
-     "p95_ms": 16.32,
-     "p99_ms": 21.35,
+     "p50_ms": 1.2,
+     "p95_ms": 5.43,
+     "p99_ms": 10.28,
      "by_operation": {
       "edges": {
-       "p50_ms": 0.82,
-       "p95_ms": 5.17
+       "p50_ms": 0.93,
+       "p95_ms": 3.7
       },
       "list": {
-       "p50_ms": 0.44,
-       "p95_ms": 3.48
+       "p50_ms": 0.46,
+       "p95_ms": 2.82
       },
       "nodes": {
-       "p50_ms": 1.12,
-       "p95_ms": 5.89
+       "p50_ms": 1.18,
+       "p95_ms": 4.06
       },
       "search": {
-       "p50_ms": 2.17,
-       "p95_ms": 18.7
+       "p50_ms": 1.65,
+       "p95_ms": 6.57
       }
      },
-     "cpus_used": 1.93,
-     "group_memory_megabytes": 387
+     "cpus_used": 1.91,
+     "group_memory_megabytes": 464
     },
     {
      "step": "queries",
      "clients": 8,
-     "seconds": 8.0,
-     "answers": 9108,
-     "per_second": 1138,
+     "seconds": 60.0,
+     "answers": 133881,
+     "per_second": 2230,
      "errors": {},
-     "p50_ms": 3.29,
-     "p95_ms": 32.5,
-     "p99_ms": 40.95,
+     "p50_ms": 2.62,
+     "p95_ms": 9.43,
+     "p99_ms": 13.7,
      "by_operation": {
       "edges": {
-       "p50_ms": 2.31,
-       "p95_ms": 10.18
+       "p50_ms": 2.1,
+       "p95_ms": 7.92
       },
       "list": {
-       "p50_ms": 1.05,
-       "p95_ms": 8.39
+       "p50_ms": 1.08,
+       "p95_ms": 6.9
       },
       "nodes": {
-       "p50_ms": 2.93,
-       "p95_ms": 10.83
+       "p50_ms": 2.6,
+       "p95_ms": 8.28
       },
       "search": {
-       "p50_ms": 4.84,
-       "p95_ms": 36.58
+       "p50_ms": 3.39,
+       "p95_ms": 10.65
       }
      },
-     "cpus_used": 1.93,
-     "group_memory_megabytes": 392
+     "cpus_used": 1.91,
+     "group_memory_megabytes": 469
     },
     {
      "step": "more clients than the 8 connections of the server",
      "clients": 12,
      "seconds": 3.0,
-     "answers": 3475,
-     "per_second": 1156,
+     "answers": 6697,
+     "per_second": 2229,
      "errors": {},
-     "p50_ms": 3.14,
-     "p95_ms": 32.07,
-     "p99_ms": 43.67,
+     "p50_ms": 2.65,
+     "p95_ms": 9.84,
+     "p99_ms": 14.01,
      "by_operation": {
       "edges": {
-       "p50_ms": 2.19,
-       "p95_ms": 10.18
+       "p50_ms": 2.2,
+       "p95_ms": 8.45
       },
       "list": {
-       "p50_ms": 1.2,
-       "p95_ms": 9.02
+       "p50_ms": 1.05,
+       "p95_ms": 6.89
       },
       "nodes": {
-       "p50_ms": 2.83,
-       "p95_ms": 10.97
+       "p50_ms": 2.55,
+       "p95_ms": 8.91
       },
       "search": {
-       "p50_ms": 4.81,
-       "p95_ms": 36.82
+       "p50_ms": 3.41,
+       "p95_ms": 10.99
       }
      },
-     "cpus_used": 1.93,
-     "group_memory_megabytes": 394
+     "cpus_used": 1.92,
+     "group_memory_megabytes": 470
     },
     {
      "step": "queries during a publication",
      "clients": 4,
-     "seconds": 11.4,
-     "answers": 10335,
-     "per_second": 905,
+     "seconds": 11.0,
+     "answers": 21372,
+     "per_second": 1937,
      "errors": {
       "request rejected": 4
      },
-     "p50_ms": 1.61,
-     "p95_ms": 19.98,
-     "p99_ms": 31.7,
+     "p50_ms": 1.27,
+     "p95_ms": 5.88,
+     "p99_ms": 9.63,
      "by_operation": {
       "edges": {
        "p50_ms": 0.96,
-       "p95_ms": 6.89
+       "p95_ms": 4.25
       },
       "list": {
-       "p50_ms": 0.48,
-       "p95_ms": 4.22
+       "p50_ms": 0.46,
+       "p95_ms": 3.3
       },
       "nodes": {
-       "p50_ms": 1.29,
-       "p95_ms": 7.23
+       "p50_ms": 1.25,
+       "p95_ms": 4.92
       },
       "search": {
-       "p50_ms": 2.58,
-       "p95_ms": 24.65
+       "p50_ms": 1.67,
+       "p95_ms": 6.74
       }
      },
-     "cpus_used": 1.92,
-     "group_memory_megabytes": 436,
-     "publish_ms": 5269,
+     "cpus_used": 1.89,
+     "group_memory_megabytes": 512,
+     "publish_ms": 4311,
      "reused_nodes": 23226
     },
     {
      "step": "first export of the graph for fetch",
-     "ms": 1407,
+     "ms": 1146,
      "attempts": 1,
      "bytes": 34839446
     },
     {
      "step": "peak memory",
-     "group_megabytes": 662,
+     "group_megabytes": 739,
      "killed_for_memory": 0,
-     "server_process_megabytes": 172,
+     "server_process_megabytes": 173,
      "limit_reached": 0,
-     "throttled_periods": 3
+     "throttled_periods": 0
     }
    ],
-   "seconds": 50.5
+   "seconds": 206.8
   }
  },
- "load_average_after": 3.2
+ "load_average_after": 5.8
 }

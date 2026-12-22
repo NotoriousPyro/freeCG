@@ -21,23 +21,26 @@ STATE for --list is wrong, missed, unjudged or confirmed.
 import argparse, bisect, collections, json, os, random, re, sqlite3, sys
 
 EXTENSIONS = {"java": ".java", "kotlin": ".kt .kts", "scala": ".scala .sc", "c": ".c .h", "cpp": ".c .h .cc .cpp .cxx .hh .hpp .hxx .inl .ipp",
-              "objc": ".m .mm .h .c", "php": ".php", "ruby": ".rb", "go": ".go", "python": ".py .pyw", "csharp": ".cs", "dart": ".dart",
+              "objc": ".m .mm .h .c", "php": ".php", "ruby": ".rb", "go": ".go", "python": ".py .pyw", "csharp": ".cs", "vbnet": ".vb", "dart": ".dart",
               "swift": ".swift", "rust": ".rs", "typescript": ".ts .tsx .js .jsx .mts .cts .mjs .cjs"}
 TYPES = {"class", "struct", "interface", "enum", "trait", "type_alias", "protocol", "union", "component", "module"}
 CALLS = {"function", "method"}
 WHOLE = {"file", "module", "namespace"}
 NO_DECLARATION = {"import", "route", "export"}
-IMPORTS = re.compile(r"\s*(pub(\(.*?\))?\s+)?(import|from|use|using|extern crate|#\s*(include|import)|@import|require(_once|_relative)?|export\b.*\bfrom)\b")
+IMPORTS = re.compile(r"\s*(pub(\(.*?\))?\s+)?(import|from|use|using|extern crate|#\s*(include|import)|@import|require(_once|_relative)?|export\b.*\bfrom|Imports)\b")
 CONSTRUCTORS = {"init", "__init__", "__construct", "constructor", "initialize", "<init>", "this", ".ctor", "new"}
 
 
 LANGUAGE = ""
+ANY_CASE = ("php", "vbnet")
 
 
 def bare(name):
     """The last part of a name without type arguments, quotes or selector parts."""
-    if LANGUAGE == "php":
+    if LANGUAGE in ANY_CASE:
         name = name.lower()  # PHP finds classes and methods in any letter case
+    if LANGUAGE == "vbnet":
+        name = re.sub(r"(?<=\w)[%&@!#$]$", "", name).replace("[", "").replace("]", "")  # `count%` and `[Stop]`
     if LANGUAGE == "ruby" and re.fullmatch(r".*\w=", name):
         name = name[:-1]  # `def a=(value)` is used as `a = 1`
     while (short := re.sub(r"<[^<>]*>", "", name)) != name and not name.startswith("operator"):
@@ -51,6 +54,9 @@ def bare(name):
 
 def blank(rows, annotations=False):
     """Lines without comments and plain strings. Strings with code in them stay."""
+    if LANGUAGE == "vbnet":
+        text = re.sub(r"""(\$"(?:""|[^"\n])*")|"(?:""|[^"\n])*"|'[^\n]*""", lambda m: m[1] or " " * len(m[0]), "\n".join(rows))
+        return ["" if annotations and re.match(r"\s*<", row) and not re.search(r"\b(class|sub|function)\b", row, re.I) else row for row in text.split("\n")]
     pattern = r'"(?:\\[^(]|[^"\\\n{$])*"|/\*.*?\*/|//[^\n]*'
     if LANGUAGE in ("php", "python", "ruby", "typescript", "dart"):
         # PHP calls functions by quoted names, so 'name' stays there.
@@ -175,8 +181,8 @@ class Graph:
             head[0] = head[0][start:] if len(head) > 1 or column is None or start <= column else ""
         own = re.escape(name)
         # In C, `enum name name(...)` has the name twice in the head of the function.
-        words = "def|fun|fn|func|function" + ("|class|struct|interface|enum|object|trait|type" if kind in TYPES else "")
-        return not re.search(r"(?<![\w$])%s\s*(<[^()<>]*>)?\s*\(|\b(%s)\s+%s(?![\w$])(?!\s*(::|\.))" % (own, words, own), "\n".join(head))
+        words = "def|fun|fn|func|function|sub" + ("|class|struct|interface|enum|object|trait|type" if kind in TYPES else "")
+        return not re.search(r"(?<![\w$])%s\s*(<[^()<>]*>)?\s*\(|\b(%s)\s+%s(?![\w$])(?!\s*(::|\.))" % (own, words, own), "\n".join(head), re.I if self.language == "vbnet" else 0)
 
     def same(self, ids):
         """A type and its constructors stand for each other, as `new A()` names both.
@@ -243,6 +249,8 @@ def main():
         uses = [row[:3] + row[4:] + row[3:4] for row in map(json.loads, f) if row[0] in covered]
     if args.language == "php":  # `namespace A\B;` uses nothing, although there may be a class A\B
         uses = [[*u[:3], u[3].lower(), *u[4:]] for u in uses if not re.match(r"\s*namespace\b", text(u[0])[u[2] - 1])]
+    if args.language == "vbnet":
+        uses = [[*u[:3], u[3].lower(), *u[4:]] for u in uses]
     graphs = {k: Graph(v, args.language, text) for k, v in (g.split("=", 1) for g in args.graphs)}
     by_line = collections.defaultdict(list)
     for use in uses:
@@ -256,7 +264,7 @@ def main():
             if target not in kinds:
                 name = target[3]
                 found = collections.Counter(category(g.nodes[id][0]) for g in graphs.values() for id in g.find(*target))
-                kinds[target] = "file" if not name or args.language in ("cpp", "csharp", "php") and re.match(r"\s*(inline\s+)?namespace\b", "".join(text(target[0])[(target[1] or 1) - 1:target[1] or 1])) else max(found, key=lambda k: (found[k], k)) if found else None
+                kinds[target] = "file" if not name or args.language in ("cpp", "csharp", "php", "vbnet") and re.match(r"\s*(inline\s+)?[Nn]amespace\b", "".join(text(target[0])[(target[1] or 1) - 1:target[1] or 1])) else max(found, key=lambda k: (found[k], k)) if found else None
     def made_up(use):
         """A member that Kotlin or Scala generates, such as copy(). The compiler names its class."""
         return args.language in ("kotlin", "scala") and use[4] and all(bare(t[3]) != use[3] and kinds[tuple(t)] == "type" for t in use[4]) \
@@ -324,7 +332,7 @@ def main():
                     methods[label, re.split(r"::|\.", whole)[-2:][0], name.rstrip(":")].add(id_)
 
     # Words whose meaning a tool may know although the compiler reports nothing there.
-    IMPLICIT = re.compile(r"\b(super|this|base)\s*\(|(?<![\w)\]])\.init\b|\b(self|super)\.init\b|\bSelf\b|\bnew\s+(static|self|parent)\b|\bsuper\b")
+    IMPLICIT = re.compile(r"\b(super|this|base)\s*\(|(?<![\w)\]])\.init\b|\b(self|super)\.init\b|\bSelf\b|\bnew\s+(static|self|parent)\b|\bsuper\b|\b(MyBase|MyClass|Me)\.New\b")
 
     def silent(file, first, last, name, here):
         """Whether the name stands somewhere on the lines and the compiler does not say what it is."""
@@ -332,7 +340,7 @@ def main():
         if any(c is None for _, c in spots):
             return False
         for number, row in enumerate(blank(text(file)[first - 1:last]), first):
-            for m in re.finditer(r"(?<![\w$])%s(?![\w$])" % re.escape(name), row, re.I if args.language == "php" else 0):
+            for m in re.finditer(r"(?<![\w$])%s(?![\w$])" % re.escape(name), row, re.I if args.language in ANY_CASE else 0):
                 if (number, m.start()) not in spots:
                     return True
         return False
