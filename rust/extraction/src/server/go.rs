@@ -7,7 +7,7 @@
 
 //! Gin, Echo, Fiber, Chi and net/http registrations, and GoFrame metadata.
 use super::{js, re, units, Found, Source, Spec};
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::BTreeMap;
 
 /// What the enclosing function says about a variable: `{"type": "pkg.T"}`,

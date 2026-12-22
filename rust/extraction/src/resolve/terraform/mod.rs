@@ -9,7 +9,7 @@
 //! directory-scoped, so this is the whole rulebook. A miss must not fall back
 //! to import or name matching.
 use super::{Files, Hit};
-use serde_json::{json, Map, Value};
+use crate::value::{json, Map, Value};
 use std::collections::BTreeMap;
 
 const KEY: &str = "terraform";

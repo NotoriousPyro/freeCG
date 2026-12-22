@@ -5,9 +5,9 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-use super::{identifier, imported, list, nodes, unique, Imported};
+use super::{identifier, list, modules::Modules, nodes, unique, Imported};
+use crate::value::{json, Value};
 use regex::Regex;
-use serde_json::{json, Value};
 use std::{collections::BTreeSet, sync::LazyLock};
 
 /// Modules that one lookup can visit. Large barrels list a hundred files.
@@ -36,8 +36,8 @@ static REPLACED: LazyLock<Regex> =
 
 /// CommonJS exports of names of this file. Conflicts and dynamic additions
 /// leave nothing.
-fn commonjs(source: &str) -> serde_json::Map<String, Value> {
-    let mut found = serde_json::Map::new();
+fn commonjs(source: &str) -> crate::value::Map {
+    let mut found = crate::value::Map::new();
     if !source.contains("exports.") && !source.contains("module.exports")
         || source.contains("Object.assign(module.exports")
         || source.contains("exports[")
@@ -77,7 +77,7 @@ pub fn annotate_exports(file: &mut Value, source: &str) {
     if !commonjs.is_empty() {
         file["commonjs"] = commonjs.into();
     }
-    let mut renamed = serde_json::Map::new();
+    let mut renamed = crate::value::Map::new();
     for m in RENAMED.captures_iter(source) {
         for item in m[1].split(',') {
             let words: Vec<_> = item.split_whitespace().collect();
@@ -183,7 +183,7 @@ pub(super) fn pick<'a>(
 
 /// The file whose namespace a module offers under this name. Namespaces have no node.
 pub(super) fn space<'a>(
-    files: &'a super::modules::Modules<'a>,
+    files: &Modules<'a>,
     file: &'a Value,
     name: &'a str,
     language: &str,
@@ -219,7 +219,7 @@ pub(super) fn space<'a>(
 }
 
 pub(super) fn lookup<'a: 'q, 'q>(
-    files: &'a super::modules::Modules<'a>,
+    files: &Modules<'a>,
     file: &'a Value,
     name: &'q str,
     language: &str,
@@ -228,7 +228,7 @@ pub(super) fn lookup<'a: 'q, 'q>(
 }
 
 pub(super) fn find<'a: 'q, 'q>(
-    files: &'a super::modules::Modules<'a>,
+    files: &Modules<'a>,
     file: &'a Value,
     name: &'q str,
     language: &str,
@@ -245,8 +245,9 @@ pub(super) fn find<'a: 'q, 'q>(
         if !visited.insert((std::ptr::from_ref(file), name)) {
             continue;
         }
-        let mut direct = nodes(file)
-            .filter(|n| n["qualifiedName"] == name && n["kind"] != "import")
+        let outline = files.outline(file);
+        let mut direct = outline
+            .declared(file, name)
             .filter(|n| !in_space(file, n))
             .peekable();
         if direct.peek().is_some() {
@@ -270,7 +271,7 @@ pub(super) fn find<'a: 'q, 'q>(
                 continue;
             }
         }
-        let path = nodes(file).find(|n| n["kind"] == "file")?["filePath"].as_str()?;
+        let path = outline.file(file)?["filePath"].as_str()?;
         // The default export and a separate export list name a declaration or
         // an import of this file.
         let listed = if let Some(local) = file["renamed"][name].as_str() {
@@ -286,9 +287,7 @@ pub(super) fn find<'a: 'q, 'q>(
                 .then_some(name)
         };
         if let Some(local) = listed {
-            let mut own = nodes(file)
-                .filter(|n| n["qualifiedName"] == local && n["kind"] != "import")
-                .peekable();
+            let mut own = outline.declared(file, local).peekable();
             if own.peek().is_some() {
                 let node = pick(file, own, want)?;
                 if found.is_some_and(|(_, prev)| !std::ptr::eq(prev, node)) {
@@ -297,13 +296,9 @@ pub(super) fn find<'a: 'q, 'q>(
                 found = Some((file, node));
                 continue;
             }
-            let (import, binding) = unique(
-                nodes(file)
-                    .filter(|n| n["kind"] == "import")
-                    .filter_map(|n| Some((n, imported(n, local)?))),
-            )?;
+            let (import, original, mode) = unique(outline.bound(file, local))?;
             let next = files.find(path, import["name"].as_str()?, language)?;
-            match binding {
+            match Imported::new(original, mode) {
                 Imported::Named(original) => pending.push((next, original)),
                 Imported::Default => pending.push((next, "default")),
                 Imported::Namespace => return None,

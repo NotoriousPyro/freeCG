@@ -288,15 +288,30 @@ impl Workspace {
         result
     }
 
+    /// Tell the dashboard about the current view.
+    fn summarize(&self, cancel: &AtomicBool) {
+        if let Ok(git) = discover(&self.root, &Value::Null) {
+            let run_time = self.run_time_names(cancel).len();
+            cache::summarize(&self.cache, &git, &self.head, &self.catalog, run_time);
+        }
+    }
+
     fn scan(&mut self, cancel: &AtomicBool) -> Result<(), String> {
-        match self.checkout.unchanged(self.catalog.snapshot(), cancel) {
-            Ok(true) => Ok(()),
-            Ok(false) => {
-                self.catalog = current(&self.cache, &self.checkout, &self.root, cancel)?;
-                if let Ok(git) = discover(&self.root, &Value::Null) {
-                    let run_time = self.run_time_names(cancel).len();
-                    cache::summarize(&self.cache, &git, &self.head, &self.catalog, run_time);
-                }
+        let changed = match self.checkout.refresh(self.catalog.snapshot(), cancel) {
+            Ok(None) => return Ok(()),
+            Ok(Some(snapshot)) => Ok(Some(snapshot)),
+            // An editor saved a file during the scan.
+            Err(Error::Conflict) => Ok(None),
+            Err(e) => Err(e),
+        };
+        match changed {
+            Ok(snapshot) => {
+                self.catalog = match snapshot {
+                    Some(snapshot) => Catalog::new(snapshot, &self.root, cancel)
+                        .map_err(|e| explain(&self.cache, "catalog", e))?,
+                    None => current(&self.cache, &self.checkout, &self.root, cancel)?,
+                };
+                self.summarize(cancel);
                 Ok(())
             }
             // HEAD moved. Usually the open baseline still serves.
@@ -304,10 +319,7 @@ impl Workspace {
                 if self.checkout.follow(cancel).unwrap_or(false) {
                     self.head = self.checkout.head().into();
                     self.catalog = current(&self.cache, &self.checkout, &self.root, cancel)?;
-                    if let Ok(git) = discover(&self.root, &Value::Null) {
-                        let run_time = self.run_time_names(cancel).len();
-                        cache::summarize(&self.cache, &git, &self.head, &self.catalog, run_time);
-                    }
+                    self.summarize(cancel);
                     return Ok(());
                 }
                 *self = Self::open(&self.cache, &self.root, self.traversal, cancel)?;

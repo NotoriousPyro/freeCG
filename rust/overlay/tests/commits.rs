@@ -154,6 +154,7 @@ struct View {
 
 fn all(catalog: &Catalog) -> Vec<String> {
     let snapshot = catalog.snapshot();
+    let ids = snapshot.ids(&GO).unwrap();
     let mut out = vec![
         format!("{:?}", snapshot.files),
         format!("{:?}", snapshot.degraded),
@@ -161,14 +162,14 @@ fn all(catalog: &Catalog) -> Vec<String> {
         format!("{:?}", catalog.files()),
         format!("{:?}", catalog.totals().unwrap()),
         format!("{:?}", catalog.unlinked().unwrap()),
-        format!("{:?}", snapshot.ids),
+        format!("{ids:?}"),
     ];
     let reader = catalog.reader();
-    for node in reader.nodes(&snapshot.ids, &GO).unwrap() {
+    for node in reader.nodes(&ids, &GO).unwrap() {
         out.push(format!("{:?}", node.unwrap()));
     }
     for side in [Direction::Incoming, Direction::Outgoing] {
-        for edges in reader.edges(&snapshot.ids, side, &GO).unwrap() {
+        for edges in reader.edges(&ids, side, &GO).unwrap() {
             out.push(format!("{edges:?}"));
         }
     }

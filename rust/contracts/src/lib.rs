@@ -9,11 +9,14 @@ pub mod search;
 use std::sync::atomic::AtomicBool;
 
 pub const VERSION: u32 = 1;
-/// Bump when the native file set or projected graph semantics change.
+/// Version of the compact SQLite layout in `schema_versions`. The reference counts
+/// up from 1, so an older freeCG and the reference both refuse this database.
+pub const LAYOUT: i64 = 1001;
+/// Bump when the native file set, projected graph semantics or SQLite layout change.
 /// This also participates in the checkout key and CI file fingerprint.
-pub const NATIVE_SCOPE: &str = "native-source-v51";
+pub const NATIVE_SCOPE: &str = "native-source-v52";
 /// The same rules, but a file with errors keeps what could be recovered.
-pub const RECOVERY_SCOPE: &str = "local-recovery-source-v51";
+pub const RECOVERY_SCOPE: &str = "local-recovery-source-v52";
 pub type Id = String;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct View {

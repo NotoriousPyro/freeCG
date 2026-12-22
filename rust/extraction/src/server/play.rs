@@ -7,7 +7,7 @@
 
 //! Play `conf/routes`. Scala nodes carry no package, so record it per file.
 use super::{re, Found, Source, Spec};
-use serde_json::json;
+use crate::value::json;
 
 pub(super) fn routes_file(path: &str) -> bool {
     path == "conf/routes" || path.ends_with("/conf/routes") || path.ends_with(".routes")

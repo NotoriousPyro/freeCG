@@ -6,6 +6,7 @@
 
 use super::*;
 use freecg_extraction::scip::{wire, Overlay};
+use freecg_sqlite::layout;
 use std::io::Read;
 
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
@@ -155,11 +156,7 @@ impl ScipIndex {
         };
         config
     }
-    pub(super) fn bind(
-        &self,
-        files: &mut BTreeMap<String, Value>,
-        cancel: &AtomicBool,
-    ) -> Result<Overlay> {
+    pub(super) fn bind(&self, files: &mut Files, cancel: &AtomicBool) -> Result<Overlay> {
         let docs = wire::decode_many(self.artifacts.iter().map(Vec::as_slice))
             .map_err(|_| Error::Corrupt)?;
         if docs.is_empty() {
@@ -189,10 +186,21 @@ pub(super) fn persist(db: &Connection, overlay: &Overlay, cancel: &AtomicBool) -
             return Err(Error::Corrupt);
         }
     }
+    let mut links = layout::Links::new(db).map_err(storage)?;
     for e in &overlay.edges {
         check(cancel)?;
-        db.prepare_cached("INSERT OR IGNORE INTO edges(source,target,kind,line,col,metadata,provenance) VALUES(?,?,?,?,?,?,?)").map_err(storage)?
- .execute(params![e.source,e.target,e.kind,e.line,e.column,e.metadata,e.provenance]).map_err(storage)?;
+        let number = |id| (layout::node(db, id).map_err(storage)?).ok_or(Error::Corrupt);
+        links
+            .add_new(&layout::Link {
+                source: number(&e.source)?,
+                target: number(&e.target)?,
+                kind: &e.kind,
+                line: e.line,
+                column: e.column,
+                metadata: e.metadata.as_deref(),
+                provenance: e.provenance.as_deref(),
+            })
+            .map_err(storage)?;
     }
     for (symbol, d) in &overlay.definitions {
         check(cancel)?;
@@ -211,9 +219,9 @@ pub(super) fn persist(db: &Connection, overlay: &Overlay, cancel: &AtomicBool) -
     Ok(())
 }
 
-pub(super) fn retain_imports(file: &mut Value) -> Result<()> {
+pub(super) fn retain_imports(file: &mut Facts) -> Result<()> {
     let import =
-        |site: &Value| matches!(site["referenceKind"].as_str(), Some("imports" | "exports"));
+        |site: &Facts| matches!(site["referenceKind"].as_str(), Some("imports" | "exports"));
     file["unresolvedReferences"]
         .as_array_mut()
         .ok_or(Error::Corrupt)?

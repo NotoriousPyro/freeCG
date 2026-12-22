@@ -6,8 +6,8 @@
 // https://opensource.org/licenses/MIT.
 
 use super::{methods, nodes, Hit, Names};
+use crate::value::Value;
 use regex::Regex;
-use serde_json::Value;
 use std::{collections::BTreeMap, sync::LazyLock};
 
 static DECL: LazyLock<Regex> = LazyLock::new(|| {
@@ -148,7 +148,7 @@ pub(super) fn resolve<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use crate::value::json;
     #[test]
     fn receiver_does_not_escape_its_function() {
         let mut file = json!({"nodes":[{"kind":"function","startLine":1,"endLine":3}],
@@ -173,7 +173,7 @@ mod tests {
         assert_eq!(site["receiverType"], "Map");
         let cache = json!({"language":"typescript","kind":"method","name":"set","qualifiedName":"LRUCache::set"});
         assert!(resolve(
-            &Names::from([("set", vec![&cache])]),
+            &Names::from_iter([("set", vec![&cache])]),
             "a.ts",
             "typescript",
             site

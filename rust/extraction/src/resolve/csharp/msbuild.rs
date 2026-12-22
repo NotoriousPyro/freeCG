@@ -12,8 +12,8 @@
 //! or function is neither true nor false, and what it guards is left out.
 
 use crate::resolve::Files;
+use crate::value::{json, Value};
 use regex::Regex;
-use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::LazyLock;
 
@@ -248,7 +248,7 @@ impl<'a> Project<'_, 'a> {
         let Some((path, file)) = self.files.get_key_value(path) else {
             return;
         };
-        if self.order.len() == MAX_IMPORTS || self.order.contains(&path.as_str()) {
+        if self.order.len() == MAX_IMPORTS || self.order.contains(&path) {
             return;
         }
         self.order.push(path);
@@ -345,7 +345,7 @@ pub(super) fn projects(files: &Files) -> BTreeMap<&str, BTreeSet<Directive<'_>>>
         };
         for part in [
             nearest("Directory.Build.props"),
-            Some(path.clone()),
+            Some(path.to_string()),
             nearest("Directory.Build.targets"),
         ] {
             project.read(part.as_deref().unwrap_or_default());

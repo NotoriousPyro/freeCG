@@ -11,7 +11,7 @@
 //! ported.
 
 use super::{nodes, ranking, reachable, Files, Hit, Names};
-use serde_json::Value;
+use crate::value::Value;
 
 fn pool<'n, 'a>(names: &'n Names<'a>, name: &str) -> &'n [&'a Value] {
     names.get(name).map_or(&[][..], Vec::as_slice)
@@ -124,7 +124,7 @@ pub(super) fn resolve<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use crate::value::json;
 
     fn node(path: &str, kind: &str, qualified: &str) -> Value {
         let name = qualified.rsplit("::").next().unwrap();
@@ -140,13 +140,10 @@ mod tests {
     }
 
     fn target(files: &Files, path: &str, kind: &str, name: &str) -> Option<(String, f64)> {
-        let mut names = Names::new();
+        let mut names = Names::default();
         for n in files.values().flat_map(nodes) {
             if n["kind"] != "import" {
-                names
-                    .entry(n["name"].as_str().unwrap())
-                    .or_default()
-                    .push(n);
+                names.slot(n["name"].as_str().unwrap()).push(n);
             }
         }
         let site = json!({"referenceKind":kind, "referenceName":name, "line":1});

@@ -350,10 +350,19 @@ def schema_upgrade():
             must([exe, *args], env=env, cwd=work)
         found = json.loads(must([exe, "search", "extractFromSource", "--cache", cache, "--repository", NAME], env=env, cwd=work))
         assert any(n["name"] == "extractFromSource" for n in found["nodes"]), found
-        # Both programs read what the other one fetched.
         other = old[""] if exe == new[""] else new[""]
-        assert json.loads(must([other, "search", "extractFromSource", "--cache", cache, "--repository", NAME], env=env, cwd=work))["nodes"]
-        report.note(label, list="ok", fetch="ok", offline_search="ok, with either program")
+        search = [other, "search", "extractFromSource", "--cache", cache, "--repository", NAME]
+        if other == new[""]:
+            assert json.loads(must(search, env=env, cwd=work))["nodes"]
+            then = "ok, with either program"
+        else:
+            # The old program refuses the newer layout until it fetches again.
+            refused = subprocess.run([str(x) for x in search], env=env, cwd=work, capture_output=True, text=True)
+            assert refused.returncode and not refused.stdout.strip(), refused
+            must([other, "refresh", "--cache", cache, "--repository", NAME, "--port", str(server.port), "--generation", "1"], env=env, cwd=work)
+            assert json.loads(must(search, env=env, cwd=work))["nodes"]
+            then = "ok, the old program first needs `freecg refresh`"
+        report.note(label, list="ok", fetch="ok", offline_search=then)
 
     fetch(new[""], "new client, old server")
     # New programs first. They read the old schema.

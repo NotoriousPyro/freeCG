@@ -27,6 +27,10 @@ const SATURATION: f64 = 2.0;
 const LENGTH: f64 = 0.5;
 const LONE: f64 = 0.6;
 const TEST: f64 = 0.4;
+/// Files outside a folder that the question names, in the same part of the
+/// repository and elsewhere.
+const NEAR_FOLDER: f64 = 0.7;
+const FAR_FOLDER: f64 = 0.35;
 
 /// Words of a question that say nothing about its subject.
 const FILLER: &str =
@@ -294,6 +298,41 @@ pub struct Topic {
     scores: HashMap<String, f64>,
 }
 
+/// Folders that a question names by a path from the root, such as `rust/overlay`,
+/// or by a file in them. Other text with a slash, such as `and/or`, names none.
+fn folders<'a>(query: &str, paths: impl Iterator<Item = &'a str> + Clone) -> Vec<String> {
+    let mut found = Vec::new();
+    for word in query.split(|c: char| c.is_whitespace() || "`'\"(),;".contains(c)) {
+        let word = word.replace('\\', "/");
+        let path = word
+            .trim_start_matches("./")
+            .trim_end_matches(['.', ':', '?', '!']);
+        if !path.contains('/') {
+            continue;
+        }
+        let folder = format!("{}/", path.trim_end_matches('/'));
+        if paths.clone().any(|p| p.starts_with(&folder)) {
+            found.push(folder);
+        } else if paths.clone().any(|p| p == path) {
+            let end = path.rfind('/').unwrap_or_default();
+            found.push(path[..=end].to_owned());
+        }
+    }
+    found
+}
+
+/// Share of its score that a file keeps next to the named folders.
+fn nearness(path: &str, folders: &[String]) -> f64 {
+    let top = |p: &str| p.split_once('/').map(|(top, _)| top.to_owned());
+    if folders.is_empty() || folders.iter().any(|f| path.starts_with(f.as_str())) {
+        1.0
+    } else if folders.iter().any(|f| top(f) == top(path)) {
+        NEAR_FOLDER
+    } else {
+        FAR_FOLDER
+    }
+}
+
 impl Topic {
     pub fn score(&self, file: &str) -> f64 {
         self.scores.get(file).copied().unwrap_or(0.0)
@@ -371,6 +410,7 @@ impl Catalog {
             words.push((stem.clone(), rarity));
         }
         let tests = rank::words_about_tests(query);
+        let folders = folders(query, self.files.iter().map(|f| f.path.as_str()));
         let mut files: Vec<(String, f64)> = sums
             .into_iter()
             .map(|(path, (mut score, count))| {
@@ -380,6 +420,7 @@ impl Catalog {
                 if !tests && rank::is_test_file(path) {
                     score *= TEST;
                 }
+                score *= nearness(path, &folders);
                 (path.to_owned(), score)
             })
             .collect();
@@ -434,6 +475,25 @@ mod tests {
             ["rout", "compil"]
         );
         assert!(subject("how does it work").is_empty());
+    }
+
+    #[test]
+    fn a_path_in_a_question_favours_its_folder() {
+        let paths = [
+            "old/watcher.ts",
+            "new/watch/mod.rs",
+            "new/view.rs",
+            "top.rs",
+        ];
+        let named = |query: &str| folders(query, paths.into_iter());
+        assert_eq!(named("how does `new/watch` notice edits?"), ["new/watch/"]);
+        assert_eq!(named("who watches in new/?"), ["new/"]);
+        assert_eq!(named("what does .\\new\\view.rs do"), ["new/"]);
+        assert!(named("read and/or write the new watcher in top.rs").is_empty());
+        let folders = named("how does new/watch notice edits");
+        let near: Vec<_> = paths.iter().map(|p| nearness(p, &folders)).collect();
+        assert_eq!(near, [FAR_FOLDER, 1.0, NEAR_FOLDER, FAR_FOLDER]);
+        assert_eq!(nearness("old/watcher.ts", &[]), 1.0);
     }
 
     #[test]

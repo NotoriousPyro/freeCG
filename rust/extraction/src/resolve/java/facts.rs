@@ -12,7 +12,7 @@
 //! names becomes one of `file["uses"]`.
 
 use crate::resolve::{runtime, uses::Uses};
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
@@ -255,7 +255,7 @@ impl Facts {
         let rows = self.rows.iter().map(|row| {
             let mut all = vec![json!(OPS[row.op as usize].1), json!(row.name)];
             all.extend(row.at.iter().map(|&n| json!(n)));
-            Value::Array(all)
+            Value::Array(Box::new(all))
         });
         let scopes = self.scopes.iter().map(|s| {
             let imports = s

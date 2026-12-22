@@ -85,7 +85,8 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - **Condition for 1.0, set by the owner on 2026-12-22:** freeCG must beat both tools on correct and on found in every one of these languages. The aim beyond that is 90% or more for both in all of them.
 - On held-out projects alone, three languages are below 90% found: Ruby 89.8%, C++ 88.2% and Kotlin 87.5%. freeCG now misses 36,806 of 1,026,086 links, before 359,202 of 1,025,560. The last step cost up to 0.15 points of correct in Scala, Objective-C, C++ and Rust.
 - **Bytes written per commit.** A commit wrote a whole new index, 242 MB for a one-file commit in TypeORM (3,620 TypeScript files). It is now stored as a difference: 0.1 to 0.2 MB. The first index writes 293 MB, before 411 MB. 39 steps through this repository's history gave the same graph as full builds. Search ranks of symbols changed since the last full index can differ slightly.
-- The new links cost time and space. VS Code grew from 2.11 to 2.74 million links, its database from 2.2 to 2.5 GB, its index time from 292 to 335 s and its peak memory from 12.3 to 15.1 GB, measured once on a busy machine.
+- The new links cost time and space. VS Code grew from 2.11 to 2.74 million links, its database from 2.2 to 2.5 GB, its index time from 292 to 335 s and its peak memory from 12.3 to 15.1 GB, measured once on a busy machine. The faster engine below more than made up for the time and memory.
+- **Smaller index.** Links and unresolved references now name symbols by number and share repeated text. On VS Code the database went from 2,535 to 567 MB, on TypeORM from 122 to 29 MB and on this repository from 97 to 22 MB. A first index writes about a third less and is 24% to 27% faster. Every answer is the same: `two_databases_answer_alike` in [layout.rs](rust/overlay/tests/layout.rs) compares two databases of one commit. The 95th percentile of search, callers, callees, impact and explore was at most 5% worse and mostly better. Old indexes are rebuilt on first use.
 - This rule counts every use that a compiler reports. The older audits counted the uses that freeCG's extractor reported, so their "found" figures are higher and cannot be compared with these.
 
 ### Bugs reported against SpannerCG
@@ -133,4 +134,12 @@ Checked on 2026-12-22 with the examples in [its open issues](https://github.com/
 - **CSR** can be switched on with `freecg mcp --traversal csr`. The default stays SQLite. Trial runs gave identical answers in all modes, including a one-file edit and two dirty worktrees. `freecg_status` reports how many reads each backend served. The server has the same switch, `FREECG_TRAVERSAL`. Both benchmarks, `baseline/traversal_bench.py` and `rust/postgres/traversal.cjs`, ran through once. Their timings on a quiet machine are still to come.
 - **Publishing a real repository** did not work before 2026-12-22. The first attempt with this repository (15,240 symbols, 51,878 links) hit the limit of 60 seconds per statement. The check of each link picked an index that reads a whole generation. Migration 003 reorders the indexes, and it now takes about 9 s.
 - **Agent benchmark.** [`baseline/agent-bench`](baseline/agent-bench/run.py) repeats the published CodeGraph benchmark with four arms: no tool, freeCG, SpannerCG and CodeGraph. Only a pilot on one small repository has run.
-- **Large repositories** need too much memory. VS Code (21,743 files, 16,868 indexed) peaks at 12 GB, which must improve before 1.0. Building database indexes last, without a journal, and freeing memory on another thread cut its index time from 474 s to 251 s. These are single runs on a busy machine. Link resolution on one thread is now the slowest stage at about 87 s.
+- **Edits and memory.** Decoded files stay in memory, only changed files are parsed, links are resolved on several threads and only rows that differ are written. No link is carried over from before the edit. 3,840 random edits, commits, branch switches and restarts gave the graph of a fresh index. All 128 scored projects have the same results as before. Medians of three alternating runs on TypeORM (3,620 files) on a busy machine:
+
+  | | Before | After |
+  | --- | --- | --- |
+  | Index | 8.7 s | 2.9 s |
+  | Peak memory of an index | 886 MB | 229 MB |
+  | First answer after an edit | 6.1 s | 0.28 s |
+
+- **Large repositories.** VS Code (21,743 files, 16,868 indexed) takes 53 s and peaks at 3.0 GB, before 335 s and 15.1 GB. An edit takes 2.8 s, the first one in a process 6.4 s, and the server process peaked at 3.0 GB. The cache takes 2 GB of disk: 0.6 GB for the graph and 1.4 GB for parsed files. These are single runs on a busy machine.

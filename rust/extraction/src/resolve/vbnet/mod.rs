@@ -14,7 +14,7 @@
 //! The fuzzy fallback is not ported: its pre-filter leaves it nothing to match.
 
 use super::{file_path_hit, nodes, ranking, reachable, Files, Hit, Names};
-use serde_json::Value;
+use crate::value::Value;
 
 /// Matches `AMBIGUOUS_NAME_CEILING` in src/resolution/name-matcher.ts.
 const CEILING: usize = 500;
@@ -310,7 +310,7 @@ pub(super) fn resolve<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use crate::value::json;
 
     const MAIN: &str = "src/Main.vb";
 
@@ -344,13 +344,10 @@ mod tests {
     }
 
     fn target(files: &Files, kind: &str, name: &str) -> Option<(String, &'static str, f64)> {
-        let mut names = Names::new();
+        let mut names = Names::default();
         for n in files.values().flat_map(nodes) {
             if n["kind"] != "import" {
-                names
-                    .entry(n["name"].as_str().unwrap())
-                    .or_default()
-                    .push(n);
+                names.slot(n["name"].as_str().unwrap()).push(n);
             }
         }
         let site = json!({"referenceKind":kind, "referenceName":name, "line":1});

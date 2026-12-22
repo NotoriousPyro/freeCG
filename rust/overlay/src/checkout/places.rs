@@ -30,7 +30,7 @@ impl Checkout {
         let mut found = self.base.query(|db| {
             let mut stmt = db.prepare_cached(
                 "SELECT file_path,line,language,from_node_id,json_extract(candidates,'$[0]')
-                 FROM unresolved_refs WHERE reference_name=?",
+                 FROM unresolved_refs WHERE reference_name=? AND candidates IS NOT NULL",
             )?;
             let rows = stmt.query_map([freecg_extraction::resolve::RUN_TIME_NAME], |r| {
                 Ok(RunTimeName {
@@ -47,12 +47,12 @@ impl Checkout {
         found.retain(|place| !changed.contains(&place.path));
         let files = &snapshot.files;
         let edited = changed.into_iter();
-        let edited: Inventory = edited
+        let edited: Vec<_> = edited
             .filter_map(|path| Some((path.clone(), files.get(path)?.clone())))
             .collect();
-        for (path, file) in self.extract(&edited, cancel)?.0 {
-            for site in file["runtime"].as_array().into_iter().flatten() {
-                let text = |value: &Value| value.as_str().map(str::to_owned).ok_or(Error::Corrupt);
+        for (path, file) in self.decoded(&edited, cancel)?.0 {
+            for site in file.value()["runtime"].as_array().into_iter().flatten() {
+                let text = |value: &Facts| value.as_str().map(str::to_owned).ok_or(Error::Corrupt);
                 found.push(RunTimeName {
                     path: path.clone(),
                     line: site["line"].as_u64().ok_or(Error::Corrupt)?,

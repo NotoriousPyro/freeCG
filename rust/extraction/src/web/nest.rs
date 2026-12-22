@@ -7,8 +7,8 @@
 
 //! NestJS HTTP, GraphQL, message and WebSocket handlers.
 use super::{id, node, site, text, Out, Place, Text};
+use crate::value::{json, Value};
 use regex::Regex;
-use serde_json::{json, Value};
 use std::{collections::BTreeMap, sync::LazyLock};
 
 static DECORATOR: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"@(\w+)\s*\(").unwrap());

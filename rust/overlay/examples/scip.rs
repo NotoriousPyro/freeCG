@@ -38,7 +38,7 @@ fn main() -> Result<(), String> {
     ] {
         let links = snap
             .reader()
-            .edges(&snap.ids, d, &cancel)
+            .edges(&snap.ids(&cancel).unwrap(), d, &cancel)
             .map_err(|e| format!("{e:?}"))?;
         scip_edges.push(
             links

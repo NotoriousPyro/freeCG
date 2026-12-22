@@ -3,7 +3,7 @@
  "system": "Linux",
  "cpus": 24,
  "old": "freecg-0.2.0-beta.1-x86_64-unknown-linux-gnu.tar.gz",
- "new_sha256": "c4fd40bac770bbb8b1e137ca17d4bd722679f5f777e4acf712cc78fd1025721a",
+ "new_sha256": "6b995fee8e2e382613d58c1c73e92fcf8aefac7afd0b394d8a3da5f680781575",
  "drills": {
   "1 clean install": {
    "result": "pass",
@@ -19,12 +19,12 @@
      "command": "freecg index",
      "version": "freecg 0.2.0-beta.1",
      "nodes": 22823,
-     "ms": 14786,
+     "ms": 4931,
      "incomplete": 25
     },
     {
      "step": "index again",
-     "ms": 240
+     "ms": 118
     },
     {
      "step": "search and callers",
@@ -54,22 +54,22 @@
      }
     }
    ],
-   "seconds": 25.3
+   "seconds": 10.6
   },
   "2 upgrade and 3 rollback": {
    "result": "pass",
    "steps": [
     {
      "step": "first index",
-     "version": "freecg 0.2.0-beta.1",
-     "nodes": 22825,
-     "ms": 8746,
-     "files_parsed_again": 1256,
+     "version": "freecg 0.3.0-beta.1",
+     "nodes": 23226,
+     "ms": 2615,
+     "files_parsed_again": 1282,
      "megabytes_before": 136.9,
-     "megabytes_after": 272.0,
+     "megabytes_after": 219.3,
      "kinds": {
-      "baseline.sqlite": 178.6,
-      "extract-v1": 93.1,
+      "baseline.sqlite": 113.1,
+      "extract-v1": 105.9,
       "manifest.json": 0.3,
       "other": 0.0,
       "overlay-": 0.0
@@ -88,7 +88,7 @@
     },
     {
      "step": "report and dashboard",
-     "report_bytes": 14957,
+     "report_bytes": 14353,
      "dashboard": "listed the repository, refused a request without token"
     },
     {
@@ -99,7 +99,7 @@
     {
      "step": "index with the old program",
      "files_parsed_again": 0,
-     "ms": 248
+     "ms": 168
     },
     {
      "step": "answers equal those before the upgrade",
@@ -108,12 +108,12 @@
     {
      "step": "mcp session",
      "tools": 8,
-     "initialize_ms": 2,
+     "initialize_ms": 3,
      "edit_seen": true,
      "removal_seen": true
     }
    ],
-   "seconds": 46.7
+   "seconds": 16.4
   },
   "4 backup and damage": {
    "result": "pass",
@@ -337,7 +337,7 @@
      ]
     }
    ],
-   "seconds": 48.4
+   "seconds": 18.9
   },
   "4 kill while indexing": {
    "result": "pass",
@@ -347,49 +347,49 @@
      "outcome": "the next command finished the work, answers equal",
      "runs": [
       {
-       "at_ms": 584,
+       "at_ms": 160,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 2337,
+       "at_ms": 641,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 4090,
+       "at_ms": 1121,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 5258,
+       "at_ms": 1441,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 6427,
+       "at_ms": 1762,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 7595,
+       "at_ms": 2082,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 8764,
+       "at_ms": 2402,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 9932,
+       "at_ms": 2723,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
@@ -397,7 +397,7 @@
      ]
     }
    ],
-   "seconds": 56.7
+   "seconds": 15.9
   },
   "5 migrate": {
    "result": "pass",
@@ -412,7 +412,7 @@
      ]
     }
    ],
-   "seconds": 12.2
+   "seconds": 4.6
   }
  }
 }

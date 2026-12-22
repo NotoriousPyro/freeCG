@@ -115,7 +115,6 @@ fn write_delta(
 type Digest128 = [u8; 16];
 
 /// Digests of a graph's nodes and of its incoming and outgoing edge lists.
-/// The base does not change, so one pass over it serves every later edit.
 #[derive(Default)]
 struct Digests(HashMap<Id, [Digest128; 3]>);
 
@@ -213,6 +212,41 @@ fn stored(tx: &rusqlite::Transaction<'_>) -> rusqlite::Result<HashMap<(Id, usize
     rows.collect()
 }
 
+/// Bind a private database to its two views. Another edit or commit changes few
+/// rows, so the present ones stay. Returns their digests.
+fn bind(
+    tx: &rusqlite::Transaction<'_>,
+    base: &View,
+    edited: &View,
+) -> Result<HashMap<(Id, usize), Digest128>> {
+    let old = stored(tx).unwrap_or_default();
+    if old.is_empty() {
+        tx.execute_batch(&format!("DROP TABLE IF EXISTS delta; {DELTA}"))
+            .map_err(storage)?;
+    }
+    tx.execute_batch(
+        "DROP TABLE IF EXISTS manifest;
+         CREATE TABLE manifest(version INTEGER NOT NULL, base TEXT NOT NULL, edited TEXT NOT NULL);",
+    )
+    .map_err(storage)?;
+    tx.execute(
+        "INSERT INTO manifest VALUES(?,?,?)",
+        params![VERSION, key(base), key(edited)],
+    )
+    .map_err(storage)?;
+    Ok(old)
+}
+
+/// Remove rows of an earlier view that this one does not have.
+fn remove(tx: &rusqlite::Transaction<'_>, old: HashMap<(Id, usize), Digest128>) -> Result<()> {
+    for (id, slot) in old.into_keys() {
+        tx.prepare_cached("DELETE FROM delta WHERE id=? AND slot=?")
+            .and_then(|mut stmt| stmt.execute(params![id, slot]))
+            .map_err(storage)?;
+    }
+    Ok(())
+}
+
 fn populate(
     tx: &rusqlite::Transaction<'_>,
     base: &View,
@@ -230,22 +264,7 @@ fn populate(
         .into_iter()
         .cloned()
         .collect();
-    // Another edit or commit changes few rows, so only those are written.
-    let mut old = stored(tx).unwrap_or_default();
-    if old.is_empty() {
-        tx.execute_batch(&format!("DROP TABLE IF EXISTS delta; {DELTA}"))
-            .map_err(storage)?;
-    }
-    tx.execute_batch(
-        "DROP TABLE IF EXISTS manifest;
-         CREATE TABLE manifest(version INTEGER NOT NULL, base TEXT NOT NULL, edited TEXT NOT NULL);",
-    )
-    .map_err(storage)?;
-    tx.execute(
-        "INSERT INTO manifest VALUES(?,?,?)",
-        params![VERSION, key(base), key(edited.view())],
-    )
-    .map_err(storage)?;
+    let mut old = bind(tx, base, edited.view())?;
     let mut insert = tx
         .prepare("INSERT OR REPLACE INTO delta VALUES(?,?,?)")
         .map_err(storage)?;
@@ -274,11 +293,7 @@ fn populate(
         }
     }
     drop(insert);
-    for (id, slot) in old.into_keys() {
-        tx.prepare_cached("DELETE FROM delta WHERE id=? AND slot=?")
-            .and_then(|mut stmt| stmt.execute(params![id, slot]))
-            .map_err(storage)?;
-    }
+    remove(tx, old)?;
     check(cancel)?;
     Ok(stats)
 }

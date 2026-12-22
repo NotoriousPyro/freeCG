@@ -6,7 +6,7 @@
 
 //! Opt-in local migration adapter. The native kernel and server have no
 //! runtime dependency on Node. Never take an executable from a graph or repo.
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::{
     env,
     io::{Read, Write},
@@ -88,8 +88,8 @@ impl Extractor {
             force,
         })
     }
-    pub fn config(&self) -> Value {
-        let mut config = json!({"kernel":freecg_contracts::NATIVE_SCOPE});
+    pub fn config(&self) -> serde_json::Value {
+        let mut config = serde_json::json!({"kernel":freecg_contracts::NATIVE_SCOPE});
         if matches!(self, Self::Recovering) {
             config["recovery"] = 1.into();
         }
@@ -99,7 +99,7 @@ impl Extractor {
             force,
         } = self
         {
-            config["reference"] = json!({"revision":"b4f30132ff1c80596efc96154861bfd3c344b17d","node":node,"script":script,"force":force});
+            config["reference"] = serde_json::json!({"revision":"b4f30132ff1c80596efc96154861bfd3c344b17d","node":node,"script":script,"force":force});
         }
         config
     }

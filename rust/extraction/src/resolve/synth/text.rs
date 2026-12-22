@@ -7,8 +7,8 @@
 
 //! Source access for fact extraction: comment blanking, lines and enclosing symbols.
 
+use crate::value::Value;
 use regex::Regex;
-use serde_json::Value;
 use std::cell::OnceCell;
 
 /// Compile a JavaScript pattern: `\w`, `\d` and `\b` are ASCII there.

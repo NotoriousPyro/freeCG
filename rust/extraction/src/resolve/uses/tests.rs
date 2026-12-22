@@ -28,7 +28,7 @@ pub(super) fn index(sources: &[(&str, &str)]) -> Files {
     };
     let extract = |path: &str, source: &str| {
         if path.ends_with("go.mod") {
-            return serde_json::json!({"nodes":[], "module":"x"});
+            return crate::value::json!({"nodes":[], "module":"x"});
         }
         let mut data = Extractor::Recovering
             .extract_for_resolution(path, language(path), source)
@@ -45,14 +45,14 @@ pub(super) fn index(sources: &[(&str, &str)]) -> Files {
 /// Links as `line source > target`, with those of the kernel's own sites.
 pub(super) fn all(sources: &[(&str, &str)], from: &str) -> Vec<String> {
     let files = index(sources);
-    let node = |id: &serde_json::Value| files.values().flat_map(nodes).find(|n| n["id"] == *id);
+    let node = |id: &crate::value::Value| files.values().flat_map(nodes).find(|n| n["id"] == *id);
     let mut found: Vec<_> = resolve(&files)
         .edges
         .iter()
         .filter_map(|edge| {
             let (source, target) = (node(&edge["source"])?, node(&edge["target"])?);
             let own = source["filePath"] == from && target["kind"] != "file";
-            let name = |node: &serde_json::Value| {
+            let name = |node: &crate::value::Value| {
                 let name = &node["qualifiedName"];
                 name.as_str().or(node["name"].as_str()).map(str::to_owned)
             };
@@ -717,7 +717,7 @@ fn a_line_has_one_link_to_a_target() {
         "class Box {}\nfunction run(a: any) {\n  return [a as Box, a as Box, new Box()];\n}\n",
     )]);
     let edges = resolve(&files).edges;
-    let to = |e: &&serde_json::Value| {
+    let to = |e: &&crate::resolve::Link| {
         e["kind"] != "contains" && e["target"].as_str().unwrap().contains("class:")
     };
     assert_eq!(edges.iter().filter(to).count(), 1);

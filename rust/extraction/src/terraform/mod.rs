@@ -16,7 +16,7 @@
 //! first identifier. References containing `:` cross a module boundary and are
 //! understood only by the Terraform resolver.
 
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     collections::VecDeque,

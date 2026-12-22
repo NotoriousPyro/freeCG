@@ -17,10 +17,12 @@
 //! anywhere. `Model::target` asks for evidence instead: the same file, an import, or
 //! a unique symbol where the language has no imports to consult.
 
-use super::Files;
-use serde_json::{json, Map, Value};
-use std::cell::OnceCell;
-use std::collections::{HashMap, HashSet};
+use super::{table::Table, Files, Ids, Link, Names};
+use crate::files::{FastMap, FastSet};
+use crate::parallel;
+use crate::value::{json, Map, Value};
+use std::collections::HashMap;
+use std::sync::OnceLock;
 
 mod cfnptr;
 mod jobs;
@@ -39,7 +41,7 @@ const FANOUT: usize = 40;
 
 /// Per-file facts, one list for each name.
 #[derive(Default)]
-struct Facts(Map<String, Value>);
+struct Facts(Map);
 
 impl Facts {
     fn push(&mut self, key: &str, fact: Value) {
@@ -68,6 +70,10 @@ pub(crate) fn annotate(file: &mut Value, path: &str, language: &str, text: &str)
 
 fn list(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
+}
+
+fn string(value: &Value) -> &str {
+    value.as_str().unwrap_or_default()
 }
 
 fn id(node: &Value) -> &str {
@@ -142,39 +148,70 @@ struct Name<'n> {
     member: bool,
 }
 
+/// Targets by file and name, and whether an import decided.
+type LinkedNames<'a> = FastMap<(&'a str, &'a str), (&'a Value, bool)>;
+
+/// Nodes with their file and their place in it.
+type Placed<'a> = Vec<((usize, usize), &'a Value)>;
+
 struct Model<'a> {
     files: &'a Files,
-    resolved: &'a [Value],
-    ids: OnceCell<HashMap<&'a str, &'a Value>>,
-    names: OnceCell<HashMap<&'a str, Vec<&'a Value>>>,
-    links: OnceCell<HashMap<(&'a str, &'a str), &'a Value>>,
-    members: OnceCell<HashMap<&'a str, Vec<&'a Value>>>,
+    ids: &'a Ids<'a>,
+    resolved: &'a [Vec<Link>],
+    names: OnceLock<Names<'a>>,
+    /// What names mean by file. The last part is for edges of no single file.
+    links: Vec<OnceLock<LinkedNames<'a>>>,
+    members: OnceLock<Names<'a>>,
     /// Type ids with their direct supertypes.
-    supers: OnceCell<Vec<(&'a str, &'a Value)>>,
+    supers: OnceLock<Vec<(&'a str, &'a Value)>>,
+    /// Nodes by kind, with their places.
+    kinds: OnceLock<Table<'a, Placed<'a>>>,
 }
 
 impl<'a> Model<'a> {
-    fn new(files: &'a Files, resolved: &'a [Value]) -> Self {
+    fn new(files: &'a Files, ids: &'a Ids<'a>, resolved: &'a [Vec<Link>]) -> Self {
+        let mut links = Vec::new();
+        links.resize_with(files.len() + 1, OnceLock::new);
         Self {
             files,
+            ids,
             resolved,
-            ids: OnceCell::new(),
-            names: OnceCell::new(),
-            links: OnceCell::new(),
-            members: OnceCell::new(),
-            supers: OnceCell::new(),
+            names: OnceLock::new(),
+            links,
+            members: OnceLock::new(),
+            supers: OnceLock::new(),
+            kinds: OnceLock::new(),
         }
+    }
+
+    /// Edges of ordinary resolution.
+    fn edges(&self) -> impl Iterator<Item = &'a Link> + use<'a> {
+        self.resolved.iter().flatten()
     }
 
     fn nodes(&self) -> impl Iterator<Item = &'a Value> {
         self.files.values().flat_map(super::nodes)
     }
 
-    fn of<'k>(&self, kinds: &'k [&'k str]) -> impl Iterator<Item = &'a Value> + use<'a, 'k> {
-        self.files
-            .values()
-            .flat_map(super::nodes)
-            .filter(move |n| is(n, kinds))
+    /// Nodes of some kinds, in path order.
+    fn of(&self, kinds: &[&str]) -> impl Iterator<Item = &'a Value> + use<'a> {
+        let known = self.kinds.get_or_init(|| {
+            Table::gather(
+                self.files,
+                |file, content, emit| {
+                    for (i, node) in super::nodes(content).enumerate() {
+                        emit(get(node, "kind"), ((file, i), node));
+                    }
+                },
+                |list: &mut Vec<_>, node| list.push(node),
+            )
+        });
+        let lists = kinds.iter().filter_map(|kind| known.get(kind));
+        let mut found = lists.flatten().copied().collect::<Vec<_>>();
+        if kinds.len() > 1 {
+            found.sort_unstable_by_key(|(place, _)| *place);
+        }
+        found.into_iter().map(|(_, node)| node)
     }
 
     fn file(&self, path: &str) -> impl Iterator<Item = &'a Value> + use<'a> {
@@ -185,7 +222,7 @@ impl<'a> Model<'a> {
     fn facts<'k>(&self, key: &'k str) -> impl Iterator<Item = (&'a str, &'a Value)> + use<'a, 'k> {
         self.files
             .iter()
-            .flat_map(move |(path, file)| list(&file[KEY][key]).map(|f| (path.as_str(), f)))
+            .flat_map(move |(path, file)| list(&file[KEY][key]).map(move |f| (path, f)))
     }
 
     fn any(&self, key: &str) -> bool {
@@ -193,75 +230,83 @@ impl<'a> Model<'a> {
     }
 
     fn node(&self, id: &str) -> Option<&'a Value> {
-        self.ids
-            .get_or_init(|| self.nodes().map(|n| (get(n, "id"), n)).collect())
-            .get(id)
-            .copied()
+        self.ids.node(id)
     }
 
     /// Declarations with a name, in path order.
     fn named(&self, name: &str) -> &[&'a Value] {
         self.names
-            .get_or_init(|| {
-                let mut names = HashMap::<_, Vec<_>>::new();
-                for node in self.nodes().filter(|n| !is(n, &["import", "file"])) {
-                    names.entry(get(node, "name")).or_default().push(node);
-                }
-                names
-            })
+            .get_or_init(|| Names::of(self.files, |n| !is(n, &["import", "file"])))
             .get(name)
             .map_or(&[], Vec::as_slice)
     }
 
-    /// What ordinary resolution already linked a name in a file to.
+    /// What ordinary resolution already linked a name in a file to: the last
+    /// import, or else the first other reference.
     fn linked(&self, path: &str, name: &str) -> Option<&'a Value> {
-        self.links
-            .get_or_init(|| {
-                let mut links = HashMap::new();
-                for edge in self.resolved {
-                    let Some(name) = edge["metadata"]["refName"].as_str() else {
-                        continue;
-                    };
-                    let (Some(source), Some(target)) = (
-                        self.node(get(edge, "source")),
-                        self.node(get(edge, "target")),
-                    ) else {
-                        continue;
-                    };
-                    if is(target, &["import", "file"]) {
-                        continue;
+        let count = self.files.len();
+        let own = self.files.position(path)?;
+        let find = |part: usize| {
+            let links = self.links[part].get_or_init(|| {
+                let edges = if part < count {
+                    self.resolved.get(part..=part)
+                } else {
+                    self.resolved.get(count..)
+                };
+                self.link(edges.into_iter().flatten().flatten())
+            });
+            links.get(&(path, name)).copied()
+        };
+        let (own, other) = (find(own), find(count));
+        let import = |found: &(&'a Value, bool)| found.1;
+        let found = other.filter(import).or(own).or(other);
+        found.map(|(node, _)| node)
+    }
+
+    /// Targets by file and name, and whether an import decided.
+    fn link(&self, edges: impl Iterator<Item = &'a Link>) -> LinkedNames<'a> {
+        let mut links = LinkedNames::default();
+        for edge in edges {
+            let Some(name) = edge.metadata["refName"].as_str() else {
+                continue;
+            };
+            let ends = (string(&edge.source), string(&edge.target));
+            let (Some(source), Some(target)) = (self.node(ends.0), self.node(ends.1)) else {
+                continue;
+            };
+            if is(target, &["import", "file"]) {
+                continue;
+            }
+            let key = (get(source, "filePath"), name);
+            if edge.kind == "imports" {
+                links.insert(key, (target, true));
+            } else {
+                links.entry(key).or_insert((target, false));
+            }
+        }
+        links
+    }
+
+    fn all_members(&self) -> &Names<'a> {
+        self.members.get_or_init(|| {
+            Names::gather(
+                self.files,
+                |_, file, emit| {
+                    for edge in list(&file["edges"]).filter(|e| e["kind"] == "contains") {
+                        let target = self.node(get(edge, "target"));
+                        if let Some(node) = target.filter(|n| is(n, &["method"])) {
+                            emit(get(edge, "source"), node);
+                        }
                     }
-                    let key = (get(source, "filePath"), name);
-                    if edge["kind"] == "imports" {
-                        links.insert(key, target);
-                    } else {
-                        links.entry(key).or_insert(target);
-                    }
-                }
-                links
-            })
-            .get(&(path, name))
-            .copied()
+                },
+                |members, node| members.push(node),
+            )
+        })
     }
 
     /// Members that a type contains, in source order.
     fn members(&self, id: &str) -> &[&'a Value] {
-        self.members
-            .get_or_init(|| {
-                let mut members = HashMap::<_, Vec<_>>::new();
-                for edge in self.files.values().flat_map(|f| list(&f["edges"])) {
-                    if edge["kind"] == "contains" {
-                        if let Some(node) = self.node(get(edge, "target")) {
-                            if is(node, &["method"]) {
-                                members.entry(get(edge, "source")).or_default().push(node);
-                            }
-                        }
-                    }
-                }
-                members
-            })
-            .get(id)
-            .map_or(&[], Vec::as_slice)
+        self.all_members().get(id).map_or(&[], Vec::as_slice)
     }
 
     /// The module that a script imports a name from.
@@ -356,52 +401,55 @@ impl<K: Copy + Eq + std::hash::Hash, V> Groups<K, V> {
     }
 }
 
+type Pass = fn(&Model, &mut Vec<Value>);
+
+/// In the reference's order: the first pass that links a pair keeps it.
+const PASSES: &[Pass] = &[
+    observers::callbacks,
+    observers::closures,
+    observers::emitters,
+    |model, out| ui::ready(model, "render", out),
+    ui::jsx,
+    ui::vue,
+    ui::sveltekit,
+    |model, out| ui::ready(model, "flutter", out),
+    ui::arkui,
+    types::overrides,
+    types::expect_actual,
+    types::grpc,
+    observers::react_native,
+    types::platforms,
+    types::mybatis,
+    stores::gin,
+    stores::thunks,
+    stores::registries,
+    |model, out| ui::ready(model, "rtk", out),
+    stores::pinia,
+    stores::vuex,
+    jobs::edges,
+    cfnptr::edges,
+];
+
 /// Synthesized edges for a snapshot whose ordinary references are resolved.
-pub(super) fn edges(files: &Files, resolved: &[Value]) -> Vec<Value> {
+/// `resolved` starts with one part per file.
+pub(super) fn edges(files: &Files, ids: &Ids, resolved: &[Vec<Link>]) -> Vec<Link> {
     // Go interfaces come first: interface dispatch reads the result.
-    let mut model = Model::new(files, resolved);
-    let mut out = types::go(&model);
-    let first = out.len();
-    types::adopt(&mut model, &out);
-
-    // The first synthesizer to link a pair keeps it, in the reference's order.
-    observers::callbacks(&model, &mut out);
-    observers::closures(&model, &mut out);
-    observers::emitters(&model, &mut out);
-    ui::ready(&model, "render", &mut out);
-    ui::jsx(&model, &mut out);
-    ui::vue(&model, &mut out);
-    ui::sveltekit(&model, &mut out);
-    ui::ready(&model, "flutter", &mut out);
-    ui::arkui(&model, &mut out);
-    types::overrides(&model, &mut out);
-    types::expect_actual(&model, &mut out);
-    types::grpc(&model, &mut out);
-    observers::react_native(&model, &mut out);
-    types::platforms(&model, &mut out);
-    types::mybatis(&model, &mut out);
-    stores::gin(&model, &mut out);
-    stores::thunks(&model, &mut out);
-    stores::registries(&model, &mut out);
-    ui::ready(&model, "rtk", &mut out);
-    stores::pinia(&model, &mut out);
-    stores::vuex(&model, &mut out);
-    jobs::edges(&model, &mut out);
-    cfnptr::edges(&model, &mut out);
-
-    let mut seen: HashSet<(String, String)> = HashSet::new();
-    let pair = |e: &Value| (get(e, "source").to_owned(), get(e, "target").to_owned());
-    seen.extend(
-        resolved
-            .iter()
-            .filter(|e| e["provenance"] == "heuristic")
-            .map(pair),
-    );
-    let mut index = 0;
-    out.retain(|e| {
-        index += 1;
-        index <= first || (e["source"] != e["target"] && seen.insert(pair(e)))
+    let mut model = Model::new(files, ids, resolved);
+    let go = types::go(&model);
+    types::adopt(&mut model, &go);
+    let model = &model;
+    let passes = parallel::map(PASSES, |pass| {
+        let mut out = Vec::new();
+        pass(model, &mut out);
+        out
     });
+
+    let mut out: Vec<_> = go.into_iter().map(Link::from).collect();
+    let pair = |e: &Link| (e.source.clone(), e.target.clone());
+    let heuristic = |e: &&Link| e.provenance == "heuristic";
+    let mut seen: FastSet<_> = model.edges().filter(heuristic).map(pair).collect();
+    let found = passes.into_iter().flatten().map(Link::from);
+    out.extend(found.filter(|e| e.source != e.target && seen.insert(pair(e))));
     out
 }
 

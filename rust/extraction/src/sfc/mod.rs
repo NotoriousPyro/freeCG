@@ -10,8 +10,8 @@
 //! `crate::extract`; markup is scanned line by line. Columns are UTF-16 units.
 
 mod astro;
+use crate::value::{json, Value};
 use regex::Regex;
-use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::sync::LazyLock;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -76,7 +76,7 @@ fn newlines(text: &str) -> u64 {
 
 fn take(result: &mut Value, key: &str) -> Result<Vec<Value>, String> {
     match result[key].take() {
-        Value::Array(values) => Ok(values),
+        Value::Array(values) => Ok(*values),
         _ => Err(format!("defer: script result has no {key}")),
     }
 }

@@ -12,8 +12,8 @@
 //! is deliberately as approximate as the reference: the first line ending in
 //! the closing character ends a skipped value, even inside a nested one.
 
+use crate::value::{json, Value};
 use regex::Regex;
-use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
     sync::LazyLock,

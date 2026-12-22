@@ -25,10 +25,10 @@ mod reader;
 pub(crate) mod tests;
 
 use super::{nodes, Files, Hit, Names};
+use crate::value::Value;
 use facts::{Builder, Facts, Member, Op, Parameter};
 pub(crate) use index::Index;
 use index::{Den, File, Found, Ty};
-use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::rc::Rc;

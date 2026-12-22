@@ -21,7 +21,7 @@
 //! reference names becomes one of `file["uses"]`.
 
 use super::super::{nodes, uses::Uses};
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use tree_sitter::Node;
 

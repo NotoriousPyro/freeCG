@@ -8,8 +8,8 @@
 //! Optional compiler evidence. Keep binding separate from the wire format and storage.
 pub mod wire;
 
+use crate::{files::Files, value::Value};
 use freecg_contracts::{Edge, Error, Result};
-use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use wire::Document;
@@ -108,11 +108,7 @@ fn check(cancel: &AtomicBool) -> Result<()> {
 
 /// Later documents replace earlier ones with the same path. The first
 /// definition in UTF-16 path order wins, including a failed binding.
-pub fn bind(
-    files: &BTreeMap<String, Value>,
-    docs: &[Document],
-    cancel: &AtomicBool,
-) -> Result<Overlay> {
+pub fn bind(files: &Files, docs: &[Document], cancel: &AtomicBool) -> Result<Overlay> {
     let mut result = Overlay::default();
     let mut suffixes: HashMap<String, Vec<&str>> = HashMap::new();
     for path in files.keys() {
@@ -127,7 +123,7 @@ pub fn bind(
         }
         let normalized = doc.path.replace('\\', "/").to_lowercase();
         let path = if let Some((key, _)) = files.get_key_value(&doc.path) {
-            key.as_str()
+            key
         } else {
             let base = normalized.rsplit('/').next().ok_or(Error::Corrupt)?;
             let suffix = format!("/{normalized}");
@@ -325,12 +321,12 @@ mod tests {
     #[test]
     fn binding_skips_self_and_unbound_internal_targets_and_merges_duplicates() {
         use wire::{Occurrence, Relationship, Symbol};
-        let nodes = serde_json::json!({"nodes":[
+        let nodes = crate::value::json!({"nodes":[
             {"id":"a","kind":"class","name":"A","startLine":1,"endLine":8},
             {"id":"m","kind":"method","name":"run","startLine":2,"endLine":6},
             {"id":"i","kind":"interface","name":"I","startLine":9,"endLine":11}
         ]});
-        let mut files = BTreeMap::from([("src/a.ts".into(), nodes.clone())]);
+        let mut files = Files::from([("src/a.ts".into(), nodes.clone())]);
         let site = |symbol: &str, line, roles| Occurrence {
             symbol: symbol.into(),
             line: Some(line),

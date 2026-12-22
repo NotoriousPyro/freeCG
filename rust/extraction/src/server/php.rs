@@ -7,7 +7,7 @@
 
 //! Laravel routes, Drupal routing files and Drupal hook implementations.
 use super::{re, units, Found, Source, Spec};
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 
 pub(super) fn laravel(path: &str, source: &str) -> bool {
     !source.contains("think\\")

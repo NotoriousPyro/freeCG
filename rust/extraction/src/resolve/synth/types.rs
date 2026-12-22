@@ -10,9 +10,13 @@
 
 use super::text::{closing, get, has_word, is, start, Source};
 use super::{
-    calls, declared, directory, edge, family, id, list, single, Facts, Groups, Model, FANOUT,
+    calls, declared, directory, edge, family, id, list, single, string, Facts, Groups, Link, Model,
+    FANOUT,
 };
-use serde_json::{json, Value};
+use crate::{
+    parallel,
+    value::{json, Value},
+};
 use std::collections::{HashMap, HashSet};
 
 const TYPES: &[&str] = &["struct", "class", "interface", "enum", "type_alias"];
@@ -158,12 +162,12 @@ pub(super) fn adopt<'a>(model: &mut Model<'a>, added: &[Value]) {
             Some((e["kind"] == "contains", node("source")?, node("target")?))
         })
         .collect();
-    model.members("");
+    model.all_members();
     supers(model);
     for (contains, source, target) in pairs {
         let source = get(source, "id");
         if let (true, Some(members)) = (contains, model.members.get_mut()) {
-            members.entry(source).or_default().push(target);
+            members.slot(source).push(target);
         } else if let (false, Some(supers)) = (contains, model.supers.get_mut()) {
             supers.push((source, target));
         }
@@ -175,33 +179,41 @@ fn supers<'m, 'a>(model: &'m Model<'a>) -> &'m [(&'a str, &'a Value)] {
     model.supers.get_or_init(|| {
         let mut found = Vec::new();
         let mut known = HashSet::new();
-        let extracted = model.files.values().flat_map(|f| list(&f["edges"]));
-        for e in extracted.chain(model.resolved) {
-            if is(e, &["implements", "extends"]) {
-                if let Some(target) = model.node(get(e, "target")) {
-                    known.insert((get(e, "source"), get(target, "name")));
-                    found.push((get(e, "source"), target));
-                }
+        let above = |kind: &Value| matches!(kind.as_str(), Some("implements" | "extends"));
+        let positions: Vec<_> = (0..model.files.len()).collect();
+        let extracted = parallel::map(&positions, |i| {
+            let edges = list(&model.files.at(*i).1["edges"]).filter(|e| above(&e["kind"]));
+            let ends = edges.map(|e| (get(e, "source"), get(e, "target")));
+            ends.collect::<Vec<_>>()
+        });
+        let resolved = parallel::map(model.resolved, |edges| {
+            let edges = edges.iter().filter(|e| above(&e.kind));
+            let ends = edges.map(|e| (string(&e.source), string(&e.target)));
+            ends.collect::<Vec<_>>()
+        });
+        for (source, target) in extracted.into_iter().chain(resolved).flatten() {
+            if let Some(target) = model.node(target) {
+                known.insert((source, get(target, "name")));
+                found.push((source, target));
             }
         }
-        for (path, file) in model.files {
-            for site in list(&file["unresolvedReferences"]) {
-                let kind = site["referenceKind"].as_str();
-                if !matches!(kind, Some("implements" | "extends")) {
-                    continue;
-                }
+        let open = parallel::map(&positions, |i| {
+            let (path, file) = model.files.at(*i);
+            let sites = list(&file["unresolvedReferences"]).filter(|s| above(&s["referenceKind"]));
+            let bases = sites.filter_map(|site| {
                 let source = get(site, "fromNodeId");
                 let name = get(site, "referenceName");
                 let name = name.split(['<', '[']).next().unwrap_or(name).trim();
                 let last = name.rsplit(['.', ':']).next().unwrap_or(name);
-                if !known.contains(&(source, last)) {
-                    let base = model
-                        .node(source)
-                        .and_then(|node| supertype(model, path, get(node, "language"), name, last));
-                    found.extend(base.map(|base| (source, base)));
+                if known.contains(&(source, last)) {
+                    return None;
                 }
-            }
-        }
+                let language = get(model.node(source)?, "language");
+                Some((source, supertype(model, path, language, name, last)?))
+            });
+            bases.collect::<Vec<_>>()
+        });
+        found.extend(open.into_iter().flatten());
         found
     })
 }
@@ -516,14 +528,22 @@ pub(super) fn platforms(model: &Model, out: &mut Vec<Value>) {
 
     // A method that a script calls is a bridge method.
     let mut bridged: Vec<&Value> = Vec::new();
-    for e in model.resolved.iter().filter(|e| e["kind"] == "calls") {
-        let Some(target) = model.node(get(e, "target")) else {
+    let calls_native = parallel::map(model.resolved, |edges| {
+        let native = |e: &&Link| {
+            let target = model.node(string(&e.target));
+            target.is_some_and(|n| is(n, &["method"]) && native(n))
+        };
+        let calls = edges.iter().filter(|e| e.kind == "calls");
+        calls.filter(native).collect::<Vec<_>>()
+    });
+    for e in calls_native.into_iter().flatten() {
+        let Some(target) = model.node(string(&e.target)) else {
             continue;
         };
         if is(target, &["method"])
             && native(target)
             && model
-                .node(get(e, "source"))
+                .node(string(&e.source))
                 .is_some_and(|s| family(get(s, "language")) == "js")
             && !bridged.iter().any(|b| id(b) == id(target))
         {

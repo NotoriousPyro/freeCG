@@ -4,10 +4,19 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-use freecg_contracts::{Direction, Error, Reader};
+use freecg_contracts::{Direction, Edge, Error, Reader};
 use freecg_overlay::checkout::{Checkout, Snapshot};
 use freecg_sqlite::SqliteReader;
 use std::{path::Path, sync::atomic::AtomicBool};
+
+/// A use of a type or function outside a call. The TypeScript reference does
+/// not record these, and they carry no refName.
+fn added(edge: &Edge) -> bool {
+    let metadata = edge.metadata.as_deref().unwrap_or("{}");
+    let metadata: serde_json::Value = serde_json::from_str(metadata).unwrap();
+    let has = |key| !metadata[key].is_null();
+    has("resolvedBy") && has("confidence") && !has("refName")
+}
 
 fn compare(s: &Snapshot, path: &Path) {
     let cancel = AtomicBool::new(false);
@@ -15,7 +24,7 @@ fn compare(s: &Snapshot, path: &Path) {
     let fresh = SqliteReader::open(path, reader.view().clone()).unwrap();
     let mut ids = fresh.ids(&cancel).unwrap();
     ids.sort();
-    assert_eq!(s.ids, ids);
+    assert_eq!(s.ids(&cancel).unwrap(), ids);
     ids.extend([
         "missing".to_owned(),
         "file:old.ts".to_owned(),
@@ -37,7 +46,8 @@ fn compare(s: &Snapshot, path: &Path) {
                 .iter()
                 .zip(fresh.edges(batch, d, &cancel).unwrap())
             {
-                assert_eq!(a, &b);
+                let known: Vec<_> = a.iter().filter(|e| !added(e)).collect();
+                assert_eq!(known, b.iter().collect::<Vec<_>>());
             }
         }
     }
@@ -99,9 +109,9 @@ fn main() {
             assert!(!snapshot.reused);
             assert_eq!(snapshot.parsed, if side == "left" { 1 } else { 2 });
         }
-        "restart" => assert!(snapshot.reused),
+        // A commit of the edits in view keeps the view.
+        "restart" | "branch" => assert!(snapshot.reused),
         "volatile" | "damage" => assert!(!snapshot.reused),
-        "branch" => assert!(!snapshot.reused),
         "pinned" => {
             let extra = repo.join("extra.ts");
             let mut file = std::fs::File::create_new(&extra).unwrap();
@@ -110,8 +120,14 @@ fn main() {
             let changed = workspace.sync(&cancel).unwrap();
             assert_eq!(changed.parsed, 1);
             assert_ne!(changed.reader().view(), snapshot.reader().view());
-            assert!(changed.ids.contains(&"file:extra.ts".to_owned()));
-            assert!(!snapshot.ids.contains(&"file:extra.ts".to_owned()));
+            assert!(changed
+                .ids(&cancel)
+                .unwrap()
+                .contains(&"file:extra.ts".to_owned()));
+            assert!(!snapshot
+                .ids(&cancel)
+                .unwrap()
+                .contains(&"file:extra.ts".to_owned()));
             std::fs::remove_file(extra).unwrap();
             let restored = workspace.sync(&cancel).unwrap();
             assert_eq!(restored.parsed, 0);

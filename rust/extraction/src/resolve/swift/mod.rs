@@ -16,7 +16,7 @@ mod facts;
 
 use super::csharp::nominal::{is_type, rows, text, Cand, Id, Index, Rules, Ty, Val, ANY};
 use super::{Files, Hit, Names};
-use serde_json::{json, Value};
+use crate::value::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
 
@@ -126,7 +126,7 @@ fn modules(files: &Files) -> BTreeMap<&str, (String, String)> {
         }
     }
     let swift = files.keys().filter(|p| p.ends_with(".swift"));
-    let of = |path: &String| {
+    let of = |path: &str| {
         let own = targets.iter().filter(|(folder, _)| {
             path.strip_prefix(folder.as_str())
                 .is_some_and(|rest| rest.starts_with('/'))
@@ -136,7 +136,7 @@ fn modules(files: &Files) -> BTreeMap<&str, (String, String)> {
             None => guess(path),
         }
     };
-    swift.map(|path| (path.as_str(), of(path))).collect()
+    swift.map(|path| (path, of(path))).collect()
 }
 
 /// Name with the types around it. An extension stands for what it extends.
