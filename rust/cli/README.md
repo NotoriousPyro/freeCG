@@ -97,7 +97,9 @@ Server results omit node `attributes` and edge `metadata`. Server searches accep
 
 `freecg dashboard` prints its address and runs until you press Ctrl+C. `--port` fixes the port. Otherwise the system picks a free one.
 
-The repository list holds every clone that this version of freecg has opened with the same cache. To add one, run `freecg index` in it. The branch list starts with the checkouts on disk, which include uncommitted changes. Branches and tags show committed files only. They use the `freecg.json` of that commit.
+The first page is an overview of every clone that freeCG has opened with the same cache: when its index last changed, at which branch and commit, how large it is, its main languages, and whether commits have been made since. To add a clone, run `freecg index` in it. A click opens a repository, and the logo leads back.
+
+The branch list starts with the checkouts on disk, which include uncommitted changes. Branches and tags show committed files only. They use the `freecg.json` of that commit.
 
 `--server PORT` also lists the repositories of a running [team server](../server/README.md), with the token from `FREECG_TOKEN`. The page stays on your machine and never sees that token. The dashboard asks the server and never contacts PostgreSQL. It downloads a graph once per generation, then only the changed files if the server still holds the previous one, and searches its own copy. It requests source file by file, and only if your token may read source and the file is at most 128 KB. A graph over 64 MB cannot be downloaded.
 

@@ -404,7 +404,7 @@ mod tests {
             let u = layer.usage();
             (u.state, u.fast, u.direct)
         };
-        let start = |ids| Layer::start(scan.clone(), path.clone(), move |_, _| ids, true);
+        let start = |ids| Layer::start(scan.clone(), Some(path.clone()), move |_, _| ids, true);
         assert_eq!(read(&start(Ok(ids()))), ("built", 2, 0));
         // A saved snapshot needs no ID list.
         assert_eq!(read(&start(Err(Error::Corrupt))), ("loaded", 2, 0));
@@ -418,7 +418,7 @@ mod tests {
         fs::remove_file(&path).unwrap();
         let layer = Layer::start(
             scan.clone(),
-            path.clone(),
+            Some(path.clone()),
             move |_, _| {
                 gate.recv().unwrap();
                 Ok(vec!["a".into(), "b".into()])

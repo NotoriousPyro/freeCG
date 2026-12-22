@@ -320,11 +320,16 @@ fn run() -> Result<Value, String> {
 }
 
 fn main() {
+    // `freecg COMMAND --help` too, so that it is never taken for a file or a name.
+    if env::args_os()
+        .skip(1)
+        .take(2)
+        .any(|a| a == "--help" || a == "-h")
+    {
+        println!("{USAGE}");
+        return;
+    }
     if let Some(arg) = env::args_os().nth(1) {
-        if arg == "--help" || arg == "-h" {
-            println!("{USAGE}");
-            return;
-        }
         if arg == "--version" {
             println!("freecg {}", env!("CARGO_PKG_VERSION"));
             return;

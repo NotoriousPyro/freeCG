@@ -130,8 +130,11 @@ Java methods and static calls. Each language has its own candidate index.
 Cross-language name collisions affect exact-match confidence. The fixture
 intentionally reuses helper and twice in both languages and renames twice
 to triple before reverting. The test checks target paths, metadata and
-both edge directions after process restart. Java inheritance and overload
-selection remain incomplete.
+both edge directions after process restart. Java, Kotlin and Scala
+references resolve from scopes, imports, packages and inferred types.
+JDK and standard library signatures supply types but are never a target.
+Anything ambiguous stays unresolved. `baseline/jvm-audit` checks them
+against javac, kotlinc and scalac.
 
 Rust edges follow imports, workspace crates, declared types, fields and
 generics. Standard library names and ambiguous matches stay unresolved, as do

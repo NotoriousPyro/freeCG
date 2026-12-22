@@ -175,26 +175,40 @@ pub fn publish_native(
         return Err(Error::WrongView);
     }
     let source = snapshot(path)?;
-    let valid: bool = source
-        .query_row(
-            "SELECT (SELECT max(version) FROM schema_versions)=1
+    let scope = |scope: &str| -> Result<bool> {
+        source
+            .query_row(
+                "SELECT (SELECT max(version) FROM schema_versions)=1
        AND EXISTS(SELECT 1 FROM project_metadata WHERE key='freecg_commit' AND value=?1)
        AND EXISTS(SELECT 1 FROM project_metadata WHERE key='freecg_scope' AND value=?2)",
-            [commit, NATIVE],
-            |r| r.get(0),
-        )
-        .map_err(storage)?;
-    if !valid {
+                [commit, scope],
+                |r| r.get(0),
+            )
+            .map_err(storage)
+    };
+    let scope = if scope(NATIVE)? {
+        NATIVE
+    } else if scope(RECOVERY)? {
+        RECOVERY
+    } else {
         return Err(Error::WrongView);
-    }
-    publish(client, source, view, expected, NATIVE, cancel, authorized)
+    };
+    publish(client, source, view, expected, scope, cancel, authorized)
 }
 
-use freecg_contracts::NATIVE_SCOPE as NATIVE;
-const PRIOR_NATIVE: &str = "native-ts-tsx-luau-v1";
+use freecg_contracts::{NATIVE_SCOPE as NATIVE, RECOVERY_SCOPE as RECOVERY};
 
+/// Whether this extractor made the graph, in any version. A new version has to
+/// be able to publish the next generation after an older one.
 fn native_scope(extractor: &str) -> bool {
-    matches!(extractor, NATIVE | PRIOR_NATIVE)
+    let version = |prefix| {
+        extractor
+            .strip_prefix(prefix)
+            .is_some_and(|v: &str| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
+    };
+    extractor == "native-ts-tsx-luau-v1"
+        || version("native-source-v")
+        || version("local-recovery-source-v")
 }
 
 fn publish(
@@ -361,5 +375,21 @@ fn publish(
         return Err(Error::WrongView);
     }
     tx.commit().map_err(pg_error)?;
+    analyze(client);
     Ok(update)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn older_versions_of_the_extractor_can_be_replaced() {
+        for scope in [NATIVE, RECOVERY, "native-source-v43"] {
+            assert!(native_scope(scope), "{scope}");
+        }
+        for scope in ["", "spannercg", "native-source-v", "native-source-vx"] {
+            assert!(!native_scope(scope), "{scope}");
+        }
+    }
 }

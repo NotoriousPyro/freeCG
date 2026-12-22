@@ -108,7 +108,7 @@ fn local_restart_and_linked_checkout() {
     let page_arg = page.to_str().unwrap();
     run(&linked, &cache, &["report", page_arg]);
     let html = fs::read_to_string(&page).unwrap();
-    assert!(html.contains("1 changed file included") && html.contains("typescript"));
+    assert!(html.contains("1 changed file included") && html.contains("TypeScript"));
     assert!(
         !html.contains("<script") && !html.contains("src="),
         "{html}"

@@ -913,8 +913,8 @@
     },
     "edges": {
      "reference": 43,
-     "native": 38,
-     "equal": 38
+     "native": 43,
+     "equal": 42
     }
    },
    "differences": {
@@ -924,11 +924,8 @@
    },
    "changed": [],
    "ordinaryDifferences": [
-    "-calls method list (src/main/java/com/shop/order/OrderController.java:16) -> method all (src/main/java/com/shop/order/OrderService.java:7) [17:34 instance-method 0.9]",
     "-calls method show (src/main/java/com/shop/item/ItemController.java:11) -> method show (src/main/java/com/shop/item/ItemController.java:11) [12:43 exact-match 0.7]",
-    "-calls method show (src/main/java/com/shop/order/OrderController.java:19) -> method find (src/main/java/com/shop/order/OrderService.java:8) [20:57 instance-method 0.9]",
-    "-references field service (src/main/java/com/shop/order/OrderController.java:9) -> class OrderService (src/main/java/com/shop/order/OrderService.java:5) [9:18 exact-match 0.9]",
-    "-references method OrderController (src/main/java/com/shop/order/OrderController.java:14) -> class OrderService (src/main/java/com/shop/order/OrderService.java:5) [14:27 exact-match 0.9]"
+    "+calls method show (src/main/java/com/shop/item/ItemController.java:11) -> method show (src/main/java/com/shop/item/ItemController.java:14) [12:43 exact-match 0.7]"
    ]
   },
   "edits": {
@@ -952,8 +949,8 @@
     },
     "edges": {
      "reference": 40,
-     "native": 36,
-     "equal": 36
+     "native": 40,
+     "equal": 40
     }
    },
    "differences": {
@@ -962,12 +959,7 @@
     "+references route PUT /api/orders/hidden (src/main/java/com/shop/order/OrderController.java:34) -> method hidden (src/main/java/com/shop/order/OrderController.java:34) [34:0 exact-match 0.9]": "the annotation is on a package-private method; the reference skips it and links the next public one"
    },
    "changed": [],
-   "ordinaryDifferences": [
-    "-calls method list (src/main/java/com/shop/order/OrderController.java:16) -> method all (src/main/java/com/shop/order/OrderService.java:7) [17:34 instance-method 0.9]",
-    "-calls method show (src/main/java/com/shop/order/OrderController.java:19) -> method find (src/main/java/com/shop/order/OrderService.java:8) [20:57 instance-method 0.9]",
-    "-references field service (src/main/java/com/shop/order/OrderController.java:9) -> class OrderService (src/main/java/com/shop/order/OrderService.java:5) [9:18 exact-match 0.9]",
-    "-references method OrderController (src/main/java/com/shop/order/OrderController.java:14) -> class OrderService (src/main/java/com/shop/order/OrderService.java:5) [14:27 exact-match 0.9]"
-   ]
+   "ordinaryDifferences": []
   },
   "rollback": {
    "equalsInitial": true

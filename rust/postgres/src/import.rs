@@ -38,6 +38,13 @@ fn pg_error(err: postgres::Error) -> Error {
     }
 }
 
+/// Readers of a new generation need statistics. This runs after the commit, so
+/// that other publishers never wait for a whole import. The publication stands
+/// either way, and autovacuum catches up if this fails.
+fn analyze(client: &mut Client) {
+    let _ = client.execute("SELECT freecg_analyze()", &[]);
+}
+
 fn copy_table(
     source: &Connection,
     tx: &mut Transaction<'_>,
@@ -133,7 +140,7 @@ pub fn publish_sqlite(
         .query_one("SELECT max(version) FROM schema_migrations", &[])
         .map_err(storage)?
         .get(0);
-    if !matches!(schema, Some(1 | 2)) {
+    if !matches!(schema, Some(1..=3)) {
         return Err(Error::Unsupported);
     }
     let repo = &view.repository;
@@ -156,9 +163,6 @@ pub fn publish_sqlite(
             &[],
             cancel,
         )?;
-        if name == "nodes" && count >= 1000 {
-            tx.batch_execute("ANALYZE nodes").map_err(storage)?
-        }
         counts.insert(name, count);
     }
     check(cancel)?;
@@ -168,6 +172,7 @@ pub fn publish_sqlite(
     )
     .map_err(pg_error)?;
     tx.commit().map_err(pg_error)?;
+    analyze(client);
     Ok(counts)
 }
 

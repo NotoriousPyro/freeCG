@@ -55,18 +55,19 @@ impl fmt::Display for Usage {
         }
         write!(
             f,
-            "; {} reads from it, {} from SQLite",
+            "; {} reads from it, {} from the store",
             self.fast, self.direct
         )
     }
 }
 
 impl<R: Reader + Send + Sync + 'static> Layer<R> {
-    /// Load the snapshot at `path`, or build and save it. Without `wait` this
+    /// Load the snapshot at `path`, or build and save it. Without a path it is
+    /// only kept in memory. Without `wait` this
     /// happens on another thread and reads use the store until it is done.
     pub fn start(
         base: Arc<R>,
-        path: PathBuf,
+        path: Option<PathBuf>,
         ids: impl FnOnce(&R, &AtomicBool) -> Result<Vec<Id>> + Send + 'static,
         wait: bool,
     ) -> Arc<Self> {
@@ -79,7 +80,8 @@ impl<R: Reader + Send + Sync + 'static> Layer<R> {
         let work = {
             let layer = layer.clone();
             move || {
-                let ready = prepare(&*layer.base, &path, ids).map_err(|e| format!("{e:?}"));
+                let ready =
+                    prepare(&*layer.base, path.as_deref(), ids).map_err(|e| format!("{e:?}"));
                 let _ = layer.snapshot.set(ready);
             }
         };
@@ -94,11 +96,11 @@ impl<R: Reader + Send + Sync + 'static> Layer<R> {
 
 fn prepare<R: Reader>(
     base: &R,
-    path: &Path,
+    path: Option<&Path>,
     ids: impl FnOnce(&R, &AtomicBool) -> Result<Vec<Id>>,
 ) -> Result<Ready> {
     let start = Instant::now();
-    if let Ok(csr) = Csr::load(path, base.view()) {
+    if let Some(Ok(csr)) = path.map(|path| Csr::load(path, base.view())) {
         return Ok(Ready {
             csr,
             loaded: true,
@@ -107,6 +109,17 @@ fn prepare<R: Reader>(
     }
     let cancel = AtomicBool::new(false);
     let csr = Csr::build(base, &ids(base, &cancel)?, &cancel)?;
+    if let Some(path) = path {
+        store(&csr, path);
+    }
+    Ok(Ready {
+        csr,
+        loaded: false,
+        took: start.elapsed(),
+    })
+}
+
+fn store(csr: &Csr, path: &Path) {
     // The snapshot in memory is complete, so failing to save it only costs a
     // rebuild next time.
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -122,14 +135,15 @@ fn prepare<R: Reader>(
     {
         let _ = fs::remove_file(&staged);
     }
-    Ok(Ready {
-        csr,
-        loaded: false,
-        took: start.elapsed(),
-    })
 }
 
 impl<R> Layer<R> {
+    /// The store, for a read that the caller sends there itself.
+    pub fn store(&self) -> &R {
+        self.direct.fetch_add(1, Ordering::Relaxed);
+        &self.base
+    }
+
     pub fn usage(&self) -> Usage {
         let (state, reason, took) = match self.snapshot.get() {
             None => ("building", None, None),

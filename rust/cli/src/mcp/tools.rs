@@ -86,7 +86,7 @@ pub fn list() -> Vec<Value> {
                 "idempotentHint": true, "openWorldHint": false},
         })
     };
-    vec![
+    let mut tools = vec![
         tool(
             "explore",
             "PRIMARY TOOL: call it FIRST for almost any question and before an edit. How does X work, where or what is X, a bug, an unfamiliar area, or the symbols you are about to change. One call returns the current source of the relevant symbols grouped by file, with line numbers, the call path among them and what depends on them. Treat that source as already read. Usually no other call is needed.",
@@ -170,7 +170,10 @@ pub fn list() -> Vec<Value> {
             }),
             &[],
         ),
-    ]
+    ];
+    // Claude Code otherwise hides the tools behind a lookup, which costs a turn.
+    tools[0]["_meta"] = json!({"anthropic/alwaysLoad": true});
+    tools
 }
 
 pub fn run(work: &Workspace, name: &str, args: &Value, cancel: &AtomicBool) -> Outcome<String> {

@@ -183,7 +183,8 @@ impl Dashboard {
     }
 
     fn repositories(&self) -> Reply {
-        let mut rows: Vec<_> = (cache::repositories(&self.cache).iter())
+        let known = cache::repositories(&self.cache);
+        let mut rows: Vec<_> = (known.iter())
             .map(|git| {
                 // `.git` lies in the main checkout. A bare clone has its own name.
                 let main = match git.common_dir.file_name() {
@@ -192,26 +193,38 @@ impl Dashboard {
                 };
                 let path = main.unwrap_or(&git.common_dir);
                 let name = path.file_name().unwrap_or(path.as_os_str());
-                (
-                    name.to_string_lossy().into_owned(),
-                    path.to_owned(),
-                    id(git),
-                )
+                (name.to_string_lossy().into_owned(), path.to_owned(), git)
             })
             .collect();
         rows.sort_by(|a, b| (a.0.to_lowercase(), &a.1).cmp(&(b.0.to_lowercase(), &b.1)));
-        let rows: Vec<_> = rows
-            .into_iter()
-            .map(|(name, path, id)| json!({"id": id, "name": name, "path": path}))
-            .collect();
-        let mut rows = rows;
+        let describe = |(name, path, git): &(String, PathBuf, &GitIdentity)| {
+            let worktrees = refs::worktrees(git).unwrap_or_default();
+            let here = (worktrees.iter()).find(|w| {
+                discover(&w.path, &Value::Null).is_ok_and(|g| g.checkout_root == git.checkout_root)
+            });
+            json!({"id": id(git), "name": name, "path": path, "head": git.head,
+                "branch": here.and_then(|w| w.branch.as_ref()), "checkouts": worktrees.len(),
+                "index": cache::summary(&self.cache, git)})
+        };
+        // Each one asks Git a few questions, which is slow on Windows.
+        let mut rows: Vec<_> = thread::scope(|scope| {
+            let running: Vec<_> = (rows.iter())
+                .map(|row| scope.spawn(|| describe(row)))
+                .collect();
+            running.into_iter().filter_map(|t| t.join().ok()).collect()
+        });
         let mut warning = None;
         match self.server.map(team::list) {
             Some(Ok(published)) => {
-                let names: BTreeSet<_> = published.iter().map(|p| team::split(&p.name).0).collect();
-                rows.extend(names.into_iter().map(|name| {
+                let mut names: BTreeMap<_, Vec<_>> = BTreeMap::new();
+                for p in &published {
+                    names.entry(team::split(&p.name).0).or_default().push(p);
+                }
+                rows.extend(names.into_iter().map(|(name, versions)| {
+                    let time = versions.iter().filter_map(|p| p.time).max();
                     json!({"id": format!("server:{name}"), "name": format!("{name} (team server)"),
-                        "path": "Published on the team server"})
+                        "path": "Published on the team server",
+                        "versions": versions.len(), "published": time.map(|t| t / 1000)})
                 }));
             }
             Some(Err(message)) => warning = Some(message),

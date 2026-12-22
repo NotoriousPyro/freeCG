@@ -251,10 +251,12 @@ fn main() {
         .unwrap()
         .is_empty());
     let allowed = ["native2", "absent", "native", "native"].map(String::from);
-    assert_eq!(
-        freecg_postgres::discover(&mut client, &allowed).unwrap(),
-        [view("native", 2), view("native2", 1)]
-    );
+    let (visible, times): (Vec<_>, Vec<_>) = freecg_postgres::discover(&mut client, &allowed)
+        .unwrap()
+        .into_iter()
+        .unzip();
+    assert_eq!(visible, [view("native", 2), view("native2", 1)]);
+    assert!(times.iter().all(|time| *time > 1_700_000_000_000));
     for (label, sql) in [
         ("nodes", queries::NODES),
         ("incoming", queries::INCOMING),

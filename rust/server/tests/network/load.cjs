@@ -75,8 +75,12 @@ module.exports = async ({port, token, otherToken, revoke, report}) => {
 
         const sessions = await Promise.all([token, otherToken, token, otherToken].map(connect));
         const reader = sessions[0];
-        assert.deepEqual(await reader.read(list), [native]);
-        assert.deepEqual(await sessions[1].read(list), [native2]);
+        const listed = async session => (await session.read(list)).map(({published, ...view}) => {
+            assert.ok(published > 0);
+            return view;
+        });
+        assert.deepEqual(await listed(reader), [native]);
+        assert.deepEqual(await listed(sessions[1]), [native2]);
         const hits = await reader.read(search);
         assert.equal(hits.length, 3);
         const ids = hits.map(hit => hit.id);
@@ -107,7 +111,7 @@ module.exports = async ({port, token, otherToken, revoke, report}) => {
                 const before = performance.now();
                 const result = await session.read(request);
                 times.push(performance.now() - before);
-                assert.deepEqual(result, expected);
+                assert.deepEqual(index % 2 ? result.map(({published, ...view}) => view) : result, expected);
             }
         }));
         const elapsed = performance.now() - start;

@@ -140,7 +140,9 @@ fn browses_branches_tags_and_edits() {
     assert_eq!(app.raw("POST / HTTP/1.1\r\nHost: x\r\n\r\n").0, 405);
 
     let known = app.get(data);
-    assert_eq!(known["repositories"][0]["name"], "shop");
+    let shop = &known["repositories"][0];
+    assert_eq!(shop["name"], "shop");
+    assert!(shop["index"].is_null() && shop["branch"] == "main");
     let id = known["start"].as_str().unwrap();
     let refs = app.get(&format!("/api/refs?repo={id}"))["refs"].clone();
     let find = |key: &str| {
@@ -166,6 +168,12 @@ fn browses_branches_tags_and_edits() {
     app.open(&tag);
     let first = app.open(&disk);
     assert_eq!(first["changed"], 0);
+    let index = |app: &Running| app.get(data)["repositories"][0].clone();
+    let noted = index(&app);
+    assert_eq!(noted["index"]["commit"], noted["head"]);
+    assert_eq!(noted["index"]["files"], 1);
+    assert_eq!(noted["index"]["languages"]["typescript"], 1);
+    assert!(noted["index"]["symbols"].as_u64().unwrap() >= 2);
     assert_eq!(search(&topic, "topicPrice")[0]["name"], "topicPrice");
     assert_eq!(search(&tag, "oldPrice")[0]["name"], "oldPrice");
     let hit = &search(&topic, "topicPrice")[0];
@@ -202,6 +210,23 @@ fn browses_branches_tags_and_edits() {
     assert!(search(&tag, "draftPrice")
         .iter()
         .all(|s| s["name"] != "draftPrice"));
+
+    // The overview tells that the index is behind until something uses it.
+    git(&repo, &["commit", "-qam", "three"]);
+    let behind = index(&app);
+    assert_ne!(behind["index"]["commit"], behind["head"]);
+    app.open(&disk);
+    for _ in 0..100 {
+        let now = index(&app);
+        if now["index"]["commit"] == now["head"] {
+            break;
+        }
+        thread::sleep(Duration::from_millis(100));
+        app.open(&disk);
+    }
+    let now = index(&app);
+    assert_eq!(now["index"]["commit"], now["head"]);
+    assert_eq!(now["index"]["changed"], 0);
 
     drop(app);
     fs::remove_dir_all(root).unwrap();
