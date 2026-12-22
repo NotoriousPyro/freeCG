@@ -98,7 +98,7 @@ pub(crate) fn insert(db: &Connection, n: &Node) -> rusqlite::Result<usize> {
             is_async,is_static,is_abstract,decorators,type_parameters,return_type,updated_at)
             VALUES (?1,?2,?3,?4,?5,?6,
             ?7->>'qualified_name',?7->>'language',?7->>'end_line',?7->>'end_column',
-            ?7->>'docstring',?7->>'signature',?7->>'visibility',?7->>'is_exported',
+            ?7->>'docstring',?7->>'signature',?7->>'visibility',coalesce(?7->>'is_exported',0),
             ?7->>'is_async',?7->>'is_static',?7->>'is_abstract',?7->>'decorators',
             ?7->>'type_parameters',?7->>'return_type',0)",
     )?

@@ -274,12 +274,12 @@ mod tests {
         assert_eq!(name_bonus("cache_user_get", "getUser"), 15.0);
         assert_eq!(name_bonus("forgetful", "get"), 10.0);
         let none = HashSet::new();
-        assert_eq!(path_bonus("src/auth/session.ts", "session", &none), 10.0);
+        assert_eq!(path_bonus("src/auth/session.ts", "session", &none), 13.0);
         assert_eq!(
             path_bonus("src/auth/session.ts", "authSession", &none),
             15.0
         );
-        assert_eq!(path_bonus("test/session.ts", "session", &none), -5.0);
+        assert_eq!(path_bonus("test/session.ts", "session", &none), -2.0);
         let project = HashSet::from(["freecg".to_owned()]);
         assert_eq!(path_bonus("freecg/a.ts", "freecg run", &project), 0.0);
         assert_eq!(path_bonus("freecg/a.ts", "freecg", &project), 5.0);

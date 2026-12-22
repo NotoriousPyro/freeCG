@@ -429,7 +429,8 @@ pub fn scan_against(
         let Some(name) = classify_entry(raw)? else {
             continue;
         };
-        if scope.excludes(&name) {
+        // Git lists a path with merge conflicts once per stage.
+        if scope.excludes(&name) || inventory.contains_key(&name) {
             continue;
         }
         let Some(full) = locate(root, &name)? else {
@@ -442,9 +443,7 @@ pub fn scan_against(
         let modified = meta.modified().map_err(|e| io("source", e))?;
         if let Some((size, time, digest)) = seen.0.get(&name) {
             if (*size, *time) == (meta.len(), modified) {
-                if inventory.insert(name, digest.clone()).is_some() {
-                    return Err(Error::Corrupt);
-                }
+                inventory.insert(name, digest.clone());
                 continue;
             }
         }
@@ -462,9 +461,7 @@ pub fn scan_against(
         } else {
             seen.0.remove(&name);
         }
-        if inventory.insert(name, digest).is_some() {
-            return Err(Error::Corrupt);
-        }
+        inventory.insert(name, digest);
     }
     Ok(inventory)
 }
