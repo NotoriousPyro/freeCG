@@ -11,7 +11,7 @@ freeCG indexes a Git checkout into a graph of functions, types, files and the li
 
 It is one native program. It needs Git, and nothing else: no Node, no database server, no cloud account. Your code stays on your machine.
 
-<img src="assets/overview.png" alt="The overview with six repositories. Each card shows files, symbols, links, languages, branch, commit and when it was updated. Five are up to date and one has new commits">
+<img src="assets/overview.png" alt="The overview with six repositories. Each card shows files, symbols, links, languages, branch, commit, when it was updated, and how many calls lead outside or are unknown. Five are up to date and one has new commits">
 
 <p align="center"><sub>The overview in <code>freecg dashboard</code></sub></p>
 

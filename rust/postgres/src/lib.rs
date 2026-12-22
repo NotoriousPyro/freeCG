@@ -20,6 +20,8 @@ pub struct PgReader {
     pool: Pool<PostgresConnectionManager<NoTls>>,
     view: View,
     generation: i64,
+    /// Since migration 5 a row can belong to several generations.
+    ranges: bool,
 }
 
 /// Keeps the cause as well: a PostgreSQL error displays only "db error".
@@ -47,7 +49,6 @@ fn position(value: i64) -> Result<u32> {
 }
 
 mod queries;
-use queries::{INCOMING, NODES, OUTGOING};
 
 /// Resolve only repositories authorized by the caller in one statement.
 /// Unknown names and repositories without visible data are omitted. Each comes
@@ -116,9 +117,11 @@ impl PgStore {
         let version = db
             .query_one("SELECT max(version) FROM schema_migrations", &[])
             .map_err(storage)?;
-        if !matches!(field::<Option<i32>>(&version, 0)?, Some(1..=4)) {
-            return Err(Error::Unsupported);
-        }
+        let ranges = match field::<Option<i32>>(&version, 0)? {
+            Some(1..=4) => false,
+            Some(5) => true,
+            _ => return Err(Error::Unsupported),
+        };
         let visible = db
             .query_opt(
                 "SELECT 1 FROM generations
@@ -134,11 +137,16 @@ impl PgStore {
             pool,
             view,
             generation,
+            ranges,
         })
     }
 }
 
 impl PgReader {
+    fn pinned(&self, alias: &str) -> String {
+        queries::pinned(alias, self.ranges)
+    }
+
     fn batch<T: Default>(
         &self,
         ids: &[Id],
@@ -178,7 +186,15 @@ impl PgReader {
         let mut db = self.pool.get().map_err(storage)?;
         let args: [&(dyn ToSql + Sync); 2] = [&self.view.repository, &self.generation];
         let mut files = Vec::new();
-        let mut rows=db.query_raw("SELECT path,content_hash,language,size,scip_doc_hash FROM files WHERE repository=$1 AND generation=$2",args).map_err(storage)?;
+        let mut rows = db
+            .query_raw(
+                &format!(
+                    "SELECT path,content_hash,language,size,scip_doc_hash FROM files f WHERE {}",
+                    self.pinned("f")
+                ),
+                args,
+            )
+            .map_err(storage)?;
         while let Some(r) = rows.next().map_err(storage)? {
             if files.len() >= 100_000 {
                 return Err(Error::Unsupported);
@@ -199,7 +215,7 @@ impl PgReader {
     /// Look up a content address only within this pinned graph.
     pub fn source_hash(&self, path: &str) -> Result<Option<String>> {
         let mut db = self.pool.get().map_err(storage)?;
-        db.query_opt("SELECT content_hash FROM files WHERE repository=$1 AND generation=$2 AND path=$3 AND size BETWEEN 0 AND 131072",
+        db.query_opt(&format!("SELECT content_hash FROM files f WHERE {} AND path=$3 AND size BETWEEN 0 AND 131072",self.pinned("f")),
             &[&self.view.repository,&self.generation,&path]).map_err(storage)?
             .map(|r|field(&r,0)).transpose()
     }
@@ -212,8 +228,10 @@ impl PgReader {
         let params: [&(dyn ToSql + Sync); 2] = [&self.view.repository, &self.generation];
         let mut rows = db
             .query_raw(
-                r#"SELECT id FROM nodes WHERE repository = $1 AND generation = $2
-                   ORDER BY id COLLATE "C""#,
+                &format!(
+                    r#"SELECT id FROM nodes n WHERE {} ORDER BY id COLLATE "C""#,
+                    self.pinned("n")
+                ),
                 params,
             )
             .map_err(storage)?;
@@ -233,7 +251,7 @@ impl Reader for PgReader {
     }
 
     fn nodes(&self, ids: &[Id], cancel: &AtomicBool) -> Result<Vec<Option<Node>>> {
-        self.batch(ids, NODES, cancel, |row, slot| {
+        self.batch(ids, &queries::nodes(self.ranges), cancel, |row, slot| {
             *slot = Some(Node {
                 id: field(row, 1)?,
                 kind: field(row, 2)?,
@@ -267,19 +285,16 @@ impl PgReader {
         cancel: &AtomicBool,
         limit: usize,
     ) -> Result<Vec<Vec<Edge>>> {
-        let sql = match direction {
-            Direction::Incoming => INCOMING,
-            Direction::Outgoing => OUTGOING,
+        let end = match direction {
+            Direction::Incoming => "target",
+            Direction::Outgoing => "source",
         };
-        let limited;
-        let sql = if limit < i64::MAX as usize {
-            limited = format!("{sql} LIMIT {}", limit + 1);
-            limited.as_str()
-        } else {
-            sql
-        };
+        let mut sql = queries::edges(end, self.ranges);
+        if limit < i64::MAX as usize {
+            sql.push_str(&format!(" LIMIT {}", limit + 1));
+        }
         let mut remaining = limit;
-        let mut slots = self.batch(ids, sql, cancel, |row, slot: &mut Vec<Edge>| {
+        let mut slots = self.batch(ids, &sql, cancel, |row, slot: &mut Vec<Edge>| {
             remaining = remaining.checked_sub(1).ok_or(Error::Unsupported)?;
             slot.push(Edge {
                 source: field(row, 1)?,
@@ -320,15 +335,16 @@ impl Search for PgReader {
             return Ok(vec![]);
         }
         let mut db = self.pool.get().map_err(storage)?;
-        let mut rows=db.query(r#"SELECT n.id,n.name,n.kind,n.file_path, ts_rank(n.search_vector,q.term)::float8 AS score
+        let pinned = self.pinned("n");
+        let mut rows=db.query(&format!(r#"SELECT n.id,n.name,n.kind,n.file_path, ts_rank(n.search_vector,q.term)::float8 AS score
             FROM nodes n CROSS JOIN to_tsquery('simple',$3) AS q(term)
-            WHERE n.repository=$1 AND n.generation=$2 AND n.search_vector @@ q.term
-            ORDER BY lower(n.name)=lower($5) DESC,score DESC,n.id COLLATE "C" LIMIT $4"#,
+            WHERE {pinned} AND n.search_vector @@ q.term
+            ORDER BY lower(n.name)=lower($5) DESC,score DESC,n.id COLLATE "C" LIMIT $4"#),
             &[&self.view.repository,&self.generation,&tsquery,&count,&query]).map_err(storage)?;
         if rows.is_empty() && query.chars().count() >= 2 {
-            rows=db.query(r#"SELECT id,name,kind,file_path,(CASE WHEN strpos(lower(name),lower($3))>0 THEN 0.8 ELSE 0.7 END)::float8 AS score
-                FROM nodes WHERE repository=$1 AND generation=$2 AND (strpos(lower(name),lower($3))>0 OR strpos(lower(qualified_name),lower($3))>0)
-                ORDER BY score DESC,length(name),id COLLATE "C" LIMIT $4"#,
+            rows=db.query(&format!(r#"SELECT id,name,kind,file_path,(CASE WHEN strpos(lower(name),lower($3))>0 THEN 0.8 ELSE 0.7 END)::float8 AS score
+                FROM nodes n WHERE {pinned} AND (strpos(lower(name),lower($3))>0 OR strpos(lower(qualified_name),lower($3))>0)
+                ORDER BY score DESC,length(name),id COLLATE "C" LIMIT $4"#),
                 &[&self.view.repository,&self.generation,&query,&count]).map_err(storage)?;
         }
         if rows.is_empty() && (3..=128).contains(&query.encode_utf16().count()) {
@@ -336,7 +352,7 @@ impl Search for PgReader {
             let params: [&(dyn ToSql + Sync); 2] = [&self.view.repository, &self.generation];
             let mut stream = db
                 .query_raw(
-                    "SELECT DISTINCT name FROM nodes WHERE repository=$1 AND generation=$2",
+                    &format!("SELECT DISTINCT name FROM nodes n WHERE {pinned}"),
                     params,
                 )
                 .map_err(storage)?;
@@ -350,12 +366,24 @@ impl Search for PgReader {
             names.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
             names.truncate(limit.saturating_mul(2).max(50));
             let (names, scores): (Vec<_>, Vec<_>) = names.into_iter().unzip();
-            rows=db.query(r#"SELECT n.id,c.name,n.kind,n.file_path,c.score
+            rows = db
+                .query(
+                    &format!(
+                        r#"SELECT n.id,c.name,n.kind,n.file_path,c.score
                 FROM unnest($3::text[],$4::float8[]) WITH ORDINALITY c(name,score,ord)
-                CROSS JOIN LATERAL (SELECT id,kind,file_path FROM nodes
-                WHERE repository=$1 AND generation=$2 AND name=c.name ORDER BY id COLLATE "C" LIMIT 5) n
-                ORDER BY c.ord,n.id COLLATE "C" LIMIT $5"#,
-                &[&self.view.repository,&self.generation,&names,&scores,&count]).map_err(storage)?;
+                CROSS JOIN LATERAL (SELECT id,kind,file_path FROM nodes n
+                WHERE {pinned} AND name=c.name ORDER BY id COLLATE "C" LIMIT 5) n
+                ORDER BY c.ord,n.id COLLATE "C" LIMIT $5"#
+                    ),
+                    &[
+                        &self.view.repository,
+                        &self.generation,
+                        &names,
+                        &scores,
+                        &count,
+                    ],
+                )
+                .map_err(storage)?;
         }
         let candidates = rows
             .iter()

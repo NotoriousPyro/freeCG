@@ -28,6 +28,7 @@ use http::{Reply, Request};
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
+    io::{self, Write},
     net::{Ipv4Addr, TcpListener},
     path::{Path, PathBuf},
     sync::{
@@ -87,8 +88,12 @@ pub fn serve(
         .map_err(|e| format!("listen: {e}"))?
         .port();
     // The browser never sends the part after #.
-    println!("freeCG dashboard: http://127.0.0.1:{port}/#{token}");
-    println!("Keep this address private. Press Ctrl+C to stop.");
+    // One write, and no panic: a launcher may stop reading after the address.
+    let _ = write!(
+        io::stdout(),
+        "freeCG dashboard: http://127.0.0.1:{port}/#{token}\n\
+         Keep this address private. Press Ctrl+C to stop.\n"
+    );
     let dashboard = Arc::new(Dashboard {
         views: Arc::new(Views::new(cache.clone())),
         cache,

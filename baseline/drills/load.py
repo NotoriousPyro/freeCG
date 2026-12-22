@@ -137,11 +137,9 @@ def drill():
         for clients in (1, 4, 8):
             row = run(server.port, token, generation, clients, a.seconds, ids)
             report.note("queries", **row)
-            # With every connection in use, one that is opened again after 256
-            # requests can arrive before the server has freed the old one.
-            refused = sum(n for e, n in row["errors"].items() if e == "closed" or "reset" in e)
-            assert sum(row["errors"].values()) == refused <= (row["answers"] / 100 if clients == 8 else 0), row
+            assert not row["errors"], row
         over = run(server.port, token, generation, 12, 3, ids)
+        # The others wait for a connection to end, at most three seconds.
         report.note("more clients than the 8 connections of the server", **over)
 
         git = ["git", "-c", "user.name=drill", "-c", "user.email=drill@example.invalid"]

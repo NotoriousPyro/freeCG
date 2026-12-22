@@ -186,8 +186,8 @@ module.exports = async (work,config,client) => {
     publish(initial,true);
     await compare(2);
     if(scip){
-        const {rows}=await client.query("SELECT generation,occ_count FROM scip_ext_refs WHERE repository='project'");
-        assert.deepEqual(rows,[{generation:"2",occ_count:"2"}]);
+        const {rows}=await client.query("SELECT since,occ_count FROM scip_ext_refs WHERE repository='project'");
+        assert.deepEqual(rows,[{since:"2",occ_count:"2"}]);
         console.log("PASS compiler SCIP artifact authorization, external references and fresh TS parity");
     }
     // Identical committed bytes at different paths share a single body.
@@ -227,5 +227,23 @@ module.exports = async (work,config,client) => {
     fs.writeFileSync(sources,JSON.stringify({imperfect:{checkout:imperfect,cache,scratch,publisher_sha256,commit,expected:1,generation:2}}));
     assert.equal(publish({repository:"imperfect",token,commit,expected:1,generation:2}).replay,false);
     fs.writeFileSync(sources,approved);
+    // The publisher's own login cannot change what is published.
+    const {Client}=require("../../node_modules/.pgtest/node_modules/pg");
+    const writer=new Client({...config,user:"freecg_writer",password});
+    await writer.connect();
+    try{
+        const open="9223372036854775807",mine="WHERE repository='project'";
+        for(const [sql,code] of [["DELETE FROM nodes "+mine,"42501"],["UPDATE nodes SET name='x' "+mine,"42501"],
+            ["UPDATE edges SET since=1 "+mine,"42501"],["UPDATE publication_receipts SET receipt='' "+mine,"42501"],
+            ["SELECT freecg_drop_rows('project',1)","42501"],["SELECT freecg_prune('project',1)","42501"],
+            ["UPDATE nodes SET until=3 "+mine+" AND until="+open,"23514"],
+            ["UPDATE nodes SET until="+open+" "+mine+" AND until=2","23514"],
+            ["INSERT INTO name_segment_vocab(repository,since,segment,name) VALUES('project',2,'s','n')","23514"]]){
+            for(const admin of ["off","on"]){
+                await writer.query("SET freecg.allow_admin='"+admin+"'");
+                await assert.rejects(writer.query(sql),{code},sql+" "+admin);
+            }
+        }
+    }finally{await writer.end();}
     console.log("PASS approved Git ingestion, incremental replay, dirty file isolation and fresh TS parity");
 };

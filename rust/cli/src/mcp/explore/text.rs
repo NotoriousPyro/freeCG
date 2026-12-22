@@ -57,6 +57,20 @@ pub fn normalize(query: &str) -> String {
     })
 }
 
+/// Whether a word only opens a question, although it is spelled like a type:
+/// `Where` in "Where is it", but not in `Where` or `Enumerable.Where`.
+pub fn opens_question(query: &str, word: &str) -> bool {
+    const WORDS: &str = "Where How What When Which Who Why Does Do Did Is Are Can Should Show Find
+Explain Give Tell The";
+    query.split(space).filter(|w| !w.is_empty()).count() > 2
+        && WORDS.split_whitespace().any(|w| w == word)
+}
+
+/// Whether a query is nothing but one name.
+pub fn single(query: &str) -> bool {
+    !query.trim().contains(separator) && tokens(query).len() == 1
+}
+
 /// The first 16 distinct words that could name a symbol. A file extension is
 /// dropped, a qualifier is kept.
 pub fn tokens(query: &str) -> Vec<String> {
@@ -69,7 +83,8 @@ pub fn tokens(query: &str) -> Vec<String> {
     query
         .split(separator)
         .map(|t| extension.replace(t, "").into_owned())
-        .filter(|t| t.len() >= 3 && symbol.is_match(t) && seen.insert(t.clone()))
+        .filter(|t| t.len() >= 3 && symbol.is_match(t) && !opens_question(query, t))
+        .filter(|t| seen.insert(t.clone()))
         .take(16)
         .collect()
 }
@@ -136,6 +151,15 @@ mod tests {
         );
         let many: Vec<String> = (0..40).map(|i| format!("name{i}")).collect();
         assert_eq!(tokens(&many.join(" ")).len(), 16);
+    }
+
+    #[test]
+    fn a_question_word_is_no_name() {
+        assert_eq!(tokens("Where are tables made"), ["are", "tables", "made"]);
+        assert_eq!(tokens("Where"), ["Where"]);
+        assert_eq!(tokens("Where Select"), ["Where", "Select"]);
+        assert!(single(" callers ") && single("Store::get"));
+        assert!(!single("callers callees") && !single(""));
     }
 
     #[test]

@@ -5,6 +5,7 @@
 // https://opensource.org/licenses/MIT.
 
 // Local Windows integration test. Only starts a new password-protected loopback cluster.
+const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
@@ -37,19 +38,31 @@ async function main() {
         await client.connect();
         console.log((await client.query('select version()')).rows);
         await client.query(sql('001_initial_schema.sql'));
-        for (const f of fs.readdirSync(path.join(schema,'tests')).filter(f=>f.startsWith('test_'))) {
-            const body=sql('tests/'+f).replace('\\ir harness.sql',()=>sql('tests/harness.sql'));
-            await client.query(body);
-            console.log('PASS',f);
-        }
+        // Tests 01 to 03 are for the first schema and 05 is for the last one.
+        const tests=async last=>{
+            for (const f of fs.readdirSync(path.join(schema,'tests')).filter(f=>f.startsWith('test_') && f.startsWith('test_05')===last)) {
+                const body=sql('tests/'+f).replace('\\ir harness.sql',()=>sql('tests/harness.sql'));
+                await client.query(body);
+                console.log('PASS',f);
+            }
+        };
+        await tests(false);
         await client.query(sql("002_publication_receipts.sql"));
         await client.query(sql("003_generation_indexes.sql"));
         await client.query(sql("004_delete_generations.sql"));
-        if(process.argv.includes("--ingest")) await require("../server/ingest.cjs")(work,config,client);
         const other=new Client(config);
         await other.connect();
-        try { await require("./parity.cjs")(client,other); }
-        finally { await other.end(); }
+        try {
+            // Full copies of the old schema, then the same graphs after the migration.
+            const again=await require("./parity.cjs")(client,other);
+            await client.query(sql("005_changed_rows.sql"));
+            await assert.rejects(client.query(sql("005_changed_rows.sql")),{code:"23505"});
+            await client.query("ROLLBACK");
+            await again();
+            console.log("PASS migration of full copies");
+        } finally { await other.end(); }
+        await tests(true);
+        if(process.argv.includes("--ingest")) await require("../server/ingest.cjs")(work,config,client);
         const rust = args => execFileSync(path.resolve("rust/target/release/examples/check.exe"),args,{
             windowsHide:true,stdio:"inherit",
             env:{...process.env,TEST_WORK:work,TEST_PORT:String(config.port),TEST_PW:config.password}
@@ -62,12 +75,13 @@ async function main() {
             await limited.connect();
             try {
                 for (const sql of ["UPDATE publications SET published_at=0 WHERE FALSE","SELECT * FROM publication_receipts LIMIT 0"]) {
-                    await require("node:assert/strict").rejects(limited.query(sql),{code:"42501"});
+                    await assert.rejects(limited.query(sql),{code:"42501"});
                 }
             } finally {await limited.end();}
         }
         await client.end();
         if(process.argv.includes("--rust")) rust(["--import"]);
+        if(process.argv.includes("--rust")) rust(["--generations"]);
         if (process.argv.includes("--restart")) {
             run("pg_ctl","-D",data,"-m","immediate","-w","stop");
             running=false;

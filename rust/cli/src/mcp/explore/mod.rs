@@ -128,7 +128,7 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
     let budget = &Budget::new(indexed);
     let asked = args["maxFiles"].as_f64().filter(|n| *n != 0.0);
     let asked = asked.map(|n| n.clamp(1.0, 20.0).ceil() as usize);
-    if text::lists_symbols(&query) {
+    if text::lists_symbols(&query) || text::single(&query) {
         let flow = flow::build(g, &query, None)?;
         g.phase("flow");
         if let Some(text) = named::answer(g, &query, &flow, budget, asked)? {
