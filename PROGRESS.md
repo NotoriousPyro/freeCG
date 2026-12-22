@@ -82,6 +82,8 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 - [128 projects in 15 languages](baseline/accuracy/README.md), judged by compilers. freeCG has the most correct links in every language, 99.6% to 100%.
 - CodeGraph finds more links in TypeScript, Rust, Go, Dart, Java and C#. SpannerCG finds slightly more in TypeScript. The missing links are mostly uses of types, and in Rust also calls.
+- **Condition for 1.0, set by the owner on 2026-12-22:** freeCG must beat both tools on correct and on found in every one of these languages.
+- Why freeCG missed 359,202 of 1,025,560 links: 76% were never recorded as a use, mostly of a type. 13% lead to a symbol that is not in the index. Only 11% were seen and left open for lack of certainty. 47% repeat a connection that freeCG already has from the same file to the same target.
 - This rule counts every use that a compiler reports. The older audits counted the uses that freeCG's extractor reported, so their "found" figures are higher and cannot be compared with these.
 
 ### Bugs reported against SpannerCG
