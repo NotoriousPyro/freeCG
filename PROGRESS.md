@@ -18,9 +18,9 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 |07 PostgreSQL|Graph gate verified|Rust bulk import, pooled reads, scoped discovery, rollback, restart and indexed lookups passed on 17.12. Ordered search differs in 5 of 14 cases. See rust/postgres/README.md|
 |08 Team API|Local fixture gate verified|Authenticated loopback queries, bounded edges, opt-in source, approved Git commits, retry, rollback, revocation and four sessions passed. See rust/server/README.md and baseline/network.json. No public deployment or sustained capacity claim|
 |09 Sync|Local fixture gate verified|Full 126,121 application bytes, one-file delta 63,198, unchanged 482. Drop, corruption, revocation, offline restart, rollback, private overlay rebase and clean TypeScript graph parity passed. See rust/sync/README.md and baseline/sync.json. Whole graph in memory, manual retention, native overlay limits|
-|10 Extraction|Active|TypeScript, Rust, frameworks and run-time dispatch are done. Other languages still miss links. [Results and next steps](#goal-10-extraction)|
-|11 Native CLI and MCP|Active|Native CLI, MCP server, migration and release archives work locally. The explore tool is ported. [Details](#goal-11-native-cli-and-mcp)|
-|12 Release readiness|Pending|09 through 11, then paired CSR on/off across local and server workloads (baseline/DECISIONS.md) and full release checks|
+|10 Extraction|Gate met except VB.NET|All 25 comparisons with the reference pass, and each accepted difference has a reason. In 128 projects and 15 languages at least 99.5% of links are correct and over 90% are found, more than in SpannerCG and CodeGraph ([accuracy](baseline/accuracy/README.md)). VB.NET links have not been compared with a compiler. [Details](#goal-10-extraction)|
+|11 Native CLI and MCP|Verified on Windows and Linux|Indexing and queries need no Node, SDK or database server. Clean install, upgrade, rollback, backup and restore pass in the [drills](baseline/drills/README.md). macOS is tested in CI only. The [command line guide](rust/cli/README.md) lists what only the TypeScript program does. [Details](#goal-11-native-cli-and-mcp)|
+|12 Release readiness|Waiting for a quiet machine|Trials of CSR on and off, speed, the agent benchmark and the server on 2 CPUs and 4 GB ran through. The [draft report](docs/release-candidate.md) marks what is pending: those figures, the CSR default and the decision on 1.0|
 
 ## Goal 10. Extraction
 
@@ -31,12 +31,13 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - **Typed map cost** split [12 paired runs](baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
 - **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.
 - **Local verification** passed 340 workspace tests, 22 kernel tests and both SQLite fixture sets.
-- **Full graph parity still fails.** All 5,395 nodes match. Rust omits 1,586 reference edges and adds none. See the [graph comparison](baseline/source-graph.json).
+- **Early graph comparison.** All 5,395 nodes matched, and Rust left out 1,586 [reference edges](baseline/source-graph.json). They were wrong or unrelated, as explained under [verified differences](#verified-differences). Later work compares with compilers, see below.
 
 ### Remaining work
 
 - Expand [language coverage](rust/extraction/language-audit/README.md) beyond samples, verify directory ordering and test real compiler data.
-- Keep the TypeScript reference executable until parity is demonstrated. Full CLI and MCP cutover depends on this work.
+- Compare VB.NET links with a compiler.
+- Keep the TypeScript reference executable.
 
 ### Whole repository
 
