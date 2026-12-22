@@ -33,6 +33,8 @@ freecg dashboard             # the page shown above
 ```
 
 The [command line guide](rust/cli/README.md) lists every command, tool and setting.
+[Install, upgrade and roll back](docs/upgrading.md) also explains the cache.
+[Run a team server](docs/team-server.md) covers deployment, backup and rollback.
 
 ## See it in a browser
 

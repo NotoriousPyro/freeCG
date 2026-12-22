@@ -1,0 +1,80 @@
+# Install, upgrade and roll back
+
+For `freecg` on one machine. For a shared server see the [team server guide](team-server.md).
+
+The steps below were run on Windows and on Linux with the published 0.2.0-beta.1 and a newer build. [Scripts and results](../baseline/drills/README.md).
+
+## Install
+
+- Download the archive for your system and `SHA256SUMS` from the [releases page](https://github.com/NotoriousPyro/freeCG/releases) into one directory.
+- Check it. On Linux run `sha256sum --check --ignore-missing SHA256SUMS`. On Windows compare `(Get-FileHash ARCHIVE).Hash` with the file.
+- Unpack it and put `freecg` on your PATH. It needs Git and nothing else.
+- Run `freecg index` in a checkout to try it.
+
+## Upgrade
+
+- Stop agents and dashboards that run `freecg`. Windows does not replace a running program.
+- Keep a copy of the old program.
+- Put the new program in its place. Keep the cache.
+
+What happens next:
+
+- If the new version links code differently, the first use of each checkout parses every file again. For the 1,256 files of this repository that took about 5 to 12 seconds.
+- Answers include uncommitted edits as before.
+- Old indexes stay in the cache. Here it grew from 137 MB to 272 MB.
+- Two builds can print the same version between releases. Compare their SHA-256 if you must tell them apart.
+
+## Roll back
+
+- Stop `freecg` and put the old program back.
+- The old version finds its own indexes. It parses nothing again and answers as before.
+- Both versions can use one cache, also in turns.
+
+0.2.0-beta.1 has no `report` and no `dashboard`.
+
+## The cache
+
+It holds names, signatures and comments from your source. Its place is
+
+- `%LOCALAPPDATA%\freecg` on Windows
+- `$XDG_CACHE_HOME/freecg` or `~/.cache/freecg` on Linux
+- `~/Library/Caches/freecg` on macOS
+- or the directory given with `--cache`
+
+| Below it | Holds |
+| --- | --- |
+| `freecg-local-v1` | Indexes of your checkouts. freeCG builds them again when needed |
+| `freecg-repositories-v1` | The repository list of the dashboard |
+| `freecg-team-v1` | Graphs that the dashboard fetched from a team server |
+| `freecg-sync-v1` | Graphs from `freecg fetch`. Offline use depends on them |
+| `freecg-build-*` | Work in progress. The next index build removes what a killed one left |
+
+- **Clean:** freeCG does not delete old indexes. Stop every `freecg` process and delete `freecg-local-v1`.
+- **Back up:** you do not have to. To save the time of a new index, copy the whole directory while no `freecg` process runs. A copy also works in another place.
+- **Killed while indexing:** run the command again.
+
+## A damaged cache
+
+We cut files short, emptied them and flipped single bits. No answer was wrong.
+
+- Damaged parse results are ignored and made again.
+- A damaged index gives an error that names the directory to delete. Delete it and run the command again.
+- In 0.2.0-beta.1 the error only says `inconsistent data`. The remedy is the same.
+
+## Move from SpannerCG
+
+- `freecg migrate` shows a plan. `freecg migrate --write` creates `freecg.json` and nothing else.
+- The `.spannercg` directory, `spannercg.json` and the agent settings were byte for byte the same afterwards, also after indexing and an MCP session.
+- To go back, start the old server again.
+
+## Plugin
+
+The [plugin](../plugin/README.md) does not contain the program, so upgrade both. Adding the marketplace and installing the plugin from the public repository worked in Claude Code 2.1.354 and Codex 0.179.0. No agent was run with it in this test.
+
+## Not supported
+
+- Upgrading the program from within. There is no `freecg upgrade`.
+- Repairing a damaged index in place.
+- Deleting the indexes of one old version only.
+- Caches inside a checkout.
+- Upgrades on macOS were not tested.

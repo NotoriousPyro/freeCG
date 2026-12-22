@@ -1,0 +1,201 @@
+# Run a team server
+
+A team server shares the graphs of committed code. Private edits never leave a developer's machine. You do not need it to use freeCG alone.
+
+This is beta software. Every step below was run with PostgreSQL 17.12 on Linux, on loopback. [Scripts and results](../baseline/drills/README.md). The [server reference](../rust/server/README.md) has the protocol and all settings.
+
+| Part | Job | Secret it needs |
+| --- | --- | --- |
+| PostgreSQL | Holds the graphs | |
+| `freecg-server` | Answers clients, reads only | Password of `freecg_reader` |
+| `freecg-ingest` | Publishes one commit, then ends | Password of `freecg_writer` |
+| `freecg` on each developer's machine | Client | Its own token |
+
+## Before you start
+
+- The programs are in the [release archive](https://github.com/NotoriousPyro/freeCG/releases).
+- The SQL files are not. Take `rust/postgres/schema` and `rust/server/*.sql` from this repository at the tag of the release.
+- The server listens on 127.0.0.1 only and has no TLS. Remote clients need an encrypted tunnel with authentication, such as SSH port forwarding. We did not test a tunnel.
+- The connection to PostgreSQL has no TLS either. Keep both on one host.
+
+## Deploy
+
+Create the roles and the database. `createuser` asks for each new password.
+
+```sh
+createuser -U postgres --pwprompt freecg_owner
+createuser -U postgres --pwprompt --connection-limit=8 freecg_reader
+createuser -U postgres --pwprompt freecg_writer
+createdb -U postgres --owner freecg_owner freecg
+```
+
+Apply the migrations and the grants as the owner, in this order:
+
+```sh
+for f in rust/postgres/schema/00?_*.sql rust/server/reader.sql rust/server/writer.sql; do
+  psql -U freecg_owner -d freecg -v ON_ERROR_STOP=1 -f "$f" || break
+done
+```
+
+Set these for the server and start it. Only its account may read them.
+
+| Variable | Value |
+| --- | --- |
+| `FREECG_DATABASE` | `host=127.0.0.1 port=5432 user=freecg_reader dbname=freecg password=...` |
+| `FREECG_TOKENS` | Path of the token file |
+| `FREECG_GRANTS` | Path of the grant file |
+| `FREECG_BODIES` | Optional. Absolute path of the source directory |
+
+```sh
+freecg-server --listen 7000
+```
+
+It prints its port when it is ready. `--listen 0` picks a free one. There is no service file. Use the service manager of your system to start it again after a failure.
+
+## Tokens and grants
+
+- A token is 64 lowercase hex characters from 32 random bytes, for example from `openssl rand -hex 32`.
+- The token file maps the SHA-256 of a token to a name: `{"<sha256>": "alice"}`. Get it with `printf %s "$TOKEN" | sha256sum`.
+- The grant file maps a name to repositories: `{"alice": ["shop"], "bob": [{"repository": "shop", "source": true}]}`. Only `bob` may read source.
+- Write a new file beside the old one and rename it over it. The server reads both files for every request, so no restart is needed.
+- **Revoke** a token by removing its line. The next request fails, also on an open connection. Graphs that were already fetched stay with the client.
+
+Clients put their token in `FREECG_TOKEN`:
+
+```sh
+freecg list --port 7000
+freecg dashboard --server 7000
+```
+
+More client commands are in the [command line guide](../rust/cli/README.md#server-and-offline-use).
+
+## Publish
+
+`freecg-ingest` reads a checkout on the host. It does not fetch from Git.
+
+- Create four directories first: checkout, `cache`, `scratch` and, for source, `bodies`. Use absolute paths.
+- Set `FREECG_WRITER_DATABASE` to the connection string of `freecg_writer`, and `FREECG_SOURCES` to a private file:
+
+```json
+{"shop": {"checkout": "/srv/shop", "cache": "/srv/cache", "scratch": "/srv/scratch", "bodies": "/srv/bodies",
+  "publisher_sha256": "<sha256 of the publisher token>", "commit": "<full commit>", "expected": 0, "generation": 1}}
+```
+
+Then send the same facts as one line on standard input:
+
+```sh
+echo '{"token":"<publisher token>","repository":"shop","commit":"<full commit>","expected":0,"generation":1}' | freecg-ingest
+```
+
+- `expected` is the visible generation, 0 for a new repository. `generation` is a higher number that was never used.
+- Update the file for every publication. HEAD of the checkout must be that commit.
+- Sending the same job again is safe. The answer then says `"replay":true`.
+- `publish: Conflict` means that `expected` is not the visible generation, or that the number was used before.
+- Clients keep getting answers while a publication runs.
+- Use a publisher token of its own.
+
+## Sizing
+
+One trial run, with PostgreSQL, server and publisher held together to 2 CPUs and 4 GB. The repository was this one: 1,256 files, 22,825 symbols, 79,315 links.
+
+| Clients | Answers per second | Median | 95th percentile | Errors |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 286 | 2.0 ms | 12.2 ms | 0 |
+| 4 | 1,105 | 1.4 ms | 17.1 ms | 0 |
+| 8 | 1,074 | 3.2 ms | 33.6 ms | 0 |
+| 4, during a publication | 648 | 1.8 ms | 23.2 ms | 0 |
+
+- Both CPUs were busy from four clients on. Searches are the slowest requests.
+- Memory peaked at 1.7 GB with file cache. The server process itself used 152 MB.
+- The first publication took 12 seconds. One with a single new file took 21 seconds beside four busy clients.
+- The machine had other work, so treat these as trial numbers.
+
+Limits to plan for:
+
+- The server takes eight connections at a time, 256 requests each, and closes any others. `freecg` opens a new connection for each request.
+- A client that is turned away must try again. In one of our runs this also hit 1 of 10,122 requests with exactly eight clients.
+- Keep the connection limit of `freecg_reader` at eight per running server.
+- A graph over 64 MB cannot be fetched. This one was 31 MB, or 42 MB on the wire.
+- Every generation is a full copy. Here the first took about 100 MB of disk and the second 91 MB more.
+
+## Monitor
+
+The server keeps no log and gives clients no reason for a rejection. Watch it from outside:
+
+- Give a monitor its own token and run `freecg list --port 7000`. It fails if the server, the token files or PostgreSQL do not work.
+- Watch the process, free disk space and the exit status of `freecg-ingest`. Its reason is on standard error.
+
+```sql
+SELECT repository, visible_generation, to_timestamp(published_at / 1000) FROM publications ORDER BY 1;
+SELECT repository, generation, state FROM generations ORDER BY 1, 2;
+SELECT pg_size_pretty(pg_database_size(current_database()));
+SELECT count(*) FROM pg_stat_activity WHERE usename = 'freecg_reader';
+```
+
+After a crash of PostgreSQL the server connects again by itself.
+
+## Roll back a bad publication
+
+Give the repository, the bad generation and the good one, as `freecg_writer` or the owner:
+
+```sql
+SELECT freecg_rollback_publication('shop', 2, 1);
+```
+
+- Clients that asked for generation 2 are rejected once, list again and get generation 1. With four busy clients the longest gap between answers was under 50 ms.
+- The number 2 is spent. Publish the fix with `"expected": 1` and `"generation": 3`.
+- The directory in `bodies` and the rows of generation 2 stay.
+
+## Back up and restore
+
+Back up the database, the `bodies` directory, and the token, grant and source files. Use the `pg_dump` of your PostgreSQL version.
+
+```sh
+pg_dump -U freecg_owner --format=custom --file freecg.dump freecg
+```
+
+To restore into a new cluster:
+
+- Create the three roles and the empty database as in [Deploy](#deploy). A dump does not hold roles, and without them the restore stops at the grants.
+- Do not apply the migrations. They are in the dump.
+- Restore, then refresh the statistics:
+
+```sh
+pg_restore -U freecg_owner --exit-on-error --dbname=freecg freecg.dump
+psql -U freecg_owner -d freecg -c "ANALYZE nodes, edges, files"
+```
+
+- Put the files back and start the server.
+
+The restored server gave the same answers to all 89 questions we compared, source included. Publishing went on from there. You can also publish everything again instead, since Git has the source.
+
+## Upgrade
+
+Back up first. There is no way back from a migration except the backup.
+
+1. Replace `freecg-server` and `freecg-ingest`, and start the server. New programs read the older schema.
+2. Apply the migrations that are missing, one time each. `SELECT max(version) FROM schema_migrations` shows the last one.
+3. Apply `reader.sql` and `writer.sql` again. Repeating them does no harm.
+4. Publish. If the extractor changed, the first generation sends every file again.
+
+- Migration 3 took under 0.1 seconds on a small graph with four clients connected, and none of them saw an error. It rebuilds indexes, so allow more time for a large database.
+- Do not migrate first. The programs of 0.2.0-beta.1 reject every query on schema 3.
+- To return to old programs after the migration, restore the backup.
+- Applying a migration twice fails and changes nothing.
+
+| | Server 0.2.0-beta.1 | Newer server |
+| --- | --- | --- |
+| Schema 2 | works | works |
+| Schema 3 | rejects queries | works |
+| Client 0.2.0-beta.1 | works | works |
+| Newer client | works | works |
+
+0.2.0-beta.1 refuses to publish a repository with a file that it cannot parse. Newer versions publish what they can recover.
+
+## Limits
+
+- **Old generations cannot be deleted.** The schema refuses it, and disk use grows with every publication. The only way to shrink the database is a new one with everything published again.
+- No TLS, no public address, no user accounts beyond the token file.
+- No automatic fetch from Git and no CI hook.
+- Two servers on one database were not tested, nor were macOS or a Windows service.
+- Everybody with a grant sees all of a repository.
