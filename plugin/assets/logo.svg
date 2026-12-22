@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="SpannerCG">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="freeCG">
   <defs>
     <linearGradient id="scg-bg" x1="16" y1="16" x2="112" y2="112" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#1A73E8"/>
@@ -31,7 +31,7 @@
     <circle cx="38" cy="79" r="7.5"/>
     <circle cx="38" cy="49" r="7.5"/>
   </g>
-  <!-- Central Spanner code-graph hub -->
+  <!-- Central code-graph hub -->
   <circle cx="64" cy="64" r="12" fill="#FFFFFF"/>
   <circle cx="64" cy="64" r="6" fill="#1A73E8"/>
 </svg>

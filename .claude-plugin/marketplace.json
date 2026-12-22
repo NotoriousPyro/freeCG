@@ -1,24 +1,24 @@
 {
-  "name": "spannercg",
+  "name": "freecg",
   "owner": {
-    "name": "The SpannerCG Authors"
+    "name": "The freeCG Authors"
   },
   "metadata": {
-    "description": "Shared code intelligence and knowledge graph served from Google Cloud Spanner."
+    "description": "Local-first code intelligence for AI agents."
   },
   "plugins": [
     {
-      "name": "spannercg",
+      "name": "freecg",
       "source": "./plugin",
-      "description": "Shared code graph on Cloud Spanner: verbatim source, call paths, and blast radius in one call.",
+      "description": "Local code graph for AI agents: verbatim source, call paths and blast radius in one call. No server or account needed.",
       "category": "development",
-      "homepage": "https://github.com/cloudspannerecosystem/spannercg#readme",
-      "repository": "https://github.com/cloudspannerecosystem/spannercg",
+      "homepage": "https://github.com/NotoriousPyro/freeCG#readme",
+      "repository": "https://github.com/NotoriousPyro/freeCG",
       "license": "MIT",
       "keywords": [
-        "spanner",
         "code-graph",
         "code-intelligence",
+        "local-first",
         "mcp"
       ]
     }

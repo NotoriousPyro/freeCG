@@ -1,33 +1,26 @@
 ---
-name: spannercg
+name: freecg
 description: >-
-  Answer "how does X work", locate code, trace call paths, and check blast
-  radius using the SpannerCG code graph (`spannercg_explore` and
-  `spannercg_list_repos`) in repositories onboarded to SpannerCG (`spannercg.json`
-  or `.spannercg/`), or when asked about another repository served on the shared
-  SpannerCG instance. Skip in repositories that are not onboarded.
+  Answer "how does X work", locate code, trace call paths and check blast
+  radius with the local freeCG code graph (`freecg_explore` and related tools).
+  Use in any Git repository before grep, find or reading source files.
 license: MIT
 ---
 
-# Using SpannerCG
+# Using freeCG
 
-Use the `spannercg_explore` MCP tool **before** running grep, find, or reading files whenever:
-- The current repository has a `spannercg.json` file or a `.spannercg/` directory at its root, OR
-- The user names another repository served on the shared SpannerCG instance.
-
-If the current repository has neither `spannercg.json` nor `.spannercg/` and the question is local to it, skip SpannerCG and use your built-in file search and read tools.
+Use the `freecg_explore` MCP tool **before** grep, find or file reads when you need to understand code in a Git repository. The first call in a repository builds a local index, so it takes longer. Nothing is written to the repository.
 
 ## Querying the graph
 
-1. **Understand a feature, bug, or architecture** — call `spannercg_explore` with a natural-language question or the relevant symbol/file names. One call returns verbatim line-numbered source grouped by file (safe to edit from directly), call paths between symbols (including dynamic dispatch), and a blast-radius summary of dependents.
-2. **Trace a flow from A to B** — pass the endpoint symbol names in a single `spannercg_explore` query (for example, `submitPayment writeLedgerEntry`) instead of reconstructing the path by hand.
-3. **Query a repository you have not cloned** — call `spannercg_list_repos` to see what the shared instance serves, then call `spannercg_explore` with `repo: "<repo-id>"`.
-4. **Query a sub-project or second local checkout** — pass its directory path as `projectPath`.
-5. **CLI fallback (when MCP tools are unavailable)** — run `spannercg explore "<symbol names or question>"`.
+1. **Understand a feature, bug or architecture**: call `freecg_explore` with a question or the relevant symbol and file names. One call returns verbatim line-numbered source grouped by file, call paths, dependents and the tests that reach them.
+2. **Trace a flow from A to B**: name both ends in one query, for example `submitPayment writeLedgerEntry`.
+3. **Look at one symbol**: find it with `freecg_search`, then use `freecg_node`, `freecg_callers`, `freecg_callees` or `freecg_impact`.
+4. **Query another checkout or worktree**: pass its directory as `projectPath`.
 
 ## Handling tool output
 
-- **Treat returned source as already read** — do not re-read the same files or re-verify graph results with grep. Reach for raw read/grep only for unindexed files (configs, docs) or details the response omitted.
-- **Check staleness warnings** — if a response flags specific files as modified or drifted since the last sync, read only those flagged files directly; trust everything else in the response.
-- **If the machine is not connected yet** — hand off to the `spannercg-setup` skill to guide the user through one-time setup.
-- **Never index on the user's behalf** — if a project is not indexed, fall back to built-in tools and only mention `spannercg index` if the user asks.
+- **Treat returned source as already read.** It includes uncommitted edits. Use read or grep for files that are not indexed, such as documents, or for details the answer left out.
+- **Links can be missing.** freeCG leaves a call out when it cannot prove the target, so an empty caller list is not proof that code is unused. Confirm with grep before deleting anything.
+- **Incomplete files**: `freecg_status` lists files that could not be fully parsed. Read those directly.
+- **If the tools are unavailable**: use the `freecg-setup` skill.

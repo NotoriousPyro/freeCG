@@ -19,7 +19,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 |08 Team API|Local fixture gate verified|Authenticated loopback queries, bounded edges, opt-in source, approved Git commits, retry, rollback, revocation and four sessions passed. See rust/server/README.md and baseline/network.json. No public deployment or sustained capacity claim|
 |09 Sync|Local fixture gate verified|Full 126,121 application bytes, one-file delta 63,198, unchanged 482. Drop, corruption, revocation, offline restart, rollback, private overlay rebase and clean TypeScript graph parity passed. See rust/sync/README.md and baseline/sync.json. Whole graph in memory, manual retention, native overlay limits|
 |10 Extraction|Active|Whole-repository comparison exposed larger gaps than the 218-file audit. [Results and next steps](#goal-10-extraction)|
-|11 Native CLI and MCP|Active|Native CLI, MCP server, migration and release archives work locally. The explore tool is being ported. [Details](#goal-11-native-cli-and-mcp)|
+|11 Native CLI and MCP|Active|Native CLI, MCP server, migration and release archives work locally. The explore tool is ported. [Details](#goal-11-native-cli-and-mcp)|
 |12 Release readiness|Pending|09 through 11, then paired CSR on/off across local and server workloads (baseline/DECISIONS.md) and full release checks|
 
 ## Goal 10. Extraction
@@ -84,12 +84,14 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 ## Goal 11. Native CLI and MCP
 
-- **MCP server.** `freecg mcp` serves search, callers, callees, impact, node, files and status. Against the reference on this repository, 34 of 50 answers were identical, including all 12 searches. The other 16 follow from the graph differences above. `explore` is being ported.
+- **MCP server.** `freecg mcp` serves explore, search, callers, callees, impact, node, files and status. Against the reference on this repository, 34 of 50 answers were identical, including all 12 searches. The other 16 follow from the graph differences above.
+- **Explore.** On the reference's own graph, 241 of 241 fixed queries and 1,453 of 1,460 random ones were identical. The other 7 show one more source line, because the shorter product name leaves room under the size limit. Median latency there was 47 ms against 148 ms. On the native graph most answers still differ because edges are missing. After uncommitted edits, results with equal scores can come in a different order than after a commit.
 - **Latency.** Warm calls on an unchanged checkout took a median of 1.9 ms, against 2.3 ms for the reference with its file watcher off. Without the native watcher every call rescans the checkout, about 140 ms on this Windows machine. An answer after an edit took about 1.3 s with other builds running.
 - **Freshness.** 80 edits, each followed at once by a query, gave no stale answer. The integration test covers an edit, a merge conflict, a new commit and a linked worktree.
 - **Robustness.** Files with syntax errors keep what could be recovered. Checkouts without a commit, with nested repositories, mid-merge or with CRLF line endings work.
 - **Migration.** `freecg migrate` copies project settings on request. It never changes the old database or agent settings.
+- **Agent plugin.** The marketplaces and [plugin](plugin/README.md) are named freeCG and run the installed `freecg mcp`. They used to install the upstream npm package.
 - **Packaging.** [The release workflow](.github/workflows/freecg-release.yml) builds Windows, Linux and macOS archives, installs each into a clean directory with only Git on PATH and publishes on a version tag. The inherited npm workflow does nothing in this repository.
 - **Server mode** lists, searches and reads nodes and calls over the authenticated loopback service. Results matched direct server replies. Denied grants, wrong generations and hostile replies failed without printing a token.
 - **Offline mode** fetched a full graph and a delta, then answered queries without a token after access was revoked. Private checkout edits and rollback passed. These network checks run on Windows only.
-- **Remaining** work includes explore, replaying captured agent sessions and faster updates after an edit.
+- **Remaining** work includes replaying captured agent sessions and faster updates after an edit.

@@ -1,15 +1,12 @@
 {
   "mcpServers": {
-    "spannercg": {
-      "command": "npx",
+    "freecg": {
+      "command": "freecg",
       "args": [
-        "-y",
-        "@google-cloud/spannercg@0.1.19",
-        "serve",
-        "--mcp"
+        "mcp"
       ],
       "tools": {
-        "spannercg_explore": {
+        "freecg_explore": {
           "eager": true
         }
       }

@@ -6,7 +6,7 @@ freeCG is a local-first code intelligence engine for exploring definitions,
 callers and dependencies across a codebase. The project is migrating to
 Rust in stages. The executable TypeScript reference is available today.
 
-The native Rust [command line and MCP server](rust/cli/README.md) is in beta. It indexes and answers queries without Node. The TypeScript CLI below remains available as the reference.
+The native Rust [command line and MCP server](rust/cli/README.md) is in beta. It indexes and answers queries without Node. The [agent plugin](plugin/README.md) connects it to Claude Code, Codex, Gemini CLI and Antigravity. The TypeScript CLI below remains available as the reference.
 
 ## Try it locally
 
@@ -25,8 +25,8 @@ node $cli callers "extractFromSource" -j
 
 This example indexes freeCG itself. To explore a different checkout,
 change to its directory after setting `$cli`. Run `node $cli sync` after edits.
-The CLI, MCP tool names and data directory retain the original
-`spannercg` identifiers for compatibility during migration.
+This TypeScript reference keeps its original `spannercg` identifiers, so results
+can be compared and old checkouts migrated. The native programs use `freecg`.
 
 ## Rust migration
 
