@@ -1462,11 +1462,11 @@ impl<'a> Index<'a> {
     fn of_instances(&self, slot: u32, name: &'a str) -> Vec<Found> {
         let instances = self.slots.borrow()[slot as usize].1.instances.clone();
         let mut out = Vec::new();
-        for slot in instances {
-            out.extend(self.sets(slot, name, 0));
+        for slot in &instances {
+            out.extend(self.sets(*slot, name, 0));
         }
         if out.is_empty() {
-            for slot in self.slots.borrow()[slot as usize].1.instances.clone() {
+            for slot in instances {
                 for val in self.open(Val::Slot(slot, 0)) {
                     let val = match val {
                         Val::With(at) => self.withs.borrow().1[at as usize].0,

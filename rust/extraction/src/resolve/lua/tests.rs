@@ -497,3 +497,27 @@ Log.warn()
         &["2 imports log/init.lua", "3 calls log/init.lua warn:1"],
     );
 }
+
+#[test]
+fn a_field_can_stand_only_in_the_constructor() {
+    let source = "local parts = { tail = function() end }
+local Dog = {}
+Dog.__index = Dog
+function Dog:wag()
+  self.tail()
+end
+local function make(given)
+  local self = given
+  if not self then
+    self = setmetatable({ tail = parts.tail }, Dog)
+  end
+  return self
+end
+return make
+";
+    let found = links(&files(&[("dog.lua", source)]));
+    assert!(
+        found.contains(&"5 calls parts::tail:1".to_owned()),
+        "{found:?}"
+    );
+}

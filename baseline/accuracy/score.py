@@ -402,6 +402,8 @@ def main():
                 state = "unjudged_line"
             elif any(u[5] == "silent" and u[3] == name for u in here):
                 state = "unjudged_name"  # notation of Lean that the compiler does not report
+            elif args.language == "lua" and any(u[5] == "silent" for u in here) and not any(u[3] == name for u in here):
+                state = "unjudged_name"  # a variable for a value that the server does not know
             elif silent(file, first, last, name, here):
                 state = "unjudged_name"
             elif args.language == "swift" and node[0] in TYPES and any(re.search(r"[\w)\]?!]\[", row) for row in text(file)[first - 1:last]) \

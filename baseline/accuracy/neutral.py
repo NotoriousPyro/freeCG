@@ -27,6 +27,7 @@ compiler could not bind has no row. A note says more about a target:
     local    a parameter or local variable
     macro    a C macro, which has no place in the oracle
     include  an import of a whole file
+    silent   the judge cannot tell what the name stands for
     open     clang saw a declaration without a definition
     front    a module in front of a name that is itself linked
     implements  a function is the callback of a behaviour
@@ -706,13 +707,17 @@ def lua(rows, oracles):
     value = re.compile(r"function\s+(?:[\w.]+[.:])?(\w+)")
     kind_of = re.compile(r"(?:export\s+)?type\s+(?:function\s+)?(\w+)")
     before = re.compile(r"(\w+)\s*=\s*$")
-    # A field that only gives another name to a value, such as `parse = parser.parse`.
-    second = re.compile(r"(\w+)\s*=\s*(?:\w+\s*\.\s*)*(\w+)\s*(?=[,;}]|\n(?!\s*[.:(\[+*/%^<>=~]|\s*(?:and|or)\b))")
-    empty = re.compile(r"local\s[\w\s,]*?$")
+    # A field or variable that only gives another name to a value, such as `parse = parser.parse`.
+    second = re.compile(r"(\w+)\s*(?::[^=\n]*)?=\s*(?:require\s*\([^()\n]*\)\s*\.\s*)?(?:\w+\s*\.\s*)*(\w+)\s*(?=[,;}]|\n(?!\s*[.:(\[+*/%^<>=~]|\s*(?:and|or)\b))")
+    # What a module returns has no name.
+    whole_module = re.compile(r"\w+\s*=\s*require\b[^\n]*\)\s*(?=\n)")
+    bare = re.compile(r"\w+\s*(?::[^=\n]*|,[\w\s,]*)?(?=\n)")
+    variable = re.compile(r"\s*local\s+[\w\s,]*$")
+    several = re.compile(r"local\s[^=]*,\s*$")
     with open(oracles[0], encoding="utf-8") as f:
         asked = [json.loads(row) for row in f]
         places = {(path, line, column): targets for kind, path, line, column, _, targets in asked if kind == "id"}
-        bodies = collections.defaultdict(set)
+        bodies, changed = collections.defaultdict(set), collections.defaultdict(set)
         for kind, path, line, column, word, targets in asked:
             source = rows.source(path)
             at = source.at(line, column)
@@ -720,21 +725,38 @@ def lua(rows, oracles):
                 for target in targets:
                     if target and target[0] == path and tuple(target[1:3]) != (line, column):
                         bodies[tuple(target[:3])].add((path, line, column, word))
+            elif kind == "id" and re.match(r"\w+\s*=(?!=)", source.text[at:at + 200]):
+                for target in targets:
+                    if target and target[:3] != [path, line, column]:
+                        changed[tuple(target[:3])].add((path, line, column, word) if not re.search(r",\s*$", source.row(line)[:at - source.starts[line - 1]]) else ())
 
         def follow(target):
-            """The functions behind a field or an empty `local`, by the answers of the same server."""
+            """The functions behind another name, by the answers of the same server. None if it cannot tell."""
             for _ in range(5):
                 file, row, col, name = target
                 there = rows.source(file)
+                if row > len(there.starts):
+                    break
                 spot = there.at(row, col)
                 if (file, row, col) in bodies:
                     return [list(body) for body in bodies[file, row, col]]
+                front = there.row(row)[:spot - there.starts[row - 1]]
+                later = changed.get((file, row, col), ()) if variable.match(front) else ()
+                if len(later) == 1 and () not in later and bare.match(there.text, spot):
+                    target = list(*later)
+                    continue
+                if several.search(front) or later:
+                    break
+                if whole_module.match(there.text, spot):
+                    return [None]
                 found = second.match(there.text, spot)
-                if not found or empty.search(there.row(row)[:spot - there.starts[row - 1]]):
+                if not found:
                     break
                 at, start = there.place(found.start(2))
                 units = len(there.row(at)[:start].encode("utf-16-le", "surrogatepass")) // 2
                 own = [t for t in places.get((file, at, units), ()) if t]
+                if not own:
+                    return [None]
                 if len(own) != 1 or own[0][:3] == [file, row, col]:
                     break
                 target = own[0]
@@ -742,7 +764,13 @@ def lua(rows, oracles):
 
         for kind, path, line, column, word, targets in asked:
             if kind == "id":
-                targets = [t for target in targets for t in (follow(target) if target else [target])]
+                behind = [t for target in targets if target for t in follow(target)]
+                if None in behind:
+                    rows.named(path, rows.source(path).at(line, column), [], "silent", name=word)
+                    continue
+                targets = behind + [t for t in targets if not t]
+            if kind == "module" and word.startswith(("./", "../")) and targets == [None]:
+                continue  # luau-lsp has no file for it
             if word == "self" or word == "require" and None in targets:
                 continue  # a parameter, and a function of Lua that a file also sets
             source = rows.source(path)
@@ -777,6 +805,9 @@ def lua(rows, oracles):
                 elif name != word and path.endswith(".luau") and (head := re.match(r"(?:local\s+)?function\s+[\w.]+[.:](\w+)", there.row(row))) and col < head.end():
                     # luau-lsp can give the start of the whole name.
                     row, col, name = row, head.start(1), head[1]
+                elif name != word and re.match(r"\s*(?:export\s+)?type\s+$", there.row(row)[:col]):
+                    lost = True  # luau-lsp gives the place of a type in another file
+                    continue
                 elif not name:
                     # lua-language-server gives the type that an alias stands for.
                     alias = re.match(r"\s*---\s*@alias\s+(%s)" % re.escape(word), there.row(row))
