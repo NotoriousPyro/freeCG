@@ -548,3 +548,9 @@ fn an_edit_changes_only_its_links() {
         ["3 u > Lib.lean:A::f"]
     );
 }
+
+#[test]
+fn a_clause_can_end_the_file() {
+    let source = "def size (n : Nat) : Nat := n\ndef run : Nat → Nat\n  | 0 => 0\n  | _+1 => size fun _ => 1\ntermination_by n";
+    assert_eq!(one(source), ["4 run > size"]);
+}
