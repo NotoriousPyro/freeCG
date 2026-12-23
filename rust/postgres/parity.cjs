@@ -44,6 +44,16 @@ function added(table,row) {
     return m.confidence!==undefined && m.resolvedBy!==undefined && m.refName===undefined;
 }
 
+// Lua and Luau have a resolver of their own, with other metadata and columns.
+// It must have every link of the reference. The other links are compared in full.
+function withoutLua(nodes,expected,actual) {
+    const ids=new Set(nodes.filter(n=>["lua","luau"].includes(n.language)).map(n=>n.id));
+    const place=e=>JSON.stringify([e.source,e.target,e.kind,e.line??null]);
+    const own=new Set(actual.filter(e=>ids.has(e.source)).map(place));
+    for(const e of expected) if(ids.has(e.source)) assert(own.has(place(e)),"missing in Lua: "+place(e));
+    return [expected,actual].map(rows=>rows.filter(e=>!ids.has(e.source)));
+}
+
 async function compare(client,repo,generation,graph) {
     const start=performance.now();
     // Before migration 5 every generation is a full copy.
@@ -54,8 +64,10 @@ async function compare(client,repo,generation,graph) {
         const all=(await client.query('SELECT to_jsonb(t) AS data FROM '+table+
             ' t WHERE repository=$1 AND '+pinned,[repo,generation])).rows;
         assert(!graph[table].some(r=>added(table,r)));
-        const rows=all.filter(r=>!added(table,r.data));
-        assert.equal(rows.length,graph[table].length);
+        let [wanted,found]=[graph[table],all.map(r=>r.data)];
+        if(table==="edges") [wanted,found]=withoutLua(graph.nodes,wanted,found);
+        const rows=found.filter(r=>!added(table,r));
+        assert.equal(rows.length,wanted.length);
         const normalize = r => {
             const result={};
             for(const key of Object.keys(r).sort()) {
@@ -65,8 +77,8 @@ async function compare(client,repo,generation,graph) {
             }
             return JSON.stringify(result);
         };
-        const expected=graph[table].map(normalize).sort();
-        const actual=rows.map(r=>normalize(r.data)).sort();
+        const expected=wanted.map(normalize).sort();
+        const actual=rows.map(normalize).sort();
         actual.forEach((row,i)=>assert.equal(row,expected[i]));
     }
     console.log("compare",repo,generation,Math.round(performance.now()-start),"ms");
@@ -128,4 +140,5 @@ module.exports=async function parity(client,other) {
 
 module.exports.compare = compare;
 module.exports.correct = correct;
+module.exports.withoutLua = withoutLua;
 module.exports.added = added;

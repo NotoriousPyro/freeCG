@@ -11,7 +11,7 @@ const path=require("node:path");
 const {once}=require("node:events");
 const {DatabaseSync}=require("node:sqlite");
 const {promisify}=require("node:util");
-const {added,correct}=require("../postgres/parity.cjs");
+const {added,correct,withoutLua}=require("../postgres/parity.cjs");
 const {execFile,spawn}=require("node:child_process");
 const exec=promisify(execFile);
 const {Client}=require("../../node_modules/.pgtest/node_modules/pg");
@@ -22,16 +22,19 @@ function compare(work,offline) {
         try {
             const graph=Object.fromEntries(["nodes","edges","files"].map(table=>[table,db.prepare("SELECT * FROM "+table).all()]));
             if(reference)correct(graph);
-            else graph.edges=graph.edges.filter(e=>!added("edges",e));
-            return Object.entries(graph).map(([table,rows])=>rows.map(row=>{
-                for(const key of ["updated_at","modified_at","indexed_at"])delete row[key];
-                if(table==="edges")delete row.id;
-                return JSON.stringify(row);
-            }).sort());
+            return graph;
         } finally {db.close();}
     };
-    const fresh=sql(path.join(work,"clean"+offline.generation,".spannercg","spannercg.db"),true);
-    const local=sql(offline.path);
+    const lines=graph=>Object.entries(graph).map(([table,rows])=>rows.map(row=>{
+        for(const key of ["updated_at","modified_at","indexed_at"])delete row[key];
+        if(table==="edges")delete row.id;
+        return JSON.stringify(row);
+    }).sort());
+    const reference=sql(path.join(work,"clean"+offline.generation,".spannercg","spannercg.db"),true);
+    const ours=sql(offline.path);
+    [reference.edges,ours.edges]=withoutLua(reference.nodes,reference.edges,ours.edges);
+    ours.edges=ours.edges.filter(e=>!added("edges",e));
+    const [fresh,local]=[lines(reference),lines(ours)];
     fresh.forEach((rows,i)=>{
         assert.equal(local[i].length,rows.length);
         rows.forEach((r,j)=>assert.equal(local[i][j],r));
