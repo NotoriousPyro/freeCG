@@ -9,6 +9,7 @@
 //! wait between two steps, so the text of a file and its stored form are gone
 //! before the next ones arrive.
 use super::*;
+use freecg_extraction::resolve::lean::part::Brief;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 
 /// Files in one transaction. They are read again if it is lost.
@@ -53,6 +54,10 @@ impl Job {
         }
     }
 
+    pub fn is_stored(&self) -> bool {
+        matches!(self.stored, Some(Some(_)))
+    }
+
     /// Look into the cache now instead of on the thread that decodes.
     pub fn find(&mut self, db: &Connection) -> Result<()> {
         if let Content::Known(_, key) = &self.content {
@@ -77,11 +82,12 @@ struct Fresh {
     data: Vec<u8>,
     checksum: String,
     degraded: Option<String>,
+    brief: Option<Brief>,
 }
 
 type Done = Result<(Decoded, Option<Fresh>)>;
 type Source<'s> = (&'s Extractor, &'s Project);
-type Read<'r> = &'r (dyn Fn(&str) -> Result<Vec<u8>> + Sync);
+pub(super) type Read<'r> = &'r (dyn Fn(&str) -> Result<Vec<u8>> + Sync);
 
 fn checksum(key: &str, data: &[u8]) -> String {
     let digest = Sha256::new().chain_update(key).chain_update(data);
@@ -180,6 +186,7 @@ fn file((extractor, project): Source<'_>, key: &str, job: Job, db: &Db, read: Re
     // The decoded form takes far less memory than what the extractor made.
     let mut doc = Doc::decode(&encoded).ok_or(Error::Corrupt)?;
     let fresh = Fresh {
+        brief: Brief::of(doc.value()),
         checksum: checksum(&key, &encoded),
         data: encoded,
         key,
@@ -226,6 +233,9 @@ fn store(db: &mut Connection, done: Receiver<(usize, Done)>) -> Result<(Vec<Deco
                     .map_err(storage)?
                     .execute(params![key, data, fresh.checksum])
                     .map_err(storage)?;
+                if let Some(brief) = &fresh.brief {
+                    part::store_brief(&tx, key, brief)?;
+                }
                 if let Some(reason) = &fresh.degraded {
                     tx.prepare_cached("INSERT OR REPLACE INTO degraded VALUES(?,?,?,?)")
                         .map_err(storage)?

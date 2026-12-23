@@ -12,7 +12,12 @@ use freecg_contracts::{phase, Direction, Edge, Error, Id, Node, Reader, Result, 
 use freecg_extraction::{
     files::{FastMap, FastSet, Files},
     parallel,
-    resolve::{links, table::Table, How, Link},
+    resolve::{
+        lean::part::{Asked, Part},
+        links_of,
+        table::Table,
+        How, Link,
+    },
     value::{Text, Value},
 };
 use std::{
@@ -282,6 +287,20 @@ impl<'a> NativeGraph<'a> {
     }
 
     pub fn with_compiler_edges(view: View, files: &'a Files, compiled: Vec<Edge>) -> Result<Self> {
+        Ok(Self::make(view, files, compiled, None)?.0)
+    }
+
+    /// The edges of some files among others that these see. See `links_of`.
+    pub fn part(view: View, files: &'a Files, part: Part) -> Result<(Self, Option<Asked>)> {
+        Self::make(view, files, Vec::new(), Some(part))
+    }
+
+    fn make(
+        view: View,
+        files: &'a Files,
+        compiled: Vec<Edge>,
+        part: Option<Part>,
+    ) -> Result<(Self, Option<Asked>)> {
         phase("number nodes");
         let mut starts = vec![0];
         for file in files.values() {
@@ -322,26 +341,30 @@ impl<'a> NativeGraph<'a> {
         })
         .concat();
 
-        let mut resolution = links(files);
+        let places: Vec<_> = match &part {
+            Some(part) => part.only.clone(),
+            None => (0..files.len()).collect(),
+        };
+        let (mut resolution, asked) = links_of(files, part);
         let router = Router {
             files,
             starts: &starts,
             numbers: &numbers,
         };
         phase("route links");
-        let places: Vec<_> = (0..files.len()).collect();
-        let extracted = parallel::map(&places, |file| router.extracted(*file));
+        let extracted = parallel::map(&places, |file| Ok((*file, router.extracted(*file)?)));
         let resolved = parallel::map_owned(std::mem::take(&mut resolution.edges), |i, part| {
-            router.route(i, &part)
+            // A part of no single file takes any place.
+            Ok((i % files.len(), router.route(i, &part)?))
         });
         // Per file, its edges in the order of their parts.
         let mut parts: Vec<Vec<Rows>> = Vec::new();
         parts.resize_with(files.len(), Vec::new);
-        for (i, part) in extracted.into_iter().chain(resolved).enumerate() {
-            let (own, rest) = part?;
+        for part in extracted.into_iter().chain(resolved) {
+            let (i, (own, rest)): (usize, Routed) = part?;
             // A part without edges of its own can be none of a file.
             if !own.rows.is_empty() {
-                parts[i % files.len()].push(own);
+                parts[i].push(own);
             }
             for (file, row, label) in rest {
                 parts[file].push(Rows::from((row, label)));
@@ -398,7 +421,7 @@ impl<'a> NativeGraph<'a> {
                 names.insert(number, name);
             }
         }
-        Ok(Self {
+        let own = Self {
             unresolved: resolution.unresolved,
             view,
             files,
@@ -408,7 +431,8 @@ impl<'a> NativeGraph<'a> {
             names,
             edges,
             incoming: OnceLock::new(),
-        })
+        };
+        Ok((own, asked))
     }
 
     /// The number of files.
@@ -420,6 +444,13 @@ impl<'a> NativeGraph<'a> {
     pub fn ids(&self) -> Vec<Id> {
         let nodes = self.nodes.iter().flatten();
         nodes.filter_map(|n| complete(n)).map(Id::from).collect()
+    }
+
+    /// The IDs of the nodes of some files.
+    pub(crate) fn ids_of(&self, files: &[usize]) -> Vec<Id> {
+        let numbers = files.iter().flat_map(|file| self.numbers(*file));
+        let nodes = numbers.filter_map(|number| self.nodes[number as usize]);
+        nodes.filter_map(complete).map(Id::from).collect()
     }
 
     pub(crate) fn id(&self, number: Number) -> &'a str {

@@ -8,6 +8,7 @@
 //! that are equal in both, so an edit costs one new file and a list of pointers.
 use crate::{resolve::Outline, value::Value};
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::{Arc, OnceLock};
@@ -98,6 +99,27 @@ impl Doc {
             size if keep && size <= SMALL.1 => Cow::Borrowed(self.read[i].get_or_init(read)),
             _ => Cow::Owned(read()),
         }
+    }
+
+    /// Whether a text of the file is one of these names or has it as a word. Written
+    /// comments do not count.
+    pub fn names_any(&self, names: &BTreeSet<&str>) -> bool {
+        fn any(value: &Value, names: &BTreeSet<&str>) -> bool {
+            if let Some(text) = value.as_str() {
+                let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '\'' | '$');
+                return names.contains(text)
+                    || text.split(|c| !word(c)).any(|part| names.contains(part));
+            }
+            if let Some(list) = value.as_array() {
+                return list.iter().any(|value| any(value, names));
+            }
+            let map = value.as_object();
+            map.is_some_and(|map| {
+                let mut all = map.iter().filter(|(key, _)| *key != "docstring");
+                all.any(|(key, value)| names.contains(key) || any(value, names))
+            })
+        }
+        any(&self.value, names) || (0..APART.len()).any(|i| any(&self.apart(i, false), names))
     }
 
     /// The stored form of the facts of a file.

@@ -11,10 +11,11 @@
 //! and of files that it imports, directly or through others, are seen. If a name can mean
 //! two declarations, the compiler decides by their types. This leaves it out.
 
+pub mod part;
 mod translate;
 
 use super::{list, nodes, Files, Hit};
-use crate::files::FastMap;
+use crate::files::{FastMap, FastSet};
 use crate::parallel;
 use crate::value::Value;
 use std::sync::Arc;
@@ -70,9 +71,17 @@ impl Set {
     }
 }
 
-struct Import {
+#[derive(Clone, Copy)]
+pub(super) struct Import {
     file: usize,
     public: bool,
+}
+
+/// How a file starts.
+struct Header<'a> {
+    path: &'a str,
+    imports: Vec<(&'a str, bool)>,
+    prelude: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -187,6 +196,8 @@ pub(super) struct Index<'a> {
     fields: FastMap<String, Vec<&'a str>>,
     places: FastMap<&'a str, usize>,
     files: Vec<&'a Value>,
+    /// Names that were looked up without regard to imports, as hashes.
+    asked: FastSet<u64>,
 }
 
 fn join(space: &str, name: &str) -> String {
@@ -328,39 +339,51 @@ fn closure(imports: &[Vec<Option<Import>>], follow: impl Fn(usize, &Import) -> b
     found
 }
 
+/// The files that each file imports, by position. What is not found is `None`.
+fn linked_imports(files: &[Header]) -> Vec<Vec<Option<Import>>> {
+    let mut modules = Modules::default();
+    for (at, file) in files.iter().enumerate() {
+        let last = file.path.rsplit('/').next().unwrap_or(file.path);
+        modules.files.entry(last).or_default().push((at, file.path));
+    }
+    for (import, _) in files.iter().flat_map(|file| &file.imports) {
+        modules.vote(import);
+    }
+    parallel::map(files, |file| {
+        let find = |name, public| {
+            let file = modules.find(file.path, name)?;
+            Some(Import { file, public })
+        };
+        let own = file
+            .imports
+            .iter()
+            .map(|(name, public)| find(name, *public));
+        let mut own: Vec<_> = own.collect();
+        if !file.prelude {
+            own.push(find("Init", true));
+        }
+        own
+    })
+}
+
 impl<'a> Index<'a> {
-    pub fn new(files: &'a Files) -> Self {
+    /// `imports` if they are known for all files, which are Lean files then.
+    pub fn new(files: &'a Files, imports: Option<Vec<Vec<Option<Import>>>>) -> Self {
         let list_: Vec<(&'a str, &'a Value)> = files
             .iter()
             .filter(|(_, file)| file["lean"].is_object())
             .collect();
         let places: FastMap<&str, usize> =
             list_.iter().enumerate().map(|(i, f)| (f.0, i)).collect();
-        let mut modules = Modules::default();
-        for (at, (path, _)) in list_.iter().enumerate() {
-            let last = path.rsplit('/').next().unwrap_or(path);
-            modules.files.entry(last).or_default().push((at, path));
-        }
-        for import in list_.iter().flat_map(|(_, f)| list(&f["lean"]["imports"])) {
-            modules.vote(import[0].as_str().unwrap_or_default());
-        }
-        let imports: Vec<Vec<Option<Import>>> = parallel::map(&list_, |(path, file)| {
-            let own = list(&file["lean"]["imports"]).map(|import| {
-                let file = modules.find(path, import[0].as_str()?)?;
-                Some(Import {
-                    file,
-                    public: import[1] == true,
-                })
-            });
-            let mut own: Vec<_> = own.collect();
-            if file["lean"]["prelude"] != true {
-                own.push(
-                    modules
-                        .find(path, "Init")
-                        .map(|file| Import { file, public: true }),
-                );
-            }
-            own
+        let imports = imports.unwrap_or_else(|| {
+            let head = |(path, file): &(&'a str, &'a Value)| Header {
+                path,
+                imports: list(&file["lean"]["imports"])
+                    .map(|i| (i[0].as_str().unwrap_or_default(), i[1] == true))
+                    .collect(),
+                prelude: file["lean"]["prelude"] == true,
+            };
+            linked_imports(&list_.iter().map(head).collect::<Vec<_>>())
         });
         let module: Vec<bool> = list_
             .iter()
@@ -397,6 +420,7 @@ impl<'a> Index<'a> {
             longer_names: FastMap::default(),
             places,
             files: list_.iter().map(|(_, f)| *f).collect(),
+            asked: FastSet::default(),
         };
         for (at, (_, file)) in list_.iter().enumerate() {
             index.add(at, file);
@@ -556,7 +580,9 @@ impl<'a> Index<'a> {
             if dual {
                 known.entry(name.clone()).or_insert_with(|| source.clone());
             }
+            self.asked.insert(part::hash(&source));
             known.entry(source).or_insert_with(|| name.clone());
+            self.asked.insert(part::hash(&name));
             let Some(node) = node.filter(|_| !exists && !self.declarations.contains_key(&name))
             else {
                 continue;
@@ -570,6 +596,17 @@ impl<'a> Index<'a> {
             }
         }
         self.translations = known;
+    }
+
+    /// What this looked up without regard to imports.
+    pub fn asked(&self) -> part::Asked {
+        let types = self.files.iter().flat_map(|file| nodes(file));
+        let types = types.filter(|n| n["kind"] == "struct" || n["kind"] == "trait");
+        let owners = types.filter_map(full).map(|name| part::hash(&name));
+        part::Asked {
+            owners: self.asked.iter().copied().chain(owners).collect(),
+            names: self.asked.clone(),
+        }
     }
 
     fn declare(&mut self, name: String, file: usize, node: &'a Value) {

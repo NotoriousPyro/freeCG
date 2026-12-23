@@ -61,7 +61,7 @@ fn an_edit_gives_the_graph_of_a_fresh_index() {
                 differential::git(&repo, &["init", "-q"], None);
                 differential::git(&repo, &["add", "-A"], None);
                 differential::git(&repo, &["commit", "-qm", "start"], None);
-                differential::run(&repo, &scratch.0.join("work"), seed, 25)
+                differential::run(&repo, &scratch.0.join("work"), seed, 25, None)
             })
         })
         .collect();

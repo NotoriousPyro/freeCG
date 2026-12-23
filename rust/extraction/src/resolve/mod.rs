@@ -405,7 +405,7 @@ mod kotlin;
 pub(crate) use kotlin::mend as mend_kotlin;
 mod scala;
 pub(crate) use java::annotate as annotate_jvm;
-mod lean;
+pub mod lean;
 pub(crate) use scala::mend as mend_scala;
 mod lexical;
 mod nix;
@@ -1418,6 +1418,16 @@ pub fn resolve(files: &Files) -> Resolution {
 }
 
 pub fn links(files: &Files) -> Links<'_> {
+    links_of(files, None).0
+}
+
+/// The links of all files, or those of a part of only Lean files. Then also what has to
+/// be known of other files, or `None` if there are links that this cannot find.
+pub fn links_of(
+    files: &Files,
+    part: Option<lean::part::Part>,
+) -> (Links<'_>, Option<lean::part::Asked>) {
+    let (only, imports) = part.map(|part| (part.only, part.imports)).unzip();
     phase("resolver tables");
     let snapshot = Snapshot {
         files,
@@ -1437,7 +1447,7 @@ pub fn links(files: &Files) -> Links<'_> {
     let nix = indexes.contains_key("nix").then(|| nix::Index::new(files));
     let lean = indexes
         .contains_key("lean")
-        .then(|| lean::Index::new(files));
+        .then(|| lean::Index::new(files, imports));
     let sql = sql::Index::new(files);
     let terraform = terraform::Index::new(files);
     let ambient = methods::ambient(files);
@@ -1445,7 +1455,9 @@ pub fn links(files: &Files) -> Links<'_> {
     phase("resolve");
     let mut engines: BTreeMap<Engine, Vec<usize>> = BTreeMap::new();
     let mut plain = Vec::new();
-    for (position, (_, file)) in files.iter().enumerate() {
+    let all = || (0..files.len()).collect();
+    for position in only.clone().unwrap_or_else(all) {
+        let file = files.at(position).1;
         let node = unique(nodes(file).filter(|n| n["kind"] == "file"));
         match Engine::of(node.and_then(|n| n["language"].as_str())) {
             Some(engine) => engines.entry(engine).or_default().push(position),
@@ -1538,8 +1550,12 @@ pub fn links(files: &Files) -> Links<'_> {
     let ids = Ids::new(files);
     server::apply(files, &ids, &mut result);
     let extra = synth::edges(files, &ids, &result.edges);
+    let asked = lean
+        .filter(|_| only.is_some() && extra.is_empty() && result.renames.is_empty())
+        .filter(|_| result.edges[files.len()..].iter().all(Vec::is_empty))
+        .map(|lean| lean.asked());
     result.edges.push(extra);
-    result
+    (result, asked)
 }
 
 #[cfg(test)]

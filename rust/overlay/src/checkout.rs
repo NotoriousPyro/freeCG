@@ -65,6 +65,10 @@ pub struct Checkout {
     /// The decoded files of the last view that needed them. The next one
     /// decodes only what changed since.
     warm: Mutex<Warm>,
+    /// Projects of so many files take the short way of `part`.
+    large: usize,
+    /// What that way knows of the baseline. `None` inside if it cannot serve.
+    briefed: Mutex<Option<Option<part::Known>>>,
 }
 
 #[derive(Default)]
@@ -82,6 +86,8 @@ pub struct Snapshot {
     /// Unresolved references of the view, unless it is the baseline.
     pub(crate) unlinked: Option<usize>,
     pub reused: bool,
+    /// Whether only a part of the project was linked for it.
+    pub partial: bool,
     /// A damaged private database forced an in-memory rebuild.
     pub volatile: bool,
     /// Files with incomplete results in this view, with the reason.
@@ -117,6 +123,7 @@ impl Snapshot {
             replaced: Vec::new(),
             unlinked: None,
             reused: true,
+            partial: false,
             volatile: false,
             degraded: BTreeMap::new(),
             files,
@@ -251,6 +258,7 @@ mod bootstrap;
 mod commits;
 mod compiler;
 mod decode;
+mod part;
 mod places;
 pub use bootstrap::{bootstrap, bootstrap_scip, bootstrap_with};
 pub use commits::committed;
@@ -283,6 +291,7 @@ fn extracts(git: &GitIdentity, version: u32) -> String {
 fn cache_db(root: &Path, git: &GitIdentity) -> Result<Connection> {
     let (db, _) = writable(&root.join(extracts(git, 2)))?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS extracts(k TEXT PRIMARY KEY, data BLOB NOT NULL, checksum TEXT NOT NULL) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS briefs(k TEXT PRIMARY KEY, data BLOB NOT NULL) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS degraded(k TEXT PRIMARY KEY, path TEXT NOT NULL, content TEXT NOT NULL, reason TEXT NOT NULL) WITHOUT ROWID").map_err(storage)?;
     Ok(db)
 }
@@ -406,6 +415,8 @@ impl Checkout {
             seen: Mutex::default(),
             known: OnceLock::new(),
             warm: Mutex::default(),
+            large: part::LARGE,
+            briefed: Mutex::default(),
         })
     }
 
@@ -442,6 +453,8 @@ impl Checkout {
             seen: Mutex::default(),
             known: OnceLock::new(),
             warm: Mutex::default(),
+            large: part::LARGE,
+            briefed: Mutex::default(),
         })
     }
 
@@ -537,7 +550,7 @@ impl Checkout {
         if files.is_empty() {
             return Ok((Batch::new(), 0));
         }
-        let mut db = cache_db(&self.root, &self.git)?;
+        let db = cache_db(&self.root, &self.git)?;
         // Opening the cache once more for each thread pays off for many files.
         let few = files.len() <= 16;
         let mut jobs = Vec::new();
@@ -548,11 +561,21 @@ impl Checkout {
             }
             jobs.push(job);
         }
+        drop(db);
+        self.run(jobs, &|path| self.content(path), cancel)
+    }
+
+    fn run(
+        &self,
+        jobs: Vec<Job>,
+        read: decode::Read<'_>,
+        cancel: &AtomicBool,
+    ) -> Result<(Batch, usize)> {
         let (out, parsed) = decode(
             (&self.extractor, &self.project),
-            &mut db,
-            (&self.git.key.extraction, files.len()),
-            &|path| self.content(path),
+            &mut cache_db(&self.root, &self.git)?,
+            (&self.git.key.extraction, jobs.len()),
+            read,
             cancel,
             |send| jobs.into_iter().try_for_each(send),
         )?;
@@ -663,6 +686,7 @@ impl Checkout {
             return Ok(Snapshot {
                 parsed: 0,
                 reused: true,
+                partial: false,
                 volatile: false,
                 changed,
                 replaced: vec![],
@@ -692,6 +716,7 @@ impl Checkout {
             ),
             generation: 2,
         };
+        let mut partial = false;
         let (overlay, unlinked, parsed, reused, volatile) = match self.recover(&view, cancel) {
             Ok((reader, unlinked)) => {
                 verified()?;
@@ -699,7 +724,12 @@ impl Checkout {
             }
             Err(Error::Cancelled) => return Err(Error::Cancelled),
             Err(_) => {
-                let (rows, unlinked, parsed) = self.changes(&view, files, &replaced, cancel)?;
+                let short = self.part(&view, files, &replaced, cancel)?;
+                partial = short.is_some();
+                let (rows, unlinked, parsed) = match short {
+                    Some(found) => found,
+                    None => self.changes(&view, files, &replaced, cancel)?,
+                };
                 let (mut db, volatile) = writable(&self.private)?;
                 let tx = db
                     .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -726,6 +756,7 @@ impl Checkout {
         Ok(Snapshot {
             parsed,
             reused,
+            partial,
             volatile,
             changed,
             replaced: replaced.into_iter().collect(),
@@ -760,17 +791,28 @@ impl Checkout {
                 compiler::retain_imports(decoded.get_mut(&path).ok_or(Error::Corrupt)?)?;
             }
             let native = NativeGraph::with_compiler_edges(view.clone(), &decoded, links)?;
+            let huge = files.len() >= part::HUGE;
+            let mut own = None;
             if let Some(reading) = reading {
                 let known = reading.join().map_err(|_| Error::Corrupt)??;
-                self.known.get_or_init(|| known);
+                if huge {
+                    own = Some(known);
+                } else {
+                    self.known.get_or_init(|| known);
+                }
             }
+            let known = own.as_ref().or(self.known.get());
             phase("view: compare");
-            let rows = changes(self.known.get().ok_or(Error::Corrupt)?, &native, cancel)?;
+            let rows = changes(known.ok_or(Error::Corrupt)?, &native, cancel)?;
             let sites = native.unresolved.values().flatten();
             let unlinked = sites
                 .filter(|site| site["referenceName"].as_str() != Some(RUN_TIME_NAME))
                 .count();
             native.discard();
+            if huge {
+                // The next edit seldom needs them, and they take gigabytes.
+                *self.warm.lock().map_err(storage)? = Warm::default();
+            }
             Ok((rows, unlinked, parsed))
         })
     }
