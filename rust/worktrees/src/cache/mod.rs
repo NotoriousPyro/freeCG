@@ -453,13 +453,25 @@ fn write_new(path: &Path, data: &[u8]) -> Result<()> {
 /// keep the input stable and outside this cache. Concurrent publishers with
 /// matching inventories reuse the first verified generation.
 pub fn publish(root: &Path, git: &GitIdentity, files: &Inventory, backup: &Path) -> Result<Pin> {
-    store(root, git, files, backup, false)
+    store(root, git, files, backup, None)
 }
 
 /// As `publish`, but take the backup itself. This writes the database once. It is
-/// only copied if it is on another file system.
-pub fn adopt(root: &Path, git: &GitIdentity, files: &Inventory, backup: &Path) -> Result<Pin> {
-    store(root, git, files, backup, true)
+/// only copied if it is on another file system. `digest` is that of the backup, from
+/// `digest_of`.
+pub fn adopt(
+    root: &Path,
+    git: &GitIdentity,
+    files: &Inventory,
+    backup: &Path,
+    digest: &str,
+) -> Result<Pin> {
+    store(root, git, files, backup, Some(digest))
+}
+
+/// The digest that a baseline records of its database.
+pub fn digest_of(database: &Path) -> Result<String> {
+    digest(&mut check(File::open(database))?)
 }
 
 fn store(
@@ -467,7 +479,7 @@ fn store(
     git: &GitIdentity,
     files: &Inventory,
     backup: &Path,
-    take: bool,
+    take: Option<&str>,
 ) -> Result<Pin> {
     let dir = location(root, git)?;
     validate_files(files)?;
@@ -500,13 +512,19 @@ fn store(
         }
     }
     let mut input = check(File::open(backup))?;
-    let expected = digest(&mut input)?;
-    check(std::io::Seek::rewind(&mut input))?;
+    let expected = match take {
+        Some(digest) => digest.to_owned(),
+        None => {
+            let digest = digest(&mut input)?;
+            check(std::io::Seek::rewind(&mut input))?;
+            digest
+        }
+    };
     check(fs::create_dir(&stage))?;
     let result = (|| {
         write_new(&stage.join(OWNER), git.key.fingerprint().as_bytes())?;
         let database = stage.join(DB);
-        let moved = take && {
+        let moved = take.is_some() && {
             let file = check(OpenOptions::new().write(true).open(backup))?;
             check(file.sync_all())?;
             drop((

@@ -8,7 +8,9 @@
 //! them out, several decode them and one stores what is new. Only a few files
 //! wait between two steps, so the text of a file and its stored form are gone
 //! before the next ones arrive.
-use super::*;
+use super::{nodes::Give, *};
+use freecg_extraction::resolve::lean::part::{words, Brief};
+use freecg_extraction::spill::Spill;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 
 /// Files in one transaction. They are read again if it is lost.
@@ -17,6 +19,16 @@ const COMMIT: usize = 512;
 const STACK: usize = 64 * 1024 * 1024;
 
 pub(super) type Batch = Vec<(String, Arc<Doc>)>;
+
+/// For a build: where each file goes whole. What is returned has only what links need.
+#[derive(Clone, Copy)]
+pub(super) struct Split<'s> {
+    pub nodes: &'s Give,
+    pub spill: &'s Arc<Spill>,
+}
+
+/// From so many files on, facts of the others are read back from the disk for links.
+const SPILL: usize = 4096;
 
 /// The stored form of a file and its checksum.
 type Stored = (Vec<u8>, String);
@@ -53,6 +65,10 @@ impl Job {
         }
     }
 
+    pub fn is_stored(&self) -> bool {
+        matches!(self.stored, Some(Some(_)))
+    }
+
     /// Look into the cache now instead of on the thread that decodes.
     pub fn find(&mut self, db: &Connection) -> Result<()> {
         if let Content::Known(_, key) = &self.content {
@@ -67,6 +83,8 @@ pub(super) struct Decoded {
     pub path: String,
     pub digest: String,
     pub doc: Arc<Doc>,
+    /// All of it for the writer of nodes. Then `doc` has only what links need.
+    whole: Option<Arc<Doc>>,
     /// Bytes of the source, if the job had them.
     pub size: usize,
 }
@@ -77,11 +95,13 @@ struct Fresh {
     data: Vec<u8>,
     checksum: String,
     degraded: Option<String>,
+    /// With its words.
+    brief: Option<(Brief, Vec<u8>)>,
 }
 
 type Done = Result<(Decoded, Option<Fresh>)>;
 type Source<'s> = (&'s Extractor, &'s Project);
-type Read<'r> = &'r (dyn Fn(&str) -> Result<Vec<u8>> + Sync);
+pub(super) type Read<'r> = &'r (dyn Fn(&str) -> Result<Vec<u8>> + Sync);
 
 fn checksum(key: &str, data: &[u8]) -> String {
     let digest = Sha256::new().chain_update(key).chain_update(data);
@@ -108,7 +128,14 @@ fn connect(path: &Path) -> Option<Connection> {
 }
 
 /// Everything except the cache database, so that files can run in parallel.
-fn file((extractor, project): Source<'_>, key: &str, job: Job, db: &Db, read: Read<'_>) -> Done {
+fn file(
+    (extractor, project): Source<'_>,
+    key: &str,
+    job: Job,
+    db: &Db,
+    read: Read<'_>,
+    split: Option<Option<&Arc<Spill>>>,
+) -> Done {
     let Job {
         path,
         content,
@@ -127,11 +154,16 @@ fn file((extractor, project): Source<'_>, key: &str, job: Job, db: &Db, read: Re
         Some(bytes) => Ok(bytes),
         None => inventory::matching(read(&path)?, &digest).ok_or(Error::Conflict),
     };
-    let done = |doc, digest, path| Decoded {
-        path,
-        digest,
-        doc: Arc::new(doc),
-        size,
+    let done = |doc: Doc, digest, path| {
+        let doc = Arc::new(doc);
+        let part = split.and_then(|spill| doc.slim(spill)).map(Arc::new);
+        Decoded {
+            path,
+            digest,
+            whole: split.map(|_| doc.clone()),
+            doc: part.unwrap_or(doc),
+            size,
+        }
     };
     // A cache that cannot be read only costs time.
     let look = || db.as_ref().and_then(|db| stored(db, &key).ok().flatten());
@@ -180,6 +212,7 @@ fn file((extractor, project): Source<'_>, key: &str, job: Job, db: &Db, read: Re
     // The decoded form takes far less memory than what the extractor made.
     let mut doc = Doc::decode(&encoded).ok_or(Error::Corrupt)?;
     let fresh = Fresh {
+        brief: Brief::of(doc.value()).map(|brief| (brief, words(&doc))),
         checksum: checksum(&key, &encoded),
         data: encoded,
         key,
@@ -195,7 +228,11 @@ type Db = Option<Connection>;
 
 /// Store new results as they come. Returns all files in their first order and
 /// the number of files parsed.
-fn store(db: &mut Connection, done: Receiver<(usize, Done)>) -> Result<(Vec<Decoded>, usize)> {
+fn store(
+    db: &mut Connection,
+    done: Receiver<(usize, Done)>,
+    nodes: Option<&Give>,
+) -> Result<(Vec<Decoded>, usize)> {
     let mut out = Vec::new();
     let mut parsed = 0;
     let mut failed: Option<(usize, Error)> = None;
@@ -208,7 +245,7 @@ fn store(db: &mut Connection, done: Receiver<(usize, Done)>) -> Result<(Vec<Deco
                 open = false;
                 break;
             };
-            let (file, fresh) = match result {
+            let (mut file, fresh) = match result {
                 Ok(done) => done,
                 // Report the first failure. Later ones can follow from it.
                 Err(e) => {
@@ -226,12 +263,19 @@ fn store(db: &mut Connection, done: Receiver<(usize, Done)>) -> Result<(Vec<Deco
                     .map_err(storage)?
                     .execute(params![key, data, fresh.checksum])
                     .map_err(storage)?;
+                if let Some((brief, words)) = &fresh.brief {
+                    part::store_brief(&tx, key, brief, words)?;
+                }
                 if let Some(reason) = &fresh.degraded {
                     tx.prepare_cached("INSERT OR REPLACE INTO degraded VALUES(?,?,?,?)")
                         .map_err(storage)?
                         .execute(params![key, file.path, file.digest, reason])
                         .map_err(storage)?;
                 }
+            }
+            if let Some((nodes, whole)) = nodes.zip(file.whole.take()) {
+                // It fails only after an error of the writer, which reports it.
+                let _ = nodes.send((at, whole));
             }
             out.push((at, file));
         }
@@ -245,13 +289,15 @@ fn store(db: &mut Connection, done: Receiver<(usize, Done)>) -> Result<(Vec<Deco
 }
 
 /// Decode what `feed` sends, and store what the cache `db` does not have.
-/// `read` finds the content of a file that is only known by its digest.
+/// `read` finds the content of a file that is only known by its digest. With
+/// `split` the files that come back are not whole.
 pub(super) fn decode(
     source: Source<'_>,
     db: &mut Connection,
     (extraction_key, files): (&str, usize),
     read: Read<'_>,
     cancel: &AtomicBool,
+    split: Option<Split<'_>>,
     feed: impl FnOnce(&mut dyn FnMut(Job) -> Result<()>) -> Result<()>,
 ) -> Result<(Vec<Decoded>, usize)> {
     // The reference adapter starts a process per file. Keep those sequential.
@@ -272,7 +318,16 @@ pub(super) fn decode(
         while !stop.load(Ordering::Relaxed) {
             let next = jobs.lock().map(|jobs| jobs.recv());
             let Ok(Ok((at, job))) = next else { break };
-            let result = check(cancel).and_then(|()| file(source, extraction_key, job, &own, read));
+            let result = check(cancel).and_then(|()| {
+                file(
+                    source,
+                    extraction_key,
+                    job,
+                    &own,
+                    read,
+                    split.map(|split| (at >= SPILL).then_some(split.spill)),
+                )
+            });
             let failed = result.is_err();
             if give.send((at, result)).is_err() || failed {
                 stop.store(true, Ordering::Relaxed);
@@ -280,7 +335,7 @@ pub(super) fn decode(
         }
     };
     std::thread::scope(|scope| {
-        let store = scope.spawn(move || store(db, done));
+        let store = scope.spawn(move || store(db, done, split.map(|split| split.nodes)));
         let work = &work;
         let workers: Vec<_> = (0..threads)
             .map(|_| {

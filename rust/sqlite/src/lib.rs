@@ -10,6 +10,7 @@ mod search;
 use freecg_contracts::{Direction, Edge, Error, Id, Node, Reader, Result, View, LAYOUT};
 use rusqlite::{Connection, OpenFlags, Row};
 use std::collections::{HashMap, HashSet};
+use std::ops::RangeInclusive;
 use std::path::Path;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -29,6 +30,10 @@ enum Layout {
     /// See [`layout`].
     Compact,
 }
+
+/// From so many nodes on, several threads scan them, and how many.
+const MANY: i64 = 65_536;
+const SCANS: usize = 8;
 
 fn storage(e: rusqlite::Error) -> Error {
     Error::Storage(e.to_string())
@@ -237,6 +242,53 @@ impl SqliteReader {
             .lock()
             .map_err(|_| Error::Storage("reader lock poisoned".into()))?;
         run(&db).map_err(storage)
+    }
+
+    /// Run a scan of all nodes in parts by rowid, several at once if they are many.
+    /// The results have the order of the parts.
+    pub fn scan<T: Send>(
+        &self,
+        run: impl Fn(&Connection, RangeInclusive<i64>) -> rusqlite::Result<T> + Sync,
+    ) -> Result<Vec<T>> {
+        let (last, path) = self.query(|db| {
+            let last = db.query_row("SELECT coalesce(max(rowid),0) FROM nodes", [], |r| {
+                r.get::<_, i64>(0)
+            })?;
+            Ok((last, db.path().map(str::to_owned)))
+        })?;
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(SCANS));
+        let path = path.filter(|path| last >= MANY && threads > 1 && !path.is_empty());
+        let Some(path) = path else {
+            return Ok(vec![self.query(|db| run(db, i64::MIN..=i64::MAX))?]);
+        };
+        let size = last / threads as i64 + 1;
+        let part = |i: usize| {
+            let from = i as i64 * size;
+            // Nobody changes a snapshot. If it has lost its name, one reader is left.
+            match Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY) {
+                Ok(db) => run(&db, from..=from + size - 1).map_err(storage),
+                Err(_) => self.query(|db| run(db, from..=from + size - 1)),
+            }
+        };
+        std::thread::scope(|scope| {
+            let part = &part;
+            let parts: Vec<_> = (0..threads).map(|i| scope.spawn(move || part(i))).collect();
+            let joined = parts.into_iter().map(|part| part.join());
+            joined
+                .map(|part| part.unwrap_or(Err(Error::Corrupt)))
+                .collect()
+        })
+    }
+
+    /// SQL for the rowids of both ends of the edges from a range of nodes.
+    pub fn ends(&self) -> &'static str {
+        match self.layout {
+            Layout::Compact => "SELECT source,target FROM links WHERE source BETWEEN ? AND ?",
+            Layout::Reference => {
+                "SELECT s.rowid,t.rowid FROM nodes s CROSS JOIN edges e ON e.source=s.id
+                CROSS JOIN nodes t ON t.id=e.target WHERE s.rowid BETWEEN ? AND ?"
+            }
+        }
     }
 
     pub fn ids(&self, cancel: &AtomicBool) -> Result<Vec<Id>> {
