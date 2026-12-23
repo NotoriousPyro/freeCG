@@ -405,6 +405,7 @@ mod lean;
 pub(crate) use scala::mend as mend_scala;
 mod lexical;
 mod nix;
+mod sql;
 mod vbnet;
 pub(crate) use vbnet::annotate as annotate_vbnet;
 mod arkts;
@@ -1055,7 +1056,7 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
             };
             if !matches!(
                 lang,
-                "javascript" | "typescript" | "tsx" | "jsx" | "go" | "luau" | "terraform"
+                "javascript" | "typescript" | "tsx" | "jsx" | "go" | "luau" | "terraform" | "sql"
             ) && !languages.contains(lang)
                 && named(node)
             {
@@ -1403,6 +1404,7 @@ pub fn links(files: &Files) -> Links<'_> {
     let lean = indexes
         .contains_key("lean")
         .then(|| lean::Index::new(files));
+    let sql = sql::Index::new(files);
     let terraform = terraform::Index::new(files);
     let ambient = methods::ambient(files);
 
@@ -1444,6 +1446,7 @@ pub fn links(files: &Files) -> Links<'_> {
                                     shapes, bindings, names, &modules, path, lang, site,
                                 )
                             }
+                            "sql" => sql.resolve(path, site),
                             "lean" => lean.as_ref()?.resolve(path, site),
                             "nix" => nix.as_ref()?.resolve(files, path, site),
                             "erlang" => erlang::resolve(files, local, path, file, site),
