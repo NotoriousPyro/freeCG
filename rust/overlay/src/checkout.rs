@@ -803,6 +803,7 @@ impl Checkout {
             generation: 2,
         };
         let mut partial = false;
+        phase("view: check changes");
         let (overlay, unlinked, parsed, reused, volatile) = match self.recover(&view, cancel) {
             Ok((reader, unlinked)) => {
                 verified()?;

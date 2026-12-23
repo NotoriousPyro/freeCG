@@ -11,8 +11,8 @@
 //! that it is built from, by `outDir` and `rootDir` or by the usual layout.
 
 use super::{list, script_module, Files, Outline};
-use crate::files::{Fast, FastMap, Scripts};
-use crate::value::{json, Map, Value};
+use crate::files::{Fast, FastMap};
+use crate::value::{flat::Flat, json, Map, Value};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::ops::Deref;
@@ -27,7 +27,6 @@ const BUILT: &[&str] = &[
 const CONDITIONS: &[&str] = &[
     "source", "types", "typings", "import", "module", "node", "default", "require",
 ];
-static NULL: Value = Value::Null;
 const MAX_EXTENDS: usize = 8;
 /// Parts of the known modules, so that threads seldom wait for each other.
 const PARTS: usize = 64;
@@ -213,7 +212,6 @@ fn pairs(entries: &Value) -> impl Iterator<Item = (&str, &Value)> {
 pub(super) struct Modules<'a> {
     files: &'a Files,
     /// Directory by package name, unless two have the name.
-    scripts: Option<&'a Scripts>,
     packages: HashMap<&'a str, Option<&'a str>>,
     /// Modules that are no relative path. Each depends on the files alone.
     found: Vec<RwLock<Found<'a>>>,
@@ -239,7 +237,6 @@ impl<'a> Modules<'a> {
         }
         Self {
             files,
-            scripts: None,
             packages,
             found: (0..PARTS).map(|_| RwLock::default()).collect(),
         }
@@ -259,18 +256,9 @@ impl<'a> Modules<'a> {
         self.files.outline(file)
     }
 
-    /// The same, with a place for what `script::reader` wrote about the files.
-    pub fn with(files: &'a Files, scripts: &'a Scripts) -> Self {
-        Self {
-            scripts: Some(scripts),
-            ..Self::new(files)
-        }
-    }
-
     /// What `script::reader` wrote about a file of this project.
-    pub fn script(&self, file: &Value) -> &'a Value {
-        self.scripts
-            .map_or(&NULL, |scripts| scripts.of(self.files, file))
+    pub fn script(&self, file: &Value) -> Option<&'a Flat> {
+        self.files.script(file)
     }
 
     /// The file of module `spec` in the file `path`.

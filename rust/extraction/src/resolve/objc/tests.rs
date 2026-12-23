@@ -5,6 +5,7 @@
 // https://opensource.org/licenses/MIT.
 
 use super::super::dynamic::testing::{links, NONE};
+use crate::{local::Extractor, value::Value};
 
 const BRUSH: &str = "@interface Tool : NSObject\n- (void)clean;\n@end\n@implementation Tool\n- (void)clean {}\n@end\n@interface Brush : Tool\n@property (nonatomic) Tool *spare;\n+ (instancetype)brush;\n- (void)set:(int)x amount:(int)y;\n@end\n@implementation Brush\n+ (instancetype)brush { return nil; }\n- (void)set:(int)x amount:(int)y {}\n@end\n@interface Pen : NSObject\n- (void)set:(int)x amount:(int)y;\n@end\n@implementation Pen\n- (void)set:(int)x amount:(int)y {}\n@end\n";
 
@@ -65,4 +66,30 @@ fn super_categories_and_macros() {
     // A category of a library class is not that class.
     let view = "@interface UIView (Mine)\n@end\n@implementation UIView (Mine)\n@end\nvoid run(UIView *v) {}\n";
     assert_eq!(links("references", &[("v.m", view)]), NONE);
+}
+
+#[test]
+fn a_property_declared_twice_is_the_first_one() {
+    let twice = "@interface Tool : NSObject\n@property Tool *next;\n@property Tool *next;\n- (void)use:(Tool *)t;\n@end\n@implementation Tool\n- (Tool *)next { return nil; }\n@end\n";
+    let user = "void run(Tool *t) {\n[t use:t.next];\n}\n";
+    let sources = [("Tool.m", twice), ("run.m", user)];
+    // Each run has maps with another order.
+    for _ in 0..12 {
+        let extract = |(path, source): (&str, &str)| {
+            let data = Extractor::Native.extract_for_resolution(path, "objc", source);
+            (path.to_owned(), data.unwrap())
+        };
+        let files: super::super::Files = sources.into_iter().map(extract).collect();
+        let edges = super::super::resolve(&files).edges;
+        let line = |id: &Value| {
+            let mut all = files.values().flat_map(super::super::nodes);
+            let node = all.find(|n| n["id"] == *id && n["kind"] == "property");
+            node.map(|n| n["startLine"].as_u64())
+        };
+        let used = edges
+            .iter()
+            .filter(|e| e["line"] == 2 && e["kind"] != "contains");
+        let lines: Vec<_> = used.filter_map(|e| line(&e["target"])).collect();
+        assert_eq!(lines, [Some(2)]);
+    }
 }

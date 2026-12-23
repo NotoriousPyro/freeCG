@@ -74,6 +74,8 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 | Ruby (5) | calls seen while its tests run | **99.9%** | 85.3% | 96.6% | **96.2%** | 26.3% | 25.1% |
 | Lean 4 (9, not in the 137) | Lean compiler | **99.3%** | not indexed | not indexed | **88.7%** | not indexed | not indexed |
 
+Also compared: [CodeGraphContext](baseline/codegraphcontext/README.md), by the same rule, and [Egent Code Plexus](baseline/ecp/README.md), by an easier one because its links have no line.
+
 "Correct" is the share of a tool's links that the judge confirms. "Found" is the share of the judge's links between a project's functions, types and files that the tool has. freeCG leads on both in every language, and finds at least 90% in each except Lean. That also holds for the projects that we never tuned for: the lowest there is Ruby with 92%.
 
 Some code picks what to call only while it runs, for example by a name from a file. No index can link that, so freeCG adds a short note to the answer instead of staying silent.
@@ -122,7 +124,7 @@ Over all seven projects the answers named 86% to 89% of the expected parts, with
 | Answer a question there | **9 ms** | 172 ms | 24 ms |
 | See an edit there | **0.25 s** | 0.63 s | 0.93 s |
 
-Other tools win in places: `impact` on TypeORM takes 9 ms in freeCG and 2 to 3 ms in the others. [All figures](docs/release-candidate.md#speed-and-size).
+freeCG 1.0 was measured here. On the same PC 1.1 indexes VS Code in 27 s. Other tools win in places: `impact` on TypeORM takes 9 ms in freeCG and 2 to 3 ms in the others. [All figures](docs/release-candidate.md#speed-and-size).
 
 **It finds the code a question is about.** We asked 51 questions in plain English and by name about five projects that played no part in tuning, and checked which files the answer showed:
 
@@ -176,7 +178,7 @@ Storage and graph traversal sit behind [one interface](rust/contracts), so a new
 ## What it does not do yet
 
 - **Other languages.** 43 languages are indexed. For VB.NET, most links to fields and constants are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository stays unlinked.
-- **Very large repositories.** Memory grows with the source: Mathlib needs 2.2 GB and VS Code 3 GB. From 1.1 on, a repository with over 100,000 files and several gigabytes of source needs about 14 GB, where 1.0 ran out of memory at 42 GB. An edit there takes 1 to 2 seconds if the files are Lean, but in other languages freeCG links everything again. Use [`exclude`](rust/cli/README.md#project-settings) for large folders of data. VS Code (21,743 files) takes 46 s and 3 GB of memory to index, and 2 GB of disk. An answer after an edit takes 2.5 s there, and 5.9 s for the first edit after a start. In a repository of 3,600 files it takes 0.3 s.
+- **Very large repositories.** Memory grows with the source: Mathlib needs 2.2 GB and VS Code 2.6 GB. From 1.1 on, a repository with over 100,000 files and several gigabytes of source needs about 14 GB, where 1.0 ran out of memory at 42 GB. An edit there takes 1 to 2 seconds if the files are Lean, but in other languages freeCG links everything again. Use [`exclude`](rust/cli/README.md#project-settings) for large folders of data. VS Code (21,743 files) takes 27 s and 2.6 GB of memory to index, and 1 GB of disk. An answer after an edit takes 2.4 s and up to 3.6 GB there, and 4 s for the first edit after a start. In a repository of 3,600 files it takes 0.3 s.
 
 [The progress tracker](PROGRESS.md) has the current state, including results that went against us.
 

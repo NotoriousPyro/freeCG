@@ -9,6 +9,8 @@
 
 use super::text::{get, re, start, Source, CALLABLE};
 use super::{calls, family, id, site, string, Facts, Groups, Model, Name, FANOUT, FUNCTIONS};
+use crate::parallel;
+use crate::resolve::Link;
 use crate::value::{json, Value};
 
 /// Handlers or dispatchers of one event before it counts as generic.
@@ -107,7 +109,11 @@ pub(super) fn callbacks(model: &Model, out: &mut Vec<Value>) {
             .at((path, f[0].as_u64().unwrap_or(0), get_at(f, 1)))
             .push(f);
     }
-    for edge in model.edges().filter(|e| e.kind == "calls") {
+    let known = |e: &&Link| e.kind == "calls" && registrars.contains_key(string(&e.target));
+    let edges = parallel::map(model.resolved, |edges| {
+        edges.iter().filter(known).collect::<Vec<_>>()
+    });
+    for edge in edges.into_iter().flatten() {
         let Some((path, field, added)) = registrars.get_mut(string(&edge.target)) else {
             continue;
         };

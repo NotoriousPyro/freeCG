@@ -195,11 +195,6 @@ impl<'a> Model<'a> {
         }
     }
 
-    /// Edges of ordinary resolution.
-    fn edges(&self) -> impl Iterator<Item = &'a Link> + use<'a> {
-        self.resolved.iter().flatten()
-    }
-
     fn nodes(&self) -> impl Iterator<Item = &'a Value> {
         self.files.values().flat_map(super::nodes)
     }
@@ -472,8 +467,11 @@ pub(super) fn edges(files: &Files, ids: &Ids, resolved: &[Vec<Link>]) -> Vec<Lin
 
     let mut out: Vec<_> = go.into_iter().map(Link::from).collect();
     let pair = |e: &Link| (e.source.clone(), e.target.clone());
-    let heuristic = |e: &&Link| e.provenance == "heuristic";
-    let mut seen: FastSet<_> = model.edges().filter(heuristic).map(pair).collect();
+    let known = parallel::map(resolved, |edges| {
+        let heuristic = edges.iter().filter(|e| e.provenance == "heuristic");
+        heuristic.map(pair).collect::<Vec<_>>()
+    });
+    let mut seen: FastSet<_> = known.into_iter().flatten().collect();
     let found = passes.into_iter().flatten().map(Link::from);
     out.extend(found.filter(|e| e.source != e.target && seen.insert(pair(e))));
     out

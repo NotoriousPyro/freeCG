@@ -16,7 +16,7 @@ use freecg_extraction::{
         lean::part::{Asked, Part},
         links_of,
         table::Table,
-        Hooks, How, Link,
+        Hooks, Link,
     },
     value::{Text, Value},
 };
@@ -50,6 +50,17 @@ pub(crate) struct Label {
     pub kind: Text,
     pub metadata: Option<Box<str>>,
     pub provenance: Option<Text>,
+}
+
+impl Label {
+    fn new([kind, about, provenance]: [&Value; 3]) -> Result<Self> {
+        let text = |value: &Value| value.as_str().map(Text::from);
+        Ok(Self {
+            kind: text(kind).ok_or(Error::Corrupt)?,
+            metadata: metadata(about).map(Into::into),
+            provenance: text(provenance),
+        })
+    }
 }
 
 /// The edges of one file with their labels.
@@ -102,12 +113,8 @@ impl Labels {
         if let Some(known) = self.shared.get(&key) {
             return Ok(*known);
         }
-        let text = |value: &Value| value.as_str().map(Text::from);
-        let number = self.number(Label {
-            kind: text(&link.kind).ok_or(Error::Corrupt)?,
-            metadata: metadata(&link.metadata).map(Into::into),
-            provenance: text(&link.provenance),
-        });
+        let how = [&link.kind, &link.metadata, &link.provenance];
+        let number = self.number(Label::new(how)?);
         self.shared.insert(key, number);
         Ok(number)
     }
@@ -300,49 +307,56 @@ impl<'a> Numbering<'a> {
     fn extracted(&self, file: usize) -> Result<Routed> {
         let content = self.files.at(file).1;
         let nodes = content["nodes"].as_array().ok_or(Error::Corrupt)?;
-        let local: FastSet<&str> = nodes.iter().filter_map(complete).collect();
-        let is_local = |id: &Value| id.as_str().is_some_and(|id| local.contains(id));
+        let ids = nodes.iter().filter_map(complete);
+        let local: FastMap<&str, _> = ids.map(|id| (id, self.number(id))).collect();
         let edges = self.files.edges(file);
-        let edges = edges.as_array().ok_or(Error::Corrupt)?;
-        let edges = edges
-            .iter()
-            .filter(|e| is_local(&e["source"]) && is_local(&e["target"]));
-        let mut last = Arc::new(How::default());
-        let links = edges.map(|e| {
-            let how = [&e["kind"], &e["metadata"], &e["provenance"]];
-            if how != [&last.kind, &last.metadata, &last.provenance] {
-                let [kind, metadata, provenance] = how.map(Value::clone);
-                last = Arc::new(How {
-                    kind,
-                    metadata,
-                    provenance,
-                });
-            }
-            Link {
-                source: e["source"].clone(),
-                target: e["target"].clone(),
-                line: e["line"].clone(),
-                column: e["column"].clone(),
-                how: last.clone(),
-            }
-        });
-        self.route(file, &links.collect::<Vec<_>>())
+        let mut labels = Labels::default();
+        let mut routed = Routed::default();
+        let mut last = None;
+        for edge in edges.as_array().ok_or(Error::Corrupt)? {
+            let end = |key: &str| *local.get(edge[key].as_str()?)?;
+            let (Some(source), Some(target)) = (end("source"), end("target")) else {
+                continue;
+            };
+            let how = [&edge["kind"], &edge["metadata"], &edge["provenance"]];
+            let label = match last {
+                Some((known, label)) if known == how => label,
+                _ => labels.number(Label::new(how)?),
+            };
+            last = Some((how, label));
+            let row = Row {
+                source,
+                target,
+                line: coordinate(&edge["line"])?,
+                column: coordinate(&edge["column"])?,
+                label,
+            };
+            self.place(file, row, &labels, &mut routed);
+        }
+        routed.0.labels = labels.list;
+        Ok(routed)
     }
 
     fn route(&self, own: usize, links: &[Link]) -> Result<Routed> {
         let mut labels = Labels::default();
-        let (mut rows, mut rest) = (Vec::with_capacity(links.len()), Vec::new());
+        let mut routed = Routed::default();
+        routed.0.rows.reserve_exact(links.len());
         for link in links {
-            let Some(row) = self.row(link, &mut labels)? else {
-                continue;
-            };
-            match file_of(&self.starts, row.source) {
-                file if file == own => rows.push(row),
-                file => rest.push((file, row, labels.list[row.label as usize].clone())),
+            if let Some(row) = self.row(link, &mut labels)? {
+                self.place(own, row, &labels, &mut routed);
             }
         }
-        let labels = labels.list;
-        Ok((Rows { rows, labels }, rest))
+        routed.0.labels = labels.list;
+        Ok(routed)
+    }
+
+    /// Add an edge of a part to those of the file `own` or to the others.
+    fn place(&self, own: usize, row: Row, labels: &Labels, (rows, rest): &mut Routed) {
+        if own < self.files.len() && self.range(own).contains(&row.source) {
+            return rows.rows.push(row);
+        }
+        let label = labels.list[row.label as usize].clone();
+        rest.push((file_of(&self.starts, row.source), row, label));
     }
 }
 
@@ -415,7 +429,6 @@ impl<'a> NativeGraph<'a> {
             let routed = known.unwrap_or_else(|| own.route(i, &part));
             Ok((i % files.len().max(1), routed?))
         });
-        // Per file, its edges in the order of their parts.
         let mut parts: Vec<Vec<Rows>> = Vec::new();
         parts.resize_with(files.len(), Vec::new);
         for part in extracted.into_iter().chain(resolved) {

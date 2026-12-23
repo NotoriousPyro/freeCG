@@ -174,7 +174,9 @@ fn all(catalog: &Catalog) -> Vec<String> {
         }
     }
     for file in catalog.files() {
-        out.push(format!("{:?}", catalog.in_file(&file.path).unwrap()));
+        let nodes = catalog.in_file(&file.path).unwrap();
+        assert_eq!(file.nodes, nodes.len(), "{}", file.path);
+        out.push(format!("{nodes:?}"));
     }
     out
 }

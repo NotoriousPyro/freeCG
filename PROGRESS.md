@@ -55,7 +55,55 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
   | Peak memory of that edit | - | 3.1 to 0.8 GB | - |
   | First question | 2.1 to 1.2 s | 5.0 to 2.3 s | - |
 
-  Times of an index are medians of five alternating rounds for Mathlib and three for the four copies. The rest are single runs. TypeORM indexes in 1.64 s, before 1.77 s, but takes 242 MB, before 223 MB. Projects in other languages still link everything after an edit. Calls of a method name that thousands of classes share are slow to link in TypeScript: twice the files take four times as long.
+  Times of an index are medians of five alternating rounds for Mathlib and three for the four copies. The rest are single runs. TypeORM indexes in 1.64 s, before 1.77 s, but takes 242 MB, before 223 MB. Projects in other languages still link everything after an edit.
+- **Large projects in other languages.** A call of a method name that thousands of classes share visited all of them, and TypeScript also made one table again for each thread and part. Long lists now have indexes by scope, owner and type, and the threads share the table. Scripts were linked in parts, which overlapped. That is [no longer needed](#edits-in-typescript). The graphs of 127 projects, VS Code and 17 kinds of invented projects are unchanged, row by row. 42 runs of random edits on Hono, tokio-util and six invented projects gave the graph of a fresh index. So did 8 on TypeORM, before a last change that only touches Rust. Medians of alternating rounds on a Windows PC in use, before and after (`python baseline/shared_names.py DIR LANGUAGE FILES` makes the invented projects):
+
+  | | Link the calls | Whole index | Peak memory of an index |
+  | --- | --- | --- | --- |
+  | TypeScript, 2,000 files | 0.68 to 0.07 s | 1.96 to 1.31 s | 0.22 to 0.18 GB |
+  | TypeScript, 8,000 files | 14.3 to 0.5 s | 19.4 to 5.5 s | 0.55 to 0.39 GB |
+  | Python, 8,000 files | 63.7 to 1.0 s | 67.9 to 5.0 s | 0.47 to 0.46 GB |
+  | C#, 8,000 files | 19.2 to 3.0 s | 24.1 to 7.7 s | 0.54 to 0.51 GB |
+  | Rust, 8,000 files | 5.2 to 0.2 s | 8.4 to 3.4 s | 0.30 to 0.33 GB |
+  | C++, 8,000 files | 3.1 to 0.7 s | 6.7 to 4.2 s | 0.33 to 0.33 GB |
+  | Java, 8,000 files | 1.9 to 2.0 s | 6.1 to 6.3 s | 0.61 to 0.62 GB |
+  | VS Code | 5.8 to 2.6 s | 35.3 to 32.8 s | 2.80 to 2.86 GB |
+  | TypeORM | 0.12 to 0.10 s | 1.69 to 1.68 s | 0.30 to 0.30 GB |
+
+  An answer after an edit in a running server, medians of three rounds with five edits each:
+
+  | | First edit | Later edits | Peak memory |
+  | --- | --- | --- | --- |
+  | VS Code | 8.1 to 5.1 s | 7.4 to 4.2 s | 3.49 to 3.56 GB |
+  | TypeScript, 8,000 files | 13.6 to 0.9 s | 13.3 to 0.8 s | 0.66 to 0.49 GB |
+  | TypeORM | 0.46 to 0.42 s | 0.39 to 0.33 s | 0.26 to 0.27 GB |
+
+  Worse: the invented Rust project takes 9% more memory, though real Rust projects take the same, and Java was linear before and gains nothing. Ruby takes six times as long for four times the files. An edit still links the whole project. What it takes to [keep links](rust/overlay/README.md#keep-links-between-edits) is not built.
+- <a id="edits-in-typescript"></a>**Edits in large TypeScript projects.** During the work on 1.1 later edits of VS Code became nearly three times as slow as in 1.0: 8.5 to 9.0 s, where 1.0 took about 3.0 s. The cause was one commit, 3c8ba92, which gives callback parameters their type. The work to save memory did not slow them. Each part of the scripts decoded the facts of the checker again, about ten times their stored size, and freed them afterwards. Now they stay in memory in a compact form that is read in place. A name that a file uses often is looked up once, links of a file share their description, and scans of all files that ran on one thread use all of them. What a thread knows of types no longer goes from one file to the next, so it cannot decide a link there. The graphs of 127 projects and VS Code are unchanged, row by row. In 40 runs of 40 random edits on TypeORM, Hono, Vue and Gin each step gave the graph of a fresh index. AFNetworking (Objective-C) did not in some runs, in 1.0 as well: of two equal properties in one file, any could be the target. It is the first one now, and 8 more runs on AFNetworking and Masonry are equal. Medians of three alternating rounds with five edits each in one server, on a Windows PC in use:
+
+  | VS Code | 1.0 | Before this change | Now |
+  | --- | --- | --- | --- |
+  | First edit | 6.6 s | 5.0 s | 4.2 s |
+  | Later edits | 2.9 s | 3.9 s | 2.7 s |
+  | Peak memory of the server | 3.12 GB | 3.47 GB | 3.53 GB |
+  | Memory of the server after the edits | 3.02 GB | 2.66 GB | 2.33 GB |
+  | Peak memory of an index | not compared | 2.86 GB | 2.61 GB |
+  | Link the calls in an index | not compared | 2.7 s | 1.3 s |
+
+  "Before" already has the faster linking of the item above. A whole index of VS Code took 31.7 s before and 29.9 s now, which is within the noise. Worse: the peak of an edit is still 13% to 17% above 1.0. TypeORM gains less: later edits take 0.33 s, before 0.39 s and in 1.0 0.29 s.
+
+  On the quiet PC, medians of three alternating rounds, 1.0.0 against commit 35e2550:
+
+  | VS Code | 1.0 | 1.1 |
+  | --- | --- | --- |
+  | Index with an empty cache | 48.1 s | 26.8 s |
+  | Disk space of the index | 1.9 GB | 1.0 GB |
+  | First edit in a server | 6.1 s | 4.0 s |
+  | Later edits | 2.6 s | 2.4 s |
+  | Peak memory of the server | 3.12 GB | 3.64 GB |
+  | Memory of the server after the edits | 3.0 GB | 2.4 GB |
+
+- **Many uncommitted files.** In a checkout with tens of thousands of files that were not committed, the first question of every process took 80 to 110 s and 5.5 GB, also with a complete cache, so an agent gave up after 60 s ([#48](https://github.com/NotoriousPyro/freeCG/issues/48)). It now takes 7 to 10 s and 0.8 GB. With an empty cache it takes 34 s, before 119 s, and still 5.2 GB. Single runs on Linux on a PC in use.
 - **Lean projects that were built.** freeCG reads the `.ilean` files that the compiler left in `.lake/build` and adds the links that only elaboration finds ([how](rust/extraction/README.md#lean)). A file that was edited since does without until the next build. The published accuracy is without a build. With one the same files are source and judge, so a score says nothing. With 86 of 295 modules of two projects edited after the build, none of the 16,121 links from the old build was missing from the graph of a new one. In 120 random edits of those projects the short way for large projects gave the graph of the full one. Without a build the graphs of 136 projects are the same as before, row by row. Single runs on a Windows PC in use:
 
   | | Mathlib, before | Mathlib, built | 113,136 files (12 Mathlibs), before | The same, built |
@@ -72,7 +120,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 ### After 1.0
 
-- Index very large repositories with less memory and faster ([#37](https://github.com/NotoriousPyro/freeCG/issues/37)).
+- Done for 1.1: index very large repositories with less memory and faster ([#37](https://github.com/NotoriousPyro/freeCG/issues/37)).
 - Done for 1.1: callback parameters in TypeScript and JavaScript have the type that their context states. Hono went from 84.0% to 96.5% found, and [eight projects](baseline/accuracy/README.md#typescript-callbacks) are at 94.8% or more. Indexing takes longer: 27.8 s to 38.4 s for VS Code.
 - Done for 1.1: SQL files are indexed ([#24](https://github.com/NotoriousPyro/freeCG/issues/24)).
 - Done for 1.1: Ruby, C++ and Kotlin are above 90% found on held-out projects too (92.4%, 97.9% and 99.3%), and Scala went from 92.1% to 96.0% over all. Only Lean is below 90%.

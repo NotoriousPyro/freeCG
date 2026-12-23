@@ -20,11 +20,12 @@ Ready for 1.0, with one choice for the owner. The three held-out results below 9
 
 ### Since 1.0
 
-This report is about 1.0. Work for 1.1 on 23 December 2026 changed these points, measured with commit 272e8c6:
+This report is about 1.0. Work for 1.1 on 23 December 2026 changed these points, measured with commit 272e8c6 where nothing else is said:
 
 - **Over 90% found on held-out projects** is now met in the 14 languages that have such projects in the scored set. Lowest are Ruby (92.4%), Scala (92.9%) and Go (94.1%). C++ has 97.9% and Kotlin 99.3%. The TypeScript project there was read during this work, so it is no longer unseen. Two new ones gave 89.5% (Verdaccio) and 94.8% (Vite) at first sight.
-- **Lean stays below 90%**: 88.7% over nine projects, 88.3% without the tuned ones. The rest needs Lean's own elaboration.
-- **Very large repositories:** the project that did not finish in 1.0 now takes 4 minutes and 14 GB.
+- **Lean stays below 90%**: 88.7% over nine projects, 88.3% without the tuned ones. The rest needs Lean's own elaboration. If the project was built with Lake, freeCG now reads what the compiler found. The same files are then source and judge, so there is no accuracy figure for that. With a build that was out of date, none of 16,121 links was missing from a new one.
+- **Very large repositories:** the project that did not finish in 1.0 now takes 4 minutes and 14 GB. In projects where thousands of classes share method names, linking no longer takes quadratic time.
+- **VS Code** takes 26.8 s to index and 1.0 GB of disk, where 1.0 takes 48.1 s and 1.9 GB on the same quiet PC. An answer after an edit takes 2.4 s, before 2.6 s, and the first one 4.0 s, before 6.1 s. Such an edit needs more memory at its peak: 3.64 GB, before 3.12 GB. The tables of this report still show 1.0.
 - [Speed and memory against 1.0](../PROGRESS.md).
 
 ### Acceptance of the open goals

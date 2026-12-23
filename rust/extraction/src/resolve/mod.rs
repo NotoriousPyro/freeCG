@@ -18,8 +18,8 @@ use std::{
     sync::Arc,
 };
 
+use crate::files::FastMap;
 pub use crate::files::Files;
-use crate::files::Scripts;
 use crate::parallel;
 
 #[derive(Debug, Default, PartialEq)]
@@ -101,6 +101,11 @@ fn identifier(name: &str) -> bool {
         })
 }
 
+/// Descriptions by name and kind of the reference, kind of the link, strategy and
+/// confidence.
+type Hows<'s> = FastMap<(&'s str, &'s str, &'s str, &'static str, u64), Arc<How>>;
+
+#[derive(Clone, Copy)]
 struct Hit<'a> {
     node: &'a Value,
     strategy: &'static str,
@@ -134,6 +139,11 @@ impl<'a> Hit<'a> {
     }
 
     fn edge(self, file: &Value, site: &Value) -> Option<Link> {
+        self.edge_among(file, site, &mut Hows::default())
+    }
+
+    /// As `edge`. Links with the same description share it.
+    fn edge_among<'s>(self, file: &Value, site: &'s Value, hows: &mut Hows<'s>) -> Option<Link> {
         let source = site["fromNodeId"].as_str()?;
         let original = site["referenceKind"].as_str()?;
         let kind = match (original, self.node["kind"].as_str()?) {
@@ -149,24 +159,40 @@ impl<'a> Hit<'a> {
             }
             _ => original,
         };
-        let mut metadata = json!({"confidence": self.confidence,"resolvedBy":self.strategy,"refName":site["referenceName"]});
-        if kind != original {
-            metadata["refKind"] = original.into();
-        }
-        if original == "function_ref" {
-            metadata["fnRef"] = true.into();
-        }
         self.node["id"].as_str()?;
+        let make = || {
+            let mut metadata = json!({"confidence": self.confidence,"resolvedBy":self.strategy,"refName":site["referenceName"]});
+            if kind != original {
+                metadata["refKind"] = original.into();
+            }
+            if original == "function_ref" {
+                metadata["fnRef"] = true.into();
+            }
+            Arc::new(How {
+                kind: kind.into(),
+                metadata,
+                provenance: Value::Null,
+            })
+        };
+        let how = match site["referenceName"].as_str() {
+            Some(name) => {
+                let key = (
+                    name,
+                    original,
+                    kind,
+                    self.strategy,
+                    self.confidence.to_bits(),
+                );
+                hows.entry(key).or_insert_with(make).clone()
+            }
+            None => make(),
+        };
         Some(Link {
             source: site["fromNodeId"].clone(),
             target: self.node["id"].clone(),
             line: site["line"].clone(),
             column: site["column"].clone(),
-            how: Arc::new(How {
-                kind: kind.into(),
-                metadata,
-                provenance: Value::Null,
-            }),
+            how,
         })
     }
 }
@@ -185,21 +211,28 @@ fn script_module<'a>(
     if !spec.starts_with("./") && !spec.starts_with("../") {
         return None;
     }
-    let mut parts: Vec<_> = path.split('/').collect();
-    parts.pop();
+    let mut base = String::with_capacity(path.len() + spec.len() + 16);
+    base.push_str(path.rsplit_once('/').map_or("", |(folder, _)| folder));
     // A trailing slash names a directory.
     let directory = spec.ends_with('/');
     for part in spec.trim_end_matches('/').split('/') {
         match part {
             "." => (),
             ".." => {
-                parts.pop()?;
+                if base.is_empty() {
+                    return None;
+                }
+                base.truncate(base.rfind('/').unwrap_or(0));
             }
             "" => return None,
-            _ => parts.push(part),
+            _ => {
+                if !base.is_empty() {
+                    base.push('/');
+                }
+                base.push_str(part);
+            }
         }
     }
-    let mut base = parts.join("/");
     if directory && !base.is_empty() {
         base.push('/');
     }
@@ -231,31 +264,34 @@ fn script_module<'a>(
         ],
         _ => return None,
     };
-    suffixes
+    let len = base.len();
+    let found = suffixes
         .iter()
         .filter(|suffix| !directory || suffix.starts_with('/'))
         .find_map(|suffix| {
             let suffix = if directory { &suffix[1..] } else { suffix };
-            files.get(&format!("{base}{suffix}"))
-        })
-        .or_else(|| files.get(&base))
-        .or_else(|| {
-            // TypeScript sources name the compiled file.
-            let (stem, sources) = [
-                (".js", &[".ts", ".tsx"][..]),
-                (".jsx", &[".tsx"]),
-                (".mjs", &[".mts"]),
-                (".cjs", &[".cts"]),
-            ]
+            base.truncate(len);
+            base.push_str(suffix);
+            files.get(&base)
+        });
+    base.truncate(len);
+    found.or_else(|| files.get(&base)).or_else(|| {
+        // TypeScript sources name the compiled file.
+        let (stem, sources) = [
+            (".js", &[".ts", ".tsx"][..]),
+            (".jsx", &[".tsx"]),
+            (".mjs", &[".mts"]),
+            (".cjs", &[".cts"]),
+        ]
+        .iter()
+        .find_map(|(ext, sources)| Some((base.strip_suffix(ext)?, *sources)))?;
+        if !matches!(language, "typescript" | "tsx") {
+            return None;
+        }
+        sources
             .iter()
-            .find_map(|(ext, sources)| Some((base.strip_suffix(ext)?, *sources)))?;
-            if !matches!(language, "typescript" | "tsx") {
-                return None;
-            }
-            sources
-                .iter()
-                .find_map(|ext| files.get(&format!("{stem}{ext}")))
-        })
+            .find_map(|ext| files.get(&format!("{stem}{ext}")))
+    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -397,7 +433,7 @@ pub use link::{How, Link};
 mod outline;
 pub mod table;
 pub(crate) use outline::Outline;
-use table::{Ids, Names};
+use table::{Ids, Names, Test};
 mod ccpp;
 pub(crate) use ccpp::{annotate as annotate_ccpp, later_cpp, prepare as prepare_ccpp};
 mod csharp;
@@ -539,6 +575,20 @@ fn reachable(files: &Files, path: &str, site: &Value, node: &Value) -> bool {
     files.outline(file).reachable(file, node, line)
 }
 
+/// Ranking of the declarations of a name that a site can reach.
+fn ranked<'a>(
+    names: &Names<'a>,
+    files: &Files,
+    path: &str,
+    language: &str,
+    site: &Value,
+    name: &str,
+) -> Option<(&'a Value, f64)> {
+    let test = |path: &str, n: &Value| reachable(files, path, site, n);
+    let candidates = names.passing(name, path, Test::Reachable, test)?;
+    ranking::choose(path, language, site, &candidates)
+}
+
 fn exact<'a>(
     names: &Names<'a>,
     files: &Files,
@@ -546,20 +596,54 @@ fn exact<'a>(
     language: &str,
     site: &Value,
 ) -> Option<Hit<'a>> {
-    let pool = names.get(site["referenceName"].as_str()?)?;
+    exact_of(names, files, path, language, site, false)
+}
+
+/// Whether a bare name can mean a declaration without an import.
+fn visible(files: &Files, path: &str, node: &Value) -> bool {
+    !matches!(node["kind"].as_str(), Some("method" | "property"))
+        && (node["filePath"] == path
+            || !node["filePath"]
+                .as_str()
+                .and_then(|p| files.get(p))
+                .is_some_and(|file| files.outline(file).module))
+}
+
+/// As `exact`, of all declarations or of those that need no import.
+fn exact_of<'a>(
+    names: &Names<'a>,
+    files: &Files,
+    path: &str,
+    language: &str,
+    site: &Value,
+    bare: bool,
+) -> Option<Hit<'a>> {
+    let name = site["referenceName"].as_str()?;
+    let pool = names.get(name)?;
+    let seen = |path: &str, n: &Value| !bare || visible(files, path, n);
     if site["referenceKind"] == "function_ref" {
-        let functions: Vec<_> = pool
-            .iter()
-            .copied()
-            .filter(|n| n["kind"] == "function" && n["id"] != site["fromNodeId"])
-            .collect();
-        let local: Vec<_> = functions
-            .iter()
-            .copied()
-            .filter(|n| n["filePath"] == path)
+        let function = |path: &str, n: &Value| n["kind"] == "function" && seen(path, n);
+        let other = |n: &&Value| n["id"] != site["fromNodeId"];
+        let own = names.within(name, path).iter().copied();
+        let local: Vec<_> = own
+            .filter(|n| n["filePath"] == path && function(path, n))
+            .filter(other)
             .collect();
         let (node, confidence) = if local.is_empty() {
-            (unique(functions.into_iter())?, 0.8)
+            let kind = match bare {
+                true => Test::VisibleFunction,
+                false => Test::Function,
+            };
+            let node = match names.passing(name, path, kind, function) {
+                Some(found) => unique(found.into_iter().filter(other)),
+                // Among so many the second one is near.
+                None => unique(
+                    pool.iter()
+                        .copied()
+                        .filter(|n| function(path, n) && other(n)),
+                ),
+            };
+            (node?, 0.8)
         } else {
             (
                 *local.iter().min_by_key(|n| n["startLine"].as_u64())?,
@@ -572,13 +656,16 @@ fn exact<'a>(
             strategy: "function-ref",
         });
     }
-    let candidates: Vec<_> = pool
-        .iter()
-        .copied()
-        .filter(|n| reachable(files, path, site, n))
-        // A bare name never means a member of an interface or of an ambient class.
-        .filter(|n| n["kind"] != "method" || !receiver::declared(names, n))
-        .collect();
+    let kind = match bare {
+        true => Test::Visible,
+        false => Test::Script,
+    };
+    let candidates = names.passing(name, path, kind, |path, n| {
+        seen(path, n)
+            && reachable(files, path, site, n)
+            // A bare name never means a member of an interface or of an ambient class.
+            && (n["kind"] != "method" || !receiver::declared(names, n))
+    })?;
     let (node, confidence) = ranking::choose(path, language, site, &candidates)?;
     Some(Hit {
         node,
@@ -596,27 +683,14 @@ fn unbound<'a>(
     language: &str,
     site: &Value,
 ) -> Option<Hit<'a>> {
-    let visible = |n: &Value| {
-        !matches!(n["kind"].as_str(), Some("method" | "property"))
-            && (n["filePath"] == path
-                || !n["filePath"]
-                    .as_str()
-                    .and_then(|p| files.get(p))
-                    .is_some_and(|file| files.outline(file).module))
-    };
-    if let Some(hit) = exact(names, files, path, language, site).filter(|h| visible(h.node)) {
-        return Some(hit);
+    // Both ways need one that is visible. Most names have none.
+    let pool = names.get(site["referenceName"].as_str()?)?;
+    if pool.len() <= ranking::AMBIGUOUS_LIMIT && !pool.iter().any(|n| visible(files, path, n)) {
+        return None;
     }
-    let name = site["referenceName"].as_str()?;
-    let (name, pool) = names.get_key_value(name)?;
-    let pool = pool.iter().copied().filter(|n| visible(n));
-    exact(
-        &Names::from_iter([(name, pool.collect())]),
-        files,
-        path,
-        language,
-        site,
-    )
+    exact(names, files, path, language, site)
+        .filter(|hit| visible(files, path, hit.node))
+        .or_else(|| exact_of(names, files, path, language, site, true))
 }
 
 // Build once per file. A None entry is ambiguous or unsupported and
@@ -661,6 +735,68 @@ fn bindings<'a>(files: &'a Files, file: &'a Value) -> Bindings<'a> {
         }
     }
     result
+}
+
+/// What the references of one script mean.
+struct Known<'a> {
+    bindings: Bindings<'a>,
+    /// By what two sites have in common, unless a result depends on the place.
+    hits: FastMap<Box<str>, Option<Option<Hit<'a>>>>,
+    key: String,
+}
+
+impl<'a> Known<'a> {
+    fn new(files: &'a Files, file: &'a Value) -> Self {
+        Self {
+            bindings: bindings(files, file),
+            hits: FastMap::default(),
+            key: String::new(),
+        }
+    }
+
+    /// Write what decides the meaning of a site apart from its place. `None` if the
+    /// place or facts that few sites have can matter.
+    fn describe(&mut self, site: &Value) -> Option<()> {
+        self.key.clear();
+        for (fact, value) in site.as_object()?.iter() {
+            match fact {
+                "line" | "column" | "fromNodeId" => continue,
+                "referenceKind" => match value.as_str()? {
+                    "calls" | "references" | "instantiates" | "extends" | "implements" => (),
+                    _ => return None,
+                },
+                "referenceName" | "shape" => (),
+                _ => return None,
+            }
+            self.key.push_str(value.as_str()?);
+            self.key.push('\n');
+        }
+        Some(())
+    }
+
+    fn find(
+        &mut self,
+        shapes: &mut Shapes<'_, 'a>,
+        files: &Modules<'a>,
+        path: &str,
+        language: &'a str,
+        site: &Value,
+    ) -> Option<Hit<'a>> {
+        let names = shapes.names;
+        let shared = self.describe(site).is_some();
+        if let Some(Some(hit)) = self.hits.get(self.key.as_str()).filter(|_| shared) {
+            return *hit;
+        }
+        let hit = script_reference(shapes, &self.bindings, names, files, path, language, site);
+        if shared && !self.hits.contains_key(self.key.as_str()) {
+            // Ranking compares the lines of declarations in the same file.
+            let own = names.within(site["referenceName"].as_str()?, path);
+            let near = own.iter().any(|n| n["filePath"] == path);
+            self.hits
+                .insert(self.key.as_str().into(), (!near).then_some(hit));
+        }
+        hit
+    }
 }
 
 fn script_reference<'a>(
@@ -1066,7 +1202,11 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
     let batches = parallel::ranges(files.len(), 128);
     let found = parallel::map(&batches, |batch| {
         let mut languages = BTreeSet::new();
-        for node in batch.clone().flat_map(|i| nodes(files.at(i).1)) {
+        let nodes = batch.clone().flat_map(|i| {
+            let nodes = nodes(files.at(i).1);
+            nodes.map(move |node| (i, node))
+        });
+        for (i, node) in nodes {
             let (Some(lang), Some(_)) = (node["language"].as_str(), node["name"].as_str()) else {
                 continue;
             };
@@ -1081,17 +1221,21 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
                     | "terraform"
                     | "sql"
                     | "lean"
-            ) && !languages.contains(lang)
+            ) && !languages.contains(&(lang, i))
                 && named(node)
             {
-                languages.insert(lang);
+                languages.insert((lang, i));
             }
         }
         languages
     });
-    let languages: BTreeSet<_> = found.into_iter().flatten().collect();
-    let index = |lang| Names::of(files, |n| n["language"] == lang && named(n));
-    languages.into_iter().map(|l| (l, index(l))).collect()
+    let mut languages: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    for (lang, i) in found.into_iter().flatten() {
+        languages.entry(lang).or_default().push(i);
+    }
+    let index = |lang, at: &[usize]| Names::at(files, at, |n| n["language"] == lang && named(n));
+    let indexes = languages.into_iter().map(|(l, at)| (l, index(l, &at)));
+    indexes.collect()
 }
 
 /// A Delphi unit owns a form with the same stem in the same directory.
@@ -1207,6 +1351,7 @@ impl<'a> Snapshot<'a> {
             edges.extend(form.map(Link::from));
         }
         let start = edges.len();
+        let mut hows = Hows::default();
         let within = Within {
             path,
             file,
@@ -1236,7 +1381,7 @@ impl<'a> Snapshot<'a> {
                 }
             }
             let hit = web.resolve(&edges, path, language, file, site, hit);
-            match hit.and_then(|h| h.edge(file, site)) {
+            match hit.and_then(|h| h.edge_among(file, site, &mut hows)) {
                 Some(edge) => edges.push(edge),
                 None => open.push(Cow::Borrowed(site)),
             }
@@ -1420,9 +1565,6 @@ fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
     (threads.map(|(edges, _)| edges).collect(), order)
 }
 
-/// Tasks after which the types of scripts are dropped, to bound the memory.
-const PART: usize = 128;
-
 /// Files that one thread resolves.
 enum Task {
     Engine(Engine, Vec<usize>),
@@ -1492,15 +1634,20 @@ pub fn links_of<'a>(
     let sql = sql::Index::new(files);
     let terraform = terraform::Index::new(files);
     let ambient = methods::ambient(files);
+    let overrides = factories::Overrides::default();
 
     phase("resolve");
     let mut engines: BTreeMap<Engine, Vec<usize>> = BTreeMap::new();
     let mut plain = Vec::new();
     let all = || (0..files.len()).collect();
-    for position in only.clone().unwrap_or_else(all) {
-        let file = files.at(position).1;
+    let positions = only.clone().unwrap_or_else(all);
+    let kinds = parallel::map(&positions, |position| {
+        let file = files.at(*position).1;
         let node = unique(nodes(file).filter(|n| n["kind"] == "file"));
-        match Engine::of(node.and_then(|n| n["language"].as_str())) {
+        Engine::of(node.and_then(|n| n["language"].as_str()))
+    });
+    for (position, engine) in positions.into_iter().zip(kinds) {
+        match engine {
             Some(engine) => engines.entry(engine).or_default().push(position),
             None => plain.push(position),
         }
@@ -1509,94 +1656,71 @@ pub fn links_of<'a>(
         .into_iter()
         .map(|(engine, list)| Task::Engine(engine, list))
         .collect();
-    let (scripts, plain): (Vec<_>, Vec<_>) = plain.into_iter().partition(|p| files.scripted(*p));
-    let files_of = |list: &[usize]| {
-        let tasks = list.chunks(8).map(|list| Task::Files(list.to_vec()));
-        tasks.collect::<Vec<_>>()
-    };
-    let mut parts = files_of(&scripts);
-    let first = parts.len();
-    parts.extend(files_of(&plain));
-    tasks.splice(0..0, parts);
+    // Those of an engine come first, since one of them can take long.
+    tasks.extend(plain.chunks(8).map(|list| Task::Files(list.to_vec())));
     let give_lean = hooks.lean;
-    let work = |scripts: &Scripts, tasks| {
-        let part = Modules::with(files, scripts);
-        parallel::map_with(
-            tasks,
-            || {
-                (
-                    Shapes::new(names, &modules, &ambient),
-                    Shapes::new(names, &part, &ambient),
-                )
-            },
-            |(shapes, checker), task| match task {
-                Task::Engine(engine, list) => snapshot.engine(&web, *engine, list),
-                Task::Files(list) => list
-                    .iter()
-                    .map(|position| {
-                        let mut known = None;
-                        let (edges, open) = snapshot.file(&web, *position, |within, site| {
-                            let Within { path, file, .. } = within;
-                            let lang = within.language?;
-                            let local = snapshot.of(lang);
-                            match lang {
-                                "typescript" | "tsx" | "javascript" | "jsx" => {
-                                    if uses::is_use(site) {
-                                        return script::resolve(
-                                            shapes, checker, &modules, file, path, lang, site,
-                                        );
-                                    }
-                                    let bindings =
-                                        known.get_or_insert_with(|| bindings(files, file));
-                                    script_reference(
-                                        shapes, bindings, names, &modules, path, lang, site,
-                                    )
+    let done = parallel::map_with(
+        &tasks,
+        || Shapes::new(names, &modules, &ambient, &overrides),
+        |shapes, task| match task {
+            Task::Engine(engine, list) => snapshot.engine(&web, *engine, list),
+            Task::Files(list) => list
+                .iter()
+                .map(|position| {
+                    let mut known = None;
+                    let (edges, open) = snapshot.file(&web, *position, |within, site| {
+                        let Within { path, file, .. } = within;
+                        let lang = within.language?;
+                        let local = snapshot.of(lang);
+                        match lang {
+                            "typescript" | "tsx" | "javascript" | "jsx" => {
+                                if uses::is_use(site) {
+                                    return script::resolve(
+                                        shapes, &modules, file, path, lang, site,
+                                    );
                                 }
-                                "sql" => sql.resolve(path, site),
-                                "lean" => lean.as_ref()?.resolve(path, site),
-                                "nix" => nix.as_ref()?.resolve(files, path, site),
-                                "erlang" => erlang::resolve(files, local, path, file, site),
-                                "cfml" => {
-                                    let other = snapshot.of("cfscript");
-                                    lexical::resolve_cf(local, other, path, file, site)
-                                }
-                                "cfscript" => {
-                                    let other = snapshot.of("cfml");
-                                    lexical::resolve_cf(local, other, path, file, site)
-                                }
-                                "cobol" => copybooks.resolve(local, path, site),
-                                "arkts" => arkts::resolve(local, path, file, site),
-                                "pascal" => pascal::resolve(files, local, path, file, site),
-                                "solidity" => solidity::resolve(files, local, path, file, site),
-                                "terraform" => terraform.resolve(path, site),
-                                "luau" => luau(files, path, file, site),
-                                "lua" => luau(files, path, file, site)
-                                    .or_else(|| lexical::resolve(local, path, file, site)),
-                                "r" | "astro" | "vue" | "svelte" => {
-                                    lexical::resolve(local, path, file, site)
-                                }
-                                _ => None,
+                                known
+                                    .get_or_insert_with(|| Known::new(files, file))
+                                    .find(shapes, &modules, path, lang, site)
                             }
-                        });
-                        let own = files.at(*position).1;
-                        match give_lean.filter(|_| own["lean"].is_object()) {
-                            Some(give) => {
-                                give(*position, edges);
-                                (Vec::new(), open)
+                            "sql" => sql.resolve(path, site),
+                            "lean" => lean.as_ref()?.resolve(path, site),
+                            "nix" => nix.as_ref()?.resolve(files, path, site),
+                            "erlang" => erlang::resolve(files, local, path, file, site),
+                            "cfml" => {
+                                let other = snapshot.of("cfscript");
+                                lexical::resolve_cf(local, other, path, file, site)
                             }
-                            None => (edges, open),
+                            "cfscript" => {
+                                let other = snapshot.of("cfml");
+                                lexical::resolve_cf(local, other, path, file, site)
+                            }
+                            "cobol" => copybooks.resolve(local, path, site),
+                            "arkts" => arkts::resolve(local, path, file, site),
+                            "pascal" => pascal::resolve(files, local, path, file, site),
+                            "solidity" => solidity::resolve(files, local, path, file, site),
+                            "terraform" => terraform.resolve(path, site),
+                            "luau" => luau(files, path, file, site),
+                            "lua" => luau(files, path, file, site)
+                                .or_else(|| lexical::resolve(local, path, file, site)),
+                            "r" | "astro" | "vue" | "svelte" => {
+                                lexical::resolve(local, path, file, site)
+                            }
+                            _ => None,
                         }
-                    })
-                    .collect(),
-            },
-        )
-    };
-    let mut done = Vec::with_capacity(tasks.len());
-    // Each part makes its own tables, so files without such types stay in one.
-    let (typed, rest) = tasks.split_at(first);
-    for part in typed.chunks(PART).chain([rest]) {
-        done.extend(work(&Scripts::new(files), part));
-    }
+                    });
+                    let own = files.at(*position).1;
+                    match give_lean.filter(|_| own["lean"].is_object()) {
+                        Some(give) => {
+                            give(*position, edges);
+                            (Vec::new(), open)
+                        }
+                        None => (edges, open),
+                    }
+                })
+                .collect(),
+        },
+    );
     result.edges.resize_with(files.len(), Vec::new);
     for (task, done) in tasks.iter().zip(done) {
         let (Task::Engine(_, list) | Task::Files(list)) = task;
@@ -1623,7 +1747,7 @@ pub fn links_of<'a>(
     let asked = lean.filter(|_| only.is_some()).map(|lean| lean.asked());
     // These take more than what comes next.
     drop(web);
-    drop((modules, sql, terraform, copybooks, nix, ambient));
+    drop((overrides, modules, sql, terraform, copybooks, nix, ambient));
     drop(snapshot);
     let ids = Ids::new(files);
     server::apply(files, &ids, &mut result);
@@ -1679,6 +1803,43 @@ mod tests {
             .unwrap()
             .push(function);
         assert_eq!(resolve(&files).unresolved["a.ts"].len(), 3);
+    }
+
+    /// Sites of a name share one answer, but not if the place decides.
+    #[test]
+    fn a_repeated_name_can_mean_the_nearest_declaration() {
+        let f = |line: u64| {
+            json!({"id":format!("f{line}"),"kind":"function","language":"typescript",
+                "name":"f","qualifiedName":"f","filePath":"a.ts","startLine":line,"endLine":line})
+        };
+        let own = json!({"kind":"file","language":"typescript","filePath":"a.ts"});
+        let calls = [2, 90, 3, 91].map(|line| site("calls", "f", line, 1));
+        let file = json!({"nodes":[own, f(1), f(92)], "unresolvedReferences":calls});
+        let near = resolve(&Files::from([("a.ts".into(), file)]));
+        let targets: Vec<_> = near.edges.iter().map(|e| e.target.as_str()).collect();
+        assert_eq!(targets, [Some("f1"), Some("f92"), Some("f1"), Some("f92")]);
+
+        let g = json!({"id":"g","kind":"function","language":"typescript","name":"g",
+            "qualifiedName":"g","filePath":"b.ts","isExported":true,"startLine":1,"endLine":1});
+        let import = json!({"id":"i","kind":"import","language":"typescript","name":"./b",
+            "signature":"import { g } from './b';","filePath":"a.ts","startLine":1,"endLine":1});
+        let mut sites = vec![site("imports", "g", 1, 9)];
+        sites.extend([2, 90].map(|line| site("calls", "g", line, 1)));
+        let other = json!({"kind":"file","language":"typescript","filePath":"b.ts"});
+        let far = resolve(&Files::from([
+            (
+                "a.ts".into(),
+                json!({"nodes":[own, import], "unresolvedReferences":sites}),
+            ),
+            (
+                "b.ts".into(),
+                json!({"nodes":[other, g], "unresolvedReferences":[]}),
+            ),
+        ]));
+        let calls: Vec<_> = far.edges.iter().filter(|e| e.kind == "calls").collect();
+        assert_eq!(calls.len(), 2);
+        assert!(calls.iter().all(|e| e.target == "g") && calls[0].line != calls[1].line);
+        assert!(Arc::ptr_eq(&calls[0].how, &calls[1].how));
     }
 
     #[test]

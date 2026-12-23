@@ -15,30 +15,54 @@ use super::super::{
     Imported,
 };
 use super::reader::{self, ACCESSOR, BODY, METHOD, OPTIONAL, REST, STATIC};
-use crate::value::{json, Value};
-use std::collections::HashMap;
+use crate::files::FastMap;
+use crate::value::{
+    flat::{Cell, Cells, Flat},
+    Value,
+};
 use std::rc::Rc;
 use std::sync::LazyLock;
 
 const MAX_DEPTH: usize = 56;
 /// Steps for one site.
 const MAX_STEPS: usize = 6000;
-/// Types that one thread keeps for later sites.
+/// Results that are kept for later sites of a file.
 const MAX_KEPT: usize = 20_000;
 const MAX_ARMS: usize = 80;
 
 /// Declarations of the language and of React, as far as types follow from them.
-static LIB: LazyLock<Value> = LazyLock::new(|| {
-    let facts = reader::read("typescript", include_str!("lib.d.ts"), &|_| false);
-    json!({"script": facts.map(|f| f.facts)})
+static LIB: LazyLock<Option<Flat>> = LazyLock::new(|| {
+    let read = reader::read("typescript", include_str!("lib.d.ts"), &|_| false);
+    Flat::read(&read?.facts.encode())
 });
 
-fn lib<'a>() -> &'a Value {
-    &LIB
+/// A file with what `reader` wrote about it.
+#[derive(Clone, Copy)]
+struct File<'a> {
+    value: &'a Value,
+    script: &'a Flat,
 }
 
-fn is_lib(file: &Value) -> bool {
-    std::ptr::eq(file, lib())
+impl<'a> File<'a> {
+    fn facts(self, key: &str) -> Cell<'a> {
+        self.script.root().key(key)
+    }
+
+    fn is(self, other: Self) -> bool {
+        std::ptr::eq(self.value, other.value)
+    }
+}
+
+fn lib<'a>() -> File<'a> {
+    static NONE: Value = Value::Null;
+    File {
+        value: &NONE,
+        script: LIB.as_ref().unwrap_or(Flat::none()),
+    }
+}
+
+fn is_lib(file: File<'_>) -> bool {
+    file.is(lib())
 }
 
 /// A type argument.
@@ -79,27 +103,26 @@ fn slot<'e, 'a>(mut env: &'e Env<'a>, name: &str) -> Option<&'e Slot<'a>> {
 /// A class or interface with its type arguments.
 #[derive(Clone)]
 struct Decl<'a> {
-    file: &'a Value,
+    file: File<'a>,
     key: &'a str,
-    decl: &'a Value,
+    decl: Cell<'a>,
     env: Env<'a>,
 }
 
 /// The cells of a row.
 #[derive(Clone, Copy)]
-struct Row<'a>(&'a [Value]);
+struct Row<'a>(Cells<'a>);
 
 impl<'a> Row<'a> {
-    fn at(self, cell: usize) -> &'a Value {
-        static NULL: Value = Value::Null;
-        self.0.get(cell).unwrap_or(&NULL)
+    fn at(self, cell: usize) -> Cell<'a> {
+        self.0.at(cell)
     }
 }
 
 /// A row that is read when a member or result is needed.
 #[derive(Clone)]
 struct At<'a> {
-    file: &'a Value,
+    file: File<'a>,
     row: Row<'a>,
     env: Env<'a>,
 }
@@ -111,14 +134,14 @@ enum Ty<'a> {
     Str(&'a str),
     Inst(Decl<'a>),
     Class(Decl<'a>),
-    Enum(&'a Value),
+    Enum(Cell<'a>),
     /// A function, object, tuple or array literal.
     Row(At<'a>),
     /// Declarations of one function.
-    Functions(&'a Value, Rc<Vec<&'a str>>),
+    Functions(File<'a>, Rc<Vec<&'a str>>),
     Methods(Rc<Vec<At<'a>>>),
-    Module(&'a Value),
-    Space(&'a Value, &'a Value),
+    Module(File<'a>),
+    Space(File<'a>, Cell<'a>),
     Union(Rc<Vec<Option<Ty<'a>>>>),
     Both(Rc<Vec<Option<Ty<'a>>>>),
     /// A type parameter that a call has to infer.
@@ -128,15 +151,15 @@ enum Ty<'a> {
 /// A declared member, or a value with the place of its declaration.
 #[derive(Clone)]
 struct Found<'a> {
-    file: &'a Value,
-    items: Vec<&'a Value>,
+    file: File<'a>,
+    items: Vec<Cell<'a>>,
     env: Env<'a>,
     ty: Option<Ty<'a>>,
     key: Option<&'a str>,
 }
 
 /// Line and name of a declaration in a file.
-type Place<'a> = (&'a Value, u64, &'a str);
+type Place<'a> = (File<'a>, u64, &'a str);
 
 struct Signature<'a> {
     at: At<'a>,
@@ -172,12 +195,14 @@ enum Open<'a> {
 
 #[derive(Default)]
 pub struct Memo<'a> {
-    rows: HashMap<Key, Option<Ty<'a>>>,
-    calls: HashMap<Key, Option<Rc<Vec<Choice<'a>>>>>,
-    names: HashMap<(*const Value, &'a str, bool), Option<Ty<'a>>>,
-    nodes: HashMap<(*const Value, u64, &'a str), Option<&'a Value>>,
+    /// Whose sites are being read.
+    file: Option<*const Value>,
+    rows: FastMap<Key, Option<Ty<'a>>>,
+    calls: FastMap<Key, Option<Rc<Vec<Choice<'a>>>>>,
+    names: FastMap<(*const Value, &'a str, bool), Option<Ty<'a>>>,
+    nodes: FastMap<(*const Value, u64, &'a str), Option<&'a Value>>,
     /// What is being read, by its order. Its result is not known yet.
-    open: HashMap<Open<'a>, usize>,
+    open: FastMap<Open<'a>, usize>,
     /// The first open part that a result so far has met.
     met: Option<usize>,
     steps: usize,
@@ -185,6 +210,10 @@ pub struct Memo<'a> {
 }
 
 impl<'a> Memo<'a> {
+    fn len(&self) -> usize {
+        self.rows.len() + self.calls.len() + self.names.len() + self.nodes.len()
+    }
+
     /// Begin to read a part, unless a part that needs it is itself being read.
     fn enter(&mut self, part: Open<'a>) -> Option<usize> {
         if let Some(order) = self.open.get(&part) {
@@ -205,16 +234,12 @@ impl<'a> Memo<'a> {
     }
 }
 
-fn list(value: &Value) -> &[Value] {
-    value.as_array().map_or(&[], Vec::as_slice)
-}
-
-fn number(value: &Value) -> usize {
+fn number(value: Cell<'_>) -> usize {
     value.as_u64().unwrap_or(0) as usize
 }
 
-fn flags(item: &Value) -> u64 {
-    item[2].as_u64().unwrap_or(0)
+fn flags(item: Cell<'_>) -> u64 {
+    item.at(2).as_u64().unwrap_or(0)
 }
 
 /// Name and line of a declaration.
@@ -236,13 +261,13 @@ fn same(a: &Ty<'_>, b: &Ty<'_>) -> bool {
         (Ty::Null, Ty::Null) => true,
         (Ty::Prim(a), Ty::Prim(b)) | (Ty::Str(a), Ty::Str(b)) => a == b,
         (Ty::Inst(a), Ty::Inst(b)) | (Ty::Class(a), Ty::Class(b)) => {
-            std::ptr::eq(a.decl, b.decl)
-                && (list(&a.decl[1]).is_empty() || same_env(&a.env, &b.env))
+            a.decl.same(b.decl) && (a.decl.at(1).list().is_empty() || same_env(&a.env, &b.env))
         }
-        (Ty::Enum(a), Ty::Enum(b)) | (Ty::Module(a), Ty::Module(b)) => std::ptr::eq(*a, *b),
-        (Ty::Row(a), Ty::Row(b)) => std::ptr::eq(a.row.0, b.row.0) && same_env(&a.env, &b.env),
+        (Ty::Enum(a), Ty::Enum(b)) => a.same(*b),
+        (Ty::Module(a), Ty::Module(b)) => a.is(*b),
+        (Ty::Row(a), Ty::Row(b)) => a.row.0.same(b.row.0) && same_env(&a.env, &b.env),
         (Ty::Var(a), Ty::Var(b)) => a == b,
-        (Ty::Functions(f, a), Ty::Functions(g, b)) => std::ptr::eq(*f, *g) && a == b,
+        (Ty::Functions(f, a), Ty::Functions(g, b)) => f.is(*g) && a == b,
         _ => false,
     }
 }
@@ -295,42 +320,79 @@ fn some<'a>(ty: Ty<'a>) -> Option<Ty<'a>> {
 
 impl<'a> Decl<'a> {
     fn kind(&self) -> &'a str {
-        self.decl[0].as_str().unwrap_or("")
+        self.decl.at(0).as_str().unwrap_or("")
     }
     fn is(&self, other: &Decl<'_>) -> bool {
-        std::ptr::eq(self.decl, other.decl)
+        self.decl.same(other.decl)
     }
     /// Whether this is a declaration of the language with this name.
     fn standard(&self, name: &str) -> bool {
         is_lib(self.file) && split(self.key).0 == name
     }
     fn args(&self) -> impl Iterator<Item = (&'a str, Option<Slot<'a>>)> + '_ {
-        list(&self.decl[1]).iter().filter_map(|g| {
-            let name = g[0].as_str()?;
+        self.decl.at(1).list().iter().filter_map(|g| {
+            let name = g.at(0).as_str()?;
             Some((name, slot(&self.env, name).cloned()))
         })
     }
 }
 
 impl<'a> Shapes<'_, 'a> {
-    fn facts(&self, file: &'a Value) -> &'a Value {
-        if is_lib(file) {
-            return &file["script"];
+    fn of(&self, value: &'a Value) -> File<'a> {
+        File {
+            value,
+            script: self.files.script(value).unwrap_or(Flat::none()),
         }
-        self.files.script(file)
     }
 
-    fn row(&self, file: &'a Value, at: usize) -> Row<'a> {
-        let cells = list(&self.facts(file)["cells"]);
-        let size = cells.get(at).map_or(0, number);
-        Row(cells.get(at + 1..at + 1 + size).unwrap_or_default())
+    fn module_of(&self, file: File<'a>, spec: &str) -> Option<File<'a>> {
+        self.module(file.value, spec).map(|module| self.of(module))
+    }
+
+    fn block_of(&self, spec: &str) -> Option<(File<'a>, u64)> {
+        self.block(spec).map(|(file, start)| (self.of(file), start))
+    }
+
+    fn lang_of(&self, file: File<'a>) -> Option<&'a str> {
+        self.lang(file.value)
+    }
+
+    fn found(
+        &self,
+        module: File<'a>,
+        name: &str,
+        language: &str,
+        want: Want,
+    ) -> Option<(File<'a>, &'a Value)> {
+        forward::find(self.files, module.value, name, language, want)
+            .map(|(owner, node)| (self.of(owner), node))
+    }
+
+    fn behind(
+        &self,
+        module: File<'a>,
+        name: &'a str,
+        language: &str,
+    ) -> Option<(File<'a>, &'a str)> {
+        forward::space(self.files, module.value, name, language)
+            .map(|(owner, name)| (self.of(owner), name))
+    }
+
+    fn row(&self, file: File<'a>, at: usize) -> Row<'a> {
+        Row(file.facts("cells").list().counted(at))
     }
 
     /// The declaration that a member call or read means.
     pub(in super::super) fn checked(&mut self, file: &'a Value, row: usize) -> Option<&'a Value> {
-        // What one file needs is seldom what the next one needs.
-        if self.memo.rows.len() + self.memo.names.len() > MAX_KEPT {
-            self.memo = Memo::default();
+        let file = self.of(file);
+        // What one file needs is seldom what the next one needs. Known results save steps,
+        // so those of another file could decide what is found here.
+        let own = std::ptr::from_ref(file.value);
+        if self.memo.file != Some(own) || self.memo.len() > MAX_KEPT {
+            self.memo = Memo {
+                file: Some(own),
+                ..Memo::default()
+            };
         }
         self.memo.steps = 0;
         self.memo.met = None;
@@ -352,33 +414,35 @@ impl<'a> Shapes<'_, 'a> {
     }
 
     /// What a name in `export { name }` or `export { name } from 'module'` means.
-    fn listed(&mut self, file: &'a Value, site: Row<'a>) -> Option<&'a Value> {
+    fn listed(&mut self, file: File<'a>, site: Row<'a>) -> Option<&'a Value> {
         let name = site.at(1).as_str()?;
         let files = self.files;
         let (module, name) = match site.at(2).as_str() {
-            Some(spec) => (self.module(file, spec)?, name),
+            Some(spec) => (self.module_of(file, spec)?, name),
             None => {
                 if let Some(key) = self.top(file, name).first() {
                     let (name, line) = split(key);
                     return self.declaration((file, line, name));
                 }
-                let (import, original, mode) = files.outline(file).bound(file, name).next()?;
+                let (import, original, mode) =
+                    files.outline(file.value).bound(file.value, name).next()?;
                 let name = match Imported::new(original, mode) {
                     Imported::Named(name) => name,
                     Imported::Default => "default",
                     Imported::Namespace => return None,
                 };
-                (self.module(file, import["name"].as_str()?)?, name)
+                (self.module_of(file, import["name"].as_str()?)?, name)
             }
         };
-        let language = self.lang(module)?;
-        forward::find(files, module, name, language, Want::Any).map(|(_, node)| node)
+        let language = self.lang_of(module)?;
+        self.found(module, name, language, Want::Any)
+            .map(|(_, node)| node)
     }
 
     /// Where the member is declared. With overloads the call decides.
     fn place(
         &mut self,
-        file: &'a Value,
+        file: File<'a>,
         found: &[Found<'a>],
         name: &'a str,
         call: Option<usize>,
@@ -401,7 +465,7 @@ impl<'a> Shapes<'_, 'a> {
             return Some((first.file, line, name));
         }
         let open: Vec<_> = self.visible(&first.items);
-        let line = |item: &Value| item[3].as_u64();
+        let line = |item: Cell<'a>| item.at(3).as_u64();
         match open[..] {
             [] => None,
             [one] => Some((first.file, line(one)?, name)),
@@ -414,11 +478,11 @@ impl<'a> Shapes<'_, 'a> {
     }
 
     /// Overloads without their implementation.
-    fn visible(&self, items: &[&'a Value]) -> Vec<&'a Value> {
+    fn visible(&self, items: &[Cell<'a>]) -> Vec<Cell<'a>> {
         let open: Vec<_> = items
             .iter()
             .copied()
-            .filter(|i| flags(i) & BODY == 0)
+            .filter(|i| flags(*i) & BODY == 0)
             .collect();
         if open.is_empty() || flags(open[0]) & METHOD == 0 {
             return items.to_vec();
@@ -427,76 +491,59 @@ impl<'a> Shapes<'_, 'a> {
     }
 
     /// Line of the only signature that a call can mean.
-    fn chosen(&mut self, file: &'a Value, call: usize) -> Option<u64> {
+    fn chosen(&mut self, file: File<'a>, call: usize) -> Option<u64> {
         let choices = self.choices(file, call, &None, 0)?;
         let first = choices.first()?;
         (first.certain || choices.iter().all(|c| c.line == first.line)).then_some(first.line)
     }
 
     fn declaration(&mut self, (file, line, name): Place<'a>) -> Option<&'a Value> {
-        let key = (std::ptr::from_ref(file), line, name);
+        let key = (std::ptr::from_ref(file.value), line, name);
         if let Some(found) = self.memo.nodes.get(&key) {
             return *found;
         }
         let path = self.path(file)?;
-        let found = self
-            .names
-            .get(name)
-            .into_iter()
-            .flatten()
-            .copied()
-            .find(|n| {
-                n["startLine"].as_u64() == Some(line)
-                    && n["filePath"] == path
-                    && n["kind"] != "import"
-            });
+        let found = self.names.within(name, path).iter().copied().find(|n| {
+            n["startLine"].as_u64() == Some(line) && n["filePath"] == path && n["kind"] != "import"
+        });
         self.memo.nodes.insert(key, found);
         found
     }
 
-    fn path(&self, file: &'a Value) -> Option<&'a str> {
+    fn path(&self, file: File<'a>) -> Option<&'a str> {
         if is_lib(file) {
             return None;
         }
-        self.file_node(file)?["filePath"].as_str()
+        self.file_node(file.value)?["filePath"].as_str()
     }
 
     // Names
 
-    fn decl(&self, file: &'a Value, key: &str) -> Option<(&'a str, &'a Value)> {
-        let decls = self.facts(file)["decls"].as_object()?;
-        let decl = decls.get(key)?;
-        let name = split(key).0;
-        // The key lives as long as the file in the lists of names.
-        let own = list(&self.facts(file)["top"][name])
-            .iter()
-            .filter_map(Value::as_str)
-            .find(|k| *k == key);
-        let own = own.or_else(|| decls.keys().find(|k| *k == key))?;
-        Some((own, decl))
+    fn decl(&self, file: File<'a>, key: &str) -> Option<(&'a str, Cell<'a>)> {
+        file.facts("decls").entry(key)
     }
 
     /// Keys of the declarations with a name at the top of a file.
-    fn top(&self, file: &'a Value, name: &str) -> Vec<&'a str> {
-        let keys = list(&self.facts(file)["top"][name]);
-        keys.iter().filter_map(Value::as_str).collect()
+    fn top(&self, file: File<'a>, name: &str) -> Vec<&'a str> {
+        let keys = file.facts("top").key(name).list();
+        keys.iter().filter_map(Cell::as_str).collect()
     }
 
     fn of_keys(
         &mut self,
-        file: &'a Value,
+        file: File<'a>,
         keys: &[&'a str],
         ty: bool,
         depth: usize,
     ) -> Option<Ty<'a>> {
         let decls: Vec<_> = keys.iter().filter_map(|key| self.decl(file, key)).collect();
-        fn kind(d: &Value) -> &str {
-            d[0].as_str().unwrap_or("")
+        fn kind<'a>(d: Cell<'a>) -> &'a str {
+            d.at(0).as_str().unwrap_or("")
         }
         let find = |kinds: &[&str]| {
             decls
                 .iter()
-                .find(|(_, d)| kinds.contains(&kind(d)))
+                .find(|(_, d)| kinds.contains(&kind(*d)))
                 .copied()
         };
         let of = |key, decl| Decl {
@@ -514,7 +561,7 @@ impl<'a> Shapes<'_, 'a> {
         }
         let functions: Vec<_> = decls
             .iter()
-            .filter(|(_, d)| kind(d) == "f")
+            .filter(|(_, d)| kind(*d) == "f")
             .map(|(k, _)| *k)
             .collect();
         if !functions.is_empty() {
@@ -523,16 +570,16 @@ impl<'a> Shapes<'_, 'a> {
         let (key, decl) = find(&["c", "v", "e", "s", "im"])?;
         match kind(decl) {
             "c" => Some(Ty::Class(of(key, decl))),
-            "v" => self.ty(file, number(&decl[1]), &None, depth + 1),
+            "v" => self.ty(file, number(decl.at(1)), &None, depth + 1),
             "e" => Some(Ty::Enum(decl)),
-            "im" => Some(Ty::Module(self.module(file, decl[1].as_str()?)?)),
+            "im" => Some(Ty::Module(self.module_of(file, decl.at(1).as_str()?)?)),
             _ => Some(Ty::Space(file, decl)),
         }
     }
 
     /// The type or value behind a name of a file. An alias stays a declaration.
-    fn global(&mut self, file: &'a Value, name: &'a str, ty: bool, depth: usize) -> Option<Ty<'a>> {
-        let key = (std::ptr::from_ref(file), name, ty);
+    fn global(&mut self, file: File<'a>, name: &'a str, ty: bool, depth: usize) -> Option<Ty<'a>> {
+        let key = (std::ptr::from_ref(file.value), name, ty);
         if let Some(found) = self.memo.names.get(&key) {
             return found.clone();
         }
@@ -547,7 +594,7 @@ impl<'a> Shapes<'_, 'a> {
 
     fn global_inner(
         &mut self,
-        file: &'a Value,
+        file: File<'a>,
         name: &'a str,
         ty: bool,
         depth: usize,
@@ -562,7 +609,7 @@ impl<'a> Shapes<'_, 'a> {
             return None;
         }
         let files = self.files;
-        let mut bound = files.outline(file).bound(file, name);
+        let mut bound = files.outline(file.value).bound(file.value, name);
         let Some((import, original, mode)) = bound.next() else {
             if !own.is_empty() {
                 return None;
@@ -572,7 +619,7 @@ impl<'a> Shapes<'_, 'a> {
         };
         let spec = import["name"].as_str()?;
         let binding = Imported::new(original, mode);
-        if let Some((owner, start)) = self.block(spec) {
+        if let Some((owner, start)) = self.block_of(spec) {
             let (_, decl) = self.decl(owner, &format!("{spec}@{start}"))?;
             return match binding {
                 Imported::Namespace => Some(Ty::Space(owner, decl)),
@@ -580,7 +627,7 @@ impl<'a> Shapes<'_, 'a> {
                 Imported::Default => self.inside(owner, decl, "default", ty, depth),
             };
         }
-        let Some(module) = self.module(file, spec) else {
+        let Some(module) = self.module_of(file, spec) else {
             let key = *self.top(lib(), spec).first()?;
             let (_, decl) = self.decl(lib(), key)?;
             return match binding {
@@ -598,32 +645,34 @@ impl<'a> Shapes<'_, 'a> {
     /// A declaration in a namespace.
     fn inside(
         &mut self,
-        file: &'a Value,
-        space: &'a Value,
+        file: File<'a>,
+        space: Cell<'a>,
         name: &str,
         ty: bool,
         depth: usize,
     ) -> Option<Ty<'a>> {
-        let keys: Vec<_> = list(&space[1][name])
+        let keys: Vec<_> = space
+            .at(1)
+            .key(name)
+            .list()
             .iter()
-            .filter_map(Value::as_str)
+            .filter_map(Cell::as_str)
             .collect();
         self.of_keys(file, &keys, ty, depth)
     }
 
     fn export(
         &mut self,
-        module: &'a Value,
+        module: File<'a>,
         name: &'a str,
         ty: bool,
         depth: usize,
     ) -> Option<Ty<'a>> {
-        let files = self.files;
-        let language = self.lang(module)?;
+        let language = self.lang_of(module)?;
         let mut wants = vec![Want::Any];
         wants.insert(0, if ty { Want::Type } else { Want::Value });
         for want in wants {
-            if let Some((owner, node)) = forward::find(files, module, name, language, want) {
+            if let Some((owner, node)) = self.found(module, name, language, want) {
                 let keys = self.top(owner, node["name"].as_str()?);
                 if let Some(found) = self.of_keys(owner, &keys, ty, depth) {
                     return Some(found);
@@ -634,7 +683,7 @@ impl<'a> Shapes<'_, 'a> {
             let keys = self.top(module, name);
             return self.of_keys(module, &keys, ty, depth);
         }
-        let space = forward::space(files, module, name, language);
+        let space = self.behind(module, name, language);
         // The index can lack a declaration next to code that its parser cannot read.
         let (owner, name) = space.unwrap_or((module, name));
         let keys = self.top(owner, name);
@@ -645,11 +694,11 @@ impl<'a> Shapes<'_, 'a> {
     }
 
     /// The namespace behind a name, also if a value has the same name.
-    fn space(&mut self, file: &'a Value, name: &'a str, depth: usize) -> Option<Ty<'a>> {
-        let spaces = |this: &Self, file: &'a Value, keys: Vec<&'a str>| {
+    fn space(&mut self, file: File<'a>, name: &'a str, depth: usize) -> Option<Ty<'a>> {
+        let spaces = |this: &Self, file: File<'a>, keys: Vec<&'a str>| {
             let mut decls = keys.into_iter().filter_map(|k| this.decl(file, k));
             decls
-                .find(|(_, d)| d[0] == "s")
+                .find(|(_, d)| d.at(0) == "s")
                 .map(|(_, d)| Ty::Space(file, d))
         };
         let own = self.top(file, name);
@@ -658,12 +707,12 @@ impl<'a> Shapes<'_, 'a> {
         }
         if !is_lib(file) {
             let files = self.files;
-            let mut bound = files.outline(file).bound(file, name);
+            let mut bound = files.outline(file.value).bound(file.value, name);
             if let Some((import, original, mode)) = bound.next() {
                 if let Imported::Named(original) = Imported::new(original, mode) {
-                    let module = self.module(file, import["name"].as_str()?)?;
-                    let language = self.lang(module)?;
-                    if let Some((owner, name)) = forward::space(files, module, original, language) {
+                    let module = self.module_of(file, import["name"].as_str()?)?;
+                    let language = self.lang_of(module)?;
+                    if let Some((owner, name)) = self.behind(module, original, language) {
                         let keys = self.top(owner, name);
                         if let Some(found) = spaces(self, owner, keys) {
                             return Some(found);
@@ -689,7 +738,7 @@ impl<'a> Shapes<'_, 'a> {
         let args = args
             .into_iter()
             .map(|a| a.map_or(Slot::Unknown, Slot::Known));
-        let names = list(&decl[1]).iter().filter_map(|g| g[0].as_str());
+        let names = decl.at(1).list().iter().filter_map(|g| g.at(0).as_str());
         Some(Ty::Inst(Decl {
             file: lib(),
             key,
@@ -701,23 +750,23 @@ impl<'a> Shapes<'_, 'a> {
     /// Give the type parameters of a declaration their arguments.
     fn bind(
         &mut self,
-        generics: &'a Value,
+        generics: Cell<'a>,
         args: Vec<Option<Ty<'a>>>,
-        file: &'a Value,
+        file: File<'a>,
         env: &Env<'a>,
         depth: usize,
     ) -> Env<'a> {
         let mut names = Vec::new();
-        for (at, generic) in list(generics).iter().enumerate() {
-            let Some(name) = generic[0].as_str() else {
+        for (at, generic) in generics.list().iter().enumerate() {
+            let Some(name) = generic.at(0).as_str() else {
                 continue;
             };
             let slot = match args.get(at) {
                 Some(Some(ty)) => Slot::Known(ty.clone()),
                 Some(None) => Slot::Unknown,
-                None if number(&generic[2]) != 0 && !args.is_empty() => {
+                None if number(generic.at(2)) != 0 && !args.is_empty() => {
                     let own = extend(env, names.clone());
-                    self.ty(file, number(&generic[2]), &own, depth + 1)
+                    self.ty(file, number(generic.at(2)), &own, depth + 1)
                         .map_or(Slot::Unknown, Slot::Known)
                 }
                 None => Slot::Open,
@@ -727,12 +776,12 @@ impl<'a> Shapes<'_, 'a> {
         extend(env, names)
     }
 
-    fn ty(&mut self, file: &'a Value, row: usize, env: &Env<'a>, depth: usize) -> Option<Ty<'a>> {
+    fn ty(&mut self, file: File<'a>, row: usize, env: &Env<'a>, depth: usize) -> Option<Ty<'a>> {
         self.memo.steps += 1;
         if row == 0 || depth > MAX_DEPTH || self.memo.steps > MAX_STEPS {
             return None;
         }
-        let key = (std::ptr::from_ref(file), row);
+        let key = (std::ptr::from_ref(file.value), row);
         let mut order = None;
         if env.is_none() {
             if let Some(found) = self.memo.rows.get(&key) {
@@ -750,12 +799,12 @@ impl<'a> Shapes<'_, 'a> {
 
     fn all(
         &mut self,
-        file: &'a Value,
-        rows: &Value,
+        file: File<'a>,
+        rows: Cell<'a>,
         env: &Env<'a>,
         depth: usize,
     ) -> Vec<Option<Ty<'a>>> {
-        list(rows)
+        rows.list()
             .iter()
             .map(|r| self.ty(file, number(r), env, depth))
             .collect()
@@ -763,7 +812,7 @@ impl<'a> Shapes<'_, 'a> {
 
     fn ty_inner(
         &mut self,
-        file: &'a Value,
+        file: File<'a>,
         at: usize,
         env: &Env<'a>,
         depth: usize,
@@ -809,11 +858,11 @@ impl<'a> Shapes<'_, 'a> {
             "s" => Some(Ty::Str(row.at(1).as_str()?)),
             "im" => {
                 let spec = row.at(1).as_str()?;
-                if let Some((owner, start)) = self.block(spec) {
+                if let Some((owner, start)) = self.block_of(spec) {
                     let (_, decl) = self.decl(owner, &format!("{spec}@{start}"))?;
                     return Some(Ty::Space(owner, decl));
                 }
-                Some(Ty::Module(self.module(file, spec)?))
+                Some(Ty::Module(self.module_of(file, spec)?))
             }
             "|" => {
                 let arms = self.all(file, row.at(1), env, depth);
@@ -825,11 +874,11 @@ impl<'a> Shapes<'_, 'a> {
                     return None;
                 }
                 // `Omit<A, 'b'> & { b: B }`: another part has the member that is left out.
-                let omits = |at: &Value| {
+                let omits = |at: Cell<'a>| {
                     let row = self.row(file, number(at));
                     row.at(0) == "n" && row.at(1) == "Omit"
                 };
-                let mut arms: Vec<_> = list(row.at(1)).iter().map(omits).zip(arms).collect();
+                let mut arms: Vec<_> = row.at(1).list().iter().map(omits).zip(arms).collect();
                 arms.sort_by_key(|(omits, _)| *omits);
                 let arms = arms.into_iter().map(|(_, arm)| arm).collect();
                 Some(Ty::Both(Rc::new(arms)))
@@ -927,8 +976,8 @@ impl<'a> Shapes<'_, 'a> {
                     return own;
                 };
                 let result = self.row(choice.at.file, number(choice.at.row.at(3)));
-                let parameter = &choice.at.row.at(2)[number(row.at(2))];
-                if result.at(0) != "is" || *result.at(1) != parameter[0] {
+                let parameter = choice.at.row.at(2).at(number(row.at(2)));
+                if result.at(0) != "is" || result.at(1).as_str() != parameter.at(0).as_str() {
                     return own;
                 }
                 let ty = number(result.at(2));
@@ -991,7 +1040,7 @@ impl<'a> Shapes<'_, 'a> {
                 }
                 let mut types = Vec::new();
                 for sign in self.signatures(&component, depth)? {
-                    let first = number(&sign.at.row.at(2)[0][1]);
+                    let first = number(sign.at.row.at(2).at(0).at(1));
                     types.push(self.ty(sign.at.file, first, &sign.at.env, depth));
                 }
                 union(types)
@@ -1088,7 +1137,12 @@ impl<'a> Shapes<'_, 'a> {
             }
         }
         // The arguments differ, so members that depend on them are unknown.
-        let names = list(&own.decl[1]).iter().filter_map(|g| g[0].as_str());
+        let names = own
+            .decl
+            .at(1)
+            .list()
+            .iter()
+            .filter_map(|g| g.at(0).as_str());
         let env = extend(&None, names.map(|n| (n, Slot::Unknown)).collect());
         Some(Ty::Inst(Decl { env, ..own }))
     }
@@ -1126,7 +1180,7 @@ impl<'a> Shapes<'_, 'a> {
     /// A type by its name.
     fn reference(
         &mut self,
-        file: &'a Value,
+        file: File<'a>,
         row: Row<'a>,
         env: &Env<'a>,
         depth: usize,
@@ -1144,7 +1198,12 @@ impl<'a> Shapes<'_, 'a> {
         }
         let known = !is_lib(file)
             && (!self.top(file, name).is_empty()
-                || self.files.outline(file).bound(file, name).next().is_some());
+                || self
+                    .files
+                    .outline(file.value)
+                    .bound(file.value, name)
+                    .next()
+                    .is_some());
         if known {
             return None;
         }
@@ -1195,9 +1254,9 @@ impl<'a> Shapes<'_, 'a> {
         let Ty::Inst(own) = found else {
             return Some(found);
         };
-        let env = self.bind(&own.decl[1], args, own.file, &own.env, depth);
+        let env = self.bind(own.decl.at(1), args, own.file, &own.env, depth);
         if own.kind() == "t" {
-            return self.ty(own.file, number(&own.decl[2]), &env, depth);
+            return self.ty(own.file, number(own.decl.at(2)), &env, depth);
         }
         Some(Ty::Inst(Decl { env, ..own }))
     }
@@ -1255,9 +1314,9 @@ impl<'a> Shapes<'_, 'a> {
                 if let Some(Ty::Class(parent)) = self.heir(own, depth) {
                     found.push(parent);
                 }
-                &own.decl[4]
+                own.decl.at(4)
             }
-            "i" => &own.decl[2],
+            "i" => own.decl.at(2),
             _ => return found,
         };
         for ty in self.all(own.file, links, &own.env, depth + 1) {
@@ -1270,11 +1329,11 @@ impl<'a> Shapes<'_, 'a> {
 
     /// The value after `extends`, as a class with its type arguments if it is one.
     fn heir(&mut self, own: &Decl<'a>, depth: usize) -> Option<Ty<'a>> {
-        let value = self.ty(own.file, number(&own.decl[2]), &None, depth + 1)?;
-        let args = self.all(own.file, &own.decl[3], &own.env, depth + 1);
+        let value = self.ty(own.file, number(own.decl.at(2)), &None, depth + 1)?;
+        let args = self.all(own.file, own.decl.at(3), &own.env, depth + 1);
         match value {
             Ty::Class(parent) => {
-                let env = self.bind(&parent.decl[1], args, parent.file, &parent.env, depth + 1);
+                let env = self.bind(parent.decl.at(1), args, parent.file, &parent.env, depth + 1);
                 Some(Ty::Class(Decl { env, ..parent }))
             }
             other => Some(other),
@@ -1302,9 +1361,9 @@ impl<'a> Shapes<'_, 'a> {
     fn element(&mut self, ty: &Ty<'a>, at: Option<usize>, depth: usize) -> Option<Ty<'a>> {
         match ty {
             Ty::Row(row) if row.row.at(0) == "u" => {
-                let items = list(row.row.at(1));
-                let of = |this: &mut Self, item: &Value| {
-                    let ty = this.ty(row.file, number(&item[0]), &row.env, depth);
+                let items = row.row.at(1).list();
+                let of = |this: &mut Self, item: Cell<'a>| {
+                    let ty = this.ty(row.file, number(item.at(0)), &row.env, depth);
                     if flags_of(item) & REST != 0 {
                         ty.and_then(|ty| this.element(&ty, None, depth))
                     } else {
@@ -1313,7 +1372,7 @@ impl<'a> Shapes<'_, 'a> {
                 };
                 if let Some(at) = at {
                     let before = items.iter().take(at + 1);
-                    let rest = before.clone().find(|i| flags_of(i) & REST != 0);
+                    let rest = before.clone().find(|i| flags_of(*i) & REST != 0);
                     let item = rest.or_else(|| items.get(at))?;
                     return of(self, item);
                 }
@@ -1321,8 +1380,8 @@ impl<'a> Shapes<'_, 'a> {
                 union(types)
             }
             Ty::Row(row) if row.row.at(0) == "al" => {
-                let items = list(row.row.at(1));
-                let direct = |r: &Value| self.row(row.file, number(r)).at(0) != "it";
+                let items = row.row.at(1).list();
+                let direct = |r: Cell<'a>| self.row(row.file, number(r)).at(0) != "it";
                 if let Some(item) = at.and_then(|at| items.get(at)) {
                     if items.iter().take(at.unwrap_or(0) + 1).all(direct) {
                         return self.ty(row.file, number(item), &row.env, depth);
@@ -1370,17 +1429,17 @@ impl<'a> Shapes<'_, 'a> {
         let first = *found.items.first()?;
         if flags(first) & ACCESSOR != 0 {
             // The getter has no parameter.
-            let row = |i: &Value| self.row(found.file, number(&i[1]));
+            let row = |i: Cell<'a>| self.row(found.file, number(i.at(1)));
             let getter = found
                 .items
                 .iter()
-                .find(|i| list(row(i).at(2)).is_empty())
+                .find(|i| row(**i).at(2).list().is_empty())
                 .copied();
             return match getter {
                 Some(getter) => self.ty(found.file, number(row(getter).at(3)), &found.env, depth),
                 None => self.ty(
                     found.file,
-                    number(&row(first).at(2)[0][1]),
+                    number(row(first).at(2).at(0).at(1)),
                     &found.env,
                     depth,
                 ),
@@ -1389,12 +1448,12 @@ impl<'a> Shapes<'_, 'a> {
         if flags(first) & METHOD != 0 {
             let items = self.visible(&found.items).into_iter().map(|item| At {
                 file: found.file,
-                row: self.row(found.file, number(&item[1])),
+                row: self.row(found.file, number(item.at(1))),
                 env: found.env.clone(),
             });
             return Some(Ty::Methods(Rc::new(items.collect())));
         }
-        self.ty(found.file, number(&first[1]), &found.env, depth)
+        self.ty(found.file, number(first.at(1)), &found.env, depth)
     }
 
     /// Declarations of a member, one for each alternative of the type.
@@ -1439,16 +1498,15 @@ impl<'a> Shapes<'_, 'a> {
             }
             Ty::Functions(file, keys) => {
                 let own = split(keys.first()?).0;
-                self.sibling(file, own, name, depth)
+                self.sibling(*file, own, name, depth)
             }
             Ty::Methods(_) => None,
             Ty::Module(module) => {
-                let files = self.files;
-                let language = self.lang(module)?;
+                let language = self.lang_of(*module)?;
                 // The name lives in the row, not in the module.
                 let name = self.interned(name);
-                let ty = self.export(module, name, false, depth);
-                let node = forward::find(files, module, name, language, Want::Any);
+                let ty = self.export(*module, name, false, depth);
+                let node = self.found(*module, name, language, Want::Any);
                 let (file, key) = match node {
                     Some((owner, node)) => {
                         let keys = self.top(owner, node["name"].as_str()?);
@@ -1473,11 +1531,11 @@ impl<'a> Shapes<'_, 'a> {
                 }])
             }
             Ty::Space(file, space) => {
-                let keys = list(space[1].get(name)?);
-                let keys: Vec<_> = keys.iter().filter_map(Value::as_str).collect();
-                let ty = self.of_keys(file, &keys, false, depth);
+                let keys = space.at(1).entry(name)?.1.list();
+                let keys: Vec<_> = keys.iter().filter_map(Cell::as_str).collect();
+                let ty = self.of_keys(*file, &keys, false, depth);
                 Some(vec![Found {
-                    file,
+                    file: *file,
                     items: Vec::new(),
                     env: None,
                     ty,
@@ -1505,9 +1563,12 @@ impl<'a> Shapes<'_, 'a> {
             }
             Ty::Row(at) => match at.row.at(0).as_str()? {
                 "o" => {
-                    let items: Vec<_> = list(at.row.at(1))
+                    let items: Vec<_> = at
+                        .row
+                        .at(1)
+                        .list()
                         .iter()
-                        .filter(|m| m[0] == *name)
+                        .filter(|m| m.at(0) == *name)
                         .collect();
                     if !items.is_empty() {
                         return Some(vec![Found {
@@ -1518,13 +1579,13 @@ impl<'a> Shapes<'_, 'a> {
                             key: None,
                         }]);
                     }
-                    for spread in list(at.row.at(2)).iter().rev() {
+                    for spread in at.row.at(2).list().iter().rev() {
                         let of = self.ty(at.file, number(spread), &at.env, depth)?;
                         if let Some(found) = self.members(&some(of)?, name, depth) {
                             return Some(found);
                         }
                     }
-                    if name == "[]" || at.row.at(3) == 1 {
+                    if name == "[]" || at.row.at(3).as_u64() == Some(1) {
                         return None;
                     }
                     self.indexed(object, depth)
@@ -1554,14 +1615,14 @@ impl<'a> Shapes<'_, 'a> {
     /// A member of the namespace that shares the name of a class or function.
     fn sibling(
         &mut self,
-        file: &'a Value,
+        file: File<'a>,
         own: &str,
         name: &str,
         depth: usize,
     ) -> Option<Vec<Found<'a>>> {
         let keys = self.top(file, own);
         let mut decls = keys.into_iter().filter_map(|k| self.decl(file, k));
-        let (_, space) = decls.find(|(_, d)| d[0] == "s")?;
+        let (_, space) = decls.find(|(_, d)| d.at(0) == "s")?;
         self.members(&Ty::Space(file, space), name, depth)
     }
 
@@ -1610,9 +1671,12 @@ impl<'a> Shapes<'_, 'a> {
     ) -> Option<Found<'a>> {
         let mut at = own.clone();
         for _ in 0..24 {
-            let items: Vec<_> = list(&at.decl[5])
+            let items: Vec<_> = at
+                .decl
+                .at(5)
+                .list()
                 .iter()
-                .filter(|m| m[0] == *name && (flags(m) & STATIC != 0) == fixed)
+                .filter(|m| m.at(0) == *name && (flags(*m) & STATIC != 0) == fixed)
                 .collect();
             if !items.is_empty() {
                 return Some(Found {
@@ -1629,7 +1693,7 @@ impl<'a> Shapes<'_, 'a> {
                 let merged = keys
                     .into_iter()
                     .filter_map(|k| self.decl(at.file, k))
-                    .find(|(_, d)| d[0] == "i");
+                    .find(|(_, d)| d.at(0) == "i");
                 if let Some((key, decl)) = merged {
                     let own = Decl {
                         key,
@@ -1667,18 +1731,18 @@ impl<'a> Shapes<'_, 'a> {
             return None;
         }
         let keys = self.top(own.file, split(own.key).0);
-        let mut decls: Vec<&'a Value> = keys
+        let mut decls: Vec<Cell<'a>> = keys
             .into_iter()
             .filter_map(|k| self.decl(own.file, k))
-            .filter(|(_, d)| d[0] == "i")
+            .filter(|(_, d)| d.at(0) == "i")
             .map(|(_, d)| d)
             .collect();
-        if !decls.iter().any(|d| std::ptr::eq(*d, own.decl)) {
+        if !decls.iter().any(|d| d.same(own.decl)) {
             decls = vec![own.decl];
         }
-        let mut items: Vec<&'a Value> = Vec::new();
+        let mut items: Vec<Cell<'a>> = Vec::new();
         for decl in &decls {
-            items.extend(list(&decl[3]).iter().filter(|m| m[0] == *name));
+            items.extend(decl.at(3).list().iter().filter(|m| m.at(0) == *name));
         }
         if !items.is_empty() {
             return Some(Found {
@@ -1690,7 +1754,7 @@ impl<'a> Shapes<'_, 'a> {
             });
         }
         for decl in decls {
-            for parent in self.all(own.file, &decl[2], &own.env, depth + 1) {
+            for parent in self.all(own.file, decl.at(2), &own.env, depth + 1) {
                 let Some(parent) = parent else { continue };
                 let found = match &parent {
                     Ty::Inst(parent) if parent.kind() == "i" => {
@@ -1722,13 +1786,13 @@ impl<'a> Shapes<'_, 'a> {
             Ty::Row(at) if at.row.at(0) == "f" => Some(vec![sign(at.clone())]),
             Ty::Methods(list) => Some(list.iter().cloned().map(sign).collect()),
             Ty::Functions(file, keys) => {
-                let decls: Vec<_> = keys.iter().filter_map(|k| self.decl(file, k)).collect();
-                let open = decls.iter().any(|(_, d)| d[2] != true);
-                let decls = decls.into_iter().filter(|(_, d)| !open || d[2] != true);
+                let decls: Vec<_> = keys.iter().filter_map(|k| self.decl(*file, k)).collect();
+                let open = decls.iter().any(|(_, d)| d.at(2) != true);
+                let decls = decls.into_iter().filter(|(_, d)| !open || d.at(2) != true);
                 let all = decls.map(|(_, d)| {
                     sign(At {
-                        file,
-                        row: self.row(file, number(&d[1])),
+                        file: *file,
+                        row: self.row(*file, number(d.at(1))),
                         env: None,
                     })
                 });
@@ -1739,7 +1803,7 @@ impl<'a> Shapes<'_, 'a> {
                 let mut found = Vec::new();
                 for part in self.members(ty, "()", depth + 1)? {
                     for item in &part.items {
-                        let row = self.row(part.file, number(&item[1]));
+                        let row = self.row(part.file, number(item.at(1)));
                         found.push(sign(At {
                             file: part.file,
                             row,
@@ -1789,7 +1853,7 @@ impl<'a> Shapes<'_, 'a> {
                 let mut found = Vec::new();
                 for part in self.members(ty, "new", depth + 1)? {
                     for item in &part.items {
-                        let row = self.row(part.file, number(&item[1]));
+                        let row = self.row(part.file, number(item.at(1)));
                         found.push(sign(At {
                             file: part.file,
                             row,
@@ -1810,12 +1874,12 @@ impl<'a> Shapes<'_, 'a> {
     /// The signatures that can accept a call, in order up to the first that surely does.
     fn choices(
         &mut self,
-        file: &'a Value,
+        file: File<'a>,
         call: usize,
         env: &Env<'a>,
         depth: usize,
     ) -> Option<Rc<Vec<Choice<'a>>>> {
-        let key = (std::ptr::from_ref(file), call);
+        let key = (std::ptr::from_ref(file.value), call);
         let mut order = None;
         if env.is_none() {
             if let Some(found) = self.memo.calls.get(&key) {
@@ -1832,7 +1896,7 @@ impl<'a> Shapes<'_, 'a> {
 
     fn choices_inner(
         &mut self,
-        file: &'a Value,
+        file: File<'a>,
         call: usize,
         env: &Env<'a>,
         depth: usize,
@@ -1847,7 +1911,7 @@ impl<'a> Shapes<'_, 'a> {
                 // The parameters of the class are those of its constructor.
                 let found = self.class_member(own, "constructor", false, &callee, depth)?;
                 let items = self.visible(&found.items).into_iter().map(|item| {
-                    let row = self.row(found.file, number(&item[1]));
+                    let row = self.row(found.file, number(item.at(1)));
                     Signature {
                         line: row.at(4).as_u64().unwrap_or(0),
                         at: At {
@@ -1857,7 +1921,7 @@ impl<'a> Shapes<'_, 'a> {
                         },
                     }
                 });
-                (items.collect(), Some(&own.decl[1]))
+                (items.collect(), Some(own.decl.at(1)))
             }
             _ if row.at(0) == "nw" => (self.constructors(&callee, depth)?, None),
             _ => (self.signatures(&callee, depth)?, None),
@@ -1867,16 +1931,16 @@ impl<'a> Shapes<'_, 'a> {
 
     fn accept(
         &mut self,
-        file: &'a Value,
+        file: File<'a>,
         call: Row<'a>,
         env: &Env<'a>,
         signatures: Vec<Signature<'a>>,
-        class: Option<&'a Value>,
+        class: Option<Cell<'a>>,
         depth: usize,
     ) -> Option<Vec<Choice<'a>>> {
-        let args = list(call.at(2));
-        let spread = args.iter().any(Value::is_array);
-        let written = call.at(3).as_array().is_some();
+        let args = call.at(2).list();
+        let spread = args.iter().any(Cell::is_list);
+        let written = call.at(3).is_list();
         let single = signatures.len() == 1;
         let mut found: Vec<Choice<'a>> = Vec::new();
         for sign in signatures {
@@ -1885,10 +1949,10 @@ impl<'a> Shapes<'_, 'a> {
                 row,
                 env: outer,
             } = sign.at.clone();
-            let parameters = list(row.at(2));
+            let parameters = row.at(2).list();
             let needed = parameters
                 .iter()
-                .filter(|p| flags(p) & (OPTIONAL | REST) == 0)
+                .filter(|p| flags(*p) & (OPTIONAL | REST) == 0)
                 .count();
             let open = parameters.last().is_some_and(|p| flags(p) & REST != 0);
             if !single && !spread && (args.len() < needed || !open && args.len() > parameters.len())
@@ -1897,12 +1961,15 @@ impl<'a> Shapes<'_, 'a> {
             }
             if open && !single && !spread {
                 // A tuple says how many there can be.
-                let last = parameters.last().map_or(0, |p| number(&p[1]));
+                let last = parameters.last().map_or(0, |p| number(p.at(1)));
                 if let Some(Ty::Row(rest)) = self.ty(own, last, &outer, depth) {
-                    let items = list(rest.row.at(1));
+                    let items = rest.row.at(1).list();
                     if rest.row.at(0) == "u" && items.iter().all(|i| flags_of(i) & REST == 0) {
                         let given = (args.len() + 1).saturating_sub(parameters.len());
-                        let least = items.iter().filter(|i| flags_of(i) & OPTIONAL == 0).count();
+                        let least = items
+                            .iter()
+                            .filter(|i| flags_of(*i) & OPTIONAL == 0)
+                            .count();
                         if given < least || given > items.len() {
                             continue;
                         }
@@ -1910,9 +1977,10 @@ impl<'a> Shapes<'_, 'a> {
                 }
             }
             let generics = class.unwrap_or(row.at(1));
-            let names: Vec<&'a str> = list(generics)
+            let names: Vec<&'a str> = generics
+                .list()
                 .iter()
-                .filter_map(|g| g[0].as_str())
+                .filter_map(|g| g.at(0).as_str())
                 .collect();
             let mut certain = !spread;
             let mut open = Vec::new();
@@ -1932,9 +2000,9 @@ impl<'a> Shapes<'_, 'a> {
                     .enumerate()
                     .map(|(i, n)| (*n, Slot::Known(Ty::Var(first + i))));
                 let inner = extend(&outer, vars.collect());
-                let mut known: HashMap<usize, Ty<'a>> = HashMap::new();
+                let mut known: FastMap<usize, Ty<'a>> = FastMap::default();
                 for (at, arg) in args.iter().enumerate() {
-                    if arg.is_array() {
+                    if arg.is_list() {
                         break;
                     }
                     let row_of = self.row(file, number(arg));
@@ -1943,7 +2011,7 @@ impl<'a> Shapes<'_, 'a> {
                     };
                     // A function with parameters of unknown type waits for the others.
                     let waits =
-                        row_of.at(0) == "f" && list(row_of.at(2)).iter().any(|p| p[3] == true);
+                        row_of.at(0) == "f" && row_of.at(2).list().iter().any(|p| p.at(3) == true);
                     if waits {
                         continue;
                     }
@@ -1966,7 +2034,7 @@ impl<'a> Shapes<'_, 'a> {
             };
             let mut refused = false;
             for (at, arg) in args.iter().enumerate() {
-                if arg.is_array() {
+                if arg.is_list() {
                     break;
                 }
                 // Without another signature the arguments decide nothing.
@@ -2016,7 +2084,7 @@ impl<'a> Shapes<'_, 'a> {
 
     fn parameter_type(
         &mut self,
-        file: &'a Value,
+        file: File<'a>,
         function: Row<'a>,
         env: &Env<'a>,
         at: usize,
@@ -2033,7 +2101,7 @@ impl<'a> Shapes<'_, 'a> {
     /// Whether an argument fits. The types of its own parameters come from the call.
     fn argument(
         &mut self,
-        file: &'a Value,
+        file: File<'a>,
         arg: usize,
         env: &Env<'a>,
         wanted: &Ty<'a>,
@@ -2046,9 +2114,11 @@ impl<'a> Shapes<'_, 'a> {
                 None => Fits::Maybe,
             };
         }
-        let needed = list(row.at(2))
+        let needed = row
+            .at(2)
+            .list()
             .iter()
-            .filter(|p| flags(p) & (OPTIONAL | REST) == 0)
+            .filter(|p| flags(*p) & (OPTIONAL | REST) == 0)
             .count();
         let mut best = Fits::No;
         for arm in arms(wanted) {
@@ -2066,7 +2136,7 @@ impl<'a> Shapes<'_, 'a> {
                 continue;
             };
             let takes = signatures.iter().any(|s| {
-                let own = list(s.at.row.at(2));
+                let own = s.at.row.at(2).list();
                 own.len() >= needed || own.last().is_some_and(|p| flags(p) & REST != 0)
             });
             if takes {
@@ -2098,19 +2168,19 @@ impl<'a> Shapes<'_, 'a> {
     /// Whether a type has a member that must be there.
     fn asks(&mut self, ty: &Ty<'a>) -> bool {
         let items = match ty {
-            Ty::Inst(own) if own.kind() == "c" => return !list(&own.decl[5]).is_empty(),
-            Ty::Inst(own) => list(&own.decl[3]),
-            Ty::Row(at) => list(at.row.at(1)),
+            Ty::Inst(own) if own.kind() == "c" => return !own.decl.at(5).list().is_empty(),
+            Ty::Inst(own) => own.decl.at(3).list(),
+            Ty::Row(at) => at.row.at(1).list(),
             _ => return false,
         };
         items.iter().any(|m| {
-            flags(m) & OPTIONAL == 0 && !matches!(m[0].as_str(), Some("()" | "new" | "[]"))
+            flags(m) & OPTIONAL == 0 && !matches!(m.at(0).as_str(), Some("()" | "new" | "[]"))
         })
     }
 
     fn result(
         &mut self,
-        file: &'a Value,
+        file: File<'a>,
         call: usize,
         env: &Env<'a>,
         depth: usize,
@@ -2127,15 +2197,15 @@ impl<'a> Shapes<'_, 'a> {
             // A class without a constructor, or with one that is not known, is still known.
             let env = match choices.as_deref().map(Vec::as_slice) {
                 Some([one, ..]) => {
-                    let names = list(&own.decl[1]).iter().filter_map(|g| {
-                        let name = g[0].as_str()?;
+                    let names = own.decl.at(1).list().iter().filter_map(|g| {
+                        let name = g.at(0).as_str()?;
                         Some((name, slot(&one.at.env, name).cloned().unwrap_or(Slot::Open)))
                     });
                     extend(&own.env, names.collect())
                 }
                 _ => {
                     let args = self.all(file, row.at(3), env, depth);
-                    self.bind(&own.decl[1], args, own.file, &own.env, depth)
+                    self.bind(own.decl.at(1), args, own.file, &own.env, depth)
                 }
             };
             return Some(Ty::Inst(Decl { env, ..own }));
@@ -2160,7 +2230,7 @@ impl<'a> Shapes<'_, 'a> {
     /// The result of one signature.
     fn outcome(
         &mut self,
-        file: &'a Value,
+        file: File<'a>,
         call: Row<'a>,
         env: &Env<'a>,
         choice: &Choice<'a>,
@@ -2178,9 +2248,9 @@ impl<'a> Shapes<'_, 'a> {
             let names = choice.open.iter().enumerate();
             let vars = names.map(|(i, n)| (*n, Slot::Known(Ty::Var(first + i))));
             let inner = extend(&bound, vars.collect());
-            let mut known = HashMap::new();
-            for (at, arg) in list(call.at(2)).iter().enumerate() {
-                if arg.is_array() {
+            let mut known = FastMap::default();
+            for (at, arg) in call.at(2).list().iter().enumerate() {
+                if arg.is_list() {
                     break;
                 }
                 let function = self.row(file, number(arg));
@@ -2211,13 +2281,13 @@ impl<'a> Shapes<'_, 'a> {
             });
             bound = extend(&bound, slots.collect());
             // A parameter without an argument has its default.
-            let generics = list(row.at(1));
-            for generic in generics {
-                let Some(name) = generic[0].as_str() else {
+            let generics = row.at(1).list();
+            for generic in generics.iter() {
+                let Some(name) = generic.at(0).as_str() else {
                     continue;
                 };
-                if number(&generic[2]) != 0 && matches!(slot(&bound, name), Some(Slot::Open)) {
-                    let ty = self.ty(own, number(&generic[2]), &bound, depth);
+                if number(generic.at(2)) != 0 && matches!(slot(&bound, name), Some(Slot::Open)) {
+                    let ty = self.ty(own, number(generic.at(2)), &bound, depth);
                     let ty = ty.map_or(Slot::Unknown, Slot::Known);
                     bound = extend(&bound, vec![(name, ty)]);
                 }
@@ -2231,7 +2301,7 @@ impl<'a> Shapes<'_, 'a> {
         &mut self,
         pattern: &Ty<'a>,
         ty: &Ty<'a>,
-        known: &mut HashMap<usize, Ty<'a>>,
+        known: &mut FastMap<usize, Ty<'a>>,
         level: usize,
         depth: usize,
     ) {
@@ -2331,8 +2401,8 @@ impl<'a> Shapes<'_, 'a> {
                 }
             }
             (Ty::Row(at), ty) if at.row.at(0) == "u" => {
-                for (i, item) in list(at.row.at(1)).iter().enumerate() {
-                    let wanted = self.ty(at.file, number(&item[0]), &at.env, depth);
+                for (i, item) in at.row.at(1).list().iter().enumerate() {
+                    let wanted = self.ty(at.file, number(item.at(0)), &at.env, depth);
                     let given = self.element(ty, Some(i), depth);
                     if let (Some(wanted), Some(given)) = (wanted, given) {
                         self.infer(&wanted, &given, known, level + 1, depth);
@@ -2346,7 +2416,7 @@ impl<'a> Shapes<'_, 'a> {
                     let (Some(wanted), Some(given)) = (wanted.first(), given.last()) else {
                         return;
                     };
-                    for at in 0..list(wanted.at.row.at(2)).len().min(4) {
+                    for at in 0..wanted.at.row.at(2).list().len().min(4) {
                         let a = self.parameter_type(
                             wanted.at.file,
                             wanted.at.row,
@@ -2392,20 +2462,20 @@ impl<'a> Shapes<'_, 'a> {
         &mut self,
         pattern: &Ty<'a>,
         ty: &Ty<'a>,
-        known: &mut HashMap<usize, Ty<'a>>,
+        known: &mut FastMap<usize, Ty<'a>>,
         level: usize,
         depth: usize,
     ) {
         let items = match pattern {
-            Ty::Inst(own) if own.kind() == "i" => list(&own.decl[3]),
-            Ty::Row(at) if at.row.at(0) == "o" => list(at.row.at(1)),
+            Ty::Inst(own) if own.kind() == "i" => own.decl.at(3).list(),
+            Ty::Row(at) if at.row.at(0) == "o" => at.row.at(1).list(),
             _ => return,
         };
         if matches!(ty, Ty::Null | Ty::Prim(_) | Ty::Str(_)) {
             return;
         }
         for item in items.iter().take(24) {
-            let Some(name) = item[0].as_str().filter(|n| !matches!(*n, "()" | "new")) else {
+            let Some(name) = item.at(0).as_str().filter(|n| !matches!(*n, "()" | "new")) else {
                 continue;
             };
             let wanted = self.member_type(pattern, name, depth);
@@ -2413,8 +2483,13 @@ impl<'a> Shapes<'_, 'a> {
             let given = match self.member_type(ty, name, depth) {
                 None if name == "[]" => match ty {
                     Ty::Row(at) if at.row.at(0) == "o" => {
-                        let rows: Vec<_> =
-                            list(at.row.at(1)).iter().map(|m| number(&m[1])).collect();
+                        let rows: Vec<_> = at
+                            .row
+                            .at(1)
+                            .list()
+                            .iter()
+                            .map(|m| number(m.at(1)))
+                            .collect();
                         let types: Vec<_> = rows
                             .into_iter()
                             .map(|r| self.ty(at.file, r, &at.env, depth))
@@ -2539,7 +2614,7 @@ impl<'a> Shapes<'_, 'a> {
             (Ty::Prim("string"), Ty::Str(_)) => Fits::Maybe,
             (Ty::Prim(_) | Ty::Str(_), Ty::Prim(_) | Ty::Str(_)) => Fits::No,
             (Ty::Enum(a), Ty::Enum(b)) => {
-                if std::ptr::eq(*a, *b) {
+                if a.same(*b) {
                     Fits::Yes
                 } else {
                     Fits::No
@@ -2558,7 +2633,7 @@ impl<'a> Shapes<'_, 'a> {
             (_, Ty::Prim(_) | Ty::Str(_)) => Fits::No,
             (Ty::Inst(a), Ty::Inst(b)) if self.derived(a, b, depth).is_some() => {
                 // Different arguments can still tell two signatures apart.
-                if list(&b.decl[1]).is_empty() || !is_lib(b.file) {
+                if b.decl.at(1).list().is_empty() || !is_lib(b.file) {
                     return Fits::Yes;
                 }
                 let base = self.derived(a, b, depth).expect("checked above");
@@ -2589,7 +2664,7 @@ impl<'a> Shapes<'_, 'a> {
                         }
                         (_, Some(Slot::Open) | None) => Fits::Yes,
                         // An empty list fits every list.
-                        (None, _) if list(at.row.at(1)).is_empty() => Fits::Yes,
+                        (None, _) if at.row.at(1).list().is_empty() => Fits::Yes,
                         _ => Fits::Maybe,
                     };
                 }
@@ -2614,11 +2689,11 @@ impl<'a> Shapes<'_, 'a> {
                 };
             };
             let count = |row: Row<'_>| {
-                let all = list(row.at(2)).iter();
-                all.filter(|p| flags(p) & (OPTIONAL | REST) == 0).count()
+                let all = row.at(2).list().iter();
+                all.filter(|p| flags(*p) & (OPTIONAL | REST) == 0).count()
             };
             let takes = signatures.iter().any(|s| {
-                let space = list(s.at.row.at(2));
+                let space = s.at.row.at(2).list();
                 let rest = space.last().is_some_and(|p| flags(p) & REST != 0);
                 own.iter().any(|o| rest || count(o.at.row) <= space.len())
             });
@@ -2626,10 +2701,10 @@ impl<'a> Shapes<'_, 'a> {
         }
         let (items, whole) = match wanted {
             Ty::Inst(own) if own.kind() == "i" => {
-                (list(&own.decl[3]), list(&own.decl[2]).is_empty())
+                (own.decl.at(3).list(), own.decl.at(2).list().is_empty())
             }
-            Ty::Inst(own) => (list(&own.decl[5]), false),
-            Ty::Row(at) if at.row.at(0) == "o" => (list(at.row.at(1)), true),
+            Ty::Inst(own) => (own.decl.at(5).list(), false),
+            Ty::Row(at) if at.row.at(0) == "o" => (at.row.at(1).list(), true),
             Ty::Row(at) if at.row.at(0) == "u" => {
                 return match ty {
                     Ty::Row(own) if matches!(own.row.at(0).as_str(), Some("u" | "al")) => {
@@ -2642,14 +2717,14 @@ impl<'a> Shapes<'_, 'a> {
         };
         // Members of a value that is written out are all known.
         let closed = match ty {
-            Ty::Row(at) if at.row.at(0) == "o" => list(at.row.at(2)).is_empty(),
+            Ty::Row(at) if at.row.at(0) == "o" => at.row.at(2).list().is_empty(),
             Ty::Inst(own) => !is_lib(own.file),
             Ty::Row(_) | Ty::Methods(_) | Ty::Functions(..) => true,
             _ => false,
         };
         let mut all = if whole { Fits::Yes } else { Fits::Maybe };
         for item in items.iter().take(40) {
-            let Some(name) = item[0].as_str() else {
+            let Some(name) = item.at(0).as_str() else {
                 continue;
             };
             if flags(item) & STATIC != 0 || matches!(name, "constructor" | "()" | "[]") {
@@ -2688,10 +2763,13 @@ impl<'a> Shapes<'_, 'a> {
         }
         // A literal has no members that are not asked for.
         if let Ty::Row(at) = ty {
-            if at.row.at(3) == 1 && whole && !items.iter().any(|i| i[0] == "[]") {
-                let extra = list(at.row.at(1))
+            if at.row.at(3).as_u64() == Some(1) && whole && !items.iter().any(|i| i.at(0) == "[]") {
+                let extra = at
+                    .row
+                    .at(1)
+                    .list()
                     .iter()
-                    .any(|m| !items.iter().any(|i| i[0] == m[0]));
+                    .any(|m| !items.iter().any(|i| i.at(0) == m.at(0)));
                 if extra {
                     return Fits::No;
                 }
@@ -2711,7 +2789,7 @@ impl<'a> Shapes<'_, 'a> {
             }
             match at.kind() {
                 "c" => {
-                    if number(&at.decl[2]) != 0 {
+                    if number(at.decl.at(2)) != 0 {
                         match self.heir(&at, depth) {
                             Some(Ty::Class(parent)) => pending.push(parent),
                             _ => return false,
@@ -2719,7 +2797,7 @@ impl<'a> Shapes<'_, 'a> {
                     }
                 }
                 "i" => {
-                    for ty in self.all(at.file, &at.decl[2], &at.env, depth) {
+                    for ty in self.all(at.file, at.decl.at(2), &at.env, depth) {
                         match ty {
                             Some(Ty::Inst(parent)) => pending.push(parent),
                             _ => return false,
@@ -2733,18 +2811,18 @@ impl<'a> Shapes<'_, 'a> {
     }
 }
 
-fn flags_of(item: &Value) -> u64 {
-    item[1].as_u64().unwrap_or(0)
+fn flags_of(item: Cell<'_>) -> u64 {
+    item.at(1).as_u64().unwrap_or(0)
 }
 
 /// Row of the parameter that takes an argument, and the first place of a rest parameter.
 fn parameter(function: Row<'_>, at: usize) -> Option<(usize, Option<usize>)> {
-    let list = list(function.at(2));
+    let list = function.at(2).list();
     let last = list.len().checked_sub(1)?;
-    if flags(&list[last]) & REST != 0 && at >= last {
-        return Some((number(&list[last][1]), Some(last)));
+    if flags(list.at(last)) & REST != 0 && at >= last {
+        return Some((number(list.at(last).at(1)), Some(last)));
     }
-    Some((number(&list.get(at)?[1]), None))
+    Some((number(list.get(at)?.at(1)), None))
 }
 
 #[cfg(test)]
