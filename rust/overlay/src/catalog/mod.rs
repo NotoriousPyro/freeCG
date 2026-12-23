@@ -17,6 +17,7 @@ use rusqlite::{params_from_iter, types::Value as Sql, Connection, Row};
 use serde::Deserialize;
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
+    ops::RangeInclusive,
     path::Path,
     sync::{atomic::AtomicBool, Mutex, OnceLock},
 };
@@ -278,23 +279,35 @@ impl Catalog {
 
     pub fn totals(&self) -> Result<Totals> {
         let mask = self.private.as_ref().map_or("[]", |p| p.masked.as_str());
-        let kinds = |db: &Connection, mask: &str| -> rusqlite::Result<Vec<(String, usize)>> {
+        // The index by kind has the answer. Only few nodes are left out.
+        let all = "SELECT kind,count(*) FROM nodes GROUP BY kind";
+        let kinds = |db: &Connection| -> rusqlite::Result<Vec<(String, usize)>> {
+            db.prepare(all)?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect()
+        };
+        let hidden = |db: &Connection| -> rusqlite::Result<HashMap<String, usize>> {
             db.prepare(
                 "SELECT kind,count(*) FROM nodes
-                    WHERE id NOT IN (SELECT value FROM json_each(?)) GROUP BY kind",
+                WHERE id IN (SELECT value FROM json_each(?)) GROUP BY +kind",
             )?
             .query_map([mask], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect()
         };
         let mut totals = Totals::default();
-        let mut rows = self.snapshot.base.query(|db| kinds(db, mask))?;
+        let mut rows = self.snapshot.base.query(kinds)?;
+        let hidden = self.snapshot.base.query(hidden)?;
+        for (kind, count) in &mut rows {
+            *count -= hidden.get(kind).copied().unwrap_or(0);
+        }
+        rows.retain(|(_, count)| *count > 0);
         let [table, _] = self.snapshot.base.tables();
         let mut edges: usize = self
             .snapshot
             .base
             .query(|db| db.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)))?;
         if let Some(p) = &self.private {
-            rows.extend(kinds(&*p.db.lock().map_err(storage)?, "[]").map_err(storage)?);
+            rows.extend(kinds(&*p.db.lock().map_err(storage)?).map_err(storage)?);
         }
         if let Some(overlay) = &self.snapshot.overlay {
             // Outgoing lists replace the baseline's as a whole.
@@ -320,7 +333,23 @@ impl Catalog {
 
     /// Rows of both sides, baseline first. The caller restores a total order.
     fn rows(&self, q: &Query<'_>, filter: &Filter) -> Result<Vec<(Symbol, f64)>> {
-        let read = |db: &Connection, mask: Option<&str>| -> rusqlite::Result<Vec<(Symbol, f64)>> {
+        self.rows_by(q, filter, false)
+    }
+
+    /// `rows` for a condition that no index serves: read the nodes in parts. Equal
+    /// rows keep the order that they have without parts.
+    fn rows_by(
+        &self,
+        q: &Query<'_>,
+        filter: &Filter,
+        in_parts: bool,
+    ) -> Result<Vec<(Symbol, f64)>> {
+        // An index lists the rows of one kind after the other.
+        let by_kind = !filter.kinds.is_empty();
+        let read = |db: &Connection,
+                    mask: Option<&str>,
+                    part: Option<RangeInclusive<i64>>|
+         -> rusqlite::Result<Vec<(Symbol, f64)>> {
             let mut params = q.params.clone();
             let mut clauses = String::new();
             for (column, values) in [("kind", &filter.kinds), ("language", &filter.languages)] {
@@ -339,8 +368,16 @@ impl Catalog {
                     params.len()
                 );
             }
+            let mut index = "";
+            if let Some(part) = part {
+                clauses += &format!(" AND n.rowid BETWEEN {} AND {}", part.start(), part.end());
+                index = match by_kind {
+                    true => " INDEXED BY idx_nodes_kind",
+                    false => " NOT INDEXED",
+                };
+            }
             let sql = format!(
-                "SELECT {COLUMNS},{} AS score FROM nodes n WHERE ({}){clauses} ORDER BY {} LIMIT {}",
+                "SELECT {COLUMNS},{} AS score FROM nodes n{index} WHERE ({}){clauses} ORDER BY {} LIMIT {}",
                 q.score, q.condition, q.order, q.limit
             );
             db.prepare_cached(&sql)?
@@ -348,9 +385,20 @@ impl Catalog {
                 .collect()
         };
         let mask = self.private.as_ref().map(|p| p.masked.as_str());
-        let mut rows = self.snapshot.base.query(|db| read(db, mask))?;
+        let base = &self.snapshot.base;
+        let mut rows = if in_parts && filter.languages.is_empty() {
+            let parts = base.scan(|db, part| read(db, mask, Some(part)))?;
+            let mut rows = parts.concat();
+            if by_kind {
+                rows.sort_by(|a, b| a.0.kind.cmp(&b.0.kind));
+            }
+            rows
+        } else {
+            base.query(|db| read(db, mask, None))?
+        };
         if let Some(p) = &self.private {
-            rows.extend(read(&*p.db.lock().map_err(storage)?, None).map_err(storage)?);
+            let own = read(&*p.db.lock().map_err(storage)?, None, None);
+            rows.extend(own.map_err(storage)?);
         }
         Ok(rows)
     }
@@ -472,7 +520,7 @@ impl Catalog {
             return Ok(rows);
         }
         if rows.is_empty() && units(text) >= 2 {
-            rows = self.rows(
+            rows = self.rows_by(
                 &Query {
                     score: "CASE WHEN n.name=?1 THEN 1.0 WHEN n.name LIKE ?1||'%' THEN 0.9
                         WHEN n.name LIKE '%'||?1||'%' THEN 0.8 ELSE 0.7 END",
@@ -482,6 +530,7 @@ impl Catalog {
                     limit,
                 },
                 &filter,
+                true,
             )?;
             rows.sort_by(|a, b| {
                 b.1.total_cmp(&a.1)
@@ -779,6 +828,69 @@ impl Corpus {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parts_give_the_rows_of_one_scan() {
+        let name = format!("freecg-parts-{}.sqlite", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        let _ = std::fs::remove_file(&path);
+        let db = Connection::open(&path).unwrap();
+        db.execute_batch("PRAGMA synchronous=OFF; BEGIN").unwrap();
+        db.execute_batch(include_str!("../../../../src/db/schema.sql"))
+            .unwrap();
+        // Enough for threads. Many names are equally good.
+        db.execute_batch(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<70000)
+            INSERT INTO nodes(id,kind,name,qualified_name,file_path,language,start_line,end_line,
+                start_column,end_column,updated_at)
+            SELECT 'n'||i,CASE i%3 WHEN 0 THEN 'function' WHEN 1 THEN 'class' ELSE 'method' END,
+                'x'||(i%700)||'Some','q'||i,'f'||(i/50)||'.ts','typescript',i,i,0,0,0 FROM n;
+            INSERT INTO edges(source,target,kind)
+            SELECT id,'n'||(rowid+1),'calls' FROM nodes WHERE rowid%7=1;
+            COMMIT",
+        )
+        .unwrap();
+        db.close().unwrap();
+        let catalog = Catalog::over(&path, Path::new("x")).unwrap();
+        for kinds in [vec![], vec!["class"], vec!["method", "function"]] {
+            for (word, limit) in [("Some", 40), ("some", 3000), ("99", 30), ("nothing", 5)] {
+                let filter = Filter {
+                    kinds: kinds.iter().map(|k| k.to_string()).collect(),
+                    languages: vec![],
+                };
+                let query = Query {
+                    score: "CASE WHEN n.name LIKE '%'||?1||'%' THEN 0.8 ELSE 0.7 END",
+                    condition: "n.name LIKE '%'||?1||'%' OR n.qualified_name LIKE '%'||?1||'%'",
+                    order: "score DESC,length(n.name)",
+                    params: vec![Sql::Text(word.into())],
+                    limit,
+                };
+                let ids = |in_parts| {
+                    let mut rows = catalog.rows_by(&query, &filter, in_parts).unwrap();
+                    rows.sort_by(|a, b| {
+                        (b.1.total_cmp(&a.1)).then_with(|| a.0.name.len().cmp(&b.0.name.len()))
+                    });
+                    rows.truncate(limit);
+                    rows.into_iter().map(|(n, _)| n.id).collect::<Vec<_>>()
+                };
+                assert_eq!(ids(true), ids(false), "{kinds:?} {word}");
+            }
+        }
+        let run = AtomicBool::new(false);
+        let inside = |file: &str| {
+            let sql = "SELECT count(*) FROM edges e JOIN nodes s ON s.id=e.source
+                JOIN nodes t ON t.id=e.target AND t.file_path=s.file_path WHERE s.file_path=?";
+            let base = &catalog.snapshot.base;
+            base.query(|db| db.query_row(sql, [file], |r| r.get::<_, usize>(0)))
+        };
+        let busiest = catalog.busiest(&run).unwrap();
+        assert_eq!(busiest.len(), 20);
+        for (file, count) in busiest {
+            assert_eq!(inside(file).unwrap(), *count, "{file}");
+        }
+        drop(catalog);
+        std::fs::remove_file(&path).unwrap();
+    }
 
     #[test]
     fn private_scores_match_fts5() {

@@ -10,6 +10,7 @@
 use super::{rank, storage, Catalog, Symbol};
 use crate::check;
 use freecg_contracts::Result;
+use freecg_extraction::files::FastMap;
 use freecg_sqlite::SqliteReader;
 use rusqlite::Connection;
 use std::{
@@ -158,11 +159,11 @@ fn is_sql(path: &str) -> bool {
 #[derive(Default)]
 struct Builder {
     out: Words,
-    at: HashMap<String, u32>,
+    at: FastMap<String, u32>,
     /// Stems by word. The same words come again and again.
-    known: HashMap<String, u32>,
+    known: FastMap<String, u32>,
     stems: Vec<String>,
-    uses: HashMap<(u32, u32), (f32, f32)>,
+    uses: FastMap<(u32, u32), (f32, f32)>,
 }
 
 impl Builder {
@@ -258,6 +259,43 @@ impl Builder {
     }
 }
 
+/// The words of all nodes from those of each part. Most files are in one part only.
+fn merge(parts: Vec<Words>) -> Words {
+    let mut parts = parts.into_iter();
+    let mut out = parts.next().unwrap_or_default();
+    let path = |(i, file): (usize, &(String, f32))| (file.0.clone(), i as u32);
+    let mut at: FastMap<String, u32> = out.files.iter().enumerate().map(path).collect();
+    for part in parts {
+        let before = out.files.len() as u32;
+        let mut ids = Vec::with_capacity(part.files.len());
+        for (path, length) in part.files {
+            let next = out.files.len() as u32;
+            let id = *at.entry(path.clone()).or_insert(next);
+            match id == next {
+                true => out.files.push((path, length)),
+                false => out.files[id as usize].1 += length,
+            }
+            ids.push(id);
+        }
+        for (stem, postings) in part.postings {
+            let own = out.postings.entry(stem).or_default();
+            for p in postings {
+                let file = ids[p.file as usize];
+                let mut before = own.iter_mut().filter(|_| file < before);
+                match before.find(|known| known.file == file) {
+                    Some(own) => {
+                        own.uses += p.uses;
+                        own.path = own.path.max(p.path);
+                    }
+                    None => own.push(Posting { file, ..p }),
+                }
+            }
+        }
+        out.length += part.length;
+    }
+    out
+}
+
 /// Words of a baseline. Every view of one baseline shares them, since an edit
 /// makes a new catalog but keeps the baseline.
 fn baseline(base: &Arc<SqliteReader>, cancel: &AtomicBool) -> Result<Arc<Words>> {
@@ -273,20 +311,17 @@ fn baseline(base: &Arc<SqliteReader>, cancel: &AtomicBool) -> Result<Arc<Words>>
     if let Some(words) = find(&mut *KNOWN.lock().map_err(storage)?) {
         return Ok(words);
     }
-    let mut builder = Builder::default();
-    let done = base.query(|db: &Connection| {
-        let mut stmt = db.prepare("SELECT path FROM files")?;
-        let mut rows = stmt.query([])?;
-        while let Some(r) = rows.next()? {
-            builder.file(r.get_ref(0)?.as_str()?);
-        }
-        let mut stmt = db.prepare("SELECT file_path,kind,name,docstring,signature FROM nodes")?;
-        let mut rows = stmt.query([])?;
+    let mut parts = base.scan(|db: &Connection, rowids| {
+        let mut builder = Builder::default();
+        let mut stmt = db.prepare(
+            "SELECT file_path,kind,name,docstring,signature FROM nodes WHERE rowid BETWEEN ? AND ?",
+        )?;
+        let mut rows = stmt.query([rowids.start(), rowids.end()])?;
         let mut count = 0u32;
         while let Some(r) = rows.next()? {
             count += 1;
             if count.is_multiple_of(256) && check(cancel).is_err() {
-                return Ok(false);
+                break;
             }
             let comment = r.get_ref(3)?.as_str_or_null()?;
             builder.symbol(
@@ -297,12 +332,26 @@ fn baseline(base: &Arc<SqliteReader>, cancel: &AtomicBool) -> Result<Arc<Words>>
                 r.get_ref(4)?.as_str_or_null()?,
             );
         }
-        Ok(true)
+        Ok(builder.finish())
     })?;
-    if !done {
-        check(cancel)?;
-    }
-    let words = Arc::new(builder.finish());
+    check(cancel)?;
+    // Files can have no nodes that count.
+    let mut builder = Builder::default();
+    let known = parts.iter().flat_map(|part| &part.files);
+    let known: HashSet<String> = known.map(|(path, _)| path.clone()).collect();
+    base.query(|db: &Connection| {
+        let mut stmt = db.prepare("SELECT path FROM files")?;
+        let mut rows = stmt.query([])?;
+        while let Some(r) = rows.next()? {
+            let path = r.get_ref(0)?.as_str()?;
+            if !known.contains(path) {
+                builder.file(path);
+            }
+        }
+        Ok(())
+    })?;
+    parts.push(builder.finish());
+    let words = Arc::new(merge(parts));
     let mut known = KNOWN.lock().map_err(storage)?;
     if let Some(words) = find(&mut known) {
         return Ok(words);
@@ -544,6 +593,38 @@ mod tests {
             .find(|p| words.files[p.file as usize].0 == "server/main.rs");
         assert_eq!(main.map(|p| (p.uses, p.path)), Some((1.0, 2.0)));
         assert!(!words.postings.contains_key("ignor"));
+    }
+
+    #[test]
+    fn parts_give_the_words_of_the_whole() {
+        let nodes = [
+            ("a/one.rs", "parse", Some("Reads a file.")),
+            ("a/two.rs", "write", None),
+            ("a/two.rs", "write_file", Some("Writes a file.")),
+            ("b/three.rs", "parser", None),
+        ];
+        let words = |nodes: &[(&str, &str, Option<&str>)]| {
+            let mut b = Builder::default();
+            for (path, name, comment) in nodes {
+                b.symbol(path, "function", name, *comment, None);
+            }
+            b.finish()
+        };
+        let list = |words: Words| {
+            let file = |p: &Posting| (words.files[p.file as usize].clone(), p.uses, p.path);
+            let mut all: Vec<_> = (words.postings.iter())
+                .map(|(stem, list)| {
+                    let mut list: Vec<_> = list.iter().map(file).collect();
+                    list.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                    (stem.clone(), list)
+                })
+                .collect();
+            all.sort_by(|a, b| a.0.cmp(&b.0));
+            (all, words.length)
+        };
+        // The second file is in two parts.
+        let parts = vec![words(&nodes[..2]), words(&nodes[2..]), words(&[])];
+        assert_eq!(list(merge(parts)), list(words(&nodes)));
     }
 
     #[test]
