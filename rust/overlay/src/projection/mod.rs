@@ -12,7 +12,12 @@ use freecg_contracts::{phase, Direction, Edge, Error, Id, Node, Reader, Result, 
 use freecg_extraction::{
     files::{FastMap, FastSet, Files},
     parallel,
-    resolve::{links, table::Table, How, Link},
+    resolve::{
+        lean::part::{Asked, Part},
+        links_of,
+        table::Table,
+        Hooks, How, Link,
+    },
     value::{Text, Value},
 };
 use std::{
@@ -20,14 +25,14 @@ use std::{
     cmp::Ordering,
     collections::BTreeMap,
     ops::Range,
-    sync::{atomic::AtomicBool, Arc, OnceLock},
+    sync::{atomic::AtomicBool, Arc, Mutex, OnceLock},
 };
 
 pub(crate) mod delta;
 mod row;
-pub(crate) use row::{attributes, Cell, COLUMNS};
+pub(crate) use row::{attributes, cells, Cell, COLUMNS};
 
-type Number = u32;
+pub(crate) type Number = u32;
 
 /// One edge from a node of the file that holds it.
 #[derive(Clone, Copy)]
@@ -108,16 +113,32 @@ impl Labels {
     }
 }
 
-pub struct NativeGraph<'a> {
-    view: View,
+/// The nodes of a snapshot.
+pub(crate) struct Numbering<'a> {
     files: &'a Files,
-    pub(crate) unresolved: BTreeMap<&'a str, Vec<Cow<'a, Value>>>,
     /// By number, in path and then extraction order. A repeated id has the
     /// place of its first node and the content of its last.
     nodes: Vec<Option<&'a Value>>,
     /// The first number of each file, and the end.
     starts: Vec<Number>,
     numbers: Numbers<'a>,
+}
+
+type GiveNames<'s> = &'s dyn Fn(Vec<(Number, String)>);
+
+/// What `NativeGraph` does while it links.
+#[derive(Default)]
+pub(crate) struct Steps<'s, 'a> {
+    /// The nodes, if they are known.
+    pub nodes: Option<Arc<Numbering<'a>>>,
+    /// Gets the nodes with another name than their file gives them, before any link.
+    pub renames: Option<GiveNames<'s>>,
+}
+
+pub struct NativeGraph<'a> {
+    view: View,
+    pub(crate) unresolved: BTreeMap<&'a str, Vec<Cow<'a, Value>>>,
+    own: Arc<Numbering<'a>>,
     names: FastMap<Number, String>,
     /// By file of the source, then ordered by source.
     edges: Vec<Rows>,
@@ -141,7 +162,7 @@ fn json_text(value: &Value) -> Option<String> {
 }
 
 /// Match the required-field filter before storeFileBundle.
-fn complete(raw: &Value) -> Option<&str> {
+pub(crate) fn complete(raw: &Value) -> Option<&str> {
     let required = |key: &str| raw[key].as_str().filter(|text| !text.is_empty());
     for key in ["kind", "name", "filePath", "language"] {
         required(key)?;
@@ -194,17 +215,70 @@ fn utf16(a: &str, b: &str) -> Ordering {
 
 /// Where the edges of one part of the resolution go: those of its own file,
 /// and the others with the position of their file.
-type Routed = (Rows, Vec<(usize, Row, Label)>);
+pub(crate) type Routed = (Rows, Vec<(usize, Row, Label)>);
 
-struct Router<'a, 'n> {
-    files: &'a Files,
-    starts: &'n [Number],
-    numbers: &'n Numbers<'a>,
-}
+impl<'a> Numbering<'a> {
+    pub fn of(files: &'a Files) -> Result<Self> {
+        phase("number nodes");
+        let mut starts = vec![0];
+        for file in files.values() {
+            let count = file["nodes"].as_array().ok_or(Error::Corrupt)?.len();
+            let next = u32::try_from(count)
+                .ok()
+                .and_then(|count| count.checked_add(starts[starts.len() - 1]))
+                .ok_or(Error::Unsupported)?;
+            starts.push(next);
+        }
+        let raw = |number: Number| {
+            let file = file_of(&starts, number);
+            &files.at(file).1["nodes"][(number - starts[file]) as usize]
+        };
+        let numbers = Numbers::gather(
+            files,
+            |file, content, emit| {
+                let nodes = content["nodes"].as_array().into_iter().flatten();
+                for (number, node) in (starts[file]..).zip(nodes) {
+                    if let Some(id) = complete(node) {
+                        emit(id, number);
+                    }
+                }
+            },
+            |slot, number| {
+                let first = slot.map_or(number, |(first, _)| first);
+                *slot = Some((first, number));
+            },
+        );
+        let ranges = parallel::ranges(starts[files.len()] as usize, 4096);
+        let nodes = parallel::map(&ranges, |range| {
+            let nodes = range.clone().map(|number| {
+                let number = number as Number;
+                let (first, last) = (*numbers.get(complete(raw(number))?)?)?;
+                (first == number).then(|| raw(last))
+            });
+            nodes.collect::<Vec<_>>()
+        })
+        .concat();
+        Ok(Self {
+            files,
+            nodes,
+            starts,
+            numbers,
+        })
+    }
 
-impl Router<'_, '_> {
-    fn number(&self, id: &str) -> Option<Number> {
+    /// The number of the node with this id.
+    pub fn number(&self, id: &str) -> Option<Number> {
         self.numbers.get(id)?.map(|(first, _)| first)
+    }
+
+    /// The numbers of the nodes of a file. Some have no node.
+    pub fn range(&self, file: usize) -> Range<Number> {
+        self.starts[file]..self.starts[file + 1]
+    }
+
+    /// Whether a number stands for a node.
+    pub fn has(&self, number: Number) -> bool {
+        self.nodes[number as usize].is_some()
     }
 
     fn row(&self, link: &Link, labels: &mut Labels) -> Result<Option<Row>> {
@@ -262,7 +336,7 @@ impl Router<'_, '_> {
             let Some(row) = self.row(link, &mut labels)? else {
                 continue;
             };
-            match file_of(self.starts, row.source) {
+            match file_of(&self.starts, row.source) {
                 file if file == own => rows.push(row),
                 file => rest.push((file, row, labels.list[row.label as usize].clone())),
             }
@@ -282,73 +356,80 @@ impl<'a> NativeGraph<'a> {
     }
 
     pub fn with_compiler_edges(view: View, files: &'a Files, compiled: Vec<Edge>) -> Result<Self> {
-        phase("number nodes");
-        let mut starts = vec![0];
-        for file in files.values() {
-            let count = file["nodes"].as_array().ok_or(Error::Corrupt)?.len();
-            let next = u32::try_from(count)
-                .ok()
-                .and_then(|count| count.checked_add(starts[starts.len() - 1]))
-                .ok_or(Error::Unsupported)?;
-            starts.push(next);
-        }
-        let raw = |number: Number| {
-            let file = file_of(&starts, number);
-            &files.at(file).1["nodes"][(number - starts[file]) as usize]
-        };
-        let numbers = Numbers::gather(
-            files,
-            |file, content, emit| {
-                let nodes = content["nodes"].as_array().into_iter().flatten();
-                for (number, node) in (starts[file]..).zip(nodes) {
-                    if let Some(id) = complete(node) {
-                        emit(id, number);
-                    }
-                }
-            },
-            |slot, number| {
-                let first = slot.map_or(number, |(first, _)| first);
-                *slot = Some((first, number));
-            },
-        );
-        let ranges = parallel::ranges(starts[files.len()] as usize, 4096);
-        let nodes = parallel::map(&ranges, |range| {
-            let nodes = range.clone().map(|number| {
-                let number = number as Number;
-                let (first, last) = (*numbers.get(complete(raw(number))?)?)?;
-                (first == number).then(|| raw(last))
-            });
-            nodes.collect::<Vec<_>>()
-        })
-        .concat();
+        Ok(Self::make(view, files, compiled, None, Steps::default())?.0)
+    }
 
-        let mut resolution = links(files);
-        let router = Router {
-            files,
-            starts: &starts,
-            numbers: &numbers,
+    /// The edges of some files among others that these see. See `links_of`.
+    pub fn part(view: View, files: &'a Files, part: Part) -> Result<(Self, Option<Asked>)> {
+        Self::make(view, files, Vec::new(), Some(part), Steps::default())
+    }
+
+    /// `build` in steps.
+    pub(crate) fn in_steps(view: View, files: &'a Files, steps: Steps<'_, 'a>) -> Result<Self> {
+        Ok(Self::make(view, files, Vec::new(), None, steps)?.0)
+    }
+
+    fn make(
+        view: View,
+        files: &'a Files,
+        compiled: Vec<Edge>,
+        part: Option<Part>,
+        steps: Steps<'_, 'a>,
+    ) -> Result<(Self, Option<Asked>)> {
+        let own = match steps.nodes {
+            Some(own) => own,
+            None => Arc::new(Numbering::of(files)?),
         };
+        let places: Vec<_> = match &part {
+            Some(part) => part.only.clone(),
+            None => (0..files.len()).collect(),
+        };
+        let lean = Mutex::new(FastMap::default());
+        let keep = |file: usize, links: Vec<Link>| {
+            let routed = own.route(file, &links);
+            drop(links);
+            lean.lock().expect("no panic").insert(file, routed);
+        };
+        let names = OnceLock::new();
+        let rename = |renames: &BTreeMap<String, String>| {
+            let all = renames.iter();
+            let all = all.filter_map(|(id, name)| Some((own.number(id)?, name.clone())));
+            let all: Vec<_> = all.collect();
+            if let Some(give) = steps.renames {
+                give(all.clone());
+            }
+            let _ = names.set(all);
+        };
+        let hooks = Hooks {
+            lean: Some(&keep),
+            renames: Some(&rename),
+        };
+        let (mut resolution, asked) = links_of(files, part, &hooks);
+        let mut lean = lean.into_inner().expect("no panic");
         phase("route links");
-        let places: Vec<_> = (0..files.len()).collect();
-        let extracted = parallel::map(&places, |file| router.extracted(*file));
-        let resolved = parallel::map_owned(std::mem::take(&mut resolution.edges), |i, part| {
-            router.route(i, &part)
+        let extracted = parallel::map(&places, |file| Ok((*file, own.extracted(*file)?)));
+        let parts = std::mem::take(&mut resolution.edges).into_iter();
+        let parts = parts.enumerate().map(|(i, part)| (part, lean.remove(&i)));
+        let resolved = parallel::map_owned(parts.collect(), |i, (part, known)| {
+            // A part of no single file takes any place.
+            let routed = known.unwrap_or_else(|| own.route(i, &part));
+            Ok((i % files.len().max(1), routed?))
         });
         // Per file, its edges in the order of their parts.
         let mut parts: Vec<Vec<Rows>> = Vec::new();
         parts.resize_with(files.len(), Vec::new);
-        for (i, part) in extracted.into_iter().chain(resolved).enumerate() {
-            let (own, rest) = part?;
+        for part in extracted.into_iter().chain(resolved) {
+            let (i, (own, rest)): (usize, Routed) = part?;
             // A part without edges of its own can be none of a file.
             if !own.rows.is_empty() {
-                parts[i % files.len()].push(own);
+                parts[i].push(own);
             }
             for (file, row, label) in rest {
                 parts[file].push(Rows::from((row, label)));
             }
         }
         for edge in compiled {
-            let ends = router.number(&edge.source).zip(router.number(&edge.target));
+            let ends = own.number(&edge.source).zip(own.number(&edge.target));
             let Some((source, target)) = ends else {
                 continue;
             };
@@ -365,7 +446,7 @@ impl<'a> NativeGraph<'a> {
                 metadata: edge.metadata.map(Into::into),
                 provenance: edge.provenance.as_deref().map(Into::into),
             };
-            parts[file_of(&starts, source)].push(Rows::from((row, label)));
+            parts[file_of(&own.starts, source)].push(Rows::from((row, label)));
         }
         phase("order links");
         // idx_edges_identity and INSERT OR IGNORE keep the first row per site,
@@ -392,49 +473,49 @@ impl<'a> NativeGraph<'a> {
             rows.shrink_to_fit();
             Rows { rows, labels }
         });
-        let mut names = FastMap::default();
-        for (id, name) in std::mem::take(&mut resolution.renames) {
-            if let Some(number) = router.number(&id) {
-                names.insert(number, name);
-            }
-        }
-        Ok(Self {
+        let names = names.into_inner().unwrap_or_default().into_iter().collect();
+        let own = Self {
             unresolved: resolution.unresolved,
             view,
-            files,
-            nodes,
-            starts,
-            numbers,
+            own,
             names,
             edges,
             incoming: OnceLock::new(),
-        })
+        };
+        Ok((own, asked))
     }
 
     /// The number of files.
     pub(crate) fn len(&self) -> usize {
-        self.files.len()
+        self.own.files.len()
     }
 
     /// In path and then extraction order.
     pub fn ids(&self) -> Vec<Id> {
-        let nodes = self.nodes.iter().flatten();
+        let nodes = self.own.nodes.iter().flatten();
         nodes.filter_map(|n| complete(n)).map(Id::from).collect()
     }
 
+    /// The IDs of the nodes of some files.
+    pub(crate) fn ids_of(&self, files: &[usize]) -> Vec<Id> {
+        let numbers = files.iter().flat_map(|file| self.numbers(*file));
+        let nodes = numbers.filter_map(|number| self.own.nodes[number as usize]);
+        nodes.filter_map(complete).map(Id::from).collect()
+    }
+
     pub(crate) fn id(&self, number: Number) -> &'a str {
-        let node = self.nodes[number as usize];
+        let node = self.own.nodes[number as usize];
         node.and_then(complete).unwrap_or_default()
     }
 
     /// The number of the node with this id.
     pub(crate) fn number(&self, id: &str) -> Option<Number> {
-        self.numbers.get(id)?.map(|(first, _)| first)
+        self.own.number(id)
     }
 
     /// The numbers of the nodes of a file. Some have no node.
     pub(crate) fn numbers(&self, file: usize) -> Range<Number> {
-        self.starts[file]..self.starts[file + 1]
+        self.own.range(file)
     }
 
     /// The edges of one file, by source and then as readers order them.
@@ -451,7 +532,7 @@ impl<'a> NativeGraph<'a> {
     }
 
     fn outgoing(&self, number: Number) -> impl Iterator<Item = (&Row, &Label)> {
-        let of = &self.edges[file_of(&self.starts, number)];
+        let of = &self.edges[file_of(&self.own.starts, number)];
         let rows = &of.rows;
         let start = rows.partition_point(|r| r.source < number);
         let len = rows[start..].partition_point(|r| r.source == number);
@@ -531,7 +612,7 @@ impl Reader for NativeGraph<'_> {
         ids.iter()
             .map(|id| {
                 check(cancel)?;
-                match self.numbers.get(id).copied().flatten() {
+                match self.own.numbers.get(id).copied().flatten() {
                     Some((number, _)) => self.node(number),
                     None => Ok(None),
                 }
@@ -549,7 +630,8 @@ impl Reader for NativeGraph<'_> {
         let mut slots = Vec::with_capacity(ids.len());
         for id in ids {
             check(cancel)?;
-            let mut slot: Vec<Edge> = match (self.numbers.get(id).copied().flatten(), direction) {
+            let mut slot: Vec<Edge> = match (self.own.numbers.get(id).copied().flatten(), direction)
+            {
                 (None, _) => Vec::new(),
                 (Some((number, _)), Direction::Outgoing) => {
                     self.outgoing(number).map(|r| self.edge(r)).collect()

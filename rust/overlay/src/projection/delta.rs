@@ -144,10 +144,10 @@ pub(crate) fn changes(
     graph: &NativeGraph<'_>,
     cancel: &AtomicBool,
 ) -> Result<Vec<Change>> {
-    let incoming: Vec<[AtomicU64; 2]> = (graph.nodes.iter())
+    let incoming: Vec<[AtomicU64; 2]> = (graph.own.nodes.iter())
         .map(|_| [AtomicU64::new(0), AtomicU64::new(0)])
         .collect();
-    let files: Vec<usize> = (0..graph.files.len()).collect();
+    let files: Vec<usize> = (0..graph.own.files.len()).collect();
     let outgoing = parallel::map_with(&files, RowDigest::default, |digest, file| {
         let numbers = graph.numbers(*file);
         let mut own = vec![[0; 2]; numbers.len()];

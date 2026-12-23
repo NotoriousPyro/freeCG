@@ -19,6 +19,7 @@ use std::{
 };
 
 pub use crate::files::Files;
+use crate::files::Scripts;
 use crate::parallel;
 
 #[derive(Debug, Default, PartialEq)]
@@ -405,7 +406,7 @@ mod kotlin;
 pub(crate) use kotlin::mend as mend_kotlin;
 mod scala;
 pub(crate) use java::annotate as annotate_jvm;
-mod lean;
+pub mod lean;
 pub(crate) use scala::mend as mend_scala;
 mod lexical;
 mod nix;
@@ -1401,6 +1402,9 @@ fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
     (threads.map(|(edges, _)| edges).collect(), order)
 }
 
+/// Tasks after which the types of scripts are dropped, to bound the memory.
+const PART: usize = 128;
+
 /// Files that one thread resolves.
 enum Task {
     Engine(Engine, Vec<usize>),
@@ -1419,6 +1423,30 @@ pub fn resolve(files: &Files) -> Resolution {
 }
 
 pub fn links(files: &Files) -> Links<'_> {
+    links_of(files, None, &Hooks::default()).0
+}
+
+type GiveLinks<'h> = &'h (dyn Fn(usize, Vec<Link>) + Sync);
+type GiveNames<'h> = &'h dyn Fn(&BTreeMap<String, String>);
+
+/// What a caller wants to have before all links are done.
+#[derive(Default)]
+pub struct Hooks<'h> {
+    /// Gets the links of a Lean file by its position. No later step asks for them, and as
+    /// `Link`s they take more memory than the file.
+    pub lean: Option<GiveLinks<'h>>,
+    /// Gets the new names of nodes before any link.
+    pub renames: Option<GiveNames<'h>>,
+}
+
+/// The links of all files, or those of a part of only Lean files. Then also what has to
+/// be known of other files, or `None` if there are links that this cannot find.
+pub fn links_of<'a>(
+    files: &'a Files,
+    part: Option<lean::part::Part>,
+    hooks: &Hooks<'_>,
+) -> (Links<'a>, Option<lean::part::Asked>) {
+    let (only, imports) = part.map(|part| (part.only, part.imports)).unzip();
     phase("resolver tables");
     let snapshot = Snapshot {
         files,
@@ -1434,11 +1462,14 @@ pub fn links(files: &Files) -> Links<'_> {
         renames: web.renames(),
         ..Links::default()
     };
+    if let Some(give) = hooks.renames {
+        give(&result.renames);
+    }
     let copybooks = cobol::Copybooks::new(snapshot.of("cobol"));
     let nix = indexes.contains_key("nix").then(|| nix::Index::new(files));
     let lean = indexes
         .contains_key("lean")
-        .then(|| lean::Index::new(files));
+        .then(|| lean::Index::new(files, imports));
     let sql = sql::Index::new(files);
     let terraform = terraform::Index::new(files);
     let ambient = methods::ambient(files);
@@ -1446,7 +1477,9 @@ pub fn links(files: &Files) -> Links<'_> {
     phase("resolve");
     let mut engines: BTreeMap<Engine, Vec<usize>> = BTreeMap::new();
     let mut plain = Vec::new();
-    for (position, (_, file)) in files.iter().enumerate() {
+    let all = || (0..files.len()).collect();
+    for position in only.clone().unwrap_or_else(all) {
+        let file = files.at(position).1;
         let node = unique(nodes(file).filter(|n| n["kind"] == "file"));
         match Engine::of(node.and_then(|n| n["language"].as_str())) {
             Some(engine) => engines.entry(engine).or_default().push(position),
@@ -1457,62 +1490,94 @@ pub fn links(files: &Files) -> Links<'_> {
         .into_iter()
         .map(|(engine, list)| Task::Engine(engine, list))
         .collect();
-    tasks.extend(plain.chunks(8).map(|list| Task::Files(list.to_vec())));
-    let done = parallel::map_with(
-        &tasks,
-        || Shapes::new(names, &modules, &ambient),
-        |shapes, task| match task {
-            Task::Engine(engine, list) => snapshot.engine(&web, *engine, list),
-            Task::Files(list) => list
-                .iter()
-                .map(|position| {
-                    let mut known = None;
-                    snapshot.file(&web, *position, |within, site| {
-                        let Within { path, file, .. } = within;
-                        let lang = within.language?;
-                        let local = snapshot.of(lang);
-                        match lang {
-                            "typescript" | "tsx" | "javascript" | "jsx" => {
-                                if uses::is_use(site) {
-                                    return script::resolve(
-                                        shapes, &modules, file, path, lang, site,
-                                    );
+    let (scripts, plain): (Vec<_>, Vec<_>) = plain.into_iter().partition(|p| files.scripted(*p));
+    let files_of = |list: &[usize]| {
+        let tasks = list.chunks(8).map(|list| Task::Files(list.to_vec()));
+        tasks.collect::<Vec<_>>()
+    };
+    let mut parts = files_of(&scripts);
+    let first = parts.len();
+    parts.extend(files_of(&plain));
+    tasks.splice(0..0, parts);
+    let give_lean = hooks.lean;
+    let work = |scripts: &Scripts, tasks| {
+        let part = Modules::with(files, scripts);
+        parallel::map_with(
+            tasks,
+            || {
+                (
+                    Shapes::new(names, &modules, &ambient),
+                    Shapes::new(names, &part, &ambient),
+                )
+            },
+            |(shapes, checker), task| match task {
+                Task::Engine(engine, list) => snapshot.engine(&web, *engine, list),
+                Task::Files(list) => list
+                    .iter()
+                    .map(|position| {
+                        let mut known = None;
+                        let (edges, open) = snapshot.file(&web, *position, |within, site| {
+                            let Within { path, file, .. } = within;
+                            let lang = within.language?;
+                            let local = snapshot.of(lang);
+                            match lang {
+                                "typescript" | "tsx" | "javascript" | "jsx" => {
+                                    if uses::is_use(site) {
+                                        return script::resolve(
+                                            shapes, checker, &modules, file, path, lang, site,
+                                        );
+                                    }
+                                    let bindings =
+                                        known.get_or_insert_with(|| bindings(files, file));
+                                    script_reference(
+                                        shapes, bindings, names, &modules, path, lang, site,
+                                    )
                                 }
-                                let bindings = known.get_or_insert_with(|| bindings(files, file));
-                                script_reference(
-                                    shapes, bindings, names, &modules, path, lang, site,
-                                )
+                                "sql" => sql.resolve(path, site),
+                                "lean" => lean.as_ref()?.resolve(path, site),
+                                "nix" => nix.as_ref()?.resolve(files, path, site),
+                                "erlang" => erlang::resolve(files, local, path, file, site),
+                                "cfml" => {
+                                    let other = snapshot.of("cfscript");
+                                    lexical::resolve_cf(local, other, path, file, site)
+                                }
+                                "cfscript" => {
+                                    let other = snapshot.of("cfml");
+                                    lexical::resolve_cf(local, other, path, file, site)
+                                }
+                                "cobol" => copybooks.resolve(local, path, site),
+                                "arkts" => arkts::resolve(local, path, file, site),
+                                "pascal" => pascal::resolve(files, local, path, file, site),
+                                "solidity" => solidity::resolve(files, local, path, file, site),
+                                "terraform" => terraform.resolve(path, site),
+                                "luau" => luau(files, path, file, site),
+                                "lua" => luau(files, path, file, site)
+                                    .or_else(|| lexical::resolve(local, path, file, site)),
+                                "r" | "astro" | "vue" | "svelte" => {
+                                    lexical::resolve(local, path, file, site)
+                                }
+                                _ => None,
                             }
-                            "sql" => sql.resolve(path, site),
-                            "lean" => lean.as_ref()?.resolve(path, site),
-                            "nix" => nix.as_ref()?.resolve(files, path, site),
-                            "erlang" => erlang::resolve(files, local, path, file, site),
-                            "cfml" => {
-                                let other = snapshot.of("cfscript");
-                                lexical::resolve_cf(local, other, path, file, site)
+                        });
+                        let own = files.at(*position).1;
+                        match give_lean.filter(|_| own["lean"].is_object()) {
+                            Some(give) => {
+                                give(*position, edges);
+                                (Vec::new(), open)
                             }
-                            "cfscript" => {
-                                let other = snapshot.of("cfml");
-                                lexical::resolve_cf(local, other, path, file, site)
-                            }
-                            "cobol" => copybooks.resolve(local, path, site),
-                            "arkts" => arkts::resolve(local, path, file, site),
-                            "pascal" => pascal::resolve(files, local, path, file, site),
-                            "solidity" => solidity::resolve(files, local, path, file, site),
-                            "terraform" => terraform.resolve(path, site),
-                            "luau" => luau(files, path, file, site),
-                            "lua" => luau(files, path, file, site)
-                                .or_else(|| lexical::resolve(local, path, file, site)),
-                            "r" | "astro" | "vue" | "svelte" => {
-                                lexical::resolve(local, path, file, site)
-                            }
-                            _ => None,
+                            None => (edges, open),
                         }
                     })
-                })
-                .collect(),
-        },
-    );
+                    .collect(),
+            },
+        )
+    };
+    let mut done = Vec::with_capacity(tasks.len());
+    // Each part makes its own tables, so files without such types stay in one.
+    let (typed, rest) = tasks.split_at(first);
+    for part in typed.chunks(PART).chain([rest]) {
+        done.extend(work(&Scripts::new(files), part));
+    }
     result.edges.resize_with(files.len(), Vec::new);
     for (task, done) in tasks.iter().zip(done) {
         let (Task::Engine(_, list) | Task::Files(list)) = task;
@@ -1536,11 +1601,19 @@ pub fn links(files: &Files) -> Links<'_> {
             .push(extra.into_iter().map(Link::from).collect());
     }
     phase("synthesize");
+    let asked = lean.filter(|_| only.is_some()).map(|lean| lean.asked());
+    // These take more than what comes next.
+    drop(web);
+    drop((modules, sql, terraform, copybooks, nix, ambient));
+    drop(snapshot);
     let ids = Ids::new(files);
     server::apply(files, &ids, &mut result);
     let extra = synth::edges(files, &ids, &result.edges);
+    let asked = asked
+        .filter(|_| extra.is_empty() && result.renames.is_empty())
+        .filter(|_| result.edges[files.len()..].iter().all(Vec::is_empty));
     result.edges.push(extra);
-    result
+    (result, asked)
 }
 
 #[cfg(test)]

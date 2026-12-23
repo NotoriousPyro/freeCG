@@ -1,0 +1,153 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
+//! Write the nodes of a new baseline while its files are still being parsed, and
+//! index their words while links are made. So the linker can keep less of a file.
+use super::*;
+use crate::projection::{cells, complete, COLUMNS};
+use rusqlite::params_from_iter;
+use std::{
+    sync::mpsc::{channel, sync_channel, Receiver, Sender, SyncSender},
+    thread::JoinHandle,
+};
+
+/// Files that wait to be written.
+const WAITING: usize = 64;
+
+/// Files in any order, with their position in the order of paths.
+pub(super) type Give = SyncSender<(usize, Arc<Doc>)>;
+type Renames = Vec<(i64, String)>;
+
+/// A thread that owns the database until it is done with the nodes.
+pub(super) struct Writer {
+    files: Option<Give>,
+    renames: Option<Sender<Renames>>,
+    thread: Option<JoinHandle<Result<(Connection, i64)>>>,
+}
+
+impl Writer {
+    pub fn start(db: Connection) -> Self {
+        let (files, waiting) = sync_channel(WAITING);
+        let (renames, renamed) = channel();
+        let thread = std::thread::spawn(move || {
+            let triggers = drop_triggers(&db)?;
+            let count = write(&db, waiting)?;
+            // Without a sender the links have failed.
+            let renames = renamed.recv().map_err(|_| Error::Cancelled)?;
+            index_words(&db, &renames, &triggers)?;
+            Ok((db, count))
+        });
+        Self {
+            files: Some(files),
+            renames: Some(renames),
+            thread: Some(thread),
+        }
+    }
+
+    pub fn files(&self) -> Option<&Give> {
+        self.files.as_ref()
+    }
+
+    /// There are no more files.
+    pub fn close(&mut self) {
+        self.files = None;
+    }
+
+    /// Nodes, by rowid, whose name is not the one in their file.
+    pub fn rename(&self, renames: Renames) {
+        // It fails only after an error, which `finish` returns.
+        if let Some(give) = &self.renames {
+            let _ = give.send(renames);
+        }
+    }
+
+    /// The database and the number of its nodes.
+    pub fn finish(mut self) -> Result<(Connection, i64)> {
+        self.close();
+        self.renames = None;
+        let thread = self.thread.take().ok_or(Error::Corrupt)?;
+        thread.join().map_err(|_| Error::Corrupt)?
+    }
+}
+
+/// The file must be closed before anybody can remove it.
+impl Drop for Writer {
+    fn drop(&mut self) {
+        self.close();
+        self.renames = None;
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// The reference inserts in path and extraction order, and row order breaks search
+/// ties. It also keeps the nodes of one file on neighbouring pages. A repeated id has
+/// the place of its first node and the content of its last.
+fn write(db: &Connection, files: Receiver<(usize, Arc<Doc>)>) -> Result<i64> {
+    let set: Vec<_> = COLUMNS[1..]
+        .iter()
+        .map(|name| format!("{name}=excluded.{name}"))
+        .collect();
+    let sql = format!(
+        "INSERT INTO nodes({},updated_at) VALUES({}0) ON CONFLICT(id) DO UPDATE SET {}",
+        COLUMNS.join(","),
+        "?,".repeat(COLUMNS.len()),
+        set.join(",")
+    );
+    let mut insert = db.prepare(&sql).map_err(storage)?;
+    let mut early = BTreeMap::new();
+    let mut next = 0;
+    for (at, file) in files {
+        early.insert(at, file);
+        while let Some(file) = early.remove(&next) {
+            next += 1;
+            let nodes = file.value()["nodes"].as_array().ok_or(Error::Corrupt)?;
+            for node in nodes.iter().filter(|node| complete(node).is_some()) {
+                insert
+                    .execute(params_from_iter(&cells(node)?))
+                    .map_err(storage)?;
+            }
+        }
+    }
+    db.query_row("SELECT coalesce(max(rowid),0) FROM nodes", [], |r| r.get(0))
+        .map_err(storage)
+}
+
+/// Drop what keeps the full-text index in step with the nodes. Then it would be written
+/// out for each node, which takes far longer.
+fn drop_triggers(db: &Connection) -> Result<Vec<String>> {
+    let sql = "SELECT name,sql FROM sqlite_master WHERE type='trigger' AND tbl_name='nodes'
+        ORDER BY rowid";
+    let all: Vec<(String, String)> = db
+        .prepare(sql)
+        .and_then(|mut stmt| {
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect()
+        })
+        .map_err(storage)?;
+    for (name, _) in &all {
+        db.execute_batch(&format!("DROP TRIGGER \"{name}\""))
+            .map_err(storage)?;
+    }
+    Ok(all.into_iter().map(|(_, sql)| sql).collect())
+}
+
+/// Give some nodes another name, fill the full-text index and restore the triggers.
+fn index_words(db: &Connection, renames: &Renames, triggers: &[String]) -> Result<()> {
+    let mut rename = db
+        .prepare("UPDATE nodes SET name=?2 WHERE rowid=?1")
+        .map_err(storage)?;
+    for (rowid, name) in renames {
+        rename.execute(params![rowid, name]).map_err(storage)?;
+    }
+    db.execute_batch("INSERT INTO nodes_fts(nodes_fts) VALUES('rebuild')")
+        .map_err(storage)?;
+    for sql in triggers {
+        db.execute_batch(sql).map_err(storage)?;
+    }
+    Ok(())
+}

@@ -181,13 +181,13 @@ function run(d: Door, w: Wall, u: any) {
 
 #[test]
 fn typescript_overloads_and_bare_names() {
-    // Only the arguments tell the overloads of `on` apart. `open()` is the function.
+    // The arguments tell the overloads of `on` apart. `open()` is the function.
     let source =
         "interface Door {\n  on(a: number): void;\n  on(a: string): void;\n  open(): void;\n}\n\
                   function open() {}\n\
                   function run(d: Door) { d.on(1); d.open(); }\n\
                   function other() { open(); }\n";
-    assert_eq!(lines(&[("a.ts", source)]), [(7, 4), (8, 6)]);
+    assert_eq!(lines(&[("a.ts", source)]), [(7, 2), (7, 4), (8, 6)]);
 }
 
 #[test]

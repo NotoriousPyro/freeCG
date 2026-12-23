@@ -215,7 +215,7 @@ impl Extractor {
             )?;
             let mut result = crate::decode::decode(path, language, &raw)?;
             crate::resolve::annotate_factories(&mut result, sites.factories);
-            crate::resolve::annotate_script(&mut result, sites.uses);
+            crate::resolve::annotate_script(&mut result, sites.uses, language, source);
             if !sites.parameter_calls.is_empty() || !sites.collection_calls.is_empty() {
                 let collections: std::collections::BTreeSet<_> = sites
                     .collection_calls

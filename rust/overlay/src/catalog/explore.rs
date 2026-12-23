@@ -8,11 +8,13 @@
 //! Lookups for the explore tool. Each reads both sides of a view.
 use super::{rank, storage, symbol, Catalog, Filter, Private, Query, Symbol, COLUMNS};
 use crate::{check, checkout::Snapshot};
-use freecg_contracts::{Direction, Result, View};
+use freecg_contracts::{Direction, Error, Result, View};
+use freecg_extraction::files::FastMap;
 use freecg_sqlite::SqliteReader;
-use rusqlite::{types::Value as Sql, Connection};
+use rusqlite::{params, types::Value as Sql, Connection};
 use std::{
     collections::{BinaryHeap, HashMap, HashSet},
+    ops::RangeInclusive,
     path::Path,
     sync::atomic::AtomicBool,
 };
@@ -29,6 +31,7 @@ pub struct Infix {
 /// Name length, kind and row of a match: the order of the reference's scan.
 type Match = (usize, usize, bool, i64);
 
+#[derive(Default)]
 struct Shortest(BinaryHeap<Match>);
 
 impl Shortest {
@@ -198,24 +201,31 @@ impl Catalog {
         let filter = serde_json::json!(kinds).to_string();
         // Slots by term, then group, then `anywhere` and `inside`.
         let slot = |term: usize, group: usize| (term * groups.len() + group) * 2;
-        let mut found: Vec<Shortest> = (0..slot(terms.len(), 0))
-            .map(|_| Shortest(BinaryHeap::new()))
-            .collect();
-        let mut scan = |db: &Connection, mask: &str, private: bool| -> rusqlite::Result<bool> {
+        let empty = || -> Vec<Shortest> {
+            let slots = 0..slot(terms.len(), 0);
+            slots.map(|_| Shortest::default()).collect()
+        };
+        type Rowids = RangeInclusive<i64>;
+        let scan = |db: &Connection, rowids: Rowids, mask: &str, private: bool| {
+            let mut found = empty();
             let mut stmt = db.prepare_cached(
-                "SELECT n.rowid,n.kind,n.name,length(n.name) FROM nodes n
-                WHERE n.kind IN (SELECT value FROM json_each(?1))
+                "SELECT n.rowid,n.kind,n.name,length(n.name) FROM nodes n NOT INDEXED
+                WHERE n.rowid BETWEEN ?3 AND ?4
+                AND n.kind IN (SELECT value FROM json_each(?1))
                 AND n.id NOT IN (SELECT value FROM json_each(?2))",
             )?;
-            let mut rows = stmt.query([filter.as_str(), mask])?;
+            let mut rows = stmt.query(params![filter, mask, rowids.start(), rowids.end()])?;
             let mut count = 0;
+            let mut name = String::new();
             while let Some(r) = rows.next()? {
                 count += 1;
                 if count % 64 == 0 && check(cancel).is_err() {
-                    return Ok(false);
+                    break;
                 }
                 let kind = r.get_ref(1)?.as_str()?;
-                let name = r.get_ref(2)?.as_str()?.to_ascii_lowercase();
+                name.clear();
+                name.push_str(r.get_ref(2)?.as_str()?);
+                name.make_ascii_lowercase();
                 let group = groups.iter().position(|g| g.contains(&kind));
                 let (Some(group), Ok(order)) = (group, kinds.binary_search(&kind)) else {
                     continue;
@@ -231,15 +241,21 @@ impl Catalog {
                     }
                 }
             }
-            Ok(true)
+            rusqlite::Result::Ok(found)
         };
         let mask = self.private.as_ref().map_or("[]", |p| p.masked.as_str());
-        let mut done = self.snapshot.base.query(|db| scan(db, mask, false))?;
+        let base = &self.snapshot.base;
+        let mut parts = base.scan(|db, rowids| scan(db, rowids, mask, false))?;
         if let Some(p) = &self.private {
-            done &= scan(&*p.db.lock().map_err(storage)?, "[]", true).map_err(storage)?;
+            let db = p.db.lock().map_err(storage)?;
+            parts.push(scan(&db, i64::MIN..=i64::MAX, "[]", true).map_err(storage)?);
         }
-        if !done {
-            check(cancel)?;
+        check(cancel)?;
+        let mut found = empty();
+        for part in parts {
+            for (all, own) in found.iter_mut().zip(part) {
+                own.0.into_iter().for_each(|m| all.add(m, limit));
+            }
         }
         let found: Vec<Vec<Match>> = found.into_iter().map(|s| s.0.into_sorted_vec()).collect();
         let read = |db: &Connection, private: bool| -> rusqlite::Result<HashMap<i64, Symbol>> {
@@ -313,7 +329,7 @@ impl Catalog {
             }
         };
         let base = &self.snapshot.base;
-        let mut counts = base.query(|db| internal(db, base.all_edges(), &changed))?;
+        let mut counts = internal(base, &changed)?;
         for batch in changed.chunks(512) {
             let edges = self.reader().edges(batch, Direction::Outgoing, cancel)?;
             let edges: Vec<_> = edges.into_iter().flatten().collect();
@@ -337,44 +353,68 @@ impl Catalog {
 
 /// Edges inside each file, apart from those of some sources. SQLite would look
 /// up both ends of every edge on its own, which is slow in large graphs.
-fn internal(
-    db: &Connection,
-    edges: &str,
-    without: &[String],
-) -> rusqlite::Result<HashMap<String, usize>> {
+fn internal(base: &SqliteReader, without: &[String]) -> Result<HashMap<String, usize>> {
     let without: HashSet<&str> = without.iter().map(String::as_str).collect();
+    // Each part has its own numbers for its files.
+    let nodes = base.scan(|db, rowids| {
+        let mut paths: Vec<String> = Vec::new();
+        let mut known: FastMap<String, u32> = FastMap::default();
+        let mut nodes: Vec<(i64, u32, bool)> = Vec::new();
+        let sql = "SELECT rowid,file_path,id FROM nodes WHERE rowid BETWEEN ? AND ?";
+        let mut stmt = db.prepare(sql)?;
+        let mut rows = stmt.query([rowids.start(), rowids.end()])?;
+        while let Some(r) = rows.next()? {
+            let path = r.get_ref(1)?.as_str()?;
+            let last = nodes.last().map(|node| node.1);
+            let file = match last.filter(|file| paths[*file as usize] == path) {
+                Some(file) => file,
+                None => *known.entry(path.into()).or_insert_with(|| {
+                    paths.push(path.into());
+                    paths.len() as u32 - 1
+                }),
+            };
+            let counts = without.is_empty() || !without.contains(r.get_ref(2)?.as_str()?);
+            nodes.push((r.get(0)?, file, counts));
+        }
+        Ok((paths, nodes))
+    })?;
     let mut paths: Vec<String> = Vec::new();
-    let mut known: HashMap<String, usize> = HashMap::new();
+    let mut known: FastMap<String, u32> = FastMap::default();
     // The file of each node, and whether its edges count.
-    let mut home: HashMap<i64, (usize, bool)> = HashMap::new();
-    let mut stmt = db.prepare("SELECT rowid,file_path,id FROM nodes")?;
-    let mut rows = stmt.query([])?;
-    while let Some(r) = rows.next()? {
-        let path = r.get_ref(1)?.as_str()?;
-        let file = known.get(path).copied().unwrap_or_else(|| {
-            known.insert(path.into(), paths.len());
-            paths.push(path.into());
-            paths.len() - 1
-        });
-        home.insert(
-            r.get(0)?,
-            (file, !without.contains(r.get_ref(2)?.as_str()?)),
-        );
-    }
-    let mut counts = vec![0; paths.len()];
-    let mut stmt = db.prepare(edges)?;
-    let mut rows = stmt.query([])?;
-    while let Some(r) = rows.next()? {
-        let (Some(source), Some(target)) = (r.get(0)?, r.get(1)?) else {
-            continue;
+    let mut home: Vec<Option<(u32, bool)>> = Vec::new();
+    for (own, nodes) in nodes {
+        let mut number = |path: String| {
+            *known.entry(path).or_insert_with_key(|path| {
+                paths.push(path.clone());
+                paths.len() as u32 - 1
+            })
         };
-        if let (Some((a, true)), Some((b, _))) = (home.get(&source), home.get(&target)) {
-            if a == b {
-                counts[*a] += 1;
+        let files: Vec<u32> = own.into_iter().map(&mut number).collect();
+        for (rowid, file, counts) in nodes {
+            let at = usize::try_from(rowid).map_err(|_| Error::Corrupt)?;
+            if at >= home.len() {
+                home.resize(at + 1, None);
             }
+            home[at] = Some((files[file as usize], counts));
         }
     }
-    let counted = paths.into_iter().zip(counts);
+    let of = |rowid: i64| *home.get(usize::try_from(rowid).ok()?)?;
+    let parts = base.scan(|db, rowids| {
+        let mut counts = vec![0; paths.len()];
+        let mut stmt = db.prepare(base.ends())?;
+        let mut rows = stmt.query([rowids.start(), rowids.end()])?;
+        while let Some(r) = rows.next()? {
+            if let (Some((a, true)), Some((b, _))) = (of(r.get(0)?), of(r.get(1)?)) {
+                if a == b {
+                    counts[a as usize] += 1;
+                }
+            }
+        }
+        Ok(counts)
+    })?;
+    let count = |file: usize| parts.iter().map(|part| part[file]).sum();
+    let counted = paths.into_iter().enumerate();
+    let counted = counted.map(|(file, path)| (path, count(file)));
     Ok(counted.filter(|(_, count)| *count > 0).collect())
 }
 

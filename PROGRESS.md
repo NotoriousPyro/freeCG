@@ -33,12 +33,35 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - **Typed map cost** split [12 paired runs](baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
 - **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.
 - **Local verification** passed 340 workspace tests, 22 kernel tests and both SQLite fixture sets.
+- **Since 1.0**, all work together (272e8c6). Index of public projects on Windows, medians of 7 alternating rounds, 3 for VS Code, on a PC in use:
+
+  | | Time, 1.0 | Time, now | Peak memory, 1.0 | Peak memory, now |
+  | --- | --- | --- | --- | --- |
+  | VS Code | 45.9 s | 29.4 s | 3.06 GB | 2.69 GB |
+  | TypeORM | 2.72 s | 1.65 s | 252 MB | 282 MB |
+  | OkHttp | 1.82 s | 1.26 s | 244 MB | 252 MB |
+  | Hono | 0.70 s | 0.67 s | 136 MB | 136 MB |
+  | Rich | 0.45 s | 0.35 s | 97 MB | 78 MB |
+  | Mathlib | 21.4 s | 9.2 s | not compared | not compared |
+
+  A Lean project with over 100,000 files, single run on Linux: the index takes 4 minutes and 14 GB, where 1.0 was stopped at 42 GB. The first question takes 9 s, the next 2 s. An edit takes 1.6 s, then 0.7 s, with 1.2 GB.
+- **Very large Lean projects.** From 4,096 files on, an edit reads and links only the files that its names or types can reach. It falls back to all files when a changed name comes from an attribute or a notation, or can be asked for without an import. Nodes are written while files are parsed, the linker keeps only what it reads of a Lean file, and `uses` wait in a temporary file. From 65,536 nodes on, eight readers share the scans of a question. The graphs of 137 projects are unchanged, row by row, 660 random edits on 18 projects gave the graph of a fresh index, and 635 answers on three projects are the same. On a busy Windows machine, before and after:
+
+  | | 9,428 files (Mathlib) | 30,000 files (invented) | 35,680 files (4 Mathlibs) |
+  | --- | --- | --- | --- |
+  | Index | 12.9 to 11.2 s | 43 to 34 s | 62 to 49 s |
+  | Peak memory of an index | 1.00 to 0.81 GB | 1.85 to 1.37 GB | 2.92 to 1.93 GB |
+  | First edit in a server | - | 4.2 to 1.7 s | - |
+  | Peak memory of that edit | - | 3.1 to 0.8 GB | - |
+  | First question | 2.1 to 1.2 s | 5.0 to 2.3 s | - |
+
+  Times of an index are medians of five alternating rounds for Mathlib and three for the four copies. The rest are single runs. TypeORM indexes in 1.64 s, before 1.77 s, but takes 242 MB, before 223 MB. Projects in other languages still link everything after an edit. Calls of a method name that thousands of classes share are slow to link in TypeScript: twice the files take four times as long.
 - **Early graph comparison.** All 5,395 nodes matched, and Rust left out 1,586 [reference edges](baseline/source-graph.json). Their breakdown is under [verified differences](#verified-differences). Later work compares with compilers, see below.
 
 ### After 1.0
 
 - Index very large repositories with less memory and faster ([#37](https://github.com/NotoriousPyro/freeCG/issues/37)).
-- Type callback parameters from their context, as in Hono.
+- Done for 1.1: callback parameters in TypeScript and JavaScript have the type that their context states. Hono went from 84.0% to 96.5% found, and [eight projects](baseline/accuracy/README.md#typescript-callbacks) are at 94.8% or more. Indexing takes longer: 27.8 s to 38.4 s for VS Code.
 - Done for 1.1: SQL files are indexed ([#24](https://github.com/NotoriousPyro/freeCG/issues/24)).
 - Done for 1.1: Ruby, C++ and Kotlin are above 90% found on held-out projects too (92.4%, 97.9% and 99.3%), and Scala went from 92.1% to 96.0% over all. Only Lean is below 90%.
 - The TypeScript reference stays executable.
@@ -50,7 +73,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - In TypeScript the reference gets 14 edges right that native lacks, out of about 22,000 confirmed ones. `baseline/ts-audit/audit.cjs` lists them.
 - Of the reference's 15,254 nodes, 19 are missing. 11 are routes that it reads from comments and strings. The rest are in C and C++ fixtures.
 - **VB.NET** resolves by scopes and types. Against Roslyn on 9 projects 99.98% of its links are correct and 99.0% are found. Most links to values are left out, and larger projects take up to twice as long to index as before.
-- **TypeScript and JavaScript edges** follow declared types, inferred results, imports and CommonJS exports. The [compiler audit](baseline/ts-audit/summary.json) of this repository found 99.98% precision and 99.85% recall, up from 90.2% and 90.5%. The reference had 57.9% and 94.8%. On three public projects precision was at least 99.96% and recall 86% to 97%. The main gaps are callback parameters typed only by context, and overloads. Indexing may be slightly slower: 6.33 s to 6.83 s by median over 8 pairs on a busy machine.
+- **TypeScript and JavaScript edges** follow declared types, inferred results, imports and CommonJS exports. The [compiler audit](baseline/ts-audit/summary.json) of this repository found 99.98% precision and 99.85% recall, up from 90.2% and 90.5%. The reference had 57.9% and 94.8%. On three public projects precision was at least 99.96% and recall 86% to 97%. Indexing may be slightly slower: 6.33 s to 6.83 s by median over 8 pairs on a busy machine. Later work [types callback parameters from their context](rust/extraction/README.md#typescript-and-javascript).
 - **Run-time dispatch** is ported: callbacks, events, interfaces, components, stores, job queues and C function pointers. [19 fixture projects](baseline/synthesizers.json) are compared with the reference, and each remaining difference has a reason in its fixture.
 - **Rust edges** now follow imports, workspace crates, declared types, fields and generics. The [rust-analyzer audit](baseline/rust-audit/summary.json) of this repository found no wrong edge and 99.9% of the expected ones. The reference had 53.8% precision and 83.5% recall. On 28 published crates not used for tuning, the first blind runs gave 99.4% and 94.2% precision with 87% and 92% recall. After fixes, precision there was 99.8% or more, but those figures are no longer blind. Crate names are guessed from directories.
 - **Go and Python edges** follow scopes, imports and types. On 12 projects each, go/types confirmed all 41,125 Go edges and pyright all but one of 48,188 Python edges, with 99.7% and 99.5% recall. The reference had 82% and 71% recall with 13% and 23% wrong edges. Three projects stayed unseen until the end and had no wrong edge.
@@ -140,7 +163,7 @@ Checked on 2026-12-22 with the examples in [its open issues](https://github.com/
 - **Publishing a real repository** did not work before 2026-12-22. The first attempt with this repository (15,240 symbols, 51,878 links) hit the limit of 60 seconds per statement. The check of each link picked an index that reads a whole generation. Migration 003 reorders the indexes, and it now takes about 9 s.
 - **Publishing costs in proportion to the change** since migration 005. Rows carry the generations that have them, so a commit stores only the rows that differ. On TypeORM a commit of one file writes 2 MB instead of 482 MB, and 20 generations take 108 MB instead of 2.2 GB. Search, node and link queries stay as fast. `rust/postgres/examples/check.rs --generations` compares random publications, rollbacks and deletions with full copies. [Figures](docs/team-server.md#sizing).
 - **Agent benchmark.** [`baseline/agent-bench`](baseline/agent-bench/run.py) repeats the published CodeGraph benchmark without a tool and with freeCG, SpannerCG, CodeGraph and Tectum. Results of all 120 runs are in the [report](docs/release-candidate.md#agent-benchmark).
-- **Edits and memory.** Decoded files stay in memory, only changed files are parsed, links are resolved on several threads and only rows that differ are written. No link is carried over from before the edit. 3,840 random edits, commits, branch switches and restarts gave the graph of a fresh index. All 128 scored projects have the same results as before. Medians of three alternating runs on TypeORM (3,620 files) on a busy machine:
+- **Edits and memory.** Decoded files stay in memory, only changed files are parsed, links are resolved on several threads and only rows that differ are written. No link is carried over from before the edit, except in large Lean projects. 3,840 random edits, commits, branch switches and restarts gave the graph of a fresh index. All 128 scored projects have the same results as before. Medians of three alternating runs on TypeORM (3,620 files) on a busy machine:
 
   | | Before | After |
   | --- | --- | --- |

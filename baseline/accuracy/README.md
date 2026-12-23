@@ -10,7 +10,7 @@ Each cell is correct / found in percent. "Pooled" adds up all links of all proje
 
 | Language | Projects | freeCG pooled | freeCG median | SpannerCG pooled | SpannerCG median | CodeGraph pooled | CodeGraph median |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| TypeScript/JavaScript | 4 | 99.95 / 92.2 | 99.97 / 93.4 | 71.44 / 65.6 | 76.28 / 64.7 | 97.45 / 72.7 | 97.90 / 74.0 |
+| TypeScript/JavaScript | 4 | 99.95 / 98.0 | 99.97 / 97.7 | 71.44 / 65.6 | 76.28 / 64.7 | 97.45 / 72.7 | 97.90 / 74.0 |
 | Rust | 38 | 99.57 / 95.1 | 100.00 / 93.2 | 65.68 / 41.6 | 70.20 / 39.6 | 95.02 / 70.1 | 96.04 / 64.7 |
 | Go | 12 | 100.00 / 97.5 | 100.00 / 99.9 | 88.44 / 62.8 | 92.04 / 62.2 | 99.48 / 78.7 | 99.78 / 80.5 |
 | Python | 12 | 99.97 / 99.3 | 99.99 / 99.6 | 80.59 / 54.9 | 83.33 / 57.5 | 98.74 / 74.5 | 99.48 / 75.5 |
@@ -61,7 +61,7 @@ A pytest fixture linked from a parameter of its name is unjudged, because the ty
 
 | Language | freeCG same line | SpannerCG same line | CodeGraph same line | freeCG correct, kin accepted | SpannerCG | CodeGraph |
 | --- | --- | --- | --- | --- | --- | --- |
-| TypeScript/JavaScript | 99.18 / 91.6 | 71.05 / 65.2 | 96.74 / 72.1 | 99.96 | 72.46 | 98.59 |
+| TypeScript/JavaScript | 99.16 / 97.3 | 71.05 / 65.2 | 96.74 / 72.1 | 99.96 | 72.46 | 98.59 |
 | Rust | 98.31 / 93.8 | 64.37 / 40.7 | 93.76 / 69.1 | 99.69 | 71.37 | 96.26 |
 | Go | 98.95 / 97.5 | 87.89 / 62.3 | 98.20 / 77.5 | 100.00 | 90.43 | 99.69 |
 | Python | 99.92 / 99.3 | 80.54 / 54.9 | 98.73 / 74.5 | 99.99 | 83.67 | 99.15 |
@@ -82,7 +82,7 @@ Unjudged links, and their share of the graph's links:
 
 | Language | freeCG | SpannerCG | CodeGraph |
 | --- | --- | --- | --- |
-| TypeScript/JavaScript | 58325 (39%) | 60828 (41%) | 53917 (42%) |
+| TypeScript/JavaScript | 60354 (39%) | 60828 (41%) | 53917 (42%) |
 | Rust | 16004 (16%) | 14016 (18%) | 14275 (16%) |
 | Go | 1427 (3%) | 1004 (2%) | 1135 (2%) |
 | Python | 259 (0%) | 5857 (12%) | 4137 (8%) |
@@ -207,6 +207,35 @@ Together the four held-out projects gave 96.31 / 87.31 at first, 98.54 / 92.23 w
 ```sh
 python baseline/accuracy/sql.py CONFIG.json NAME... --list wrong --list missed --out sql-NAME.json
 ```
+
+## TypeScript callbacks
+
+Correct / found in percent before and after v57, with the number of wrong links. The table at the top has the first three and TypeORM. Four more public projects of other styles were added for this. Verdaccio and Vite were chosen before anyone looked at them. Their first result is below the table.
+
+| Project | Commit | Role | Before | After |
+| --- | --- | --- | --- | --- |
+| Hono | as above | tuned | 99.97 / 84.0 (5) | 99.98 / 96.5 (5) |
+| repo-176dd07 | as above | tuned | 99.96 / 95.5 (11) | 99.96 / 98.6 (11) |
+| vscode-languageserver-node | as above | tuned | 99.83 / 91.4 (30) | 99.84 / 96.8 (30) |
+| Excalidraw, a React app | c2afe49 | tuned | 100.00 / 95.1 (1) | 100.00 / 96.2 (1) |
+| Changesets, a command line tool | 808bb6e | tuned | 100.00 / 77.0 (0) | 100.00 / 98.9 (0) |
+| TypeORM | as above | held out until now | 100.00 / 96.1 (0) | 100.00 / 99.5 (0) |
+| Verdaccio, an Express server | bad4f6a | blind at first | 99.31 / 88.3 (132) | 99.37 / 97.2 (132) |
+| Vite, `packages/vite` only | 073b941 | blind at first | 99.78 / 90.8 (26) | 99.79 / 94.8 (26) |
+
+- The first blind result was 99.32 / 89.5 (132) for Verdaccio and 99.78 / 94.8 (27) for Vite. After it, links through `import * as a; export { a }` and `export { default as b } from` were added and one wrong link through `Omit` was removed. So these two are no longer blind, and neither is TypeORM, whose wrong and missed links were read during the work.
+- The compiler was TypeScript 5.9.3. The packages of a workspace were mapped to their source, since they were not built.
+- Most links that Hono still lacks need a conditional type: the overload of `c.req.param()` and the client that is inferred from the routes.
+- Nodes and links of files in other languages are the same in all 127 projects.
+- The second reading costs time and memory (Hono and TypeORM: median of 7 alternating rounds, VS Code: 3):
+
+| | Before | After |
+| --- | --- | --- |
+| Hono | 0.56 s, 110 MiB | 0.70 s, 138 MiB |
+| TypeORM | 1.64 s, 224 MiB | 2.05 s, 257 MiB |
+| VS Code | 27.8 s, 2,283 MiB | 38.4 s, 2,548 MiB |
+
+The processor time of VS Code rose from 164 to 262 s. The largest part, 33 s, is that each file is parsed a second time.
 
 ## Run it
 

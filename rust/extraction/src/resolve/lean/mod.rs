@@ -11,12 +11,14 @@
 //! and of files that it imports, directly or through others, are seen. If a name can mean
 //! two declarations, the compiler decides by their types. This leaves it out.
 
+pub mod part;
 mod translate;
 
 use super::{list, nodes, Files, Hit};
-use crate::files::FastMap;
+use crate::files::{FastMap, FastSet};
 use crate::parallel;
 use crate::value::Value;
+use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
 /// Some of `BLOCK` files in a row.
@@ -70,19 +72,41 @@ impl Set {
     }
 }
 
-struct Import {
+#[derive(Clone, Copy)]
+pub(super) struct Import {
     file: usize,
     public: bool,
 }
 
+/// How a file starts.
+struct Header<'a> {
+    path: &'a str,
+    imports: Vec<(&'a str, bool)>,
+    prelude: bool,
+}
+
 #[derive(Clone, Copy)]
 struct Declaration<'a> {
-    file: usize,
+    file: u32,
+    /// The number of the name in `Index::made`, from 1, if an attribute of the node makes it.
+    made: u32,
     node: &'a Value,
     private: bool,
     protected: bool,
-    /// The number of the name in `Index::made`, from 1, if an attribute of the node makes it.
-    made: usize,
+}
+
+/// The declarations of one name. Most names have one.
+struct Declarations<'a> {
+    first: Declaration<'a>,
+    /// In a box, since a large project has millions of names and an empty `Vec` is large.
+    #[allow(clippy::box_collection)]
+    others: Option<Box<Vec<Declaration<'a>>>>,
+}
+
+impl<'a> Declarations<'a> {
+    fn iter(&self) -> impl Iterator<Item = &Declaration<'a>> {
+        std::iter::once(&self.first).chain(self.others.iter().flat_map(|others| others.iter()))
+    }
 }
 
 /// What `x` in `x.member` is.
@@ -166,7 +190,7 @@ struct Context<'a> {
 pub(super) struct Index<'a> {
     /// Files that each file sees.
     seen: Vec<Set>,
-    declarations: FastMap<String, Vec<Declaration<'a>>>,
+    declarations: FastMap<Box<str>, Declarations<'a>>,
     /// Files that add to each namespace.
     spaces: FastMap<String, Vec<u32>>,
     /// `export A (x)` by the new name: file and full old name.
@@ -187,6 +211,8 @@ pub(super) struct Index<'a> {
     fields: FastMap<String, Vec<&'a str>>,
     places: FastMap<&'a str, usize>,
     files: Vec<&'a Value>,
+    /// Names that were looked up without regard to imports, as hashes.
+    asked: FastSet<u64>,
 }
 
 fn join(space: &str, name: &str) -> String {
@@ -328,52 +354,68 @@ fn closure(imports: &[Vec<Option<Import>>], follow: impl Fn(usize, &Import) -> b
     found
 }
 
+/// The files that each file imports, by position. What is not found is `None`.
+fn linked_imports(files: &[Header]) -> Vec<Vec<Option<Import>>> {
+    let mut modules = Modules::default();
+    for (at, file) in files.iter().enumerate() {
+        let last = file.path.rsplit('/').next().unwrap_or(file.path);
+        modules.files.entry(last).or_default().push((at, file.path));
+    }
+    for (import, _) in files.iter().flat_map(|file| &file.imports) {
+        modules.vote(import);
+    }
+    parallel::map(files, |file| {
+        let find = |name, public| {
+            let file = modules.find(file.path, name)?;
+            Some(Import { file, public })
+        };
+        let own = file
+            .imports
+            .iter()
+            .map(|(name, public)| find(name, *public));
+        let mut own: Vec<_> = own.collect();
+        if !file.prelude {
+            own.push(find("Init", true));
+        }
+        own
+    })
+}
+
 impl<'a> Index<'a> {
-    pub fn new(files: &'a Files) -> Self {
+    /// `imports` if they are known for all files, which are Lean files then.
+    pub fn new(files: &'a Files, imports: Option<Vec<Vec<Option<Import>>>>) -> Self {
         let list_: Vec<(&'a str, &'a Value)> = files
             .iter()
             .filter(|(_, file)| file["lean"].is_object())
             .collect();
         let places: FastMap<&str, usize> =
             list_.iter().enumerate().map(|(i, f)| (f.0, i)).collect();
-        let mut modules = Modules::default();
-        for (at, (path, _)) in list_.iter().enumerate() {
-            let last = path.rsplit('/').next().unwrap_or(path);
-            modules.files.entry(last).or_default().push((at, path));
-        }
-        for import in list_.iter().flat_map(|(_, f)| list(&f["lean"]["imports"])) {
-            modules.vote(import[0].as_str().unwrap_or_default());
-        }
-        let imports: Vec<Vec<Option<Import>>> = parallel::map(&list_, |(path, file)| {
-            let own = list(&file["lean"]["imports"]).map(|import| {
-                let file = modules.find(path, import[0].as_str()?)?;
-                Some(Import {
-                    file,
-                    public: import[1] == true,
-                })
-            });
-            let mut own: Vec<_> = own.collect();
-            if file["lean"]["prelude"] != true {
-                own.push(
-                    modules
-                        .find(path, "Init")
-                        .map(|file| Import { file, public: true }),
-                );
-            }
-            own
+        let imports = imports.unwrap_or_else(|| {
+            let head = |(path, file): &(&'a str, &'a Value)| Header {
+                path,
+                imports: list(&file["lean"]["imports"])
+                    .map(|i| (i[0].as_str().unwrap_or_default(), i[1] == true))
+                    .collect(),
+                prelude: file["lean"]["prelude"] == true,
+            };
+            linked_imports(&list_.iter().map(head).collect::<Vec<_>>())
         });
         let module: Vec<bool> = list_
             .iter()
             .map(|(_, f)| f["lean"]["module"] == true)
             .collect();
         // What an importing module sees, and what any other file sees.
-        let public = closure(&imports, |file, import| import.public || !module[file]);
+        let public = module
+            .contains(&true)
+            .then(|| closure(&imports, |file, import| import.public || !module[file]));
         let all = closure(&imports, |_, _| true);
-        let seen = (0..list_.len())
-            .map(|file| {
-                if !module[file] {
-                    return all[file].clone();
-                }
+        let seen = all
+            .into_iter()
+            .enumerate()
+            .map(|(file, all)| {
+                let Some(public) = public.as_ref().filter(|_| module[file]) else {
+                    return all;
+                };
                 let mut set = Set::default();
                 let own = || imports[file].iter().flatten().map(|import| import.file);
                 own().for_each(|import| set.join(&public[import]));
@@ -381,6 +423,7 @@ impl<'a> Index<'a> {
                 set
             })
             .collect();
+        drop(public);
         let mut index = Self {
             seen,
             declarations: FastMap::default(),
@@ -397,6 +440,7 @@ impl<'a> Index<'a> {
             longer_names: FastMap::default(),
             places,
             files: list_.iter().map(|(_, f)| *f).collect(),
+            asked: FastSet::default(),
         };
         for (at, (_, file)) in list_.iter().enumerate() {
             index.add(at, file);
@@ -556,33 +600,52 @@ impl<'a> Index<'a> {
             if dual {
                 known.entry(name.clone()).or_insert_with(|| source.clone());
             }
+            self.asked.insert(part::hash(&source));
             known.entry(source).or_insert_with(|| name.clone());
-            let Some(node) = node.filter(|_| !exists && !self.declarations.contains_key(&name))
+            self.asked.insert(part::hash(&name));
+            let Some(node) = node.filter(|_| !exists && !self.declarations.contains_key(&*name))
             else {
                 continue;
             };
             self.space(outer(&name).unwrap_or_default(), at);
             self.declare(name.clone(), at, node);
             self.made.push((name.clone(), dual));
-            let number = self.made.len();
-            if let Some(new) = self.declarations.get_mut(&name).and_then(|d| d.last_mut()) {
-                new.made = number;
+            // It is the first of its name.
+            if let Some(new) = self.declarations.get_mut(&*name) {
+                new.first.made = self.made.len() as u32;
             }
         }
         self.translations = known;
     }
 
+    /// What this looked up without regard to imports.
+    pub fn asked(&self) -> part::Asked {
+        let types = self.files.iter().flat_map(|file| nodes(file));
+        let types = types.filter(|n| n["kind"] == "struct" || n["kind"] == "trait");
+        let owners = types.filter_map(full).map(|name| part::hash(&name));
+        part::Asked {
+            owners: self.asked.iter().copied().chain(owners).collect(),
+            names: self.asked.clone(),
+        }
+    }
+
     fn declare(&mut self, name: String, file: usize, node: &'a Value) {
-        self.declarations
-            .entry(name)
-            .or_default()
-            .push(Declaration {
-                made: 0,
-                file,
-                node,
-                private: node["visibility"] == "private",
-                protected: node["visibility"] == "protected",
-            });
+        let new = Declaration {
+            made: 0,
+            file: file as u32,
+            node,
+            private: node["visibility"] == "private",
+            protected: node["visibility"] == "protected",
+        };
+        match self.declarations.entry(name.into()) {
+            Entry::Vacant(slot) => {
+                slot.insert(Declarations {
+                    first: new,
+                    others: None,
+                });
+            }
+            Entry::Occupied(mut slot) => slot.get_mut().others.get_or_insert_default().push(new),
+        }
     }
 
     fn sees(&self, from: usize, file: usize) -> bool {
@@ -664,25 +727,27 @@ impl<'a> Index<'a> {
 
     /// Declarations with a full name that a file sees.
     fn declared(&self, from: usize, name: &str, protected: bool, see: See) -> Vec<Declaration<'a>> {
-        let all = self.declarations.get(name).into_iter().flatten();
+        let all = self.declarations.get(name).into_iter();
+        let all = all.flat_map(Declarations::iter);
         let mut found: Vec<_> = all
             .filter(|d| {
                 (protected || !d.protected)
                     && see.not != address(d.node)
-                    && if d.file == from {
+                    && if d.file as usize == from {
                         see.before.is_none_or(|line| {
                             d.node["startLine"].as_u64().is_some_and(|l| l <= line)
                         })
                     } else {
-                        !d.private && self.seen[from].has(d.file)
+                        !d.private && self.seen[from].has(d.file as usize)
                     }
             })
             .copied()
             .collect();
         for (file, old) in self.exports.get(name).into_iter().flatten() {
             if self.sees(from, *file) {
-                let old = self.declarations.get(old).into_iter().flatten();
-                found.extend(old.filter(|d| self.sees(from, d.file)).copied());
+                let old = self.declarations.get(&**old).into_iter();
+                let old = old.flat_map(Declarations::iter);
+                found.extend(old.filter(|d| self.sees(from, d.file as usize)).copied());
             }
         }
         found.sort_by_key(|d| std::ptr::from_ref(d.node).addr());
@@ -969,14 +1034,14 @@ impl<'a> Index<'a> {
         if !matches!(node.node["kind"].as_str(), Some("struct" | "trait")) {
             return None;
         }
-        let file = self.files[node.file];
+        let file = self.files[node.file as usize];
         let mut found: Option<Member<'a>> = None;
         let mut earlier: Vec<&'a str> = Vec::new();
         let mut unknown = false;
         let parents = list(&file["unresolvedReferences"])
             .filter(|r| r["referenceKind"] == "extends" && r["fromNodeId"] == node.node["id"]);
         for parent in parents {
-            let place = Place(node.file, parent["context"].as_u64()? as usize);
+            let place = Place(node.file as usize, parent["context"].as_u64()? as usize);
             let written = parent["head"].as_str()?;
             let parent = self.head(place, &parent["head"], See::default(), depth)?;
             // `x.toParent`
@@ -1035,11 +1100,11 @@ impl<'a> Index<'a> {
         };
         let Some(own) = self.name(node) else { return };
         out.extend(self.fields.get(&own).into_iter().flatten().copied());
-        let parents = list(&self.files[node.file]["unresolvedReferences"])
+        let parents = list(&self.files[node.file as usize]["unresolvedReferences"])
             .filter(|r| r["referenceKind"] == "extends" && r["fromNodeId"] == node.node["id"]);
         for parent in parents {
             let place = Place(
-                node.file,
+                node.file as usize,
                 parent["context"].as_u64().unwrap_or_default() as usize,
             );
             let written = &parent["head"];
@@ -1055,7 +1120,7 @@ impl<'a> Index<'a> {
     fn name(&self, of: Declaration<'a>) -> Option<String> {
         match of.made {
             0 => full(of.node),
-            number => Some(self.made[number - 1].0.clone()),
+            number => Some(self.made[number as usize - 1].0.clone()),
         }
     }
 
@@ -1104,7 +1169,7 @@ impl<'a> Index<'a> {
         }
         if of.of.made > 0 {
             // The names in the type are translated as well.
-            let dual = self.made[of.of.made - 1].1;
+            let dual = self.made[of.of.made as usize - 1].1;
             let source = Member {
                 of: Declaration { made: 0, ..of.of },
                 parent: None,
@@ -1112,7 +1177,7 @@ impl<'a> Index<'a> {
             let mut of = self.result(&source, args, depth)?;
             let new = |name: &String| self.translations[usize::from(dual)].get(name);
             if let Some(name) = of.node.and_then(|n| self.name(n)).as_ref().and_then(new) {
-                of.node = Some(*self.declarations.get(name)?.first()?);
+                of.node = Some(self.declarations.get(&**name)?.first);
             }
             for name in &mut of.names {
                 if let Some(new) = new(name) {

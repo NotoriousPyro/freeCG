@@ -5,8 +5,9 @@
 // https://opensource.org/licenses/MIT.
 
 //! The columns of a node in the reference schema.
-use super::{complete, coordinate, json_text, NativeGraph, Number};
+use super::{complete, coordinate, json_text, NativeGraph, Number, Numbering};
 use freecg_contracts::Result;
+use freecg_extraction::value::Value;
 use rusqlite::{
     types::{ToSqlOutput, ValueRef},
     ToSql,
@@ -88,37 +89,49 @@ pub(crate) fn attributes(cells: &[Cell<'_>; 20]) -> String {
 impl NativeGraph<'_> {
     /// `None` for a number without a node.
     pub(crate) fn cells(&self, number: Number) -> Result<Option<[Cell<'_>; 20]>> {
-        let Some(raw) = self.nodes[number as usize] else {
-            return Ok(None);
-        };
-        let text = |key: &str| Cell::from(raw[key].as_str());
-        let count = |key: &str| Ok(Cell::Int(coordinate(&raw[key])?.unwrap_or_default()));
-        let flag = |key: &str| Cell::Int(raw[key].as_bool().unwrap_or(false).into());
-        let list = |key: &str| json_text(&raw[key]).map_or(Cell::Null, |t| Cell::Text(t.into()));
-        let renamed = self.names.get(&number).map(String::as_str);
-        Ok(Some([
-            Cell::from(complete(raw)),
-            text("kind"),
-            Cell::from(renamed.or(raw["name"].as_str())),
-            text("filePath"),
-            count("startLine")?,
-            count("startColumn")?,
-            Cell::from(raw["qualifiedName"].as_str().or(raw["name"].as_str())),
-            text("language"),
-            count("endLine")?,
-            count("endColumn")?,
-            text("docstring"),
-            text("signature"),
-            text("visibility"),
-            flag("isExported"),
-            flag("isAsync"),
-            flag("isStatic"),
-            flag("isAbstract"),
-            list("decorators"),
-            list("typeParameters"),
-            text("returnType"),
-        ]))
+        let mut cells = self.own.cells(number)?;
+        if let Some((cells, name)) = cells.as_mut().zip(self.names.get(&number)) {
+            cells[2] = Cell::Text(name.into());
+        }
+        Ok(cells)
     }
+}
+
+impl Numbering<'_> {
+    /// `None` for a number without a node.
+    pub(crate) fn cells(&self, number: Number) -> Result<Option<[Cell<'_>; 20]>> {
+        self.nodes[number as usize].map(cells).transpose()
+    }
+}
+
+/// The columns of an extracted node.
+pub(crate) fn cells(raw: &Value) -> Result<[Cell<'_>; 20]> {
+    let text = |key: &str| Cell::from(raw[key].as_str());
+    let count = |key: &str| Ok(Cell::Int(coordinate(&raw[key])?.unwrap_or_default()));
+    let flag = |key: &str| Cell::Int(raw[key].as_bool().unwrap_or(false).into());
+    let list = |key: &str| json_text(&raw[key]).map_or(Cell::Null, |t| Cell::Text(t.into()));
+    Ok([
+        Cell::from(complete(raw)),
+        text("kind"),
+        text("name"),
+        text("filePath"),
+        count("startLine")?,
+        count("startColumn")?,
+        Cell::from(raw["qualifiedName"].as_str().or(raw["name"].as_str())),
+        text("language"),
+        count("endLine")?,
+        count("endColumn")?,
+        text("docstring"),
+        text("signature"),
+        text("visibility"),
+        flag("isExported"),
+        flag("isAsync"),
+        flag("isStatic"),
+        flag("isAbstract"),
+        list("decorators"),
+        list("typeParameters"),
+        text("returnType"),
+    ])
 }
 
 #[cfg(test)]

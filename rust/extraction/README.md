@@ -122,6 +122,25 @@ exports. A receiver of unknown type stays unresolved. `baseline/ts-audit/audit.c
 checks every site against the TypeScript compiler. See its header comment and
 [the results](../../baseline/ts-audit/summary.json).
 
+From v57 on, `(c) => c.text()` has a link if the context states what `c` is: the
+parameter of the called function, a typed variable, object, array, result, class
+property or component attribute. [A second reader](src/resolve/script/reader.rs)
+writes the types and values of a file as rows, and
+[the checker](src/resolve/script/check.rs) follows them through generics,
+overloads, type guards, checks of a discriminant, `Promise` and lists.
+
+- If the signatures that can accept a function disagree about the class of a
+  parameter, it has no type. If they agree about the class but not about its type
+  arguments, only members that do not depend on them are followed.
+- The types of the language itself come from [a short list](src/resolve/script/lib.d.ts).
+  Conditional and template literal types are unknown.
+- A call of an overloaded member links to the signature that accepts it, if the
+  arguments decide.
+- `export { a }`, `export { default as a } from` and `export * as a from` have links
+  and lead further. A package whose entry is a built `.mjs` leads to its source.
+- The rows are dropped after every 1,024 files, since they would add more than 1 GB
+  to VS Code.
+
 ## Rust and Java
 
 Run `python -B baseline/polyglot.py --jrust` after building the examples.
@@ -448,6 +467,7 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 
 ### SQL
 
+- v57 types callback parameters in [TypeScript and JavaScript](#typescript-and-javascript) from their context.
 - v56 adds `.sql` files. The reference does not index them, so a database is the judge. See the [accuracy](../../baseline/accuracy/README.md#sql).
 - The dialects differ in quotes, strings, comments, bodies and what ends a statement, and one project can have several. A grammar reads one of them and loses the rest of a file after a statement that it does not know. So [a scanner of our own](src/sql/mod.rs) looks for the words that start a declaration, and what it does not know ends with the statement. It reads PostgreSQL with psql commands, SQLite, MySQL and MariaDB with `DELIMITER`, SQL Server with `GO` and `[names]`, and the backticks of Spanner and BigQuery. Rows of `COPY` and `INSERT` are skipped.
 - **Symbols.** A table or view is a struct with its columns as fields. Functions, procedures, aggregates, triggers, rules and events are functions. An enum type is an enum with its values, a composite type a struct, and a domain a type alias. Indexes, policies and named foreign keys of a table in another file are properties, sequences variables and schemas namespaces. The qualified name has the schema if the file states it: `shop::orders::id`. Temporary tables and indexes without a name are no symbols.

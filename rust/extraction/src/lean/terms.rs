@@ -333,7 +333,8 @@ impl<'t, 'a> Walker<'t, 'a> {
     /// The first place in a range at its own depth that passes a test.
     pub fn find(&self, from: usize, to: usize, test: impl Fn(&Token) -> bool) -> Option<usize> {
         let mut at = from;
-        while at < to {
+        // The words of a clause can be the last ones of a file.
+        while at < to.min(self.tokens.len()) {
             let token = &self.tokens[at];
             if token.kind != Kind::Literal && test(token) {
                 return Some(at);

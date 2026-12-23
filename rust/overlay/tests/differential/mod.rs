@@ -81,6 +81,10 @@ struct Side {
     broken: Vec<(String, Vec<u8>)>,
     /// How often HEAD moved and the open baseline still served.
     followed: usize,
+    /// Projects of so many files are linked in part.
+    large: Option<usize>,
+    /// How often that was possible.
+    partial: usize,
 }
 
 fn backup(staging: &Path) -> PathBuf {
@@ -89,21 +93,29 @@ fn backup(staging: &Path) -> PathBuf {
     path
 }
 
-fn open(cache: &Path, staging: &Path, root: &Path) -> (Project, Checkout, Snapshot) {
+fn open(
+    cache: &Path,
+    staging: &Path,
+    root: &Path,
+    large: Option<usize>,
+) -> (Project, Checkout, Snapshot) {
     let project = Project::load(root);
     let config = config(&EXTRACTOR, &project);
     let (own, extractor) = (project.clone(), EXTRACTOR);
     let backup = backup(staging);
     let found = Checkout::attach(cache, root, &backup, &config, &LIVE, extractor, own);
-    let (checkout, _) = found.expect("attach");
+    let (mut checkout, _) = found.expect("attach");
+    if let Some(files) = large {
+        checkout = checkout.with_large(files);
+    }
     let snapshot = checkout.sync(&LIVE).expect("sync");
     (project, checkout, snapshot)
 }
 
 impl Side {
-    fn new(cache: &Path, staging: &Path, root: &Path) -> Self {
+    fn new(cache: &Path, staging: &Path, root: &Path, large: Option<usize>) -> Self {
         fs::create_dir_all(staging).unwrap();
-        let (project, checkout, snapshot) = open(cache, staging, root);
+        let (project, checkout, snapshot) = open(cache, staging, root, large);
         Self {
             root: root.into(),
             cache: cache.into(),
@@ -113,11 +125,14 @@ impl Side {
             snapshot,
             broken: Vec::new(),
             followed: 0,
+            large,
+            partial: 0,
         }
     }
 
     fn restart(&mut self) {
-        let (project, checkout, snapshot) = open(&self.cache, &self.staging, &self.root);
+        let (project, checkout, snapshot) =
+            open(&self.cache, &self.staging, &self.root, self.large);
         (self.project, self.checkout, self.snapshot) = (project, checkout, snapshot);
     }
 
@@ -236,7 +251,7 @@ impl Patterns {
         let regex = |text| Regex::new(text).unwrap();
         Self {
             declaration: regex(
-                r"\b(?:fn|func|def|function|class|interface|struct|trait|enum|type|object|module|void|int|public [\w<>\[\]]+|const)\s+([A-Za-z_]\w{2,})",
+                r"\b(?:fn|func|def|function|class|interface|struct|trait|enum|type|object|module|void|theorem|lemma|abbrev|structure|inductive|int|public [\w<>\[\]]+|const)\s+([A-Za-z_]\w{2,})",
             ),
             import: regex(
                 r"^\s*(?:import|from|use|using|require|require_relative|include|#include|const \w+ = require|mod|pub use|export \{|export \*|part)\b.*",
@@ -449,7 +464,13 @@ impl Editor<'_> {
 }
 
 /// Run on a disposable clone. `scratch` must be outside of it, and new.
-pub fn run(repo: &Path, scratch: &Path, seed: u64, steps: usize) -> Result<String, String> {
+pub fn run(
+    repo: &Path,
+    scratch: &Path,
+    seed: u64,
+    steps: usize,
+    large: Option<usize>,
+) -> Result<String, String> {
     let mut random = Random(seed);
     let patterns = Patterns::new();
     fs::create_dir_all(scratch).unwrap();
@@ -475,8 +496,8 @@ pub fn run(repo: &Path, scratch: &Path, seed: u64, steps: usize) -> Result<Strin
     fs::create_dir_all(&cache).unwrap();
 
     let mut sides = [
-        Side::new(&cache, &scratch.join("a"), repo),
-        Side::new(&cache, &scratch.join("b"), &linked),
+        Side::new(&cache, &scratch.join("a"), repo, large),
+        Side::new(&cache, &scratch.join("b"), &linked, large),
     ];
     // Two more commits to switch to, some edits away from the first.
     let mut branches = vec![start];
@@ -533,11 +554,11 @@ pub fn run(repo: &Path, scratch: &Path, seed: u64, steps: usize) -> Result<Strin
             }
             1 => {
                 // A second process on the same checkout, at the same time.
-                let (root, cache) = (side.root.clone(), side.cache.clone());
+                let (root, cache, large) = (side.root.clone(), side.cache.clone(), side.large);
                 let staging = side.staging.join("other");
                 fs::create_dir_all(&staging).unwrap();
                 let other = std::thread::scope(|scope| {
-                    let other = scope.spawn(|| open(&cache, &staging, &root));
+                    let other = scope.spawn(|| open(&cache, &staging, &root, large));
                     side.refresh();
                     other.join().unwrap()
                 });
@@ -547,6 +568,7 @@ pub fn run(repo: &Path, scratch: &Path, seed: u64, steps: usize) -> Result<Strin
             _ => side.refresh(),
         }
         results.push(side.check(&side.snapshot, &fresh));
+        side.partial += usize::from(side.snapshot.partial);
         for kind in &done {
             *counts.entry(kind).or_default() += 1;
         }
@@ -556,8 +578,9 @@ pub fn run(repo: &Path, scratch: &Path, seed: u64, steps: usize) -> Result<Strin
         }
     }
     let followed: usize = sides.iter().map(|side| side.followed).sum();
+    let partial: usize = sides.iter().map(|side| side.partial).sum();
     drop(sides);
     Ok(format!(
-        "{steps} steps, seed {seed}, followed {followed}, {counts:?}"
+        "{steps} steps, seed {seed}, followed {followed}, partial {partial}, {counts:?}"
     ))
 }

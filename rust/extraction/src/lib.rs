@@ -27,6 +27,7 @@ pub mod resolve;
 mod server;
 mod sfc;
 mod solidity;
+pub mod spill;
 mod sql;
 mod terraform;
 pub mod value;
