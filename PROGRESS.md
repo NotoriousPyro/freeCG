@@ -33,6 +33,17 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - **Typed map cost** split [12 paired runs](baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
 - **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.
 - **Local verification** passed 340 workspace tests, 22 kernel tests and both SQLite fixture sets.
+- **Very large Lean projects.** From 4,096 files on, an edit reads and links only the files that its names or types can reach. It falls back to all files when a changed name comes from an attribute or a notation, or can be asked for without an import. Nodes are written while files are parsed, the linker keeps only what it reads of a Lean file, and `uses` wait in a temporary file. From 65,536 nodes on, eight readers share the scans of a question. The graphs of 137 projects are unchanged, row by row, 660 random edits on 18 projects gave the graph of a fresh index, and 635 answers on three projects are the same. On a busy Windows machine, before and after:
+
+  | | 9,428 files (Mathlib) | 30,000 files (invented) | 35,680 files (4 Mathlibs) |
+  | --- | --- | --- | --- |
+  | Index | 12.9 to 11.2 s | 43 to 34 s | 62 to 49 s |
+  | Peak memory of an index | 1.00 to 0.81 GB | 1.85 to 1.37 GB | 2.92 to 1.93 GB |
+  | First edit in a server | - | 4.2 to 1.7 s | - |
+  | Peak memory of that edit | - | 3.1 to 0.8 GB | - |
+  | First question | 2.1 to 1.2 s | 5.0 to 2.3 s | - |
+
+  Times of an index are medians of five alternating rounds for Mathlib and three for the four copies. The rest are single runs. TypeORM indexes in 1.64 s, before 1.77 s, but takes 242 MB, before 223 MB. Projects in other languages still link everything after an edit. Calls of a method name that thousands of classes share are slow to link in TypeScript: twice the files take four times as long.
 - **Early graph comparison.** All 5,395 nodes matched, and Rust left out 1,586 [reference edges](baseline/source-graph.json). Their breakdown is under [verified differences](#verified-differences). Later work compares with compilers, see below.
 
 ### After 1.0
@@ -140,7 +151,7 @@ Checked on 2026-12-22 with the examples in [its open issues](https://github.com/
 - **Publishing a real repository** did not work before 2026-12-22. The first attempt with this repository (15,240 symbols, 51,878 links) hit the limit of 60 seconds per statement. The check of each link picked an index that reads a whole generation. Migration 003 reorders the indexes, and it now takes about 9 s.
 - **Publishing costs in proportion to the change** since migration 005. Rows carry the generations that have them, so a commit stores only the rows that differ. On TypeORM a commit of one file writes 2 MB instead of 482 MB, and 20 generations take 108 MB instead of 2.2 GB. Search, node and link queries stay as fast. `rust/postgres/examples/check.rs --generations` compares random publications, rollbacks and deletions with full copies. [Figures](docs/team-server.md#sizing).
 - **Agent benchmark.** [`baseline/agent-bench`](baseline/agent-bench/run.py) repeats the published CodeGraph benchmark without a tool and with freeCG, SpannerCG, CodeGraph and Tectum. Results of all 120 runs are in the [report](docs/release-candidate.md#agent-benchmark).
-- **Edits and memory.** Decoded files stay in memory, only changed files are parsed, links are resolved on several threads and only rows that differ are written. No link is carried over from before the edit. 3,840 random edits, commits, branch switches and restarts gave the graph of a fresh index. All 128 scored projects have the same results as before. Medians of three alternating runs on TypeORM (3,620 files) on a busy machine:
+- **Edits and memory.** Decoded files stay in memory, only changed files are parsed, links are resolved on several threads and only rows that differ are written. No link is carried over from before the edit, except in large Lean projects. 3,840 random edits, commits, branch switches and restarts gave the graph of a fresh index. All 128 scored projects have the same results as before. Medians of three alternating runs on TypeORM (3,620 files) on a busy machine:
 
   | | Before | After |
   | --- | --- | --- |
