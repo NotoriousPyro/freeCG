@@ -320,6 +320,15 @@
     "notes": "Native WhatsApp/tree-sitter-erlang a4edabc (ABI 14). Also .hrl, .escript and OTP .app/.app.src."
   },
   {
+    "language": "elixir",
+    "extension": ".ex",
+    "native": true,
+    "reference": false,
+    "sample": "defmodule Greeter do\n  def greet(name), do: \"Hello, #{name}\"\nend",
+    "symbol": "greet",
+    "notes": "Native elixir-lang/tree-sitter-elixir v0.3.5 (ABI 14). Also .exs. The reference does not index it."
+  },
+  {
     "language": "lean",
     "extension": ".lean",
     "native": true,

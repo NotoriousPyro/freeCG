@@ -29,8 +29,15 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 ### Current results
 
 - **Extraction** matched [218/218 pinned files](baseline/source-parity.json) natively. Restart parsed zero files.
-- **Coverage** includes 43 languages in the [inventory](rust/extraction/coverage/coverage.json). All inventory samples ran natively. Lean and SQL are not in the reference. Across the full suite 206 matched natively and 15 matched through fallback.
+- **Coverage** includes 44 languages in the [inventory](rust/extraction/coverage/coverage.json). All inventory samples ran natively. Elixir, Lean and SQL are not in the reference. Across the full suite 206 matched natively and 15 matched through fallback.
 - **Lean 4** has its own scanner, because its syntax is not fixed. On projects not looked at before, 99.2% of its links were correct and 88% were found, from 67% to 92% per project ([accuracy](baseline/accuracy/README.md#lean)). It is below the 90% of the other languages.
+- **Elixir** is in from v59 on, with the grammar of the Elixir team. The compiler judges it. On three projects not looked at before, the first build had 99.96% of the links correct and 98.5% found. On the two it was built with, it has 99.88% and 99.6% ([accuracy](baseline/accuracy/README.md#elixir)). The graphs of 148 projects in other languages are the same as before, row by row. What got worse: the program is 1.6 MB larger (101.5 to 103.2 MB, all features), and a repository with Elixir now takes the time to read it. Medians of 9 alternating rounds of `freecg index` on 6 threads of a Windows PC in use:
+
+  | | Before | After |
+  | --- | --- | --- |
+  | TypeORM, no Elixir | 2.66 s, 259 MiB | 2.63 s, 260 MiB |
+  | Hexpm, 1,122 Elixir files | 0.32 s, 39 MiB, none of them read | 1.00 s, 121 MiB |
+
 - **SQL** has its own scanner too, for the dialects of six databases. PostgreSQL and SQLite judge it. On four projects not looked at before, the first build had 98.54% of the links correct and 92.23% found, now it is 99.36% and 98.22% ([accuracy](baseline/accuracy/README.md#sql)).
 - **Typed map cost** split [12 paired runs](baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
 - **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.

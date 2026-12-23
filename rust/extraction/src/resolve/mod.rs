@@ -1751,7 +1751,9 @@ pub fn links_of<'a>(
     let asked = lean.filter(|_| only.is_some()).map(|lean| lean.asked());
     // These take more than what comes next.
     drop(web);
-    drop((overrides, modules, sql, elixir, terraform, copybooks, nix, ambient));
+    drop((
+        overrides, modules, sql, elixir, terraform, copybooks, nix, ambient,
+    ));
     drop(snapshot);
     let ids = Ids::new(files);
     server::apply(files, &ids, &mut result);

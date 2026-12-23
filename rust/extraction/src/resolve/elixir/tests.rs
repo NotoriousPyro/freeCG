@@ -30,7 +30,12 @@ fn links(files: &Files) -> Vec<String> {
         .iter()
         .map(|e| {
             let end = |key: &str| name(e[key].as_str().unwrap());
-            format!("{} -{}-> {}", end("source"), e["kind"].as_str().unwrap(), end("target"))
+            format!(
+                "{} -{}-> {}",
+                end("source"),
+                e["kind"].as_str().unwrap(),
+                end("target")
+            )
         })
         .collect();
     found.sort();
@@ -64,15 +69,31 @@ end
 ";
     check(
         &[("lib/a.ex", source)],
-        &["A::run:2 -calls-> A::one:9", "A::run:2 -references-> A::two:12", "A::two:14 -calls-> A::two:12"],
+        &[
+            "A::run:2 -calls-> A::one:9",
+            "A::run:2 -references-> A::two:12",
+            "A::run:2 -references-> module A",
+            "A::two:14 -calls-> A::two:12",
+        ],
     );
     let files = files(&[("lib/a.ex", source)]);
     let functions = resolve::nodes(files.at(0).1).filter(|n| n["kind"] == "function");
     let spans: Vec<_> = functions
-        .map(|n| (n["name"].as_str().unwrap(), n["startLine"].as_u64(), n["endLine"].as_u64()))
+        .map(|n| {
+            (
+                n["name"].as_str().unwrap(),
+                n["startLine"].as_u64(),
+                n["endLine"].as_u64(),
+            )
+        })
         .collect();
     let line = |a, b| (Some(a), Some(b));
-    let expected = [("run", line(2, 8)), ("one", line(9, 11)), ("two", line(12, 13)), ("two", line(14, 14))];
+    let expected = [
+        ("run", line(2, 8)),
+        ("one", line(9, 11)),
+        ("two", line(12, 13)),
+        ("two", line(14, 14)),
+    ];
     assert_eq!(spans, expected.map(|(name, (a, b))| (name, a, b)));
 }
 
@@ -156,8 +177,8 @@ end
         &[("lib/web.ex", web), ("lib/page.ex", page)],
         &[
             "module Page -imports-> module Web",
-            "module Web -imports-> module Web::Core",
             "Web::html:2 -imports-> module Helpers",
+            "Web::html:2 -calls-> Web::shared:8",
             "Web::shared:8 -imports-> module Web::Core",
             "Page::a:3 -calls-> Helpers::link:19",
             "Page::a:3 -calls-> Web::Core::icon:16",
@@ -165,11 +186,7 @@ end
             "Page::b:8 -calls-> Web::Core::icon:16",
             "Page::c:11 -imports-> module Helpers",
             "Page::c:11 -calls-> Helpers::other:21",
-        ]
-        .iter()
-        .filter(|l| !l.starts_with("module Web -imports"))
-        .copied()
-        .collect::<Vec<_>>(),
+        ],
     );
 }
 
@@ -229,23 +246,41 @@ fn doubtful_names_have_no_link() {
     let helper = "defmodule Helper do\n  def f, do: 1\nend\n";
     let twice = "defmodule Twice do\n  if X do\n    def f, do: 1\n  else\n    def f, do: 2\n  end\n  def g, do: f()\n  def h, do: Helper.f()\nend\n";
     check(
-        &[("a/mix.exs", ""), ("b/mix.exs", ""), ("a/lib/h.ex", helper), ("b/lib/h.ex", helper), ("c/t.ex", twice)],
+        &[
+            ("a/mix.exs", ""),
+            ("b/mix.exs", ""),
+            ("a/lib/h.ex", helper),
+            ("b/lib/h.ex", helper),
+            ("c/t.ex", twice),
+        ],
         &[],
     );
     check(
-        &[("a/mix.exs", ""), ("b/mix.exs", ""), ("a/lib/h.ex", helper), ("b/lib/h.ex", helper), ("a/t.ex", twice)],
+        &[
+            ("a/mix.exs", ""),
+            ("b/mix.exs", ""),
+            ("a/lib/h.ex", helper),
+            ("b/lib/h.ex", helper),
+            ("a/t.ex", twice),
+        ],
         &["Twice::h:8 -calls-> Helper::f:2"],
     );
 }
 
 #[test]
 fn an_edit_gives_the_links_of_a_new_index() {
-    let a = ("lib/a.ex", "defmodule A do\n  import B\n  def run, do: go(1)\nend\n");
+    let a = (
+        "lib/a.ex",
+        "defmodule A do\n  import B\n  def run, do: go(1)\nend\n",
+    );
     let old = files(&[a, ("lib/b.ex", "defmodule B do\n  def go(x), do: x\nend\n")]);
     let import = "module A -imports-> module B";
     assert_eq!(links(&old), ["A::run:3 -calls-> B::go:2", import]);
     let mut edited = old.clone();
-    let new = files(&[("lib/b.ex", "defmodule B do\n  def go(x, y), do: x + y\nend\n")]);
+    let new = files(&[(
+        "lib/b.ex",
+        "defmodule B do\n  def go(x, y), do: x + y\nend\n",
+    )]);
     edited.remove("lib/b.ex");
     assert!(links(&edited).is_empty());
     edited.insert("lib/b.ex".into(), new.at(0).1.clone());

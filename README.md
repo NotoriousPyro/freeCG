@@ -73,6 +73,7 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 | Objective-C (2) | clang | **99.7%** | 86.5% | 94.6% | **96.3%** | 61.6% | 63.2% |
 | PHP (5) | PHPStan | **99.9%** | 94.9% | 99.2% | **99.5%** | 79.6% | 85.8% |
 | Ruby (5) | calls seen while its tests run | **99.9%** | 85.3% | 96.6% | **96.2%** | 26.3% | 25.1% |
+| Elixir (5, not in the 137) | Elixir compiler | **99.9%** | not indexed | not indexed | **98.8%** | not indexed | not indexed |
 | Lean 4 (9, not in the 137) | Lean compiler | **99.3%** | not indexed | not indexed | **88.7%** | not indexed | not indexed |
 
 Also compared: [CodeGraphContext](baseline/codegraphcontext/README.md), by the same rule, and [Egent Code Plexus](baseline/ecp/README.md), by an easier one because its links have no line.
@@ -80,6 +81,8 @@ Also compared: [CodeGraphContext](baseline/codegraphcontext/README.md), by the s
 "Correct" is the share of a tool's links that the judge confirms. "Found" is the share of the judge's links between a project's functions, types and files that the tool has. freeCG leads on both in every language, and finds at least 90% in each except Lean. That also holds for the projects that we never tuned for: the lowest there is Ruby with 92%.
 
 Some code picks what to call only while it runs, for example by a name from a file. No index can link that, so freeCG adds a short note to the answer instead of staying silent.
+
+Only freeCG indexes Elixir. Two of its five projects were used to build it. The other three gave [99.96% correct and 98.5% found](baseline/accuracy/README.md#elixir) with the first build.
 
 Only freeCG indexes Lean 4. How much it finds depends on the project, [from 68% to 98%](baseline/accuracy/README.md#lean): it leaves out names that only Lean itself can work out while it checks a proof. If you have built the project with Lake, freeCG takes those from the files that the compiler left, for every file that has not changed since. The table is without a build. All of Mathlib (9,428 files) is indexed in about 30 seconds.
 
@@ -200,7 +203,7 @@ Storage and graph traversal sit behind [one interface](rust/contracts), so a new
 
 ## What it does not do yet
 
-- **Other languages.** 43 languages are indexed. For VB.NET, most links to fields and constants are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository stays unlinked.
+- **Other languages.** 44 languages are indexed. For VB.NET, most links to fields and constants are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository stays unlinked.
 - **Very large repositories.** Memory grows with the source: Mathlib needs 2.2 GB and VS Code 2.6 GB. From 1.1 on, a repository with over 100,000 files and several gigabytes of source needs about 14 GB, where 1.0 ran out of memory at 42 GB. An edit there takes 1 to 2 seconds if the files are Lean, but in other languages freeCG links everything again. Use [`exclude`](rust/cli/README.md#project-settings) for large folders of data. VS Code (21,743 files) takes 27 s and 2.6 GB of memory to index, and 1 GB of disk. An answer after an edit takes 2.4 s and up to 3.6 GB there, and 4 s for the first edit after a start. In a repository of 3,600 files it takes 0.3 s.
 
 [The progress tracker](PROGRESS.md) has the current state, including results that went against us.

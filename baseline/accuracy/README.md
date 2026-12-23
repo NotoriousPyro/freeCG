@@ -184,6 +184,37 @@ Both rounds were on the build of commit 39fe8245, before freeCG recorded uses ou
 - Index times are from one run on a busy machine.
 - VB.NET was added later. Six projects were used to improve freeCG, three were not looked at before. Their first result was 100.00 / 99.8 (WinNUT-Client), 99.79 / 97.7 (Owl) and 99.91 / 99.0 (DiskImageTool), see [summary.json](../dotnet-audit/summary.json) of the .NET audit. freeCG leaves out most links to VB.NET values: with them it finds 9% to 60% per project, CodeGraph 49% to 89%. Nobody has read a sample by hand.
 
+## Elixir
+
+Only freeCG indexes Elixir. The file table of SpannerCG has no `.ex`, and CodeGraph 1.6.7 left out every Elixir file of Plug. So Elixir is not in the tables at the top. The five projects together give 99.94% correct and 98.8% found. [elixir.json](elixir.json) has the counts.
+
+The judge is the Elixir compiler, 1.20.5. A [compilation tracer](elixir/trace.exs) writes each call, macro, alias, import and struct that it resolves, with line and column. Types come from the debug information of the compiled modules. The project and its tests are compiled in the official Docker image, but no test is run.
+
+| Project | Kind | Commit | Role | Links judged | Correct / found |
+| --- | --- | --- | --- | ---: | ---: |
+| Plug | web library | 41d2f0f | tuned | 4,761 | **99.50** / **98.7** |
+| Livebook | Phoenix application | 551d97d | tuned | 15,676 | **100.00** / **99.9** |
+| Ecto | database library with many macros | da0ad4b | held out | 14,340 | **99.92** / **96.8** |
+| Credo | command line tool | e08ab67 | held out | 9,496 | **100.00** / **95.8** |
+| Hexpm | Phoenix application | 288b29d | held out | 36,507 | **99.97** / **99.9** |
+
+The held-out projects were scored once, with the build of commit 255593c. Nothing was changed after that. Together they give 99.96 / 98.5.
+
+- **Wrong:** 48 links. In 27 a module that the project declares gets `call`, `render` or another function that is written there, but a macro makes the version that runs. In 5 a test fixture has the name of a library's module. The other 16 are modules, mostly ones that a test declares inside a function. The compiler does not see those before the test runs, so these links are right for a reader.
+- **Missed:** mostly functions that a module writes in a loop, with `unquote` in their head, and calls that reach a macro through quoted code that freeCG does not follow, such as `field` in a schema of Ecto's own tests.
+- A name counts only if it is written at the place that the compiler gives. What a macro makes is in neither figure. Code in `quote` is unjudged, and so are `mix.exs` and the files in `config`, which the tracer does not see.
+- A module in front of a function, `A` in `A.f()`, does not count as missed if the function is judged. If no source declares the function, the module counts. `%A{}` can lead to the module or to its `defstruct`.
+- Links from a function to the callback that it implements are judged, but do not count for "found".
+- Nobody has read a sample by hand.
+
+```sh
+docker run --rm --cpus 6 -v REPO:/src:ro -v $PWD/baseline/accuracy/elixir:/judge:ro -v OUT:/out elixir@sha256:236299437b11381a951b01fb245507e3cd183e387b06096184aef3ded823b854 sh /judge/judge.sh NAME
+python baseline/accuracy/neutral.py elixir REPO rows.jsonl OUT/NAME.jsonl
+python baseline/accuracy/score.py elixir REPO rows.jsonl freecg=baseline.sqlite --out elixir-NAME.json
+```
+
+`judge.sh` needs line ends of Unix. It downloads the packages that the project depends on.
+
 ## Lean
 
 Only freeCG indexes Lean 4. The file table of SpannerCG has no `.lean`, and CodeGraph 1.6.7 left out every Lean file of a test repository. So there is one column, and Lean is not in the tables above. All ten measurements of the nine projects together give 99.3% correct and 88.7% found, which the main README shows. Lean itself has 64% of the links in that. [lean.json](lean.json) has the counts.

@@ -54,7 +54,10 @@ fn folder(path: &str) -> &str {
 fn allowed(filter: &Value, name: &str, arity: u64, what: &str) -> bool {
     let named = || {
         let mut all = list(&filter[1]).filter_map(Value::as_str);
-        all.any(|f| f.rsplit_once('/').is_some_and(|(n, a)| n == name && a.parse() == Ok(arity)))
+        all.any(|f| {
+            f.rsplit_once('/')
+                .is_some_and(|(n, a)| n == name && a.parse() == Ok(arity))
+        })
     };
     match filter[0].as_str() {
         Some("only") => named(),
@@ -88,7 +91,11 @@ impl<'a> Index<'a> {
                 let (Some(name), Some(own)) = (module[0].as_str(), node(&module[1])) else {
                     continue;
                 };
-                index.names.entry(name).or_default().push(index.modules.len());
+                index
+                    .names
+                    .entry(name)
+                    .or_default()
+                    .push(index.modules.len());
                 index.modules.push(Module {
                     path,
                     node: own,
@@ -101,7 +108,8 @@ impl<'a> Index<'a> {
             }
             let at = |n: &Value| n.as_u64().map(|n| first + n as usize);
             for f in list(&facts["functions"]) {
-                let (Some(module), Some(name), Some(node)) = (at(&f[0]), f[1].as_str(), node(&f[4]))
+                let (Some(module), Some(name), Some(node)) =
+                    (at(&f[0]), f[1].as_str(), node(&f[4]))
                 else {
                     continue;
                 };
@@ -181,7 +189,9 @@ impl<'a> Index<'a> {
     ) -> Option<T> {
         let module = self.module(path, used[1].as_str()?)?;
         let own = module.quotes.get("__using__")?;
-        let which = used[3].as_str().filter(|_| own.iter().any(|q| q[0] == "dispatch"));
+        let which = used[3]
+            .as_str()
+            .filter(|_| own.iter().any(|q| q[0] == "dispatch"));
         self.inside(module, which.unwrap_or("__using__"), depth, visit)
     }
 
@@ -213,10 +223,11 @@ impl<'a> Index<'a> {
         env: u64,
         visit: &mut dyn FnMut(&str, &'a Value) -> Option<T>,
     ) -> Option<T> {
-        self.seen(path, env).find_map(|entry| match entry[0].as_str() {
-            Some("use") => self.quoted(path, entry, DEPTH, visit),
-            _ => visit(path, entry),
-        })
+        self.seen(path, env)
+            .find_map(|entry| match entry[0].as_str() {
+                Some("use") => self.quoted(path, entry, DEPTH, visit),
+                _ => visit(path, entry),
+            })
     }
 
     /// The module of a site, with an alias that a `use` can have added.

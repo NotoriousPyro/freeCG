@@ -173,7 +173,8 @@ fn arguments(call: Node) -> Vec<Node> {
 }
 
 fn operator<'t>(node: Node<'t>) -> &'t str {
-    node.child_by_field_name("operator").map_or("", |o| o.kind())
+    node.child_by_field_name("operator")
+        .map_or("", |o| o.kind())
 }
 
 fn operand<'t>(node: Node<'t>, name: &str) -> Option<Node<'t>> {
@@ -286,12 +287,20 @@ impl<'a> Reader<'a> {
     fn expand(&self, text: &str) -> Mod {
         let text: String = text.split_whitespace().collect();
         if let Some(name) = text.strip_prefix("Elixir.") {
-            return Mod { name: name.into(), raw: false };
+            return Mod {
+                name: name.into(),
+                raw: false,
+            };
         }
-        let (first, rest) = text.split_once('.').map_or((&*text, None), |(a, b)| (a, Some(b)));
+        let (first, rest) = text
+            .split_once('.')
+            .map_or((&*text, None), |(a, b)| (a, Some(b)));
         let known = self.aliases.iter().rfind(|(name, _)| name == first);
         let Some((_, full)) = known else {
-            return Mod { name: text, raw: true };
+            return Mod {
+                name: text,
+                raw: true,
+            };
         };
         let name = rest.map_or(full.clone(), |rest| format!("{full}.{rest}"));
         Mod { name, raw: false }
@@ -337,7 +346,13 @@ impl<'a> Reader<'a> {
         target.map_or("", |t| src.of(t))
     }
 
-    fn site(&mut self, around: Around, kind: &'static str, want: &'static str, at: usize) -> &mut Site {
+    fn site(
+        &mut self,
+        around: Around,
+        kind: &'static str,
+        want: &'static str,
+        at: usize,
+    ) -> &mut Site {
         self.sites.push(Site {
             owner: around.owner,
             kind,
@@ -375,7 +390,8 @@ impl<'a> Reader<'a> {
     /// An import, alias, use or behaviour. In quoted code it is also for the user of it.
     fn directive(&mut self, around: Around, entry: Value) {
         if let Some(module) = around.module.filter(|_| around.quoted) {
-            self.quotes.push((module, self.function.clone(), entry.clone()));
+            self.quotes
+                .push((module, self.function.clone(), entry.clone()));
         }
         if entry[0] == "import" || entry[0] == "use" {
             self.see(entry);
@@ -477,7 +493,9 @@ impl<'a> Reader<'a> {
     /// `&name/1`, `&Module.name/1` or an expression with `&1`.
     fn capture(&mut self, src: Src, node: Node, around: Around) {
         // The operand of `&(a + b)` starts with a token for the parenthesis.
-        let Some(inner) = children(node).pop() else { return };
+        let Some(inner) = children(node).pop() else {
+            return;
+        };
         let inner = match (inner.kind(), &children(inner)[..]) {
             ("block", [one]) => *one,
             _ => inner,
@@ -541,7 +559,9 @@ impl<'a> Reader<'a> {
 
     /// A call, with one more argument if it is behind a pipe.
     fn call(&mut self, src: Src, node: Node, around: Around, more: usize) {
-        let Some(target) = operand(node, "target") else { return };
+        let Some(target) = operand(node, "target") else {
+            return;
+        };
         let args = arguments(node);
         if target.kind() != "identifier" {
             if target.kind() == "dot" {
@@ -578,7 +598,10 @@ impl<'a> Reader<'a> {
             }
             "quote" => {
                 let unquoted = keyword(src, &args, "unquote").map(|v| src.of(v)) == Some("false");
-                let quoted = Around { quoted: true, ..around };
+                let quoted = Around {
+                    quoted: true,
+                    ..around
+                };
                 let own = if unquoted { around } else { quoted };
                 return self.rest(src, node, own);
             }
@@ -597,7 +620,8 @@ impl<'a> Reader<'a> {
             "apply" if self.function == "__using__" => {
                 if let (Some(first), Some(module)) = (args.first(), around.module) {
                     if src.of(*first) == "__MODULE__" {
-                        self.quotes.push((module, "__using__".into(), json!(["dispatch"])));
+                        self.quotes
+                            .push((module, "__using__".into(), json!(["dispatch"])));
                     }
                 }
             }
@@ -678,7 +702,14 @@ impl<'a> Reader<'a> {
         let Some(name) = names.first() else {
             // Its name is made by the program.
             if let Some(body) = body {
-                self.block(src, body, Around { module: None, ..around });
+                self.block(
+                    src,
+                    body,
+                    Around {
+                        module: None,
+                        ..around
+                    },
+                );
             }
             return;
         };
@@ -694,7 +725,13 @@ impl<'a> Reader<'a> {
         };
         let range = (src.at(node), src.base + node.end_byte());
         let shown = if kind == "impl" { "module" } else { kind };
-        let own = self.declare(self.parent(around.module), shown, &short, name.replace('.', "::"), range);
+        let own = self.declare(
+            self.parent(around.module),
+            shown,
+            &short,
+            name.replace('.', "::"),
+            range,
+        );
         let to = body.map_or(node.end_byte(), |b| b.start_byte());
         self.signature(own, src.text.get(node.start_byte()..to).unwrap_or_default());
         let index = self.modules.len();
@@ -756,16 +793,22 @@ impl<'a> Reader<'a> {
             names.push(format!("{}.{}", protocol.name, self.modules[module].full));
         }
         let before = self.modules.len();
-        let start = self.sites.len();
         self.open(src, node, around, names, "impl");
-        let owner = self.modules.get(before).map_or(around.owner, |m| Owner::Node(m.node));
+        let owner = self
+            .modules
+            .get(before)
+            .map_or(around.owner, |m| Owner::Node(m.node));
         for module in self.modules[before..].iter_mut().filter(|m| m.protocol) {
             if Owner::Node(module.node) == owner {
                 module.behaviours.push(protocol.clone());
             }
         }
-        debug_assert!(start <= self.sites.len());
-        self.module_site(Around { owner, ..around }, "implements", protocol, src.at(args[0]));
+        self.module_site(
+            Around { owner, ..around },
+            "implements",
+            protocol,
+            src.at(args[0]),
+        );
     }
 
     /// `defstruct` and what makes one, such as `schema` of Ecto.
@@ -774,7 +817,13 @@ impl<'a> Reader<'a> {
         let full = self.modules[module].full.clone();
         let range = (src.at(node), src.base + node.end_byte());
         let parent = self.parent(around.module);
-        let own = self.declare(parent, "struct", last(&full), full.replace('.', "::"), range);
+        let own = self.declare(
+            parent,
+            "struct",
+            last(&full),
+            full.replace('.', "::"),
+            range,
+        );
         self.signature(own, src.of(node));
         let node = self.modules[module].node;
         for module in self.modules.iter_mut().filter(|m| m.node == node) {
@@ -797,12 +846,18 @@ impl<'a> Reader<'a> {
                 let sides = [operand(head, "left"), operand(head, "right")];
                 (operator(head), sides.into_iter().flatten().collect())
             }
-            "unary_operator" => (operator(head), operand(head, "operand").into_iter().collect()),
+            "unary_operator" => (
+                operator(head),
+                operand(head, "operand").into_iter().collect(),
+            ),
             _ => ("", Vec::new()),
         };
         let macros = how.starts_with("defmacro") || how.starts_with("defguard");
-        let private = how.ends_with('p') && how != "defp" || how == "defp";
-        let mut inner = Around { outer: false, ..around };
+        let private = how.ends_with('p');
+        let mut inner = Around {
+            outer: false,
+            ..around
+        };
         let before = std::mem::replace(&mut self.function, name.to_owned());
         let (doc, implements) = (self.doc.take(), self.implements.take());
         if let Some(module) = around.module.filter(|_| !around.quoted && !name.is_empty()) {
@@ -898,7 +953,13 @@ impl<'a> Reader<'a> {
             for part in children(many).into_iter().filter(|p| p.kind() == "alias") {
                 if let Some(base) = &base {
                     let name = format!("{}.{}", base.name, src.of(part));
-                    found.push((Mod { name, raw: base.raw }, src.at(part)));
+                    found.push((
+                        Mod {
+                            name,
+                            raw: base.raw,
+                        },
+                        src.at(part),
+                    ));
                 }
             }
         } else if let Some(module) = self.module_of(src, first, around) {
@@ -1009,7 +1070,9 @@ impl<'a> Reader<'a> {
                         self.signature(own, src.of(node));
                     }
                     let value = value.filter(|_| !known);
-                    self.modules[module].attributes.insert(name.to_owned(), value);
+                    self.modules[module]
+                        .attributes
+                        .insert(name.to_owned(), value);
                 }
                 self.all(src, args, around);
             }
@@ -1017,7 +1080,15 @@ impl<'a> Reader<'a> {
     }
 
     /// The declaration of a type or callback, or a spec.
-    fn typed(&mut self, src: Src, node: Node, first: Node, how: &str, module: usize, around: Around) {
+    fn typed(
+        &mut self,
+        src: Src,
+        node: Node,
+        first: Node,
+        how: &str,
+        module: usize,
+        around: Around,
+    ) {
         if around.quoted {
             return self.types(src, first, around, &mut Vec::new());
         }
@@ -1028,7 +1099,9 @@ impl<'a> Reader<'a> {
             guard = operand(whole, "right");
             whole = operand(whole, "left").unwrap_or(whole);
             for pair in guard.into_iter().flat_map(children) {
-                names.extend(operand(pair, "key").map(|k| src.of(k).trim_end().trim_end_matches(':')));
+                names.extend(
+                    operand(pair, "key").map(|k| src.of(k).trim_end().trim_end_matches(':')),
+                );
             }
         }
         let (head, body) = if operator(whole) == "::" {
@@ -1045,7 +1118,8 @@ impl<'a> Reader<'a> {
         let mut inner = around;
         if how == "spec" {
             inner.owner = Owner::Spec(self.specs.len());
-            self.specs.push((around.module, name.to_owned(), params.len()));
+            self.specs
+                .push((around.module, name.to_owned(), params.len()));
         } else if !name.is_empty() {
             let callback = how.ends_with("callback");
             let what = if callback { "callback" } else { "type" };
@@ -1102,13 +1176,18 @@ impl<'a> Reader<'a> {
         match node.kind() {
             "identifier" => own(self, src.of(node), 0, src.at(node)),
             "call" | "dot" => {
-                let target = if node.kind() == "dot" { Some(node) } else { operand(node, "target") };
+                let target = if node.kind() == "dot" {
+                    Some(node)
+                } else {
+                    operand(node, "target")
+                };
                 let Some(target) = target else { return };
                 let args = arguments(node);
                 if target.kind() == "identifier" {
                     own(self, src.of(target), args.len(), src.at(target));
                 } else if target.kind() == "dot" {
-                    let module = operand(target, "left").and_then(|l| self.module_of(src, l, around));
+                    let module =
+                        operand(target, "left").and_then(|l| self.module_of(src, l, around));
                     let name = operand(target, "right");
                     if let (Some(module), Some(name)) = (module, name) {
                         if name.kind() == "alias" {
@@ -1273,11 +1352,18 @@ impl<'a> Reader<'a> {
     fn facts(&self) -> Value {
         let modules = self.modules.iter().map(|m| {
             let behaviours = m.behaviours.iter().map(|b| json!([b.name, b.raw]));
-            json!([m.full, m.node, m.structure, m.env, behaviours.collect::<Vec<_>>()])
+            json!([
+                m.full,
+                m.node,
+                m.structure,
+                m.env,
+                behaviours.collect::<Vec<_>>()
+            ])
         });
-        let functions = self.functions.iter().map(|f| {
-            json!([f.module, f.name, f.least, f.most, f.node, f.what, f.private])
-        });
+        let functions = self
+            .functions
+            .iter()
+            .map(|f| json!([f.module, f.name, f.least, f.most, f.node, f.what, f.private]));
         let quotes = self.quotes.iter().map(|(m, f, entry)| json!([m, f, entry]));
         json!({
             "modules": modules.collect::<Vec<_>>(), "functions": functions.collect::<Vec<_>>(),
@@ -1308,7 +1394,10 @@ pub fn extract(path: &str, source: &str, root: Node, hints: bool) -> Result<Valu
     let mut reader = Reader {
         path,
         source,
-        lines: [0].into_iter().chain(breaks.map(|(at, _)| at + 1)).collect(),
+        lines: [0]
+            .into_iter()
+            .chain(breaks.map(|(at, _)| at + 1))
+            .collect(),
         now,
         nodes: vec![file],
         edges: Vec::new(),
@@ -1326,7 +1415,10 @@ pub fn extract(path: &str, source: &str, root: Node, hints: bool) -> Result<Valu
         implements: None,
         describe: String::new(),
     };
-    let src = Src { text: source, base: 0 };
+    let src = Src {
+        text: source,
+        base: 0,
+    };
     let around = Around {
         owner: Owner::Node(0),
         module: None,

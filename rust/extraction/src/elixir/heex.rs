@@ -44,7 +44,11 @@ pub fn read(text: &str, braces: bool) -> (String, Vec<Component<'_>>) {
         .map(|b| if *b == b'\n' { b'\n' } else { b' ' })
         .collect();
     let mut found = Vec::new();
-    let find = |from: usize, what: &str| text.get(from..).and_then(|t| t.find(what)).map(|n| from + n);
+    let find = |from: usize, what: &str| {
+        text.get(from..)
+            .and_then(|t| t.find(what))
+            .map(|n| from + n)
+    };
     let mut at = 0;
     while at < bytes.len() {
         let rest = &bytes[at..];
@@ -66,7 +70,11 @@ pub fn read(text: &str, braces: bool) -> (String, Vec<Component<'_>>) {
         } else if rest.starts_with(b"<!--") {
             at = find(at, "-->").map_or(bytes.len(), |end| end + 3);
         } else if braces && (rest.starts_with(b"<script") || rest.starts_with(b"<style")) {
-            let close = if rest[2] == b'c' { "</script" } else { "</style" };
+            let close = if rest[2] == b'c' {
+                "</script"
+            } else {
+                "</style"
+            };
             at = find(at, close).map_or(bytes.len(), |end| end + close.len());
         } else if braces && rest[0] == b'{' {
             let Some(end) = brace(bytes, at + 1) else {
@@ -75,7 +83,10 @@ pub fn read(text: &str, braces: bool) -> (String, Vec<Component<'_>>) {
             code[at..end].copy_from_slice(&bytes[at..end]);
             code[at] = b'(';
             code[end] = b')';
-            if let Some(next) = code.get_mut(end + 1).filter(|_| !b"{<".contains(&bytes[end + 1])) {
+            if let Some(next) = code
+                .get_mut(end + 1)
+                .filter(|_| !b"{<".contains(&bytes[end + 1]))
+            {
                 if *next == b' ' && bytes[end + 1].is_ascii() {
                     *next = b';';
                 }
@@ -86,7 +97,8 @@ pub fn read(text: &str, braces: bool) -> (String, Vec<Component<'_>>) {
             let len = rest[1..].iter().take_while(|c| word(c)).count();
             let tag = &text[at + 1..at + 1 + len];
             if let Some((module, name)) = tag.rsplit_once('.') {
-                let known = module.is_empty() || module.starts_with(|c: char| c.is_ascii_uppercase());
+                let known =
+                    module.is_empty() || module.starts_with(|c: char| c.is_ascii_uppercase());
                 if known && !name.is_empty() {
                     found.push(Component {
                         module: Some(module).filter(|m| !m.is_empty()),
@@ -110,7 +122,8 @@ mod tests {
 
     #[test]
     fn code_keeps_its_place() {
-        let text = "<.link to={~p\"/é\"}>é {f(\"}\")}</.link>\n<%= if a do %><Core.icon /><% end %>";
+        let text =
+            "<.link to={~p\"/é\"}>é {f(\"}\")}</.link>\n<%= if a do %><Core.icon /><% end %>";
         let (code, found) = read(text, true);
         assert_eq!(code.len(), text.len());
         assert_eq!(code.find("f(\"}\")"), text.find("f(\"}\")"));

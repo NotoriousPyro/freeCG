@@ -1,0 +1,122 @@
+{
+ "note": "Commands and rule: README.md, section Elixir. The held-out projects show their first result, and nothing was changed after it. Neither SpannerCG 0.1.19 nor CodeGraph 1.6.7 indexes .ex or .exs files.",
+ "judge": "elixir:1.20 (1.20.5) sha256:236299437b11381a951b01fb245507e3cd183e387b06096184aef3ded823b854",
+ "projects": {
+  "plug": {
+   "revision": "41d2f0f",
+   "role": "tuned",
+   "files": 75,
+   "uses": 16327,
+   "kinds": {
+    "type": 983,
+    "call": 3778
+   },
+   "links_judged": 4761,
+   "links_found": 4700,
+   "correct": 99.5,
+   "found": 98.72,
+   "confirmed": 4784,
+   "wrong": 24,
+   "unjudged": 95,
+   "missed_no_node": 0
+  },
+  "livebook": {
+   "revision": "551d97d",
+   "role": "tuned",
+   "files": 427,
+   "uses": 64749,
+   "kinds": {
+    "call": 12864,
+    "type": 2812
+   },
+   "links_judged": 15676,
+   "links_found": 15655,
+   "correct": 100.0,
+   "found": 99.87,
+   "confirmed": 15942,
+   "wrong": 0,
+   "unjudged": 1911,
+   "missed_no_node": 0
+  },
+  "ecto": {
+   "revision": "da0ad4b",
+   "role": "held out",
+   "files": 109,
+   "uses": 47612,
+   "kinds": {
+    "type": 5408,
+    "call": 8932
+   },
+   "links_judged": 14340,
+   "links_found": 13881,
+   "correct": 99.92,
+   "found": 96.8,
+   "confirmed": 13943,
+   "wrong": 11,
+   "unjudged": 3262,
+   "missed_no_node": 0
+  },
+  "credo": {
+   "revision": "e08ab67",
+   "role": "held out",
+   "files": 459,
+   "uses": 35160,
+   "kinds": {
+    "type": 1613,
+    "call": 7883
+   },
+   "links_judged": 9496,
+   "links_found": 9094,
+   "correct": 100.0,
+   "found": 95.77,
+   "confirmed": 9411,
+   "wrong": 0,
+   "unjudged": 859,
+   "missed_no_node": 0
+  },
+  "hexpm": {
+   "revision": "288b29d",
+   "role": "held out",
+   "files": 874,
+   "uses": 173236,
+   "kinds": {
+    "call": 28337,
+    "type": 8170
+   },
+   "links_judged": 36507,
+   "links_found": 36485,
+   "correct": 99.97,
+   "found": 99.94,
+   "confirmed": 37563,
+   "wrong": 13,
+   "unjudged": 1547,
+   "missed_no_node": 0
+  }
+ },
+ "totals": {
+  "tuned": {
+   "confirmed": 20726,
+   "wrong": 24,
+   "links": 20437,
+   "links_found": 20355,
+   "correct": 99.88,
+   "found": 99.6
+  },
+  "held out": {
+   "confirmed": 60917,
+   "wrong": 24,
+   "links": 60343,
+   "links_found": 59460,
+   "correct": 99.96,
+   "found": 98.54
+  },
+  "all": {
+   "confirmed": 81643,
+   "wrong": 48,
+   "links": 80780,
+   "links_found": 79815,
+   "correct": 99.94,
+   "found": 98.81
+  }
+ }
+}

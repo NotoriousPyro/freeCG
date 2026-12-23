@@ -455,6 +455,16 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 - The fixture links `config.services.agent.enable` to the nested declaration. Two files declare `ports`, so the ambiguous write stays unlinked. The incremental TypeScript index loses the enable link after edit and rollback. The test checks the exact missing edge.
 - A signature clipped inside a surrogate pair at 100 UTF-16 units can differ from JavaScript. Rust substitutes U+FFFD. The fixture does not cover extreme nesting or all module systems.
 
+### Elixir
+
+- v59 adds `.ex` and `.exs`, read with the [grammar of the Elixir team](vendor/elixir/README.md). The reference has no Elixir, so the compiler is the judge. See the [accuracy](../../baseline/accuracy/README.md#elixir).
+- **Declarations.** Modules, protocols and `defimpl`, structs, functions, macros, guards and `defdelegate`, callbacks, types, module attributes and ExUnit tests. All clauses of a function are one symbol, and `f/1` and `f/2` are two. With default arguments one symbol has several arities. `schema` of Ecto counts as a struct.
+- **[Names](src/resolve/elixir/mod.rs)** are looked up by arity. A pipe adds an argument, a `do` block too. `alias` and `import` hold until their block ends. A name without a module is a function of the module around it, or of an import.
+- **`use`** links to the module. The imports, aliases and behaviours that its `__using__` quotes are followed. So are `use Web, :html`, `unquote(helpers())` and the `using` of ExUnit.
+- **Links.** Calls, captures, struct literals, types in specs, `@behaviour`, and from a function with `@impl` to the callback. A call of a protocol leads to the function of the protocol, not to an implementation. If a module does not write the function that is called, as with `Repo.get`, the link leads to the module.
+- Code in `~H` templates is read, with components such as `<.button>`. Files with `.heex` and `.eex` are not indexed.
+- **Left out:** `apply` and `module.f()` with a variable, functions that a macro or a loop makes, calls without a module inside of `quote`, routes of Phoenix, and names that two declarations fit, such as a function in both branches of an `if`. Module attributes have no links.
+
 ### Lean
 
 - v54 adds Lean 4. The reference has no Lean, so there is nothing to compare the graph with but the compiler. See the [accuracy](../../baseline/accuracy/README.md#lean).

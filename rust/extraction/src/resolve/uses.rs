@@ -171,7 +171,9 @@ pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen<'_>, out: &mut V
         Some("implements") if elixir => "implements",
         Some("calls") if called || lean && matches!(kind, "field" | "enum_member") => "calls",
         Some("calls") if kind == "property" && hit.node["language"] == "objc" => "calls",
-        Some("calls" | "instantiates") if !lean && !sql && !elixir && matches!(kind, "class" | "struct") => {
+        Some("calls" | "instantiates")
+            if !lean && !sql && !elixir && matches!(kind, "class" | "struct") =>
+        {
             "instantiates"
         }
         Some("decorates") if is_type => "decorates",

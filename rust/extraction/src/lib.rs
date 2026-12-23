@@ -168,8 +168,8 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
         {
             return Err("defer: unsupported Pascal extension".into())
         }
-        "terraform" | "nix" | "solidity" | "erlang" | "elixir" | "pascal" | "vbnet" | "objc" | "arkts"
-        | "cfquery" => {
+        "terraform" | "nix" | "solidity" | "erlang" | "elixir" | "pascal" | "vbnet" | "objc"
+        | "arkts" | "cfquery" => {
             let prepared;
             let content = if language == "vbnet" {
                 prepared = vbnet::with_final_newline(content);
