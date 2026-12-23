@@ -147,6 +147,25 @@ impl SqliteReader {
         }
     }
 
+    /// As `all_edges`, for the edges from the nodes of a range of rowids, so that
+    /// `scan` can read them in parts. `None` if the parts would miss an edge.
+    pub fn edges_from(&self) -> Result<Option<&'static str>> {
+        if !matches!(self.layout, Layout::Compact) {
+            return Ok(None);
+        }
+        let inside: bool = self.query(|db| {
+            let sql = "SELECT coalesce((SELECT min(source) FROM links),0)>=0
+                AND coalesce((SELECT max(source) FROM links),0)
+                    <=coalesce((SELECT max(rowid) FROM nodes),0)";
+            db.query_row(sql, [], |r| r.get(0))
+        })?;
+        Ok(inside.then_some(
+            "SELECT l.source,l.target,k.kind,l.line,l.col,k.metadata,k.provenance
+            FROM links l CROSS JOIN labels k ON k.number=l.label
+            WHERE l.source BETWEEN ? AND ?",
+        ))
+    }
+
     /// Read compiler evidence from the same pinned transaction as normal queries.
     /// An edited endpoint invalidates its caller's compiler partition.
     pub fn compiler_partition(
