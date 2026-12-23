@@ -160,10 +160,11 @@ impl Extractor {
     ) -> Result<Value, String> {
         let native = || {
             if matches!(language, "c" | "cpp") {
-                let source = crate::resolve::prepare_ccpp(language, source);
+                let raw = source;
+                let source = crate::resolve::prepare_ccpp(language, raw);
                 let mut result = crate::extract_native(path, language, &source, hints)?;
                 if hints {
-                    crate::resolve::annotate_ccpp(&mut result, &source, language);
+                    crate::resolve::annotate_ccpp(&mut result, &source, raw, language);
                     // A header that the language detection takes for C.
                     if source.contains("@interface") {
                         let source = crate::resolve::prepare_objc(&source);

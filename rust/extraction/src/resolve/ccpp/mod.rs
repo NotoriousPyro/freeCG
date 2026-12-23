@@ -20,6 +20,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+mod branches;
 mod facts;
 mod known;
 mod prepare;
@@ -27,7 +28,7 @@ mod prepare;
 mod tests;
 pub(super) mod tokens;
 pub(crate) use facts::annotate;
-pub(crate) use prepare::prepare;
+pub(crate) use prepare::{later_cpp, prepare};
 
 /// Limits aliases and base classes.
 const MAX_DEPTH: usize = 16;
@@ -94,6 +95,19 @@ struct File<'a> {
 
 type Reach = Rc<HashSet<usize>>;
 
+/// Functions that an operator can mean.
+struct Operands {
+    /// Whether the left side is constant.
+    fixed: Option<bool>,
+    class: Option<Id>,
+    /// All members of the class, and its arguments.
+    own: Vec<Id>,
+    args: Vec<Ty>,
+    /// Those that can take the values.
+    inside: Vec<Id>,
+    outside: Vec<Id>,
+}
+
 pub(super) struct Index<'a> {
     files: Vec<File<'a>>,
     paths: HashMap<&'a str, usize>,
@@ -106,6 +120,8 @@ pub(super) struct Index<'a> {
     /// Functions defined with a qualified name, by last name.
     outside: HashMap<&'a str, Vec<Id>>,
     macros: HashMap<&'a str, Vec<(usize, Option<&'a str>)>>,
+    /// Macros that open namespaces.
+    openers: HashMap<&'a str, Vec<(usize, &'a str)>>,
     /// Every declared name.
     declared: HashSet<&'a str>,
     reaches: RefCell<HashMap<usize, Reach>>,
@@ -170,6 +186,7 @@ impl<'a> Index<'a> {
             inner: HashMap::new(),
             outside: HashMap::new(),
             macros: HashMap::new(),
+            openers: HashMap::new(),
             declared: HashSet::new(),
             reaches: RefCell::default(),
             contexts: RefCell::default(),
@@ -204,6 +221,20 @@ impl<'a> Index<'a> {
             });
         }
         index.link(files);
+        for file in 0..index.files.len() {
+            let facts = index.files[file].facts;
+            for entry in rows(&facts["macros"]) {
+                index
+                    .macros
+                    .entry(text(&entry[0]))
+                    .or_default()
+                    .push((file, entry[1].as_str()));
+            }
+            for entry in rows(&facts["openers"]) {
+                let list = index.openers.entry(text(&entry[0])).or_default();
+                list.push((file, text(&entry[1])));
+            }
+        }
         for file in 0..index.files.len() {
             index.enter(file);
         }
@@ -335,6 +366,15 @@ impl<'a> Index<'a> {
             spaces.push(match text(&scope["k"]) {
                 "file" => outer,
                 "ns" => outer.map(|(space, hidden)| {
+                    if let Some(by) = scope["by"].as_str() {
+                        let path = self.opened(file, by);
+                        // The library also declares what a project adds to `std`.
+                        let path = path.filter(|path| !path.is_empty() && path != "std");
+                        return match path {
+                            Some(path) => (within(&space, &path), hidden),
+                            None => (space, hidden),
+                        };
+                    }
                     let name = text(&scope["n"]);
                     if name.is_empty() || scope["inline"] == true {
                         (space, hidden || name.is_empty())
@@ -367,13 +407,30 @@ impl<'a> Index<'a> {
                 names.entry(name).or_default().push((file, row));
             }
         }
-        for entry in rows(&facts["macros"]) {
-            self.macros
-                .entry(text(&entry[0]))
-                .or_default()
-                .push((file, entry[1].as_str()));
-        }
         self.files[file].spaces = spaces;
+    }
+
+    /// Path of the namespace that a macro opens in a file.
+    fn opened(&self, from: usize, name: &str) -> Option<String> {
+        let reach = self.reach(from);
+        let path = unique(
+            self.openers
+                .get(name)?
+                .iter()
+                .filter(|(file, _)| reach.contains(file))
+                .map(|&(_, path)| path)
+                .collect::<HashSet<_>>()
+                .into_iter(),
+        )?;
+        let parts = path.split("::").map(|part| {
+            let renames = self.macros.get(part).into_iter().flatten();
+            let renames = renames.filter(|(file, _)| reach.contains(file));
+            match renames.map(|&(_, to)| to).collect::<HashSet<_>>() {
+                all if all.is_empty() => Some(part),
+                all => unique(all.into_iter()).flatten(),
+            }
+        });
+        Some(parts.collect::<Option<Vec<_>>>()?.join("::"))
     }
 
     fn def(&self, (file, row): Id) -> &'a Value {
@@ -747,10 +804,27 @@ impl<'a> Index<'a> {
             Res::Class(class) => self.in_class(class, &[], name, want, 0),
             Res::Alias(list) => match self.aliased(&list) {
                 Ty::Class(class, args) => self.in_class(class, &args, name, want, 0),
+                Ty::Enum(id) => self.enumerator(id, name),
                 _ => None,
             },
+            Res::Enum(id) if want == Want::Value => self.enumerator(id, name),
             _ => None,
         }
+    }
+
+    /// `Color::Red`. The names of an enum are entered in the scope around it.
+    fn enumerator(&self, id: Id, name: &str) -> Option<Res> {
+        let scope = number(&self.def(id)["s"]);
+        let list = match &self.files[id.0].spaces[scope] {
+            Some((space, _)) => self.global.get(&within(space, name)),
+            None => self.inner.get(&(id.0, scope))?.get(name),
+        };
+        let own = |&&item: &&Id| {
+            let def = self.def(item);
+            def["k"] == "item" && self.ty((item.0, number(&def["t"]))) == Ty::Enum(id)
+        };
+        let item = *list?.iter().find(own)?;
+        Some(Res::Values(vec![item], vec![], None))
     }
 
     /// A member of a class or of its bases.
@@ -990,23 +1064,29 @@ impl<'a> Index<'a> {
             },
             "u" => match bare(at(1)) {
                 Ty::Prim(own) => Ty::Prim(known::arithmetic(&own, "int").into()),
+                Ty::Class(..) => {
+                    let name = format!("operator{}", text(&entry[2]));
+                    let scope = (file, number(&entry[3]));
+                    self.applied(scope, &name, &[(file, number(&entry[1]))])?
+                }
                 _ => return None,
             },
             "b" => {
                 let (left, right) = (at(2), at(3));
+                let operator = text(&entry[1]);
                 match (bare(left.clone()), bare(right.clone())) {
                     (ty @ Ty::Ptr(_), other) if !matches!(other, Ty::Ptr(_)) => ty,
                     (Ty::Prim(a), Ty::Prim(b)) => Ty::Prim(known::arithmetic(&a, &b).into()),
                     (Ty::Ext(name, args), _) if known::string(&name) => Ty::Ext(name, args),
-                    (Ty::Class(..), _) | (_, Ty::Class(..)) => {
-                        let name = format!("operator{}", text(&entry[1]));
-                        if let Some(ty) = self.operator(&left, &name) {
-                            return Some(ty);
-                        }
-                        let values = [left, right];
-                        let ids = self.free(file, "", &name, &values);
-                        let (id, _) = self.choose(&ids, &[], Some(&values), None, &[])?;
-                        self.returned(id, &[], &values)?
+                    (Ty::Ext(name, args), _)
+                        if known::stream(&name) && matches!(operator, "<<" | ">>") =>
+                    {
+                        Ty::Ext(name, args)
+                    }
+                    (Ty::Class(..) | Ty::Enum(_), _) | (_, Ty::Class(..) | Ty::Enum(_)) => {
+                        let name = format!("operator{operator}");
+                        let at = [2, 3].map(|n| (file, number(&entry[n])));
+                        self.applied((file, number(&entry[4])), &name, &at)?
                     }
                     _ => return None,
                 }
@@ -1178,7 +1258,7 @@ impl<'a> Index<'a> {
             return None;
         };
         let fixed = matches!(object, Ty::Const(_));
-        let (id, _) = self.choose(&ids, &args, Some(&values), Some(fixed), &at)?;
+        let (id, _) = self.choose(&ids, &args, Some(&values), Some(fixed), &at, 0)?;
         self.returned(id, &args, &values)
     }
 
@@ -1201,9 +1281,16 @@ impl<'a> Index<'a> {
         found
     }
 
-    /// Whether some overload can take the values.
-    fn viable(&self, ids: &[Id], args: &[Ty], values: &[Ty], fixed: Option<bool>) -> bool {
-        ids.iter().any(|&id| {
+    /// The overloads that can take the values. `given` counts explicit template arguments.
+    fn viable(
+        &self,
+        ids: &[Id],
+        args: &[Ty],
+        values: &[Ty],
+        fixed: Option<bool>,
+        given: usize,
+    ) -> Vec<Id> {
+        let fits = |&id: &Id| {
             let def = self.def(id);
             let most = def["a"][1].as_u64().map_or(usize::MAX, |n| n as usize);
             let fits = |(n, value): (usize, &Ty)| {
@@ -1211,35 +1298,68 @@ impl<'a> Index<'a> {
             };
             number(&def["a"][0]) <= values.len()
                 && values.len() <= most
+                && self.templated(id, given)
                 && (fixed != Some(true) || def["c"] == true)
                 && values.iter().enumerate().all(fits)
-        })
+        };
+        ids.iter().copied().filter(fits).collect()
     }
 
-    /// The function that an operator of a class or enum calls. The first element is None
-    /// if it is an implicit assignment, and the second one the class of the left side.
-    fn operated(&self, file: usize, entry: &Value) -> Option<(Option<Id>, Option<Id>)> {
-        let mut scope = number(&entry[1]);
-        let name = text(&entry[2]);
-        let at: Vec<Id> = std::iter::once(&entry[3])
-            .chain(rows(&entry[4]))
-            .map(|r| (file, number(r)))
-            .collect();
-        let values: Vec<_> = at.iter().map(|&id| self.ty(id)).collect();
-        let left = bare(values[0].clone());
-        if left == Ty::Unknown
-            || !values
+    /// Whether a function can have that many explicit template arguments.
+    fn templated(&self, id: Id, given: usize) -> bool {
+        match self.def(id)["g"].as_u64() {
+            Some(needed) => needed as usize <= given,
+            None => given == 0,
+        }
+    }
+
+    /// Result of a call whose overload is not clear, if it is the same for all.
+    fn agreed(&self, ids: &[Id], args: &[Ty], values: &[Ty], explicit: &[Ty]) -> Option<Ty> {
+        let ty = self.explicit(*ids.first()?, args, values, explicit)?;
+        (ty != Ty::Unknown
+            && ids[1..]
                 .iter()
-                .any(|v| matches!(bare(v.clone()), Ty::Class(..) | Ty::Enum(_)))
-        {
+                .all(|&id| self.explicit(id, args, values, explicit).as_ref() == Some(&ty)))
+        .then_some(ty)
+    }
+
+    /// Type of an operator between values of classes and enums.
+    fn applied(&self, scope: Id, name: &str, at: &[Id]) -> Option<Ty> {
+        let values: Vec<_> = at.iter().map(|&id| self.ty(id)).collect();
+        let found = self.operands(scope, name, &values)?;
+        match self.picked(&found, &values, at) {
+            Some((first, _, true)) => self.returned(first, &found.args, &values[1..]),
+            Some((first, _, false)) => self.returned(first, &[], &values),
+            None if found.outside.is_empty() => {
+                self.agreed(&found.inside, &found.args, &values[1..], &[])
+            }
+            None if found.inside.is_empty() => self.agreed(&found.outside, &[], &values, &[]),
+            None => {
+                let ty = self.agreed(&found.inside, &found.args, &values[1..], &[])?;
+                (self.agreed(&found.outside, &[], &values, &[]).as_ref() == Some(&ty)).then_some(ty)
+            }
+        }
+    }
+
+    /// The functions that an operator can mean.
+    fn operands(&self, (file, mut scope): Id, name: &str, values: &[Ty]) -> Option<Operands> {
+        let left = bare(values.first()?.clone());
+        let kinds = |test: fn(&Ty) -> bool| values.iter().any(|v| test(&bare(v.clone())));
+        let classes = kinds(|ty| matches!(ty, Ty::Class(..)));
+        if left == Ty::Unknown || !classes && !kinds(|ty| matches!(ty, Ty::Enum(_))) {
             return None;
         }
-        let fixed = Some(matches!(values[0], Ty::Const(_)));
-        let mut members = (Vec::new(), Vec::new());
-        let mut class = None;
+        let mut found = Operands {
+            fixed: Some(matches!(values[0], Ty::Const(_))),
+            class: None,
+            own: Vec::new(),
+            args: Vec::new(),
+            inside: Vec::new(),
+            outside: Vec::new(),
+        };
         if let Ty::Class(id, args) = &left {
-            class = Some(*id);
-            let found = if name == "operator=" {
+            found.class = Some(*id);
+            let members = if name == "operator=" {
                 // A derived class hides the ones of its bases.
                 let own = (id.0, number(&self.def(*id)["o"]));
                 let list = self.inner.get(&own).and_then(|names| names.get(name));
@@ -1250,24 +1370,11 @@ impl<'a> Index<'a> {
                     _ => None,
                 }
             };
-            members = found.unwrap_or_default();
+            (found.own, found.args) = members.unwrap_or_default();
+            found.inside = self.viable(&found.own, &found.args, &values[1..], found.fixed, 0);
         }
-        let inside = self.viable(&members.0, &members.1, &values[1..], fixed);
-        if matches!(
-            name,
-            "operator=" | "operator[]" | "operator()" | "operator->"
-        ) {
-            let same = name == "operator="
-                && matches!(bare(values[1].clone()), Ty::Class(id, _) if Some(id) == class);
-            // The implicit one takes the class itself.
-            let copies = |&id: &Id| matches!(bare(self.parameter(id, 0, &[])), Ty::Class(id, _) if Some(id) == class);
-            if same && !members.0.iter().any(copies) {
-                return Some((None, class));
-            }
-            let (ids, args) = &members;
-            let own =
-                inside.then(|| self.choose(ids, args, Some(&values[1..]), fixed, &at[1..]))??;
-            return Some((Some(own.1?), class));
+        if member_only(name) {
+            return Some(found);
         }
         let space = loop {
             match &self.files[file].spaces[scope] {
@@ -1275,36 +1382,95 @@ impl<'a> Index<'a> {
                 None => scope = number(&self.scope((file, scope))["p"]),
             }
         };
-        let ids = self.free(file, space, name, &values);
-        let outside = self.viable(&ids, &[], &values, None);
-        let id = match (inside, outside) {
-            (true, false) => {
-                let (ids, args) = &members;
-                self.choose(ids, args, Some(&values[1..]), fixed, &at[1..])?
-                    .1?
-            }
-            (false, true) => {
-                let (first, id) = self.choose(&ids, &[], Some(&values), None, &at)?;
-                // A library type can have its own operator for a value of unknown type.
-                let known = |n: usize| {
-                    matches!(
-                        self.cost(&values[n], &self.parameter(first, n, &[])),
-                        Fit::Cost(_)
-                    )
-                };
-                // The built-in unary operator of an enum is better than a conversion.
-                let own = |n: usize| match values.len() {
-                    1 => bare(self.parameter(first, 0, &[])) == left,
-                    _ => known(n),
-                };
-                if !known(0) || class.is_none() && !own(1) {
-                    return None;
-                }
-                id?
-            }
-            _ => return None,
+        let ids = self.free(file, space, name, values);
+        found.outside = self.viable(&ids, &[], values, None, 0);
+        if !classes {
+            // The built-in operator is better than one that needs a conversion.
+            found.outside.retain(|&id| {
+                values.iter().enumerate().any(|(n, value)| {
+                    let own = bare(self.parameter(id, n, &[]));
+                    let value = bare(value.clone());
+                    matches!(value, Ty::Enum(_)) && (own == value || matches!(own, Ty::Param(..)))
+                })
+            });
+        }
+        Some(found)
+    }
+
+    /// The function that an operator selects, its definition, and whether it is a member.
+    fn picked(&self, found: &Operands, values: &[Ty], at: &[Id]) -> Option<(Id, Option<Id>, bool)> {
+        let member = || {
+            self.choose(
+                &found.inside,
+                &found.args,
+                Some(&values[1..]),
+                found.fixed,
+                &at[1..],
+                0,
+            )
+            .map(|(first, id)| (first, id, true))
         };
-        Some((Some(id), class))
+        let free = || {
+            let (first, id) = self.choose(&found.outside, &[], Some(values), None, at, 0)?;
+            // A library type can have its own operator for a value of unknown type.
+            let known = |n: usize| {
+                let own = self.parameter(first, n, &[]);
+                matches!(self.cost(&values[n], &own), Fit::Cost(_))
+            };
+            (known(0) && (found.class.is_some() || values.len() < 2 || known(1)))
+                .then_some((first, id, false))
+        };
+        match (found.inside.is_empty(), found.outside.is_empty()) {
+            (false, true) => member(),
+            (true, false) => free(),
+            (false, false) => {
+                // The better one for the right side, as the left one fits a member exactly.
+                let (inner, outer) = (member()?, free()?);
+                let cost = |own: Ty| match self.cost(values.get(1)?, &own) {
+                    Fit::Cost(cost) => Some(cost),
+                    _ => None,
+                };
+                let inside = cost(self.parameter(inner.0, 0, &found.args))?;
+                let outside = cost(self.parameter(outer.0, 1, &[]))?;
+                let template = |id: Id| self.def(id)["g"].is_u64();
+                let left = match self.cost(&values[0], &self.parameter(outer.0, 0, &[])) {
+                    Fit::Cost(cost) => cost,
+                    _ => return None,
+                };
+                match (inside.cmp(&outside), template(inner.0), template(outer.0)) {
+                    (std::cmp::Ordering::Less, ..) => Some(inner),
+                    (std::cmp::Ordering::Greater, ..) if left == 0 => Some(outer),
+                    (std::cmp::Ordering::Equal, ..) if left > 0 => Some(inner),
+                    (std::cmp::Ordering::Equal, false, true) => Some(inner),
+                    (std::cmp::Ordering::Equal, true, false) => Some(outer),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// The function that an operator of a class or enum calls. The first element is None
+    /// if it is an implicit assignment, and the second one the class of the left side.
+    fn operated(&self, file: usize, entry: &Value) -> Option<(Option<Id>, Option<Id>)> {
+        let name = text(&entry[2]);
+        let at: Vec<Id> = std::iter::once(&entry[3])
+            .chain(rows(&entry[4]))
+            .map(|r| (file, number(r)))
+            .collect();
+        let values: Vec<_> = at.iter().map(|&id| self.ty(id)).collect();
+        let found = self.operands((file, number(&entry[1])), name, &values)?;
+        if name == "operator=" && found.class.is_some() {
+            let class = found.class;
+            let own = |ty: Ty| matches!(bare(ty), Ty::Class(id, _) if Some(id) == class);
+            // The implicit one takes the class itself.
+            let copies = |&id: &Id| own(self.parameter(id, 0, &[]));
+            if own(values.get(1)?.clone()) && !found.own.iter().any(copies) {
+                return Some((None, class));
+            }
+        }
+        let id = self.picked(&found, &values, &at)?.1?;
+        Some((Some(id), found.class))
     }
 
     fn returned(&self, id: Id, args: &[Ty], values: &[Ty]) -> Option<Ty> {
@@ -1398,9 +1564,14 @@ impl<'a> Index<'a> {
                         if let Some(Ty::Fn(ty)) = self.value_type(&ids, &args) {
                             return Some(*ty);
                         }
-                        let (chosen, _) =
-                            self.choose(&ids, &args, Some(&values), self.fixed(scope), &at)?;
-                        self.explicit(chosen, &args, &values, &explicit)
+                        let (fixed, given) = (self.fixed(scope), explicit.len());
+                        match self.choose(&ids, &args, Some(&values), fixed, &at, given) {
+                            Some((chosen, _)) => self.explicit(chosen, &args, &values, &explicit),
+                            None => {
+                                let all = self.viable(&ids, &args, &values, None, given);
+                                self.agreed(&all, &args, &values, &explicit)
+                            }
+                        }
                     }
                     Some(Res::Class(class)) => Some(Ty::Class(class, explicit)),
                     Some(Res::Alias(list)) => Some(self.aliased(&list)),
@@ -1423,9 +1594,16 @@ impl<'a> Index<'a> {
                                 if let Some(Ty::Fn(ty)) = self.value_type(&ids, &args) {
                                     return Some(*ty);
                                 }
-                                let (chosen, _) =
-                                    self.choose(&ids, &args, Some(&values), Some(fixed), &at)?;
-                                self.explicit(chosen, &args, &values, &explicit)
+                                let (fixed, given) = (Some(fixed), explicit.len());
+                                match self.choose(&ids, &args, Some(&values), fixed, &at, given) {
+                                    Some((chosen, _)) => {
+                                        self.explicit(chosen, &args, &values, &explicit)
+                                    }
+                                    None => {
+                                        let all = self.viable(&ids, &args, &values, fixed, given);
+                                        self.agreed(&all, &args, &values, &explicit)
+                                    }
+                                }
                             }
                             _ => None,
                         }
@@ -1545,6 +1723,7 @@ impl<'a> Index<'a> {
         values: Option<&[Ty]>,
         fixed: Option<bool>,
         at: &[Id],
+        given: usize,
     ) -> Option<(Id, Option<Id>)> {
         let first = self.def(*ids.first()?);
         // C has no overloads.
@@ -1566,7 +1745,10 @@ impl<'a> Index<'a> {
                 continue;
             };
             let most = def["a"][1].as_u64().map_or(usize::MAX, |n| n as usize);
-            if values.len() < number(&def["a"][0]) || values.len() > most {
+            if values.len() < number(&def["a"][0])
+                || values.len() > most
+                || !self.templated(id, given)
+            {
                 continue;
             }
             if single {
@@ -1765,7 +1947,11 @@ impl<'a> Index<'a> {
                 _ => None,
             },
             Res::Values(ids, args, _) => {
-                Some(self.choose(&ids, &args, Some(&values), fixed, &[])?.0)
+                let given = rows(&callee[if callee[0] == "M" { 4 } else { 3 }]).count();
+                Some(
+                    self.choose(&ids, &args, Some(&values), fixed, &[], given)?
+                        .0,
+                )
             }
             _ => None,
         }
@@ -1841,6 +2027,35 @@ impl<'a> Index<'a> {
                     5
                 }
             }
+            // A template finds its arguments without any conversion.
+            (Ty::Prim(_) | Ty::Ptr(_) | Ty::Enum(_), Ty::Class(_, list)) if self.deduces(list) => {
+                return Fit::Never
+            }
+            (Ty::Prim(_) | Ty::Ptr(_) | Ty::Enum(_), Ty::Ext(name, list))
+                if known::class(name) && self.deduces(list) =>
+            {
+                return Fit::Never
+            }
+            (Ty::Ext(a, _), Ty::Ext(b, list))
+                if a != b && known::class(a) && known::class(b) && self.deduces(list) =>
+            {
+                return Fit::Never
+            }
+            (Ty::Class(id, _), Ty::Ext(name, list))
+                if known::class(name) && self.def(*id)["b"].is_null() && self.deduces(list) =>
+            {
+                return Fit::Never
+            }
+            (Ty::Ext(a, own), Ty::Ext(b, other)) if a == b && own.len() == other.len() => {
+                let differ = |(a, b): (&Ty, &Ty)| {
+                    let kind = |ty: &Ty| matches!(ty, Ty::Prim(_) | Ty::Class(..) | Ty::Enum(_));
+                    kind(a) && kind(b) && a != b && !self.deduces(std::slice::from_ref(b))
+                };
+                if own.iter().zip(other).any(differ) {
+                    return Fit::Never;
+                }
+                0
+            }
             (_, Ty::Class(class, _)) => return self.converts(&value, *class),
             (Ty::Class(..), _) if self.casts(&value) => return Fit::Open,
             (Ty::Class(..) | Ty::Prim(_) | Ty::Ptr(_) | Ty::Enum(_), Ty::Enum(_))
@@ -1870,6 +2085,18 @@ impl<'a> Index<'a> {
             (Ty::Ptr(_) | Ty::Ext(..), Ty::Ext(name, _)) if known::class(name) => 8,
             // Conversions that an unknown name can define.
             _ => return Fit::Open,
+        })
+    }
+
+    /// Whether types have parameters that the call of a function template gives.
+    fn deduces(&self, types: &[Ty]) -> bool {
+        types.iter().any(|ty| match ty {
+            Ty::Param(scope, _) => self.scope(*scope)["k"] != "class",
+            Ty::Class(_, list) | Ty::Ext(_, list) => self.deduces(list),
+            Ty::Ptr(inner) | Ty::Const(inner) | Ty::Fn(inner) => {
+                self.deduces(std::slice::from_ref(inner))
+            }
+            _ => false,
         })
     }
 
@@ -1977,10 +2204,11 @@ impl<'a> Index<'a> {
         values: Option<&[Ty]>,
         fixed: Option<bool>,
         at: &[Id],
+        given: usize,
     ) -> Option<&'a Value> {
         match res {
             Res::Values(ids, args, _) => {
-                let id = self.choose(&ids, &args, values, fixed, at)?.1?;
+                let id = self.choose(&ids, &args, values, fixed, at, given)?.1?;
                 // A project can bring its own version of a library function.
                 let def = self.def(id);
                 if def["if"] == true && known::libc(text(&def["n"])) {
@@ -2015,7 +2243,7 @@ impl<'a> Index<'a> {
                     Res::Values(ids, ..) if self.def(ids[0])["k"] == "var" => {
                         self.node(unique(ids.into_iter())?)
                     }
-                    other => self.function(other, None, None, &[]),
+                    other => self.function(other, None, None, &[], 0),
                 }
             }
             "K" => {
@@ -2032,7 +2260,8 @@ impl<'a> Index<'a> {
                         let found = self
                             .path(scope, path, Want::Value)
                             .or_else(|| self.associated(file, path, &values))?;
-                        self.function(found, Some(&values), self.fixed(scope), &at)
+                        let given = rows(&callee[3]).count();
+                        self.function(found, Some(&values), self.fixed(scope), &at, given)
                     }
                     "M" => {
                         let object =
@@ -2045,8 +2274,9 @@ impl<'a> Index<'a> {
                         let name = text(&callee[2]);
                         let name = name.rsplit("::").next()?;
                         let found = self.in_class(class, &args, name, Want::Value, 0)?;
+                        let given = rows(&callee[4]).count();
                         matches!(found, Res::Values(..))
-                            .then(|| self.function(found, Some(&values), Some(fixed), &at))?
+                            .then(|| self.function(found, Some(&values), Some(fixed), &at, given))?
                     }
                     _ => None,
                 }
@@ -2129,6 +2359,14 @@ impl<'a> Index<'a> {
             confidence,
         })
     }
+}
+
+/// Operators that only a class can define.
+fn member_only(name: &str) -> bool {
+    matches!(
+        name,
+        "operator=" | "operator[]" | "operator()" | "operator->"
+    )
 }
 
 /// The type without a const at the top.
