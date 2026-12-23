@@ -14,6 +14,7 @@
 use super::{nodes, ranked, unique, Files, Hit, Names};
 use crate::value::Value;
 use cargo::Packages;
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -130,9 +131,14 @@ struct Known {
 /// Impls that have a function of one name, by the type they are for.
 #[derive(Default)]
 struct Impls {
-    own: HashMap<Id, Vec<usize>>,
+    /// The type and the place in the list, in order.
+    own: Vec<([u32; 2], u32)>,
     /// For a parameter, which can be any type.
     general: Vec<usize>,
+}
+
+fn short((file, row): Id) -> [u32; 2] {
+    [file as u32, row as u32]
 }
 
 /// So many impls are looked up by type.
@@ -1238,27 +1244,34 @@ impl<'a> Index<'a> {
                 found = None;
             }
             match (ty, &mut found) {
-                (Ty::Own(id, _), Some(found)) => found.own.entry(*id).or_default().push(at),
+                (Ty::Own(id, _), Some(found)) => found.own.push((short(*id), at as u32)),
                 (Ty::Param(..), Some(found)) => found.general.push(at),
                 _ => {}
             }
         }
-        let found = found.map(Rc::new);
+        let found = found.map(|mut found| {
+            found.own.sort_unstable();
+            found.own.shrink_to_fit();
+            Rc::new(found)
+        });
         self.impls.borrow_mut().insert(name, found.clone());
         found
     }
 
     /// Functions of a name in the impls that can be for a type, in order.
-    fn functions_for(&self, ty: &Ty, name: &str) -> Vec<(Id, Id)> {
+    fn functions_for(&self, ty: &Ty, name: &str) -> Cow<'_, [(Id, Id)]> {
         let all = self.functions.get(name).map_or(&[][..], Vec::as_slice);
         let Ty::Own(id, _) = ty else {
-            return all.to_vec();
+            return all.into();
         };
         let Some(impls) = self.impls(name) else {
-            return all.to_vec();
+            return all.into();
         };
-        let own = impls.own.get(id).into_iter().flatten();
-        let mut found: Vec<_> = own.chain(&impls.general).copied().collect();
+        let id = short(*id);
+        let start = impls.own.partition_point(|(own, _)| *own < id);
+        let own = impls.own[start..].iter().take_while(|(own, _)| *own == id);
+        let own = own.map(|(_, at)| *at as usize);
+        let mut found: Vec<_> = own.chain(impls.general.iter().copied()).collect();
         found.sort_unstable();
         found.into_iter().map(|at| all[at]).collect()
     }
@@ -1278,7 +1291,7 @@ impl<'a> Index<'a> {
             return Ok(None);
         }
         let (mut inherent, mut implemented, mut blanket) = (vec![], vec![], vec![]);
-        for (id, def) in self.functions_for(ty, name) {
+        for &(id, def) in &*self.functions_for(ty, name) {
             let item = &self.files[id.0].facts["impls"][id.1];
             let own = self.impl_type(id);
             let mut binding = Binding::default();
