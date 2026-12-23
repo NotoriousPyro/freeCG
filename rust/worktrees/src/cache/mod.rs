@@ -19,9 +19,11 @@ use freecg_contracts::{Error, Result, VERSION};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 const DB: &str = "baseline.sqlite";
 const MANIFEST: &str = "manifest.json";
@@ -235,6 +237,23 @@ fn writer(dir: &Path) -> Result<File> {
     let lock = lock_file(dir, "lock")?;
     check(lock.lock())?;
     Ok(lock)
+}
+
+/// Wait until no other process makes this baseline. Look for it again afterwards.
+/// The lock ends with the file or its process. It is not the one that `publish` takes.
+pub fn turn(root: &Path, git: &GitIdentity, cancel: &AtomicBool) -> Result<File> {
+    let lock = lock_file(&location(root, git)?, "turn")?;
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(lock),
+            Err(TryLockError::WouldBlock) => {}
+            Err(TryLockError::Error(e)) => return Err(io("baseline cache", e)),
+        }
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Error::Cancelled);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }
 
 /// Replace a small JSON file as a whole.
@@ -584,6 +603,19 @@ mod tests {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.base).unwrap();
         }
+    }
+
+    #[test]
+    fn a_turn_waits_for_the_one_before() {
+        let f = Fixture::new();
+        let (go, stop) = (AtomicBool::new(false), AtomicBool::new(true));
+        let first = turn(&f.root, &f.git, &go).unwrap();
+        let second = turn(&f.root, &f.git, &stop);
+        assert!(matches!(second, Err(Error::Cancelled)));
+        // Publishing is no part of it.
+        f.publish().unwrap();
+        drop(first);
+        turn(&f.root, &f.git, &stop).unwrap();
     }
 
     #[test]

@@ -291,6 +291,21 @@ fn a_commit_of_the_edits_in_view_reuses_the_delta() {
 }
 
 #[test]
+fn only_one_of_two_at_once_makes_the_baseline() {
+    let f = Fixture::new(false);
+    let start = std::sync::Barrier::new(2);
+    let run = || {
+        start.wait();
+        f.attach(&f.cache, &f.repo).1
+    };
+    let (a, b) = std::thread::scope(|s| {
+        let other = s.spawn(run);
+        (run(), other.join().unwrap())
+    });
+    assert_eq!((a.min(b), a.max(b) > 0, f.baselines()), (0, true, 1));
+}
+
+#[test]
 fn linked_worktrees_share_one_baseline_until_they_drift_apart() {
     let f = Fixture::new(false);
     let (first, _) = f.attach(&f.cache, &f.repo);

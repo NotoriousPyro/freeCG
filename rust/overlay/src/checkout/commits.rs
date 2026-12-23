@@ -85,6 +85,9 @@ fn find(
             });
         }
     }
+    // Another process may be at it. Its result is quicker to wait for, and two
+    // builds of a large project may not fit into memory.
+    let _turn = cache::turn(root, git, cancel)?;
     bootstrap::build(
         root,
         git,
