@@ -13,7 +13,7 @@
 //! receiver with a known class: `self`, `super`, a class name, or a value with a
 //! declared type. Messages to `id` and selectors with two bodies stay unresolved.
 
-use super::{file_path_hit, nodes, ranking, reachable, Files, Hit, Names};
+use super::{file_path_hit, nodes, ranked, Files, Hit, Names};
 use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -689,9 +689,7 @@ impl<'a> Index<'a> {
                 }
             });
         }
-        let pool = names.get(name).into_iter().flatten().copied();
-        let candidates: Vec<_> = pool.filter(|n| reachable(files, path, site, n)).collect();
-        let confidence = match ranking::choose(path, "objc", site, &candidates) {
+        let confidence = match ranked(names, files, path, "objc", site, name) {
             Some((best, confidence)) if best["id"] == node["id"] => confidence,
             _ => 0.9,
         };

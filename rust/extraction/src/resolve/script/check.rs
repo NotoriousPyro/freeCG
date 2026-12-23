@@ -439,17 +439,9 @@ impl<'a> Shapes<'_, 'a> {
             return *found;
         }
         let path = self.path(file)?;
-        let found = self
-            .names
-            .get(name)
-            .into_iter()
-            .flatten()
-            .copied()
-            .find(|n| {
-                n["startLine"].as_u64() == Some(line)
-                    && n["filePath"] == path
-                    && n["kind"] != "import"
-            });
+        let found = self.names.within(name, path).iter().copied().find(|n| {
+            n["startLine"].as_u64() == Some(line) && n["filePath"] == path && n["kind"] != "import"
+        });
         self.memo.nodes.insert(key, found);
         found
     }

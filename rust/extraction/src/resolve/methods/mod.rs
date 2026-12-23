@@ -8,7 +8,7 @@
 mod shape;
 pub(super) use shape::{ambient, Shapes};
 
-use super::{Hit, Names};
+use super::{table::owner_of, Hit, Names};
 use crate::{files::FastMap, value::Value};
 use std::{cmp::Reverse, collections::BTreeMap};
 
@@ -20,39 +20,32 @@ pub(super) fn choose<'a>(
     method: &str,
 ) -> Option<Hit<'a>> {
     let first = receiver.chars().next()?;
-    let candidates = names.get(method)?;
-    let methods = candidates
-        .iter()
-        .copied()
-        .filter(|n| n["kind"] == "method" && n["name"] == method);
-
+    names.get(method)?;
+    let class = |owner: &str, file: &str| {
+        names.within(owner, file).iter().any(|class| {
+            class["filePath"] == file
+                && class["language"] == language
+                && matches!(
+                    class["kind"].as_str(),
+                    Some("class" | "struct" | "interface")
+                )
+        })
+    };
+    // The class of the own file, else the first one that has the method in its file.
     let on_class = |owner: &str| {
-        let classes = names.get(owner)?;
-        for local in [true, false] {
-            for &class in classes {
-                let Some(file) = class["filePath"].as_str() else {
-                    continue;
-                };
-                if (file == path) != local
-                    || class["language"] != language
-                    || !matches!(
-                        class["kind"].as_str(),
-                        Some("class" | "struct" | "interface")
-                    )
-                {
-                    continue;
-                }
-                if let Some(node) = methods.clone().find(|n| {
-                    n["filePath"] == file
-                        && n["qualifiedName"].as_str().is_some_and(|name| {
-                            name.rsplit([':', '.']).filter(|s| !s.is_empty()).nth(1) == Some(owner)
-                        })
-                }) {
-                    return Some(node);
-                }
-            }
+        let own = names.within(method, path).iter().copied();
+        let mut own = own.filter(|n| {
+            n["kind"] == "method" && n["filePath"] == path && owner_of(n) == Some(owner)
+        });
+        if let Some(node) = own.next().filter(|_| class(owner, path)) {
+            return Some(node);
         }
-        None
+        let mut last = None;
+        names.owned(method, owner).find(|n| {
+            let file = n["filePath"].as_str();
+            let known = std::mem::replace(&mut last, file) == file;
+            !known && file.is_some_and(|file| class(owner, file))
+        })
     };
     if let Some(node) = on_class(receiver) {
         return Some(Hit {
