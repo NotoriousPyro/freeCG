@@ -12,7 +12,7 @@ freeCG is a code graph for coding agents, written in Rust in `rust/`. `src/` is 
 **Its mistakes are our bugs.** If an answer is wrong, misses something or sends you back to `grep`, finish your task first. Then report it:
 
 1. Check that it is real. Compare with the source.
-2. Look for the same problem: `gh issue list --repo NotoriousPyro/freeCG --label dogfood --search "WORDS"`.
+2. Look for the same problem: `gh issue list --repo getfreecg/freeCG --label dogfood --search "WORDS"`.
 3. If it is new, open an issue with the label `dogfood`: the exact query, what came back, what should have, the commit, and the smallest code that shows it.
 
 Issues are public. Use code from this repository or an invented example, never private code, paths, names or tokens. Do not fix the problem in the same change unless that is your task.

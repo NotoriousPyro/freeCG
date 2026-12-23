@@ -2,8 +2,8 @@
 <h1 align="center">freeCG</h1>
 <p align="center"><b>A map of your code for coding agents. Local, fast and checked against real compilers.</b></p>
 <p align="center">
-<a href="https://github.com/NotoriousPyro/freeCG/actions/workflows/freecg.yml"><img src="https://github.com/NotoriousPyro/freeCG/actions/workflows/freecg.yml/badge.svg" alt="Build status"></a>
-<a href="https://github.com/NotoriousPyro/freeCG/releases"><img src="https://img.shields.io/github/v/release/NotoriousPyro/freeCG?include_prereleases" alt="Latest release"></a>
+<a href="https://github.com/getfreecg/freeCG/actions/workflows/freecg.yml"><img src="https://github.com/getfreecg/freeCG/actions/workflows/freecg.yml/badge.svg" alt="Build status"></a>
+<a href="https://github.com/getfreecg/freeCG/releases"><img src="https://img.shields.io/github/v/release/getfreecg/freeCG?include_prereleases" alt="Latest release"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue" alt="MIT licence"></a>
 </p>
 <p align="center"><a href="https://getfreecg.github.io/"><b>Website and documentation</b></a></p>
@@ -18,7 +18,7 @@ It is one native program. It needs Git, and nothing else: no Node, no database s
 
 ## Get started
 
-Download [the latest release](https://github.com/NotoriousPyro/freeCG/releases/latest) for Windows, Linux or macOS, put `freecg` on your PATH, and add it to your agent's MCP settings:
+Download [the latest release](https://github.com/getfreecg/freeCG/releases/latest) for Windows, Linux or macOS, put `freecg` on your PATH, and add it to your agent's MCP settings:
 
 ```json
 {"mcpServers": {"freecg": {"command": "freecg", "args": ["mcp"]}}}
@@ -207,7 +207,7 @@ Storage and graph traversal sit behind [one interface](rust/contracts), so a new
 
 ## Contributing
 
-Found a wrong or missing link? [Open an issue](https://github.com/NotoriousPyro/freeCG/issues) with a small example. That is the most useful report you can make. See [the contribution guide](CONTRIBUTING.md), and run the tests with:
+Found a wrong or missing link? [Open an issue](https://github.com/getfreecg/freeCG/issues) with a small example. That is the most useful report you can make. See [the contribution guide](CONTRIBUTING.md), and run the tests with:
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml --locked --workspace --all-features

@@ -12,10 +12,10 @@
   ],
   "author": {
     "name": "The freeCG Authors",
-    "url": "https://github.com/NotoriousPyro/freeCG"
+    "url": "https://github.com/getfreecg/freeCG"
   },
-  "homepage": "https://github.com/NotoriousPyro/freeCG#readme",
-  "repository": "https://github.com/NotoriousPyro/freeCG",
+  "homepage": "https://github.com/getfreecg/freeCG#readme",
+  "repository": "https://github.com/getfreecg/freeCG",
   "license": "MIT",
   "keywords": [
     "code-graph",

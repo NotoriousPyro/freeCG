@@ -1,6 +1,6 @@
 {
  "repository": "freecg",
- "url": "https://github.com/NotoriousPyro/freeCG",
+ "url": "https://github.com/getfreecg/freeCG",
  "commit": "87aff428d7e2cf4345045e99def6e34cb5e008d1",
  "languages": [
   "rust",

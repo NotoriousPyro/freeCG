@@ -11,12 +11,12 @@ Set up freeCG, a local code graph that you use through MCP.
 
 1. Run `freecg --version`. If it is missing, ask me before you download anything.
    Then take the archive for this system from
-   https://github.com/NotoriousPyro/freeCG/releases, compare it with SHA256SUMS
+   https://github.com/getfreecg/freeCG/releases, compare it with SHA256SUMS
    of the same release, stop if they differ, and put `freecg` on my PATH.
 2. Run `freecg status` in a Git repository. It must print JSON.
 3. Add an MCP server named "freecg" to your own settings: command `freecg`,
    argument `mcp`, transport stdio. The format for each agent is in
-   https://github.com/NotoriousPyro/freeCG/blob/main/docs/agents.md
+   https://github.com/getfreecg/freeCG/blob/main/docs/agents.md
    Show me the change before you save it and keep my other servers.
 4. Ask me how you should use it: "freeCG first", "as needed" or "no rule",
    and whether that is for all my projects or only this one. Add the matching
@@ -41,7 +41,7 @@ Claude Code, Codex, Gemini CLI and Antigravity can install the [plugin](../plugi
 | OpenCode | [JSON](#opencode) in `opencode.json` | From its [documentation](https://opencode.ai/docs/mcp-servers/) |
 | Zed | [JSON](#zed) in `settings.json` | From its [documentation](https://zed.dev/docs/ai/mcp) |
 
-"Used" means that the agent has answered questions with freeCG. The others follow the agent's documentation of December 2026 and were not tried. If one is wrong, please [open an issue](https://github.com/NotoriousPyro/freeCG/issues).
+"Used" means that the agent has answered questions with freeCG. The others follow the agent's documentation of December 2026 and were not tried. If one is wrong, please [open an issue](https://github.com/getfreecg/freeCG/issues).
 
 ### Codex
 

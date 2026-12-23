@@ -26,7 +26,7 @@ This report is about 1.0. Work for 1.1 on 23 December 2026 changed these points,
 - **Lean stays below 90%**: 88.7% over nine projects, 88.3% without the tuned ones. The rest needs Lean's own elaboration. If the project was built with Lake, freeCG now reads what the compiler found. The same files are then source and judge, so there is no accuracy figure for that. With a build that was out of date, none of 16,121 links was missing from a new one.
 - **Very large repositories:** the project that did not finish in 1.0 now takes 4 minutes and 14 GB. In projects where thousands of classes share method names, linking no longer takes quadratic time.
 - **VS Code** takes 26.8 s to index and 1.0 GB of disk, where 1.0 takes 48.1 s and 1.9 GB on the same quiet PC. An answer after an edit takes 2.4 s, before 2.6 s, and the first one 4.0 s, before 6.1 s. Such an edit needs more memory at its peak: 3.64 GB, before 3.12 GB. The tables of this report still show 1.0.
-- **[1.1.0](https://github.com/NotoriousPyro/freeCG/releases/tag/v1.1.0)** was released on that day. With its published archives the local [drills](../baseline/drills/README.md) pass on Windows and Linux: install, upgrade from 1.0.0, rollback, damage, restore and migration. The team server drills were not repeated.
+- **[1.1.0](https://github.com/getfreecg/freeCG/releases/tag/v1.1.0)** was released on that day. With its published archives the local [drills](../baseline/drills/README.md) pass on Windows and Linux: install, upgrade from 1.0.0, rollback, damage, restore and migration. The team server drills were not repeated.
 - [Speed and memory against 1.0](../PROGRESS.md).
 
 ### Acceptance of the open goals
@@ -174,7 +174,7 @@ Nothing at run time: indexing and queries need one program and Git, no Node, SDK
 
 - Links come from syntax, without a type checker. Names that only exist at run time have no link, and answers say where such calls are.
 - 42 languages are indexed and 17 are measured. Most links to VB.NET fields and constants are left out. Resolving VB.NET by type made its index up to twice as slow (staxrip 0.67 s to 1.25 s, DiskImageTool 0.61 s to 1.10 s).
-- Memory grows with the source. A repository with over 100,000 files and several gigabytes of source used 42 GB before its index was complete, and the run was stopped ([#37](https://github.com/NotoriousPyro/freeCG/issues/37)).
+- Memory grows with the source. A repository with over 100,000 files and several gigabytes of source used 42 GB before its index was complete, and the run was stopped ([#37](https://github.com/getfreecg/freeCG/issues/37)).
 - The team server has no TLS and no user accounts beyond a token file.
 - After a return to 0.2.0-beta.1, offline graphs need one `freecg refresh`.
 - No macOS drill has run outside CI.

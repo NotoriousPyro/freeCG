@@ -12,8 +12,8 @@
       "source": "./plugin",
       "description": "Local code graph for AI agents: verbatim source, call paths and blast radius in one call. No server or account needed.",
       "category": "development",
-      "homepage": "https://github.com/NotoriousPyro/freeCG#readme",
-      "repository": "https://github.com/NotoriousPyro/freeCG",
+      "homepage": "https://github.com/getfreecg/freeCG#readme",
+      "repository": "https://github.com/getfreecg/freeCG",
       "license": "MIT",
       "keywords": [
         "code-graph",
