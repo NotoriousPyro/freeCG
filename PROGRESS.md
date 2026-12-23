@@ -33,6 +33,18 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - **Typed map cost** split [12 paired runs](baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
 - **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.
 - **Local verification** passed 340 workspace tests, 22 kernel tests and both SQLite fixture sets.
+- **Since 1.0**, all work together (272e8c6). Index of public projects on Windows, medians of 7 alternating rounds, 3 for VS Code, on a PC in use:
+
+  | | Time, 1.0 | Time, now | Peak memory, 1.0 | Peak memory, now |
+  | --- | --- | --- | --- | --- |
+  | VS Code | 45.9 s | 29.4 s | 3.06 GB | 2.69 GB |
+  | TypeORM | 2.72 s | 1.65 s | 252 MB | 282 MB |
+  | OkHttp | 1.82 s | 1.26 s | 244 MB | 252 MB |
+  | Hono | 0.70 s | 0.67 s | 136 MB | 136 MB |
+  | Rich | 0.45 s | 0.35 s | 97 MB | 78 MB |
+  | Mathlib | 21.4 s | 9.2 s | not compared | not compared |
+
+  A Lean project with over 100,000 files, single run on Linux: the index takes 4 minutes and 14 GB, where 1.0 was stopped at 42 GB. The first question takes 9 s, the next 2 s. An edit takes 1.6 s, then 0.7 s, with 1.2 GB.
 - **Very large Lean projects.** From 4,096 files on, an edit reads and links only the files that its names or types can reach. It falls back to all files when a changed name comes from an attribute or a notation, or can be asked for without an import. Nodes are written while files are parsed, the linker keeps only what it reads of a Lean file, and `uses` wait in a temporary file. From 65,536 nodes on, eight readers share the scans of a question. The graphs of 137 projects are unchanged, row by row, 660 random edits on 18 projects gave the graph of a fresh index, and 635 answers on three projects are the same. On a busy Windows machine, before and after:
 
   | | 9,428 files (Mathlib) | 30,000 files (invented) | 35,680 files (4 Mathlibs) |

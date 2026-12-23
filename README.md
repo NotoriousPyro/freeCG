@@ -56,7 +56,7 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 
 | Language (projects) | Judge | freeCG correct | SpannerCG correct | CodeGraph correct | freeCG found | SpannerCG found | CodeGraph found |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| TypeScript, JavaScript (4) | TypeScript compiler | **99.9%** | 71.4% | 97.5% | **92.2%** | 65.6% | 72.7% |
+| TypeScript, JavaScript (4) | TypeScript compiler | **99.9%** | 71.4% | 97.5% | **98.0%** | 65.6% | 72.7% |
 | Rust (38) | rust-analyzer | **99.6%** | 65.7% | 95.0% | **95.1%** | 41.6% | 70.1% |
 | Go (12) | go/types | **100%** | 88.4% | 99.5% | **97.5%** | 62.8% | 78.7% |
 | Python (12) | pyright | **99.9%** | 80.6% | 98.7% | **99.3%** | 54.9% | 74.5% |
@@ -176,7 +176,7 @@ Storage and graph traversal sit behind [one interface](rust/contracts), so a new
 ## What it does not do yet
 
 - **Other languages.** 43 languages are indexed. For VB.NET, most links to fields and constants are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository stays unlinked.
-- **Very large repositories.** Memory grows with the source: Mathlib needs 2.2 GB and VS Code 3 GB, and a repository with several gigabytes of source can need more than 40 GB, more than most computers have. Use [`exclude`](rust/cli/README.md#project-settings) for large folders of data. Less memory is [planned](https://github.com/NotoriousPyro/freeCG/issues/37). VS Code (21,743 files) takes 46 s and 3 GB of memory to index, and 2 GB of disk. An answer after an edit takes 2.5 s there, and 5.9 s for the first edit after a start. In a repository of 3,600 files it takes 0.3 s.
+- **Very large repositories.** Memory grows with the source: Mathlib needs 2.2 GB and VS Code 3 GB, and a repository with over 100,000 files and several gigabytes of source about 14 GB. An edit there takes 1 to 2 seconds if the files are Lean, but in other languages freeCG links everything again. Use [`exclude`](rust/cli/README.md#project-settings) for large folders of data. VS Code (21,743 files) takes 46 s and 3 GB of memory to index, and 2 GB of disk. An answer after an edit takes 2.5 s there, and 5.9 s for the first edit after a start. In a repository of 3,600 files it takes 0.3 s.
 
 [The progress tracker](PROGRESS.md) has the current state, including results that went against us.
 
