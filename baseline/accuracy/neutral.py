@@ -10,7 +10,7 @@ python baseline/accuracy/neutral.py FORMAT REPO OUT.jsonl ORACLE...
 
 FORMAT names the audit whose oracle wrote ORACLE: jvm, clang, php, ruby, lsp (Go and
 Python), dotnet (C#, VB.NET, Dart and Swift), lean (directories with .ilean files), elixir (rows of
-elixir/trace.exs) or rust
+elixir/trace.exs), lua (rows of lua/ask.py) or rust
 (PREFIX=INDEX.scip). REPO is the checkout that
 the oracle read. TypeScript rows come from `ts-audit/audit.cjs --dump OUT.jsonl`.
 
@@ -48,9 +48,14 @@ LINKS = {".", "?.", "->", "?->", "::", "&.", "!!.", "!."}
 BASIC = re.compile(r"""\s+|(?<=\s)_[ \t]*(?=\r?\n)|'[^\n]*|\brem\b[^\n]*|"(?:""|[^"\n])*"|\[\w+\]|[^\W\d]\w*|\d\w*|\?\.|.""", re.S | re.I)
 
 
+LUA = re.compile(r"""\s+|--\[(=*)\[.*?\]\1\]|--[^\n]*|\[(=*)\[.*?\]\2\]|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|[^\W\d]\w*|\d\w*|::|\.\.\.?|.""", re.S)
+
+
 def lexer(path):
     if path.endswith(".vb"):
         return BASIC
+    if path.endswith((".lua", ".luau")):
+        return LUA
     hashes = path.endswith(HASH)
     single = QUOTED if hashes or path.endswith((".dart", ".js", ".ts")) else CHARACTER
     comments = r"\#[^\n]*|" if hashes and not path.endswith(".php") else r"//[^\n]*|/\*.*?\*/|" + (r"\#(?!\[)[^\n]*|" if hashes else "")
@@ -60,7 +65,7 @@ def lexer(path):
 class Source:
     """A file with its tokens. Offsets count characters."""
     def __init__(self, repo, path):
-        self.path = path
+        self.path, self.lua = path, path.endswith((".lua", ".luau"))
         with open(os.path.join(repo, path), "rb") as f:
             self.data = f.read()
         self.text = self.data.decode("utf-8", "surrogateescape")
@@ -102,7 +107,7 @@ class Source:
             for m in lexer(self.path).finditer(self.text):
                 text = m.group()
                 basic = self.path.endswith(".vb") and (text == "_" and "\n" in self.text[m.end():m.end() + 200].split("_")[0][:80].lstrip(" \t\r")[:1] or re.match(r"'|rem\b", text, re.I))
-                if text[0].isspace() or basic or text.startswith(("//", "/*")) or text[0] == "#" and len(text) > 1:
+                if text[0].isspace() or basic or text.startswith(("--",) if self.lua else ("//", "/*")) or not self.lua and text[0] == "#" and len(text) > 1:
                     if not text[0].isspace() and text != "_":
                         self.comments.append((m.start(), m.end()))
                     continue
@@ -143,7 +148,7 @@ class Source:
             if before in ("new", "@", "\\") or before == "New" and self.path.endswith(".vb"):
                 i -= 1
                 continue
-            if before not in LINKS:
+            if before not in LINKS and not (self.lua and before == ":") or self.lua and before == "::":
                 break
             i -= 1
             if self.path.endswith(".vb") and i and "\n" in (gap := self.text[tokens[i - 1][0]:tokens[i][0]]) and "_" not in gap[len(tokens[i - 1][1]):]:
@@ -694,6 +699,58 @@ def elixir(rows, oracles):
             found = [t for b in behaviours[module] for t in target("callback", b, *own)]
             if found:
                 rows.use(path, line, line, None, own[0], found, "implements")
+
+
+def lua(rows, oracles):
+    """Rows of lua/ask.py, from lua-language-server or luau-lsp."""
+    value = re.compile(r"function\s+(?:[\w.]+[.:])?(\w+)")
+    kind_of = re.compile(r"(?:export\s+)?type\s+(?:function\s+)?(\w+)")
+    before = re.compile(r"(\w+)\s*=\s*$")
+    with open(oracles[0], encoding="utf-8") as f:
+        for kind, path, line, column, word, targets in map(json.loads, f):
+            if word == "require" or word == "self":
+                continue  # the link is that of the text behind it, and `self` is a parameter
+            source = rows.source(path)
+            at = source.at(line, column)
+            inside, whole = [], False
+            for target in targets:
+                if not target:
+                    continue
+                file, row, col, name = target
+                there = rows.source(file)
+                spot = there.at(row, col)
+                if kind == "module" or name != word and (row, col) == (1, 0) and file != path and "require" in source.row(line):
+                    inside.append((file, 1, 0, ""))
+                    whole = True
+                    continue
+                if name == "function":
+                    # The place of a value. Its name stands behind the word or in front of it.
+                    found = value.match(there.text, spot)
+                    front = before.search(there.row(row)[:spot - there.starts[row - 1]])
+                    if found:
+                        spot = found.start(1)
+                    elif front:
+                        spot = there.starts[row - 1] + front.start(1)
+                    else:
+                        continue
+                    row, col = there.place(spot)
+                    name = found[1] if found else front[1]
+                elif name in ("export", "type"):
+                    if found := kind_of.match(there.text, spot):
+                        row, col = there.place(found.start(1))
+                        name = found[1]
+                elif kind == "doc" and there.text.startswith(word, spot):
+                    name = word
+                inside.append((file, row, col if there.ascii else spot - there.starts[row - 1] if name == target[3] else col, name))
+            if whole:
+                inside = [t for t in inside if not t[3]]
+                rows.use(path, line, line, None if kind == "module" else at - source.starts[line - 1], "", inside, "include")
+            elif kind == "doc":
+                rows.use(path, line, line, at - source.starts[line - 1], word, inside)
+            elif kind == "module":
+                rows.use(path, line, line, None, "", [], "include")
+            else:
+                rows.named(path, at, inside, name=word)
 
 
 if __name__ == "__main__":

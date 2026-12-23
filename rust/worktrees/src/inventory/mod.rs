@@ -348,6 +348,10 @@ pub fn language(path: &str) -> Option<&'static str> {
     if path == "conf/routes" || path.ends_with("/conf/routes") || path.ends_with(".routes") {
         return Some("yaml");
     }
+    // Aliases of Luau modules.
+    if path.rsplit('/').next() == Some(".luaurc") {
+        return Some("json");
+    }
     match Path::new(path)
         .extension()?
         .to_str()?
@@ -426,7 +430,9 @@ pub fn language(path: &str) -> Option<&'static str> {
         "json" => {
             let name = path.rsplit('/').next()?;
             let config = name.starts_with("tsconfig") || name == "jsconfig.json";
-            (config || name == "package.json").then_some("json")
+            // The tree of a Rojo project.
+            let rojo = name.ends_with(".project.json");
+            (config || rojo || name == "package.json").then_some("json")
         }
         _ => None,
     }

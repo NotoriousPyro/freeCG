@@ -134,6 +134,7 @@ impl Extractor {
         }
         if language == "json" {
             crate::resolve::annotate_manifest(&mut data, path, source);
+            crate::resolve::annotate_lua(&mut data, path, source);
         }
         if language == "properties" {
             crate::resolve::annotate_cargo(&mut data, path, source);
