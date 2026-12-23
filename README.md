@@ -60,21 +60,21 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 | Rust (38) | rust-analyzer | **99.6%** | 65.7% | 95.0% | **95.1%** | 41.6% | 70.1% |
 | Go (12) | go/types | **100%** | 88.4% | 99.5% | **97.5%** | 62.8% | 78.7% |
 | Python (12) | pyright | **99.9%** | 80.6% | 98.7% | **99.3%** | 54.9% | 74.5% |
-| C (4) | clang | **99.9%** | 97.6% | 98.3% | **95.1%** | 57.8% | 60.5% |
-| C++ (6) | clang | **99.8%** | 84.2% | 96.1% | **91.8%** | 38.9% | 49.9% |
+| C (4) | clang | **99.9%** | 97.6% | 98.3% | **95.4%** | 57.8% | 60.5% |
+| C++ (6) | clang | **99.9%** | 84.2% | 96.1% | **98.1%** | 38.9% | 49.9% |
 | Java (9) | javac | **99.9%** | 72.9% | 96.4% | **98.6%** | 49.3% | 67.5% |
-| Kotlin (5) | Kotlin compiler | **99.9%** | 63.0% | 88.9% | **93.4%** | 51.2% | 64.8% |
-| Scala (5) | Scala compiler | **99.7%** | 62.0% | 83.4% | **92.1%** | 34.0% | 41.3% |
+| Kotlin (5) | Kotlin compiler | **99.9%** | 63.0% | 88.9% | **97.0%** | 51.2% | 64.8% |
+| Scala (5) | Scala compiler | **99.7%** | 62.0% | 83.4% | **96.0%** | 34.0% | 41.3% |
 | C# (9) | Roslyn | **99.8%** | 72.0% | 92.9% | **97.8%** | 40.3% | 63.4% |
 | VB.NET (9) | Roslyn | **100%** | 53.7% | 98.8% | **99.0%** | 39.2% | 61.4% |
 | Dart (6) | Dart analyzer | **99.9%** | 73.7% | 94.7% | **98.3%** | 56.9% | 80.7% |
 | Swift (6) | Swift compiler | **99.7%** | 74.2% | 90.5% | **95.0%** | 53.9% | 61.7% |
 | Objective-C (2) | clang | **99.7%** | 86.5% | 94.6% | **96.3%** | 61.6% | 63.2% |
 | PHP (5) | PHPStan | **99.9%** | 94.9% | 99.2% | **99.5%** | 79.6% | 85.8% |
-| Ruby (5) | calls seen while its tests run | **99.9%** | 85.3% | 96.6% | **90.2%** | 26.3% | 25.1% |
+| Ruby (5) | calls seen while its tests run | **99.9%** | 85.3% | 96.6% | **96.2%** | 26.3% | 25.1% |
 | Lean 4 (9, not in the 137) | Lean compiler | **99.3%** | not indexed | not indexed | **88.7%** | not indexed | not indexed |
 
-"Correct" is the share of a tool's links that the judge confirms. "Found" is the share of the judge's links between a project's functions, types and files that the tool has. freeCG leads on both in every language, and finds at least 90% in each except Lean. On the projects that we never tuned for, Ruby, C++ and Kotlin are just below that, at 88% to 90%.
+"Correct" is the share of a tool's links that the judge confirms. "Found" is the share of the judge's links between a project's functions, types and files that the tool has. freeCG leads on both in every language, and finds at least 90% in each except Lean. That also holds for the projects that we never tuned for: the lowest there is Ruby with 92%.
 
 Some code picks what to call only while it runs, for example by a name from a file. No index can link that, so freeCG adds a short note to the answer instead of staying silent.
 
