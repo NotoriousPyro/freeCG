@@ -1422,14 +1422,17 @@ pub fn links(files: &Files) -> Links<'_> {
     links_of(files, None, &Hooks::default()).0
 }
 
+type GiveLinks<'h> = &'h (dyn Fn(usize, Vec<Link>) + Sync);
+type GiveNames<'h> = &'h dyn Fn(&BTreeMap<String, String>);
+
 /// What a caller wants to have before all links are done.
 #[derive(Default)]
 pub struct Hooks<'h> {
     /// Gets the links of a Lean file by its position. No later step asks for them, and as
     /// `Link`s they take more memory than the file.
-    pub lean: Option<&'h (dyn Fn(usize, Vec<Link>) + Sync)>,
+    pub lean: Option<GiveLinks<'h>>,
     /// Gets the new names of nodes before any link.
-    pub renames: Option<&'h dyn Fn(&BTreeMap<String, String>)>,
+    pub renames: Option<GiveNames<'h>>,
 }
 
 /// The links of all files, or those of a part of only Lean files. Then also what has to

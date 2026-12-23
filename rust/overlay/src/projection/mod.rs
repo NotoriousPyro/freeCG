@@ -124,13 +124,15 @@ pub(crate) struct Numbering<'a> {
     numbers: Numbers<'a>,
 }
 
+type GiveNames<'s> = &'s dyn Fn(Vec<(Number, String)>);
+
 /// What `NativeGraph` does while it links.
 #[derive(Default)]
 pub(crate) struct Steps<'s, 'a> {
     /// The nodes, if they are known.
     pub nodes: Option<Arc<Numbering<'a>>>,
     /// Gets the nodes with another name than their file gives them, before any link.
-    pub renames: Option<&'s dyn Fn(Vec<(Number, String)>)>,
+    pub renames: Option<GiveNames<'s>>,
 }
 
 pub struct NativeGraph<'a> {

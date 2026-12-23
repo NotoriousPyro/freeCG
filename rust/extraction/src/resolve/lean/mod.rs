@@ -98,6 +98,8 @@ struct Declaration<'a> {
 /// The declarations of one name. Most names have one.
 struct Declarations<'a> {
     first: Declaration<'a>,
+    /// In a box, since a large project has millions of names and an empty `Vec` is large.
+    #[allow(clippy::box_collection)]
     others: Option<Box<Vec<Declaration<'a>>>>,
 }
 

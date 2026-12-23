@@ -42,6 +42,8 @@ fn is_lean(project: &Project, path: &str) -> bool {
     project.language(path) == Some("lean")
 }
 
+type Briefs = Vec<(Arc<str>, Arc<Brief>)>;
+
 impl Checkout {
     /// Take the short way in projects of at least so many files, for tests.
     #[doc(hidden)]
@@ -56,11 +58,11 @@ impl Checkout {
         &self,
         files: &[(String, String)],
         cancel: &AtomicBool,
-    ) -> Result<(Vec<(Arc<str>, Arc<Brief>)>, BTreeSet<String>)> {
+    ) -> Result<(Briefs, BTreeSet<String>)> {
         let mut db = cache_db(&self.root, &self.git)?;
         let key = &self.git.key.extraction;
         let keys = parallel::map(files, |(path, digest)| extract_key(key, path, digest));
-        let mut out: Vec<(Arc<str>, Arc<Brief>)> = Vec::with_capacity(files.len());
+        let mut out: Briefs = Vec::with_capacity(files.len());
         let mut missing = Vec::new();
         let mut lost = BTreeSet::new();
         {
