@@ -1070,8 +1070,8 @@ impl<'a> Reader<'a> {
         let shared = unit.style != Style::Backtick && unit.style != Style::Batch;
         let event = self.event("new", if kind == "event" { "other" } else { "call" }, &name);
         event.node = node;
-        event.types = Some(types).filter(|_| shared);
-        event.args = Some((least, most)).filter(|_| written && kind != "aggregate");
+        event.types = shared.then_some(types);
+        event.args = (written && kind != "aggregate").then_some((least, most));
 
         let around = path.clone().or(self.schema.clone());
         if let Some(returns) = returns {
