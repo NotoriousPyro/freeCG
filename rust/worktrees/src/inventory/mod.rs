@@ -591,6 +591,16 @@ pub struct Seen {
     files: HashMap<String, (u64, SystemTime, String)>,
     /// Directories that Lake builds, from the last scan.
     pub packages: BTreeSet<String>,
+    listed: Option<Listed>,
+}
+
+/// What Git listed in the last scan, and what came of it.
+struct Listed {
+    stdout: Vec<u8>,
+    ignore: Vec<u8>,
+    project: Project,
+    names: Vec<String>,
+    packages: BTreeSet<String>,
 }
 
 impl Seen {
@@ -670,6 +680,30 @@ fn examine(
     Ok(found)
 }
 
+/// `examine` on several threads.
+fn examine_all(
+    root: &Path,
+    names: &[String],
+    base: &Inventory,
+    seen: &HashMap<String, (u64, SystemTime, String)>,
+    cancel: &AtomicBool,
+) -> Result<Vec<Vec<(String, String, Stamp)>>> {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
+    // Neighbours share directories, which each thread checks once.
+    let size = names.len().div_ceil(threads).max(64);
+    std::thread::scope(|scope| {
+        let work = |names| examine(root, names, base, seen, cancel);
+        let mut parts = names.chunks(size);
+        let first = parts.next();
+        let rest: Vec<_> = parts.map(|part| scope.spawn(move || work(part))).collect();
+        let first = first.map(work);
+        let rest = rest
+            .into_iter()
+            .map(|part| part.join().map_err(|_| Error::Corrupt)?);
+        first.into_iter().chain(rest).collect()
+    })
+}
+
 /// As `scan`, but a file that differs from `base` only by CRLF line endings
 /// keeps its `base` digest. `seen` must always be used with the same `base`.
 pub fn scan_against(
@@ -693,50 +727,61 @@ pub fn scan_against(
     {
         return Err(Error::Unsupported);
     }
-    let mut stdout = ls_files(root, cancel)?;
-    if cancel.load(Ordering::Relaxed) {
-        return Err(Error::Cancelled);
-    }
-    let mut checked = HashSet::new();
-    let scope = Scope::new(
-        &match locate(root, ".gitignore", &mut checked)? {
+    let known = &seen.files;
+    let last = seen.listed.take();
+    // A new list, or none if it is the last one.
+    let (listed, found) = std::thread::scope(|scope| {
+        // The list is mostly that of the last scan. Its files are checked while Git runs.
+        let early = (last.as_ref())
+            .map(|last| scope.spawn(|| examine_all(root, &last.names, base, known, cancel)));
+        let mut stdout = ls_files(root, cancel)?;
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Error::Cancelled);
+        }
+        let mut checked = HashSet::new();
+        let ignore = match locate(root, ".gitignore", &mut checked)? {
             Some((path, _)) => fs::read(path).map_err(|e| io("gitignore", e))?,
             None => Vec::new(),
-        },
-        project,
-    )?;
-    if !project.include.is_empty() {
-        included(root, &scope, &mut stdout, cancel)?;
-    }
-    let mut names = BTreeSet::new();
-    seen.packages.clear();
-    for raw in stdout.split(|b| *b == 0).filter(|raw| !raw.is_empty()) {
-        seen.packages.extend(package(raw));
-        // Git lists a path with merge conflicts once per stage, and
-        // `included` can repeat a tracked path.
-        if let Some(name) = classify_entry(raw, project)?.filter(|n| !scope.excludes(n)) {
-            names.insert(name);
+        };
+        let scope = Scope::new(&ignore, project)?;
+        if !project.include.is_empty() {
+            included(root, &scope, &mut stdout, cancel)?;
         }
+        let same = |last: &Listed| {
+            last.stdout == stdout && last.ignore == ignore && last.project == *project
+        };
+        if let Some(early) = early.filter(|_| last.as_ref().is_some_and(same)) {
+            let found = early.join().map_err(|_| Error::Corrupt)??;
+            return Ok((None, found));
+        }
+        let mut names = BTreeSet::new();
+        let mut packages = BTreeSet::new();
+        for raw in stdout.split(|b| *b == 0).filter(|raw| !raw.is_empty()) {
+            packages.extend(package(raw));
+            // Git lists a path with merge conflicts once per stage, and
+            // `included` can repeat a tracked path.
+            if let Some(name) = classify_entry(raw, project)?.filter(|n| !scope.excludes(n)) {
+                names.insert(name);
+            }
+        }
+        let names: Vec<_> = names.into_iter().collect();
+        let found = examine_all(root, &names, base, known, cancel)?;
+        let listed = Listed {
+            stdout,
+            ignore,
+            project: project.clone(),
+            names,
+            packages,
+        };
+        Ok((Some(listed), found))
+    })?;
+    seen.listed = listed.or(last);
+    if let Some(listed) = &seen.listed {
+        seen.packages.clone_from(&listed.packages);
     }
-    let names: Vec<_> = names.into_iter().collect();
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
-    // Neighbours share directories, which each thread checks once.
-    let size = names.len().div_ceil(threads).max(64);
-    let known = &seen.files;
-    let found: Vec<_> = std::thread::scope(|scope| {
-        let work = |names| examine(root, names, base, known, cancel);
-        let mut parts = names.chunks(size);
-        let first = parts.next();
-        let rest: Vec<_> = parts.map(|part| scope.spawn(move || work(part))).collect();
-        let first = first.map(work);
-        let rest = rest
-            .into_iter()
-            .map(|part| part.join().map_err(|_| Error::Corrupt)?);
-        first.into_iter().chain(rest).collect()
-    });
     let mut inventory = Inventory::new();
     for part in found {
-        for (name, digest, stamp) in part? {
+        for (name, digest, stamp) in part {
             match stamp {
                 Stamp::Same => {}
                 Stamp::Settled(size, time) => {
