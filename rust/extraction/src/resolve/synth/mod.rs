@@ -211,6 +211,7 @@ impl<'a> Model<'a> {
                         if KINDS.contains(&kind)
                             && !content["lean"].is_object()
                             && !content["elixir"].is_object()
+                            && !content["haskell"].is_object()
                         {
                             emit(kind, ((file, i), node));
                         }
@@ -254,6 +255,7 @@ impl<'a> Model<'a> {
                     !is(n, &["import", "file"])
                         && n["language"] != "lean"
                         && n["language"] != "elixir"
+                        && n["language"] != "haskell"
                 };
                 Names::of(self.files, own)
             })

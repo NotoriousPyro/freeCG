@@ -11,6 +11,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some("--solidity-grammar") => Some(freecg_extraction::solidity_language()),
         Some("--erlang-grammar") => Some(freecg_extraction::erlang_language()),
         Some("--elixir-grammar") => Some(freecg_extraction::elixir_language()),
+        Some("--haskell-grammar") => Some(freecg_extraction::haskell_language()),
         Some("--cfml-grammar") => Some(freecg_extraction::cfml_language()),
         Some("--cfscript-grammar") => Some(freecg_extraction::cfscript_language()),
         Some("--cfquery-grammar") => Some(freecg_extraction::cfquery_language()),

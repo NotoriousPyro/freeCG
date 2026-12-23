@@ -12,6 +12,7 @@ fn main() {
         "solidity",
         "erlang",
         "elixir",
+        "haskell",
         "pascal",
         "arkts",
         "objc",

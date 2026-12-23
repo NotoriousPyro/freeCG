@@ -138,6 +138,9 @@ impl Extractor {
         if language == "properties" {
             crate::resolve::annotate_cargo(&mut data, path, source);
         }
+        if matches!(language, "properties" | "yaml") {
+            crate::haskell::annotate_package(&mut data, path, source);
+        }
         if language == "xml" {
             crate::resolve::annotate_msbuild(&mut data, path, source);
         }
