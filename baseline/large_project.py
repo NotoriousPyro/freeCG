@@ -203,8 +203,12 @@ def measure(args):
             else:
                 errors.append(line)
 
-    listener = threading.Thread(target=listen)
-    listener.start()
+    # Read while it runs: a program waits when the pipe of its output is full.
+    out = []
+    listeners = [threading.Thread(target=listen),
+                 threading.Thread(target=lambda: out.append(process.stdout.read()))]
+    for listener in listeners:
+        listener.start()
     peak, private, stopped = 0, 0, False
     while process.poll() is None:
         now, own = memory(process)
@@ -215,11 +219,11 @@ def measure(args):
             stopped = True
         time.sleep(0.01)
     seconds = time.perf_counter() - start
-    listener.join()
-    out = process.stdout.read()
+    for listener in listeners:
+        listener.join()
     print(json.dumps({"seconds": round(seconds, 2), "peak_gb": round(peak / 1e9, 3),
                       "private_gb": round(private / 1e9, 3), "disk_gb": round(folder(cache) / 1e9, 3),
-                      "stopped": stopped, "code": process.returncode, "result": out.strip()[:400]}))
+                      "stopped": stopped, "code": process.returncode, "result": "".join(out).strip()[:400]}))
     if args.phases:
         for (name, begin, top), after in zip(phases, phases[1:] + [["", seconds, 0]]):
             print(f"{begin:8.2f} s {after[1] - begin:8.2f} s {top / 1e9:7.3f} GB  {name}")
