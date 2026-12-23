@@ -126,6 +126,32 @@ as a completed v10 CI export. A malformed source returns Unsupported.
 Callers still need to route unsupported input to the reference. Search
 over combined overlays and native CLI cutover remain separate work.
 
+## Keep links between edits
+
+Only large Lean projects are linked in part after an edit. This is the design for
+scripts. It is not built, because no step of it is both safe and small.
+
+A later edit of VS Code took 4.0 s: scan 0.4 s, tables by name 0.2 s, link the
+calls 2.4 s, links that follow from others 0.5 s, routes 0.3 s, compare 0.2 s.
+The first edit also reads all files again, about 1 s.
+
+- Imports do not limit what an edit reaches. In VS Code nearly every file
+  imports nearly every other one through a few steps.
+- Changed names alone are too coarse. Thousands of files call `get` or `dispose`.
+- So each file has to keep what it asked: files by content, modules by path and
+  names by query, each with a hash of the answer. After an edit only questions
+  about changed files, paths and names are asked again. A file with the same
+  answers keeps its links.
+- Node ids contain lines. A new line at the top of a file changes the ids below
+  it, so links need targets by name and order, or a step that renames them.
+- Threads share types that the checker found from several files. Each such result
+  must carry its own questions. If one is forgotten, the graph is wrong.
+- Links that follow from others and routes read the links of all files. They need
+  the same, or stay as they are.
+
+The random edits above would have to run with at least two parts of scripts, and
+with a mode that links everything too and compares.
+
 ## Verification
 
 From the repository root with the reference built, run
