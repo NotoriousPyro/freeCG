@@ -68,6 +68,19 @@ fn now() -> i64 {
     since.map_or(0, |d| d.as_millis() as i64)
 }
 
+/// SQLite counts its memory under one lock for the whole process, which makes
+/// searches on several threads wait for each other. Nothing reads the count.
+fn stop_counting_memory() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        // SAFETY: the option takes one integer. After the first connection of
+        // the process SQLite refuses it, which changes nothing.
+        unsafe {
+            rusqlite::ffi::sqlite3_config(rusqlite::ffi::SQLITE_CONFIG_MEMSTATUS, 0);
+        }
+    });
+}
+
 /// One pinned generation. Clones share its open files. Each request takes one,
 /// so requests do not wait for each other.
 #[derive(Clone)]
@@ -180,6 +193,7 @@ pub struct FileStore {
 impl FileStore {
     /// Open the directory, and create the catalog if there is none.
     pub fn open(root: impl AsRef<Path>) -> Result<Self> {
+        stop_counting_memory();
         let root = root.as_ref();
         if !root.is_absolute() || !root.is_dir() {
             return Err(storage("the store is not an existing absolute directory"));
