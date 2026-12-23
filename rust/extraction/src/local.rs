@@ -160,10 +160,11 @@ impl Extractor {
     ) -> Result<Value, String> {
         let native = || {
             if matches!(language, "c" | "cpp") {
-                let source = crate::resolve::prepare_ccpp(language, source);
+                let raw = source;
+                let source = crate::resolve::prepare_ccpp(language, raw);
                 let mut result = crate::extract_native(path, language, &source, hints)?;
                 if hints {
-                    crate::resolve::annotate_ccpp(&mut result, &source, language);
+                    crate::resolve::annotate_ccpp(&mut result, &source, raw, language);
                     // A header that the language detection takes for C.
                     if source.contains("@interface") {
                         let source = crate::resolve::prepare_objc(&source);
@@ -175,6 +176,16 @@ impl Extractor {
             if language == "dart" {
                 let source = crate::resolve::mend_dart(source);
                 return crate::extract_native(path, language, &source, hints);
+            }
+            if language == "kotlin" {
+                let code = crate::resolve::mend_kotlin(source);
+                let raw = codegraph_kernel::extract_kotlin(path, source, &code)?;
+                return crate::decode::decode(path, language, &raw);
+            }
+            if language == "scala" {
+                let code = crate::resolve::mend_scala(source);
+                let raw = codegraph_kernel::extract_scala(path, source, &code)?;
+                return crate::decode::decode(path, language, &raw);
             }
             if language == "objc" {
                 let source = crate::resolve::prepare_objc(source);

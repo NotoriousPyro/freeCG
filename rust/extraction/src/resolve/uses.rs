@@ -12,10 +12,11 @@
 //! column of each use in it. A use without a certain target is dropped, not kept as an
 //! unresolved reference. A graph has one such edge per source, target and line.
 
-use super::{nodes, Hit, Link};
-use crate::files::FastSet;
+use super::{nodes, Hit, How, Link};
+use crate::files::{FastMap, FastSet};
 use crate::value::{json, Value};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 type Place = (u64, u64);
 
@@ -135,20 +136,29 @@ pub(super) fn place(edge: &Link) -> Option<(Value, Value, u64)> {
     ))
 }
 
+/// Confidence, strategy and kind of a link.
+type Key = (u64, &'static str, &'static str);
+
+/// What the edges of a file have so far.
+#[derive(Default)]
+pub(super) struct Seen<'a> {
+    /// IDs of the file. Those of a site would keep all its text.
+    pub ids: FastMap<&'a str, &'a Value>,
+    /// Source, target and line.
+    pub places: FastSet<(Value, Value, u64)>,
+    hows: Vec<(Key, Arc<How>)>,
+}
+
 /// Edges of one site of `file["uses"]`, except where one from the same source to the same
 /// target is already on the line.
-pub(super) fn edges(
-    site: &Value,
-    hit: Hit<'_>,
-    seen: &mut FastSet<(Value, Value, u64)>,
-    out: &mut Vec<Link>,
-) {
+pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen<'_>, out: &mut Vec<Link>) {
     let target = &hit.node["id"];
     let Some(kind) = hit.node["kind"].as_str().filter(|_| target.is_string()) else {
         return;
     };
     let called = matches!(kind, "function" | "method");
     let lean = hit.node["language"] == "lean";
+    let sql = hit.node["language"] == "sql";
     // A module of Ruby is a type without instances.
     let is_type = matches!(
         kind,
@@ -159,22 +169,32 @@ pub(super) fn edges(
         // Fields and constructors of Lean are functions.
         Some("calls") if called || lean && matches!(kind, "field" | "enum_member") => "calls",
         Some("calls") if kind == "property" && hit.node["language"] == "objc" => "calls",
-        Some("calls" | "instantiates") if !lean && matches!(kind, "class" | "struct") => {
+        Some("calls" | "instantiates") if !lean && !sql && matches!(kind, "class" | "struct") => {
             "instantiates"
         }
         Some("decorates") if is_type => "decorates",
         Some("imports") if called || is_type || kind == "file" => "imports",
         // The links to values and modules are left out to keep the graph small.
-        _ if called || is_type || lean => "references",
+        _ if called || is_type || lean || sql => "references",
         _ => return,
     };
-    let kind = Value::from(kind);
-    let metadata = json!({"confidence": hit.confidence, "resolvedBy": hit.strategy});
+    let key = (hit.confidence.to_bits(), hit.strategy, kind);
+    let shared = seen.hows.iter().position(|(known, _)| *known == key);
+    let shared = shared.unwrap_or_else(|| {
+        let how = How {
+            kind: kind.into(),
+            metadata: json!({"confidence": hit.confidence, "resolvedBy": hit.strategy}),
+            provenance: Value::Null,
+        };
+        seen.hows.push((key, how.into()));
+        seen.hows.len() - 1
+    });
+    let how = seen.hows[shared].1.clone();
     let mut source = &Value::Null;
     let mut line = None;
     for part in site["at"].as_array().into_iter().flatten() {
-        if part.is_string() {
-            source = part;
+        if let Some(id) = part.as_str() {
+            source = seen.ids.get(id).copied().unwrap_or(part);
             continue;
         }
         let Some(number) = part.as_u64() else {
@@ -184,15 +204,13 @@ pub(super) fn edges(
             line = Some(number);
             continue;
         };
-        if seen.insert((source.clone(), target.clone(), row)) {
+        if seen.places.insert((source.clone(), target.clone(), row)) {
             out.push(Link {
                 source: source.clone(),
                 target: target.clone(),
-                kind: kind.clone(),
                 line: row.into(),
                 column: number.into(),
-                metadata: metadata.clone(),
-                provenance: Value::Null,
+                how: how.clone(),
             });
         }
     }

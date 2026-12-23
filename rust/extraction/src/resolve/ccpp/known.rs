@@ -116,6 +116,11 @@ pub(super) fn string(name: &str) -> bool {
     )
 }
 
+/// Library types that `<<` and `>>` return again.
+pub(super) fn stream(name: &str) -> bool {
+    name.ends_with("stream")
+}
+
 /// Canonical spelling of a primitive type.
 pub(super) fn primitive(name: &str) -> &str {
     let words: Vec<_> = name.split_whitespace().collect();

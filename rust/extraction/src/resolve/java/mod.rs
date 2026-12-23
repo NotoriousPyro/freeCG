@@ -333,7 +333,7 @@ impl<'a> Index<'a> {
                     let found = self.held(&self.ty((file, entry.at[0])), &entry.name)?;
                     class(&Ty::Own(found, vec![]), 0)
                 }
-                Op::Type => class(&self.ty(id), entry.at[0]),
+                Op::Type | Op::This => class(&self.ty(id), entry.at[0]),
                 Op::Name | Op::Field | Op::Captured => match self.den(id) {
                     Den::Type(ty) => class(&ty, entry.at[usize::from(entry.op == Op::Field)]),
                     // A constant whose name looks like a type.
@@ -397,6 +397,89 @@ impl<'a> Index<'a> {
 }
 
 impl<'a> Index<'a> {
+    /// The object that a call in Scala names if it means its `apply`: `a.tool(1)`. The
+    /// reader has a site for `Tool(1)`.
+    pub(crate) fn applied_object(&self, path: &str, site: &Value) -> Option<Hit<'a>> {
+        let row = site["jvm"].as_u64().filter(|r| *r != 0)?;
+        let file = *self.numbers.get(path)?;
+        if self.language(file) != "scala" || site["referenceKind"] != "calls" {
+            return None;
+        }
+        let id = (file, row as usize);
+        let entry = self.row(id);
+        let own = |f: &Found| self.member(f.member).name == "apply";
+        let written = entry.at.get(1) == Some(&0) && entry.name.starts_with(char::is_uppercase);
+        if entry.op != Op::Call || written || entry.name == "apply" {
+            return None;
+        }
+        let chosen = self.choice(id);
+        if chosen.is_empty() || !chosen.iter().all(own) {
+            return None;
+        }
+        let scope = (file, entry.at[0]);
+        let named = match entry.at[1] {
+            0 => self.lookup(scope, None, &entry.name),
+            receiver => self.select(self.den((file, receiver)), scope, &entry.name),
+        };
+        let Den::Type(Ty::Own(ty, _)) = named else {
+            return None;
+        };
+        let object = self.counterpart(ty).unwrap_or(ty);
+        let node = self.class_node(&Ty::Own(object, vec![]))?;
+        Some(Hit {
+            node,
+            strategy: "exact-match",
+            confidence: 0.7,
+        })
+    }
+
+    /// What an import in Java or Kotlin names besides the declaration that `resolve`
+    /// gives: other overloads, and functions with the name of a class.
+    pub(crate) fn overloads(&self, path: &str, site: &Value) -> Vec<Hit<'a>> {
+        let Some(&file) = self.numbers.get(path) else {
+            return vec![];
+        };
+        let java = self.language(file) == "java";
+        if self.language(file) == "scala" || site["referenceKind"] != "imports" {
+            return vec![];
+        }
+        let Some(row) = site["jvm"].as_u64() else {
+            return vec![];
+        };
+        let entry = self.row((file, row as usize));
+        let Some((owner, name)) = entry.name.rsplit_once('.') else {
+            return vec![];
+        };
+        let mut found = match java {
+            true => vec![],
+            false => self.globals(file, owner, name),
+        };
+        if found.is_empty() {
+            let Den::Type(ty @ Ty::Own(owner, _)) = self.path(file, owner) else {
+                return vec![];
+            };
+            for kind in ["method", "field"] {
+                found.extend(self.members(&ty, name, kind).0);
+            }
+            if java {
+                found.retain(|f| self.member(f.member).is("static"));
+                found = self.visible(found, (file, 0));
+            } else {
+                found.retain(|f| f.owner == Some(owner));
+            }
+        }
+        if found.is_empty() {
+            return vec![];
+        }
+        let first = self.resolve(&Names::default(), path, site);
+        let first = first.map(|hit| &hit.node["id"]);
+        let nodes = found.iter().filter_map(|f| self.member_node(f));
+        nodes
+            .filter(|n| Some(&n["id"]) != first)
+            .map(Hit::imported)
+            .collect()
+    }
+
     /// Class, object or member that an import in Scala names.
     fn imported(&self, scope: (usize, usize), path: &str) -> Option<Hit<'a>> {
         let file = scope.0;

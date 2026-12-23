@@ -14,10 +14,20 @@ pub const VERSION: u32 = 1;
 pub const LAYOUT: i64 = 1001;
 /// Bump when the native file set, projected graph semantics or SQLite layout change.
 /// This also participates in the checkout key and CI file fingerprint.
-pub const NATIVE_SCOPE: &str = "native-source-v54";
+pub const NATIVE_SCOPE: &str = "native-source-v56";
 /// The same rules, but a file with errors keeps what could be recovered.
-pub const RECOVERY_SCOPE: &str = "local-recovery-source-v54";
+pub const RECOVERY_SCOPE: &str = "local-recovery-source-v56";
 pub type Id = String;
+
+/// Name the step that starts now on standard error, if FREECG_PHASES is set.
+/// `baseline/large_project.py` measures the memory of each.
+pub fn phase(name: &str) {
+    static WANTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if *WANTED.get_or_init(|| std::env::var_os("FREECG_PHASES").is_some()) {
+        eprintln!("phase {name}");
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct View {
     pub repository: String,

@@ -270,6 +270,8 @@ pub struct ScriptHints {
     pub local_exports: Vec<String>,
     pub ambient: Vec<(String, u32, u32)>,
 }
+pub use kotlin::extract_mended as extract_kotlin;
+pub use scala::extract_mended as extract_scala;
 pub use tsjs::extract_arkts;
 pub use tsjs::extract_with_hints as extract_script_with_hints;
 

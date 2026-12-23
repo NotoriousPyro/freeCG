@@ -97,7 +97,8 @@ pub(in super::super) struct Shapes<'n, 'a> {
     pub overrides: Overrides<'a>,
     pub words: super::Words<'a>,
     ambient: &'n Ambient<'a>,
-    targets: HashMap<(*const Value, &'a str), Option<Target<'a>>>,
+    /// Of the shapes in one file.
+    targets: (*const Value, HashMap<Box<str>, Option<Target<'a>>>),
     lookups: HashMap<(*const Value, String), Option<Val<'a>>>,
 }
 
@@ -161,7 +162,7 @@ impl<'n, 'a> Shapes<'n, 'a> {
             overrides: Overrides::default(),
             words: super::Words::default(),
             ambient,
-            targets: HashMap::new(),
+            targets: (std::ptr::null(), HashMap::new()),
             lookups: HashMap::new(),
         }
     }
@@ -170,9 +171,11 @@ impl<'n, 'a> Shapes<'n, 'a> {
         self.files.outline(file).file(file)
     }
 
-    pub fn target(&mut self, file: &'a Value, shape: &'a str) -> Option<Target<'a>> {
-        let key = (std::ptr::from_ref(file), shape);
-        if let Some(found) = self.targets.get(&key) {
+    pub fn target(&mut self, file: &'a Value, shape: &str) -> Option<Target<'a>> {
+        if !std::ptr::eq(self.targets.0, file) {
+            self.targets = (file, HashMap::new());
+        }
+        if let Some(found) = self.targets.1.get(shape) {
             return *found;
         }
         let result = serde_json::from_str(shape).ok().and_then(|shape: Value| {
@@ -186,7 +189,7 @@ impl<'n, 'a> Shapes<'n, 'a> {
                 && !matches!(shape[1][0].as_str(), Some("i" | "c" | "v" | "s"));
             Some(Target { node, narrowable })
         });
-        self.targets.insert(key, result);
+        self.targets.1.insert(shape.into(), result);
         result
     }
 

@@ -181,6 +181,10 @@ then. Known gaps: untyped Ruby parameters and classes built at run time, code in
 inactive `#if` branches, and Objective-C types from headers detected as C. The
 Ruby trace judges only code that the test suites ran, and no imports.
 
+v55 learns Ruby types from the code around: a parameter has the types that
+resolved calls pass, a container those of the values put into it, and a block
+runs in the object that evaluates it. More than eight alternatives are unknown.
+
 ## JavaScript and JSX
 
 The --js replay adds ten states in baseline/js-recovery.json. It compares
@@ -441,6 +445,17 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 - `x.f` is linked where the type of `x` is written: in a binder, in the result of a declared function, in a field, or through notation that the program declares. Lean infers most other types, and those uses have no link.
 - `@[to_additive]`, `@[to_dual]`, `@[simps]`, `@[reassoc]`, `@[elementwise]` and `@[ext]` make declarations that no file shows. A use of one leads to the declaration with the attribute. The [words that Mathlib translates](src/resolve/lean/translate.rs) come from its source.
 - In a Verso document only the Lean blocks are read after `#doc`.
+
+### SQL
+
+- v56 adds `.sql` files. The reference does not index them, so a database is the judge. See the [accuracy](../../baseline/accuracy/README.md#sql).
+- The dialects differ in quotes, strings, comments, bodies and what ends a statement, and one project can have several. A grammar reads one of them and loses the rest of a file after a statement that it does not know. So [a scanner of our own](src/sql/mod.rs) looks for the words that start a declaration, and what it does not know ends with the statement. It reads PostgreSQL with psql commands, SQLite, MySQL and MariaDB with `DELIMITER`, SQL Server with `GO` and `[names]`, and the backticks of Spanner and BigQuery. Rows of `COPY` and `INSERT` are skipped.
+- **Symbols.** A table or view is a struct with its columns as fields. Functions, procedures, aggregates, triggers, rules and events are functions. An enum type is an enum with its values, a composite type a struct, and a domain a type alias. Indexes, policies and named foreign keys of a table in another file are properties, sequences variables and schemas namespaces. The qualified name has the schema if the file states it: `shop::orders::id`. Temporary tables and indexes without a name are no symbols.
+- **Links.** A function that is used gives a call, all else a reference: foreign keys, types of columns and arguments, defaults, queries of views, bodies in SQL, PL/pgSQL and T-SQL, and constant texts that `EXECUTE` runs. Outside of a declaration the file is the source, and never for its own tables.
+- [Names](src/resolve/sql/mod.rs) of CTEs, aliases, temporary tables, variables and columns never lead to a table. The files nearest to the use count, its own first. Where two declarations are left, there is no link. Overloads are told apart by the number of arguments.
+- **Migrations.** Files and folders with numbers are read in their order. A migration means the declaration that was in force when it ran, or the `CREATE OR REPLACE` that replaced it later, up to the next `DROP`. A table that got a new name leads to its `CREATE TABLE`. Down migrations count only if nothing else declares the name. Each `CREATE OR REPLACE` is a symbol of its own. `ALTER TABLE t ADD COLUMN c` makes a field `t::c`, in the table if it is in the same file and in the migration if not.
+- `freecg_explore` also reads the start of each SQL statement, such as `CREATE TABLE`. So "where are the PostgreSQL tables created" leads to the schema files.
+- **Left out:** names in SQL that another language holds as a text, what `\i` and `SOURCE` include, packages of Oracle, `ref()` of dbt, names that a program builds, the targets of `GRANT` and `COMMENT`, and `KEY` inside a MySQL table. Files over 2 MB are not indexed, as in all languages.
 
 ### Terraform
 

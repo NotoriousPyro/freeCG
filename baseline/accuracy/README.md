@@ -14,18 +14,18 @@ Each cell is correct / found in percent. "Pooled" adds up all links of all proje
 | Rust | 38 | 99.57 / 95.1 | 100.00 / 93.2 | 65.68 / 41.6 | 70.20 / 39.6 | 95.02 / 70.1 | 96.04 / 64.7 |
 | Go | 12 | 100.00 / 97.5 | 100.00 / 99.9 | 88.44 / 62.8 | 92.04 / 62.2 | 99.48 / 78.7 | 99.78 / 80.5 |
 | Python | 12 | 99.97 / 99.3 | 99.99 / 99.6 | 80.59 / 54.9 | 83.33 / 57.5 | 98.74 / 74.5 | 99.48 / 75.5 |
-| C | 4 | 99.90 / 95.1 | 99.94 / 98.1 | 97.56 / 57.8 | 98.60 / 59.8 | 98.33 / 60.5 | 98.85 / 61.9 |
-| C++ | 6 | 99.83 / 91.8 | 99.90 / 96.3 | 84.19 / 38.9 | 80.48 / 43.5 | 96.12 / 49.9 | 94.73 / 53.2 |
-| Java | 9 | 99.95 / 98.6 | 100.00 / 99.2 | 72.87 / 49.3 | 72.39 / 54.5 | 96.44 / 67.5 | 97.82 / 67.2 |
-| Kotlin | 5 | 99.95 / 93.4 | 99.95 / 95.4 | 62.98 / 51.2 | 66.26 / 55.5 | 88.90 / 64.8 | 93.08 / 73.1 |
-| Scala | 5 | 99.65 / 92.1 | 99.56 / 94.7 | 62.04 / 34.0 | 61.86 / 34.7 | 83.40 / 41.3 | 85.48 / 43.2 |
+| C | 4 | 99.95 / 95.4 | 99.94 / 98.5 | 97.56 / 57.8 | 98.60 / 59.8 | 98.33 / 60.5 | 98.85 / 61.9 |
+| C++ | 6 | 99.88 / 98.1 | 99.97 / 98.0 | 84.19 / 38.9 | 80.48 / 43.5 | 96.12 / 49.9 | 94.73 / 53.2 |
+| Java | 9 | 99.95 / 98.6 | 100.00 / 99.3 | 72.87 / 49.3 | 72.39 / 54.5 | 96.44 / 67.5 | 97.82 / 67.2 |
+| Kotlin | 5 | 99.96 / 97.0 | 99.96 / 98.8 | 62.98 / 51.2 | 66.26 / 55.5 | 88.90 / 64.8 | 93.08 / 73.1 |
+| Scala | 5 | 99.67 / 96.0 | 99.57 / 97.2 | 62.04 / 34.0 | 61.86 / 34.7 | 83.40 / 41.3 | 85.48 / 43.2 |
 | C# | 9 | 99.76 / 97.8 | 99.99 / 98.1 | 72.00 / 40.3 | 72.81 / 50.8 | 92.86 / 63.4 | 90.07 / 62.4 |
 | VB.NET | 9 | 99.98 / 99.0 | 100.00 / 99.3 | 53.74 / 39.2 | 77.63 / 41.0 | 98.75 / 61.4 | 99.05 / 60.8 |
 | Dart | 6 | 99.88 / 98.3 | 99.95 / 98.0 | 73.73 / 56.9 | 71.48 / 67.5 | 94.69 / 80.7 | 96.44 / 81.5 |
 | Swift | 6 | 99.70 / 95.0 | 99.80 / 97.8 | 74.18 / 53.9 | 81.77 / 55.7 | 90.52 / 61.7 | 89.83 / 60.2 |
 | Objective-C | 2 | 99.68 / 96.3 | 99.70 / 96.1 | 86.50 / 61.6 | 85.78 / 57.8 | 94.62 / 63.2 | 93.57 / 59.5 |
 | PHP | 5 | 99.90 / 99.5 | 99.96 / 99.7 | 94.94 / 79.6 | 93.79 / 84.5 | 99.17 / 85.8 | 99.13 / 85.1 |
-| Ruby | 5 | 99.98 / 90.2 | 100.00 / 89.8 | 85.32 / 26.3 | 78.35 / 35.5 | 96.59 / 25.1 | 97.14 / 46.5 |
+| Ruby | 5 | 99.92 / 96.2 | 99.97 / 96.3 | 85.32 / 26.3 | 78.35 / 35.5 | 96.59 / 25.1 | 97.14 / 46.5 |
 
 ## The rule
 
@@ -65,39 +65,39 @@ A pytest fixture linked from a parameter of its name is unjudged, because the ty
 | Rust | 98.31 / 93.8 | 64.37 / 40.7 | 93.76 / 69.1 | 99.69 | 71.37 | 96.26 |
 | Go | 98.95 / 97.5 | 87.89 / 62.3 | 98.20 / 77.5 | 100.00 | 90.43 | 99.69 |
 | Python | 99.92 / 99.3 | 80.54 / 54.9 | 98.73 / 74.5 | 99.99 | 83.67 | 99.15 |
-| C | 99.90 / 95.1 | 97.56 / 57.8 | 95.41 / 60.5 | 99.93 | 98.13 | 98.98 |
-| C++ | 99.80 / 91.8 | 84.13 / 38.9 | 96.07 / 49.9 | 99.84 | 93.81 | 99.22 |
-| Java | 98.77 / 97.4 | 72.65 / 49.1 | 96.00 / 67.2 | 99.96 | 85.13 | 98.94 |
-| Kotlin | 83.00 / 79.7 | 58.20 / 48.9 | 80.04 / 60.5 | 99.97 | 69.56 | 93.90 |
-| Scala | 98.09 / 90.4 | 61.98 / 33.9 | 82.26 / 40.6 | 99.68 | 78.23 | 87.67 |
+| C | 99.95 / 95.4 | 97.56 / 57.8 | 95.41 / 60.5 | 99.97 | 98.13 | 98.98 |
+| C++ | 99.84 / 98.0 | 84.13 / 38.9 | 96.07 / 49.9 | 99.89 | 93.81 | 99.22 |
+| Java | 98.77 / 97.5 | 72.65 / 49.1 | 96.00 / 67.2 | 99.96 | 85.13 | 98.94 |
+| Kotlin | 83.60 / 83.3 | 58.20 / 48.9 | 80.04 / 60.5 | 99.97 | 69.56 | 93.90 |
+| Scala | 98.14 / 94.3 | 61.98 / 33.9 | 82.26 / 40.6 | 99.68 | 78.23 | 87.67 |
 | C# | 96.50 / 94.4 | 71.97 / 40.3 | 92.81 / 63.4 | 99.78 | 81.05 | 97.93 |
 | VB.NET | 99.97 / 99.0 | 53.73 / 39.2 | 98.75 / 61.4 | 99.99 | 58.68 | 99.71 |
 | Dart | 99.88 / 98.3 | 73.73 / 56.9 | 94.69 / 80.7 | 99.88 | 75.43 | 95.01 |
 | Swift | 98.37 / 94.1 | 73.07 / 53.0 | 89.33 / 60.8 | 99.75 | 79.85 | 95.15 |
 | Objective-C | 99.42 / 96.3 | 86.13 / 61.3 | 94.24 / 63.0 | 99.68 | 89.05 | 94.84 |
 | PHP | 98.06 / 96.5 | 94.33 / 78.5 | 98.53 / 84.6 | 99.90 | 96.57 | 99.66 |
-| Ruby | 99.45 / 89.6 | 85.31 / 26.3 | 96.55 / 25.1 | 99.98 | 86.97 | 96.76 |
+| Ruby | 99.40 / 95.7 | 85.31 / 26.3 | 96.55 / 25.1 | 99.92 | 86.97 | 96.76 |
 
 Unjudged links, and their share of the graph's links:
 
 | Language | freeCG | SpannerCG | CodeGraph |
 | --- | --- | --- | --- |
-| TypeScript/JavaScript | 56339 (40%) | 60828 (41%) | 53917 (42%) |
+| TypeScript/JavaScript | 58325 (39%) | 60828 (41%) | 53917 (42%) |
 | Rust | 16004 (16%) | 14016 (18%) | 14275 (16%) |
 | Go | 1427 (3%) | 1004 (2%) | 1135 (2%) |
 | Python | 259 (0%) | 5857 (12%) | 4137 (8%) |
-| C | 3602 (16%) | 2191 (16%) | 2415 (16%) |
-| C++ | 28373 (40%) | 26126 (52%) | 23948 (46%) |
-| Java | 5829 (2%) | 8323 (4%) | 8527 (4%) |
-| Kotlin | 17434 (19%) | 10825 (14%) | 8715 (13%) |
-| Scala | 3762 (27%) | 960 (13%) | 1859 (24%) |
+| C | 3878 (17%) | 2191 (16%) | 2415 (16%) |
+| C++ | 33898 (39%) | 26126 (52%) | 23948 (46%) |
+| Java | 11886 (4%) | 8323 (4%) | 8527 (4%) |
+| Kotlin | 18489 (19%) | 10825 (14%) | 8715 (13%) |
+| Scala | 4726 (30%) | 960 (13%) | 1859 (24%) |
 | C# | 7933 (6%) | 4609 (5%) | 5875 (5%) |
 | VB.NET | 617 (1%) | 562 (1%) | 650 (1%) |
 | Dart | 3827 (8%) | 3439 (8%) | 10309 (18%) |
 | Swift | 4038 (14%) | 4362 (19%) | 2850 (14%) |
 | Objective-C | 590 (22%) | 633 (25%) | 553 (23%) |
 | PHP | 546 (2%) | 1826 (6%) | 1778 (6%) |
-| Ruby | 2152 (13%) | 1311 (19%) | 1168 (20%) |
+| Ruby | 2234 (11%) | 1311 (19%) | 1168 (20%) |
 
 SpannerCG's figures in the main README, against this rule:
 
@@ -170,6 +170,42 @@ In each project less than 1% of the links are wrong now, but only some projects 
 ```sh
 python baseline/accuracy/neutral.py lean REPO rows.jsonl REPO/.lake/build/lib/lean
 python baseline/accuracy/score.py lean REPO rows.jsonl freecg=baseline.sqlite --out lean-batteries.json
+```
+
+## SQL
+
+The judge is a database that has run the same files: PostgreSQL 16.16 or SQLite. After each file its catalog says which table, view, index, trigger, policy, type or function uses which other one. For bodies in PL/pgSQL it is [plpgsql_check](https://github.com/okbob/plpgsql_check), and a body in SQL is made again with `BEGIN ATOMIC`, which PostgreSQL resolves. The program that asks them is [sql.py](sql.py), the counts are in [sql.json](sql.json). SpannerCG has no `.sql` in its file table, and CodeGraph was not measured.
+
+"First result" is what a held-out project gave before anyone had looked at it. Many of its mistakes were in the judge, which did not see views in PL/pgSQL or tables that got a new name in a later migration. So the column after it scores the same first build with the corrected judge. "Now" is after freeCG was corrected as well, so it is not blind. Each cell is correct / found.
+
+| Project | Database | Role | Pairs judged | First result | First build, corrected judge | Now |
+| --- | --- | --- | --- | --- | --- | --- |
+| Chinook | PostgreSQL | tuned | 22 | - | - | 100.00 / 100.0 |
+| Chinook | SQLite | tuned | 22 | - | - | 100.00 / 100.0 |
+| Sakila | PostgreSQL | tuned | 178 | - | - | 100.00 / 100.0 |
+| Sakila | SQLite | tuned | 102 | - | - | 100.00 / 100.0 |
+| pg_partman | PostgreSQL | tuned | 132 | - | - | 100.00 / 100.0 |
+| Supabase Storage, tenant | PostgreSQL | tuned | 126 | - | - | 100.00 / 100.0 |
+| Supabase Storage, multitenant | PostgreSQL | tuned | 48 | - | - | 100.00 / 100.0 |
+| Vaultwarden | PostgreSQL | tuned | 37 | - | - | 100.00 / 100.0 |
+| Vaultwarden | SQLite | tuned | 38 | - | - | 100.00 / 100.0 |
+| Lemmy | PostgreSQL | held out | 1173 | 93.89 / 81.0 | 97.76 / 89.3 | 99.22 / 98.0 |
+| PostgREST tests | PostgreSQL | held out | 420 | 99.51 / 96.4 | 99.75 / 96.4 | 99.52 / 99.3 |
+| pgmq | PostgreSQL | held out | 91 | 100.00 / 100.0 | 100.00 / 100.0 | 100.00 / 100.0 |
+| Mattermost | PostgreSQL | held out | 221 | 99.53 / 96.8 | 99.53 / 96.8 | 99.53 / 96.8 |
+
+Together the four held-out projects gave 96.31 / 87.31 at first, 98.54 / 92.23 with the corrected judge and 99.36 / 98.22 now. Lemmy decides that: it was at 81.0% found, and at 89.3% with the corrected judge.
+
+- A link is a pair of objects, counted once per project. It is correct if the database had it after any of the files, and its target is a declaration that was in force then.
+- It is judged only if the database knows both ends and could read the body. `CREATE TABLE a AS SELECT`, `x users%ROWTYPE` and the texts of `EXECUTE` leave no trace in a catalog, so links there are unjudged. So is everything in a file that the judge did not run, such as tests and copies for other dialects.
+- Links that start at a file, such as those of `INSERT`, `DROP` or `ALTER TABLE` in a migration, are not judged either.
+- What is missing in Lemmy and Mattermost is mostly `ALTER COLUMN c TYPE t` and `SET DEFAULT f()` on a table of an older file. That link starts at the migration, not at the table. The database also reports types that the text does not name, such as the enum behind `kind = 'select'`.
+- Most links that count as wrong in Lemmy lead to the last version of a function, where the view had been dropped before that version came.
+- MySQL and SQL Server were not judged by a server. The files of Chinook for them and for Db2 give the same links by name as the one for SQLite.
+- The first results of the tuned projects were lower, for example 83.1 / 71.0 for pg_partman. They are not in the table, because the judge was built on the same projects at the same time.
+
+```sh
+python baseline/accuracy/sql.py CONFIG.json NAME... --list wrong --list missed --out sql-NAME.json
 ```
 
 ## Run it

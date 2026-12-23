@@ -62,3 +62,7 @@ The freeCG workflow verifies the archived graphs, rebuilds the pinned
 TypeScript inputs and runs both replays on Windows. Temporary parent paths
 in command arguments and output are replaced with `<fixture>`. Timings
 are diagnostic. Shared runner latency is never a pass threshold.
+
+## Large projects
+
+`python baseline/large_project.py` makes a project of any size from invented Lean or TypeScript code, measures the time, peak memory and disk use of its index, also by phase, and compares two indexes row by row. Its first lines say how.

@@ -52,7 +52,7 @@ pub(super) fn resolve<'a>(
     file: &'a Value,
     path: &str,
     language: &str,
-    site: &'a Value,
+    site: &Value,
 ) -> Option<Hit<'a>> {
     if site["referenceKind"] == "imports" {
         let module = modules.find(path, site["referenceName"].as_str()?, language)?;

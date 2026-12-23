@@ -5,6 +5,7 @@
 // https://opensource.org/licenses/MIT.
 
 use crate::resolve::java::tests::{calls, resolved};
+use crate::resolve::uses::tests::all;
 
 #[test]
 fn receivers_companions_and_apply() {
@@ -223,6 +224,71 @@ import far.Tool
             "19 go > b.scala:2",
             "19 Tool.go > b.scala:2",
             "19 missing > -"
+        ]
+    );
+}
+
+#[test]
+fn code_around_and_inside_of_markup() {
+    let main = "package app
+class Page(tool: Tool) {
+  def show(all: List[Tool]): Any = {
+    val a = <a b={tool.name}>{ all.map(t => <i>{t.name}</i>) } text { tool.size }</a>
+    a match {
+      case <a>{ inner }</a> => inner
+      case _ => tool.name
+    }
+  }
+  def page = <br/>
+  def next = tool.size
+}
+class Tool { def name = 1
+  def size = 2 }
+";
+    assert_eq!(
+        all(&[("A.scala", main)], "A.scala"),
+        [
+            "11 next > A.scala:Tool::size",
+            "2 Page > A.scala:Tool",
+            "3 show > A.scala:Tool",
+            "4 show > A.scala:Tool::name",
+            "4 show > A.scala:Tool::size",
+            "7 show > A.scala:Tool::name"
+        ]
+    );
+}
+
+#[test]
+fn objects_that_a_call_applies() {
+    let main = "package app
+object make {
+  def apply(a: Int): Int = a
+  def apply(a: String): Int = 1
+  object all { def apply(a: Int): Int = a }
+  def one(a: Int): Int = a
+}
+class Outer {
+  object Outer { def same = Outer.this }
+}
+object Main {
+  val f = make
+  def run() = { make(1); make.all(2); app.make(\"\"); f(3); make.one(4); make.all.apply(5) }
+  val all = Seq(make.all(6))
+}
+";
+    assert_eq!(
+        all(&[("A.scala", main)], "A.scala"),
+        [
+            "12 f > A.scala:make",
+            "13 run > A.scala:make",
+            "13 run > A.scala:make::all",
+            "13 run > A.scala:make::all::apply",
+            "13 run > A.scala:make::apply",
+            "13 run > A.scala:make::one",
+            "14 all > A.scala:make",
+            "14 all > A.scala:make::all",
+            "14 all > A.scala:make::all::apply",
+            "9 same > A.scala:Outer::Outer"
         ]
     );
 }

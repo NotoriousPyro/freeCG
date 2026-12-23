@@ -27,6 +27,7 @@ pub mod resolve;
 mod server;
 mod sfc;
 mod solidity;
+mod sql;
 mod terraform;
 pub mod value;
 mod vbnet;
@@ -138,6 +139,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
     match language {
         "cobol" => return cobol::extract(path, content),
         "lean" => return lean::extract(path, content, hints),
+        "sql" => return sql::extract(path, content, hints),
         "cfml" | "cfscript" => return cfml::extract(path, content, language),
         "vue" | "svelte" | "astro" => return sfc::extract(path, language, content),
         "pascal"

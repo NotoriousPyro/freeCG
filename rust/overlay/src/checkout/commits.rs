@@ -85,6 +85,9 @@ fn find(
             });
         }
     }
+    // Another process may be at it. Its result is quicker to wait for, and two
+    // builds of a large project may not fit into memory.
+    let _turn = cache::turn(root, git, cancel)?;
     bootstrap::build(
         root,
         git,
@@ -106,6 +109,15 @@ fn tidy(root: &Path, git: &GitIdentity) -> Result<()> {
             generation: 1,
         };
         let _ = fs::remove_file(root.join(format!("csr-{}.bin", hash(key(&view)))));
+    }
+    // An older version kept its parsed files here, which can be many gigabytes.
+    let old = root.join(extracts(git, 1));
+    if old.exists() {
+        for suffix in ["", "-wal", "-shm"] {
+            let mut name = old.clone().into_os_string();
+            name.push(suffix);
+            let _ = fs::remove_file(name);
+        }
     }
     for entry in fs::read_dir(root).map_err(storage)?.flatten() {
         let name = entry.file_name();

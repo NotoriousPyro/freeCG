@@ -291,11 +291,15 @@ impl<'a> Model<'a> {
         self.members.get_or_init(|| {
             Names::gather(
                 self.files,
-                |_, file, emit| {
-                    for edge in list(&file["edges"]).filter(|e| e["kind"] == "contains") {
+                |i, _, emit| {
+                    let edges = self.files.edges(i);
+                    for edge in list(&edges).filter(|e| e["kind"] == "contains") {
                         let target = self.node(get(edge, "target"));
-                        if let Some(node) = target.filter(|n| is(n, &["method"])) {
-                            emit(get(edge, "source"), node);
+                        let Some(node) = target.filter(|n| is(n, &["method"])) else {
+                            continue;
+                        };
+                        if let Some(source) = self.node(get(edge, "source")) {
+                            emit(get(source, "id"), node);
                         }
                     }
                 },

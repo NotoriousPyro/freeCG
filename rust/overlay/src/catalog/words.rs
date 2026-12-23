@@ -149,6 +149,11 @@ pub fn stems_of(text: &str) -> HashSet<String> {
     out
 }
 
+fn is_sql(path: &str) -> bool {
+    path.rsplit_once('.')
+        .is_some_and(|(_, end)| end.eq_ignore_ascii_case("sql"))
+}
+
 /// Collects the words of one graph side.
 #[derive(Default)]
 struct Builder {
@@ -197,6 +202,9 @@ impl Builder {
         let name = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
         self.add(id, dir, 0.0, DIRECTORY);
         self.add(id, name, 0.0, FILE_NAME);
+        if is_sql(path) {
+            self.add(id, "sql", 0.0, DIRECTORY);
+        }
         // `reg-exp-router` is also the `regexp` router.
         for part in path.split('/') {
             let mut last = String::new();
@@ -212,7 +220,14 @@ impl Builder {
         id
     }
 
-    fn symbol(&mut self, path: &str, kind: &str, name: &str, comment: Option<&str>) {
+    fn symbol(
+        &mut self,
+        path: &str,
+        kind: &str,
+        name: &str,
+        comment: Option<&str>,
+        signature: Option<&str>,
+    ) {
         if matches!(kind, "file" | "import" | "export" | "parameter") {
             return;
         }
@@ -220,6 +235,13 @@ impl Builder {
         self.add(file, name, 1.0, 0.0);
         if let Some(comment) = comment {
             self.add(file, comment, COMMENT, 0.0);
+        }
+        // `CREATE TABLE`: a question asks for tables and views, not for their kind.
+        let creates =
+            |s: &&str| (s.get(..7)).is_some_and(|start| start.eq_ignore_ascii_case("create "));
+        let head = signature.filter(|_| is_sql(path)).filter(creates);
+        if let Some(end) = head.and_then(|s| s.find(name).map(|end| &s[..end])) {
+            self.add(file, end, COMMENT, 0.0);
         }
     }
 
@@ -258,7 +280,7 @@ fn baseline(base: &Arc<SqliteReader>, cancel: &AtomicBool) -> Result<Arc<Words>>
         while let Some(r) = rows.next()? {
             builder.file(r.get_ref(0)?.as_str()?);
         }
-        let mut stmt = db.prepare("SELECT file_path,kind,name,docstring FROM nodes")?;
+        let mut stmt = db.prepare("SELECT file_path,kind,name,docstring,signature FROM nodes")?;
         let mut rows = stmt.query([])?;
         let mut count = 0u32;
         while let Some(r) = rows.next()? {
@@ -272,6 +294,7 @@ fn baseline(base: &Arc<SqliteReader>, cancel: &AtomicBool) -> Result<Arc<Words>>
                 r.get_ref(1)?.as_str()?,
                 r.get_ref(2)?.as_str()?,
                 comment,
+                r.get_ref(4)?.as_str_or_null()?,
             );
         }
         Ok(true)
@@ -375,7 +398,8 @@ impl Catalog {
                         builder.file(path);
                         for n in self.in_file(path)? {
                             let comment = n.detail.docstring.as_deref();
-                            builder.symbol(path, &n.kind, &n.name, comment);
+                            let signature = n.detail.signature.as_deref();
+                            builder.symbol(path, &n.kind, &n.name, comment, signature);
                         }
                     }
                 }
@@ -503,9 +527,15 @@ mod tests {
     #[test]
     fn path_words_and_rare_words_count() {
         let mut b = Builder::default();
-        b.symbol("server/main.rs", "function", "serve", None);
-        b.symbol("cli/list.rs", "function", "server", Some("Lists servers."));
-        b.symbol("cli/list.rs", "import", "ignored", None);
+        b.symbol("server/main.rs", "function", "serve", None, None);
+        b.symbol(
+            "cli/list.rs",
+            "function",
+            "server",
+            Some("Lists servers."),
+            None,
+        );
+        b.symbol("cli/list.rs", "import", "ignored", None, None);
         let words = b.finish();
         let hits = &words.postings["serv"];
         assert_eq!(hits.len(), 2);
@@ -514,5 +544,19 @@ mod tests {
             .find(|p| words.files[p.file as usize].0 == "server/main.rs");
         assert_eq!(main.map(|p| (p.uses, p.path)), Some((1.0, 2.0)));
         assert!(!words.postings.contains_key("ignor"));
+    }
+
+    #[test]
+    fn heads_of_sql_statements_count() {
+        let mut b = Builder::default();
+        let head = Some("create table orders");
+        b.symbol("schema/001.sql", "struct", "orders", None, head);
+        b.symbol("schema/001.sql", "field", "price", None, Some("price int"));
+        b.symbol("src/a.rs", "struct", "orders", None, head);
+        let words = b.finish();
+        assert_eq!(words.postings["tabl"].len(), 1);
+        assert_eq!(words.postings["creat"].len(), 1);
+        assert_eq!(words.postings["sql"].len(), 1);
+        assert!(!words.postings.contains_key("int"));
     }
 }

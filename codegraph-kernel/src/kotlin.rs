@@ -150,6 +150,15 @@ pub struct Walker<'t> {
 }
 
 pub fn extract(file_path: &str, source: &str) -> Result<EmitOut, String> {
+    extract_mended(file_path, source, source)
+}
+
+/// Parses `code`, which is `source` with places that the grammar cannot read
+/// rewritten at the same byte offsets. All texts come from `source`.
+pub fn extract_mended(file_path: &str, source: &str, code: &str) -> Result<EmitOut, String> {
+    if code.len() != source.len() {
+        return Err("mended source has another length".to_string());
+    }
     let grammar = crate::langs::grammar_for("kotlin").ok_or("no kotlin grammar")?;
     let t0 = std::time::Instant::now();
     let mut parser = Parser::new();
@@ -157,7 +166,7 @@ pub fn extract(file_path: &str, source: &str) -> Result<EmitOut, String> {
         .set_language(&grammar)
         .map_err(|e| format!("set_language(kotlin) failed: {e}"))?;
     let tree = parser
-        .parse(source, None)
+        .parse(code, None)
         .ok_or_else(|| "parser returned null tree".to_string())?;
     if crate::rejects(tree.root_node()) {
         // Includes the PHANTOM errors (complete CSTs with hasError set) and
@@ -259,14 +268,18 @@ impl<'t> Walker<'t> {
     fn text(&self, node: Node) -> &'t str {
         &self.src[node.byte_range()]
     }
+    /// Row in the source. The parsed code can have more line breaks.
+    fn row_at(&self, byte: usize) -> usize {
+        self.line_starts.partition_point(|start| *start <= byte) - 1
+    }
     fn line_of(&self, node: Node) -> u32 {
-        node.start_position().row as u32 + 1
+        self.row_at(node.start_byte()) as u32 + 1
     }
     fn col_of(&self, node: Node) -> u32 {
-        util::col16(self.src, &self.line_starts, node.start_position().row, node.start_byte())
+        util::col16(self.src, &self.line_starts, self.row_at(node.start_byte()), node.start_byte())
     }
     fn end_col_of(&self, node: Node) -> u32 {
-        util::col16(self.src, &self.line_starts, node.end_position().row, node.end_byte())
+        util::col16(self.src, &self.line_starts, self.row_at(node.end_byte()), node.end_byte())
     }
     fn top_row(&self) -> u32 {
         self.stack.last().map(|s| s.row).unwrap_or(0)
@@ -333,10 +346,10 @@ impl<'t> Walker<'t> {
         // endLine extension via resolveBody — LIVE for kotlin function/method
         // kinds (in-range for this grammar, so practically a no-op — but the
         // hook is part of the contract).
-        let mut end_line = node.end_position().row as u32 + 1;
+        let mut end_line = self.row_at(node.end_byte()) as u32 + 1;
         if kind == "function" || kind == "method" {
             if let Some(body) = self.resolve_body(node) {
-                let be = body.end_position().row as u32 + 1;
+                let be = self.row_at(body.end_byte()) as u32 + 1;
                 if be > end_line {
                     end_line = be;
                 }
@@ -1357,13 +1370,13 @@ impl<'t> Walker<'t> {
         if name.is_empty() || is_stoplisted(name) {
             return;
         }
-        let p = node.start_position();
+        let row = self.row_at(node.start_byte());
         self.fn_ref_cands.push(Cand {
             from,
             name: name.to_string(),
-            line: p.row as u32 + 1,
+            line: row as u32 + 1,
             column_byte: node.start_byte(),
-            row: p.row,
+            row,
         });
     }
 

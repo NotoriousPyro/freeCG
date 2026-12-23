@@ -20,15 +20,16 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 |09 Sync|Local fixture gate verified|Full 126,121 application bytes, one-file delta 63,198, unchanged 482. Drop, corruption, revocation, offline restart, rollback, private overlay rebase and clean TypeScript graph parity passed. See rust/sync/README.md and baseline/sync.json. Whole graph in memory, manual retention, native overlay limits|
 |10 Extraction|Gate met|All 25 comparisons with the reference pass, and each accepted difference has a reason. In 137 projects and 16 languages at least 99.5% of links are correct and over 90% are found, more than in SpannerCG and CodeGraph ([accuracy](baseline/accuracy/README.md)). [Details](#goal-10-extraction)|
 |11 Native CLI and MCP|Verified on Windows and Linux|Indexing and queries need no Node, SDK or database server. Clean install, upgrade, rollback, backup and restore pass in the [drills](baseline/drills/README.md). macOS is tested in CI only. The [command line guide](rust/cli/README.md) lists what only the TypeScript program does. [Details](#goal-11-native-cli-and-mcp)|
-|12 Release readiness|Measured, 1.0 approved|Speed, memory, CSR on and off, the server on 2 CPUs and 4 GB and 120 agent runs were measured on an idle machine. CSR stays optional. The owner approved 1.0 on 2026-12-22, with Lean 4 included. The [release candidate report](docs/release-candidate.md) has the results, also those that went against freeCG|
+|12 Release readiness|[1.0.0](https://github.com/NotoriousPyro/freeCG/releases/tag/v1.0.0) released on 2026-12-23|Speed, memory, CSR on and off, the server on 2 CPUs and 4 GB and 120 agent runs were measured on an idle machine. CSR stays optional. The owner approved 1.0 on 2026-12-22, with Lean 4 included. The [release candidate report](docs/release-candidate.md) has the results, also those that went against freeCG|
 
 ## Goal 10. Extraction
 
 ### Current results
 
 - **Extraction** matched [218/218 pinned files](baseline/source-parity.json) natively. Restart parsed zero files.
-- **Coverage** includes 42 languages in the [inventory](rust/extraction/coverage/coverage.json). All inventory samples ran natively. Lean is not in the reference. Across the full suite 206 matched natively and 15 matched through fallback.
+- **Coverage** includes 43 languages in the [inventory](rust/extraction/coverage/coverage.json). All inventory samples ran natively. Lean and SQL are not in the reference. Across the full suite 206 matched natively and 15 matched through fallback.
 - **Lean 4** has its own scanner, because its syntax is not fixed. On projects not looked at before, 99.2% of its links were correct and 88% were found, from 67% to 92% per project ([accuracy](baseline/accuracy/README.md#lean)). It is below the 90% of the other languages.
+- **SQL** has its own scanner too, for the dialects of six databases. PostgreSQL and SQLite judge it. On four projects not looked at before, the first build had 98.54% of the links correct and 92.23% found, now it is 99.36% and 98.22% ([accuracy](baseline/accuracy/README.md#sql)).
 - **Typed map cost** split [12 paired runs](baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
 - **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.
 - **Local verification** passed 340 workspace tests, 22 kernel tests and both SQLite fixture sets.
@@ -37,8 +38,9 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 ### After 1.0
 
 - Index very large repositories with less memory and faster ([#37](https://github.com/NotoriousPyro/freeCG/issues/37)).
-- Index SQL files ([#24](https://github.com/NotoriousPyro/freeCG/issues/24)) and type callback parameters from their context, as in Hono.
-- Raise Ruby, C++ and Kotlin above 90% found on held-out projects.
+- Type callback parameters from their context, as in Hono.
+- Done for 1.1: SQL files are indexed ([#24](https://github.com/NotoriousPyro/freeCG/issues/24)).
+- Done for 1.1: Ruby, C++ and Kotlin are above 90% found on held-out projects too (92.4%, 97.9% and 99.3%), and Scala went from 92.1% to 96.0% over all. Only Lean is below 90%.
 - The TypeScript reference stays executable.
 
 ### Whole repository
@@ -128,7 +130,7 @@ Checked on 2026-12-22 with the examples in [its open issues](https://github.com/
 - **Report.** `freecg report FILE` writes one offline page about a checkout. `freecg dashboard` serves a local page with an overview of all repositories, lists of branches and tags, and search. Checked in a browser and by `rust/cli/tests/dashboard.rs`. With `--server` it also browses the repositories of a team server, checked against the real server by `rust/sync/test.cjs`.
 - **Later, optional.** A language server, so that editors such as VS Code can ask freeCG for definitions and references.
 - **Remaining** work includes faster updates after an edit.
-- **Drills.** Clean install, upgrade, rollback, backup and restore, damaged and killed indexes pass on Windows and Linux, from the published 0.3.0-beta.1 to the published 0.3.0-beta.2 and back. On Linux the same holds for a team server, with a schema upgrade under load, dump and restore, rollback of a bad publication and token revocation. [Results](baseline/drills/README.md), [upgrade guide](docs/upgrading.md), [team server guide](docs/team-server.md).
+- **Drills.** Clean install, upgrade, rollback, backup and restore, damaged and killed indexes pass on Windows and Linux, from the published 0.3.0-beta.2 to the published 1.0.0 and back. On Linux the same holds for a team server, with a schema upgrade under load, dump and restore, rollback of a bad publication and token revocation. [Results](baseline/drills/README.md), [upgrade guide](docs/upgrading.md), [team server guide](docs/team-server.md).
 - **Found by the drills and fixed:** killed builds left files behind, one failed connection ended the server, errors about a damaged cache gave no remedy, old generations could not be deleted, the server logged nothing and the release archive had no SQL files.
 - **Not tested:** upgrades on macOS, Windows as a team server host, a tunnel, two servers on one database.
 
@@ -147,3 +149,12 @@ Checked on 2026-12-22 with the examples in [its open issues](https://github.com/
   | First answer after an edit | 6.1 s | 0.28 s |
 
 - **Large repositories.** VS Code (21,743 files, 16,868 indexed) takes 53 s and peaks at 3.0 GB, before 335 s and 15.1 GB. An edit takes 2.8 s, the first one in a process 6.4 s, and the server process peaked at 3.0 GB. The cache takes 2 GB of disk: 0.6 GB for the graph and 1.4 GB for parsed files. These are single runs on a busy machine.
+- **Less memory for large indexes.** Parsed files stay in a compact form, links share what they have in common, and call sites are read for one file at a time. The cache of parsed files is about a quarter as large. Of two processes that index one commit at once, one waits for the other. The graphs of 137 projects are unchanged, row by row. Single runs of `baseline/large_project.py measure` on Windows, before and after:
+
+  | | Time | Peak memory | Disk |
+  | --- | --- | --- | --- |
+  | Mathlib (9,428 files) | 22.6 to 10.2 s | 2.03 to 0.99 GB | 0.92 to 0.52 GB |
+  | Invented Lean, 30,000 files, 280 MB | 85 to 35 s | 3.1 to 1.7 GB | 1.97 to 1.14 GB |
+  | Invented Lean, 180 files of about 0.9 MB | 34 to 15 s | 3.5 to 1.7 GB | 1.10 to 0.70 GB |
+
+  With uncommitted edits the parsed files are read once more. The part of their cache that the system maps, at most 2 GB, then counts as memory too: 3.0 GB for the 30,000 files, before 3.2 GB.

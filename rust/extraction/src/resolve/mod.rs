@@ -9,11 +9,13 @@
 //! Results are deltas: keep extraction edges separately. Sites retain decoder order
 //! within each file, including repeated calls to the same target.
 
-use crate::files::FastSet;
 use crate::value::{json, Text, Value};
+use freecg_contracts::phase;
 use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},
+    marker::PhantomData,
+    sync::Arc,
 };
 
 pub use crate::files::Files;
@@ -148,11 +150,13 @@ impl<'a> Hit<'a> {
         Some(Link {
             source: site["fromNodeId"].clone(),
             target: self.node["id"].clone(),
-            kind: kind.into(),
             line: site["line"].clone(),
             column: site["column"].clone(),
-            metadata,
-            provenance: Value::Null,
+            how: Arc::new(How {
+                kind: kind.into(),
+                metadata,
+                provenance: Value::Null,
+            }),
         })
     }
 }
@@ -379,13 +383,13 @@ impl<'a> Imported<'a> {
 }
 
 mod link;
-pub use link::Link;
+pub use link::{How, Link};
 mod outline;
 pub mod table;
 pub(crate) use outline::Outline;
 use table::{Ids, Names};
 mod ccpp;
-pub(crate) use ccpp::{annotate as annotate_ccpp, prepare as prepare_ccpp};
+pub(crate) use ccpp::{annotate as annotate_ccpp, later_cpp, prepare as prepare_ccpp};
 mod csharp;
 pub(crate) use csharp::{annotate as annotate_csharp, annotate_msbuild};
 pub(crate) use dart::{annotate as annotate_dart, mend as mend_dart};
@@ -398,11 +402,14 @@ mod factories;
 mod go;
 mod java;
 mod kotlin;
+pub(crate) use kotlin::mend as mend_kotlin;
 mod scala;
 pub(crate) use java::annotate as annotate_jvm;
 mod lean;
+pub(crate) use scala::mend as mend_scala;
 mod lexical;
 mod nix;
+mod sql;
 mod vbnet;
 pub(crate) use vbnet::annotate as annotate_vbnet;
 mod arkts;
@@ -577,7 +584,7 @@ fn unbound<'a>(
     files: &Files,
     path: &str,
     language: &str,
-    site: &'a Value,
+    site: &Value,
 ) -> Option<Hit<'a>> {
     let visible = |n: &Value| {
         !matches!(n["kind"].as_str(), Some("method" | "property"))
@@ -591,7 +598,8 @@ fn unbound<'a>(
         return Some(hit);
     }
     let name = site["referenceName"].as_str()?;
-    let pool = names.get(name)?.iter().copied().filter(|n| visible(n));
+    let (name, pool) = names.get_key_value(name)?;
+    let pool = pool.iter().copied().filter(|n| visible(n));
     exact(
         &Names::from_iter([(name, pool.collect())]),
         files,
@@ -652,7 +660,7 @@ fn script_reference<'a>(
     files: &Modules<'a>,
     path: &str,
     language: &'a str,
-    site: &'a Value,
+    site: &Value,
 ) -> Option<Hit<'a>> {
     let file = files.get(path)?;
     let name = site["referenceName"].as_str()?;
@@ -1053,7 +1061,7 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
             };
             if !matches!(
                 lang,
-                "javascript" | "typescript" | "tsx" | "jsx" | "go" | "luau" | "terraform"
+                "javascript" | "typescript" | "tsx" | "jsx" | "go" | "luau" | "terraform" | "sql"
             ) && !languages.contains(lang)
                 && named(node)
             {
@@ -1124,6 +1132,15 @@ impl Engine {
 /// Edges and open sites of one file.
 type Resolved<'a> = (Vec<Link>, Vec<Cow<'a, Value>>);
 
+/// The file of a site. A site from `Files::uses` can live shorter than the snapshot.
+#[derive(Clone, Copy)]
+struct Within<'s, 'a> {
+    path: &'a str,
+    file: &'a Value,
+    language: Option<&'a str>,
+    lives: PhantomData<&'s &'a ()>,
+}
+
 /// What the resolvers of all languages share.
 struct Snapshot<'a> {
     files: &'a Files,
@@ -1155,7 +1172,7 @@ impl<'a> Snapshot<'a> {
         &self,
         web: &web::Index<'_, 'a>,
         position: usize,
-        mut find: impl FnMut(&'a str, &'a Value, Option<&'a str>, &'a Value) -> Option<Hit<'a>>,
+        mut find: impl for<'s> FnMut(Within<'s, 'a>, &'s Value) -> Option<Hit<'s>>,
     ) -> Resolved<'a> {
         let (path, file) = self.files.at(position);
         let mut edges = Vec::new();
@@ -1171,8 +1188,14 @@ impl<'a> Snapshot<'a> {
             edges.extend(form.map(Link::from));
         }
         let start = edges.len();
+        let within = Within {
+            path,
+            file,
+            language,
+            lives: PhantomData,
+        };
         for site in list(&file["unresolvedReferences"]) {
-            let mut hit = find(path, file, language, site);
+            let mut hit = find(within, site);
             // The reference counts candidates before filtering by language.
             // Keep foreign names out of target selection but account for ties.
             if let Some(h) = hit
@@ -1200,15 +1223,21 @@ impl<'a> Snapshot<'a> {
             }
         }
         open.extend(list(&file["runtime"]).map(Cow::Borrowed));
-        let mut seen = FastSet::default();
-        for (at, site) in list(&file["uses"]).enumerate() {
+        let mut seen = uses::Seen::default();
+        // Read for this file alone, since they take much of its memory.
+        for (at, site) in list(&self.files.uses(position)).enumerate() {
             if at == 0 {
-                seen.extend(edges[start..].iter().filter_map(uses::place));
+                seen.ids = (nodes(file).map(|n| &n["id"]))
+                    .filter_map(|id| Some((id.as_str()?, id)))
+                    .collect();
+                seen.places
+                    .extend(edges[start..].iter().filter_map(uses::place));
             }
-            if let Some(hit) = find(path, file, language, site) {
+            if let Some(hit) = find(within, site) {
                 uses::edges(site, hit, &mut seen, &mut edges);
             }
         }
+        edges.shrink_to_fit();
         (edges, open)
     }
 
@@ -1221,11 +1250,12 @@ impl<'a> Snapshot<'a> {
         list: &[usize],
     ) -> Vec<Resolved<'a>> {
         let files = self.files;
-        let run = |find: &dyn Fn(&Names<'a>, &str, &'a Value) -> Option<Hit<'a>>| {
+        let run = |find: &dyn Fn(&Names<'a>, &str, &Value) -> Option<Hit<'a>>| {
             list.iter()
                 .map(|position| {
-                    self.file(web, *position, |path, _, language, site| {
-                        find(self.of(language.unwrap_or_default()), path, site)
+                    self.file(web, *position, |within, site| {
+                        let language = within.language.unwrap_or_default();
+                        find(self.of(language), within.path, site)
                     })
                 })
                 .collect()
@@ -1245,7 +1275,25 @@ impl<'a> Snapshot<'a> {
             }
             Engine::Jvm => {
                 let index = java::Index::new(files);
-                run(&|local, path, site| index.resolve(local, path, site))
+                let mut found = run(&|local, path, site| index.resolve(local, path, site));
+                for (position, (edges, _)) in list.iter().zip(&mut found) {
+                    let (path, file) = files.at(*position);
+                    for site in self::list(&file["unresolvedReferences"]) {
+                        let more = index.overloads(path, site).into_iter();
+                        edges.extend(more.filter_map(|hit| hit.edge(file, site)));
+                    }
+                    let uses = files.uses(*position);
+                    let references = self::list(&file["unresolvedReferences"]);
+                    for site in references.chain(self::list(&uses)) {
+                        let Some(hit) = index.applied_object(path, site) else {
+                            continue;
+                        };
+                        let mut site = site.clone();
+                        site["referenceKind"] = "references".into();
+                        edges.extend(hit.edge(file, &site));
+                    }
+                }
+                found
             }
             Engine::Rust => self.rust(web, list),
             Engine::Python => {
@@ -1283,20 +1331,22 @@ impl<'a> Snapshot<'a> {
 impl<'a> Snapshot<'a> {
     /// As `engine`, on several threads. Only the sites whose types depend on
     /// what was known before are then resolved in order.
-    fn rust(&self, web: &web::Index<'_, 'a>, list: &[usize]) -> Vec<Resolved<'a>> {
+    fn rust(&self, web: &web::Index<'_, 'a>, positions: &[usize]) -> Vec<Resolved<'a>> {
         let local = self.of("rust");
         let first = rustlang::Index::new(self.files);
         let tables = first.tables();
         let sites = |position: usize| {
             let (path, file) = self.files.at(position);
-            let own = |key| file[key].as_array().into_iter().flatten();
-            let sites = own("unresolvedReferences").chain(own("uses"));
-            (path, sites)
+            (
+                path,
+                &file["unresolvedReferences"],
+                self.files.uses(position),
+            )
         };
         let new = || rustlang::Index::over(tables.clone());
-        let mut found = parallel::map_with(list, new, |index, position| {
-            let (path, sites) = sites(*position);
-            let hits = sites.map(|site| {
+        let mut found = parallel::map_with(positions, new, |index, position| {
+            let (path, references, uses) = sites(*position);
+            let hits = list(references).chain(list(&uses)).map(|site| {
                 let hit = index.resolve(self.files, local, path, site);
                 (hit, index.cyclic())
             });
@@ -1308,18 +1358,19 @@ impl<'a> Snapshot<'a> {
                 break;
             }
             let index = new();
-            for (position, (hits, _)) in list.iter().zip(&mut found) {
-                let (path, sites) = sites(*position);
+            for (position, (hits, _)) in positions.iter().zip(&mut found) {
+                let (path, references, uses) = sites(*position);
+                let sites = list(references).chain(list(&uses));
                 for (site, (hit, _)) in sites.zip(hits).filter(|(_, h)| all || h.1) {
                     *hit = index.resolve(self.files, local, path, site);
                 }
             }
             ordered |= index.ordered();
         }
-        let done = found.into_iter().zip(list).collect();
+        let done = found.into_iter().zip(positions).collect();
         parallel::map_owned(done, |_, ((hits, _), position)| {
             let mut hits = hits.into_iter();
-            self.file(web, *position, |_, _, _, _| hits.next()?.0)
+            self.file(web, *position, |_, _| hits.next()?.0)
         })
     }
 }
@@ -1339,8 +1390,11 @@ fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
     let list: Vec<usize> = (0..files.len()).collect();
     let index = rustlang::Index::new(files);
     let order = list.iter().map(|position| {
-        let find = |path, _, _, site| index.resolve(files, snapshot.of("rust"), path, site);
-        snapshot.file(&web, *position, find).0
+        let local = snapshot.of("rust");
+        let file = snapshot.file(&web, *position, |within, site| {
+            index.resolve(files, local, within.path, site)
+        });
+        file.0
     });
     let order = order.collect();
     let threads = snapshot.rust(&web, &list).into_iter();
@@ -1365,6 +1419,7 @@ pub fn resolve(files: &Files) -> Resolution {
 }
 
 pub fn links(files: &Files) -> Links<'_> {
+    phase("resolver tables");
     let snapshot = Snapshot {
         files,
         names: Names::of(files, indexed),
@@ -1384,9 +1439,11 @@ pub fn links(files: &Files) -> Links<'_> {
     let lean = indexes
         .contains_key("lean")
         .then(|| lean::Index::new(files));
+    let sql = sql::Index::new(files);
     let terraform = terraform::Index::new(files);
     let ambient = methods::ambient(files);
 
+    phase("resolve");
     let mut engines: BTreeMap<Engine, Vec<usize>> = BTreeMap::new();
     let mut plain = Vec::new();
     for (position, (_, file)) in files.iter().enumerate() {
@@ -1410,8 +1467,9 @@ pub fn links(files: &Files) -> Links<'_> {
                 .iter()
                 .map(|position| {
                     let mut known = None;
-                    snapshot.file(&web, *position, |path, file, language, site| {
-                        let lang = language?;
+                    snapshot.file(&web, *position, |within, site| {
+                        let Within { path, file, .. } = within;
+                        let lang = within.language?;
                         let local = snapshot.of(lang);
                         match lang {
                             "typescript" | "tsx" | "javascript" | "jsx" => {
@@ -1425,6 +1483,7 @@ pub fn links(files: &Files) -> Links<'_> {
                                     shapes, bindings, names, &modules, path, lang, site,
                                 )
                             }
+                            "sql" => sql.resolve(path, site),
                             "lean" => lean.as_ref()?.resolve(path, site),
                             "nix" => nix.as_ref()?.resolve(files, path, site),
                             "erlang" => erlang::resolve(files, local, path, file, site),
@@ -1476,6 +1535,7 @@ pub fn links(files: &Files) -> Links<'_> {
             .edges
             .push(extra.into_iter().map(Link::from).collect());
     }
+    phase("synthesize");
     let ids = Ids::new(files);
     server::apply(files, &ids, &mut result);
     let extra = synth::edges(files, &ids, &result.edges);

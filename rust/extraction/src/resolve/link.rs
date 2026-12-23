@@ -6,17 +6,31 @@
 
 use crate::value::Value;
 use serde::ser::{Serialize, SerializeMap, Serializer};
+use std::sync::Arc;
 
 /// One edge in the shape of the decoder. Missing fields are null.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Link {
     pub source: Value,
     pub target: Value,
-    pub kind: Value,
     pub line: Value,
     pub column: Value,
+    pub how: Arc<How>,
+}
+
+/// What many links of a file have in common, so that they share it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct How {
+    pub kind: Value,
     pub metadata: Value,
     pub provenance: Value,
+}
+
+impl std::ops::Deref for Link {
+    type Target = How;
+    fn deref(&self) -> &How {
+        &self.how
+    }
 }
 
 const KEYS: [&str; 7] = [
@@ -40,11 +54,13 @@ impl From<Value> for Link {
         Self {
             source,
             target,
-            kind,
             line,
             column,
-            metadata,
-            provenance,
+            how: Arc::new(How {
+                kind,
+                metadata,
+                provenance,
+            }),
         }
     }
 }
