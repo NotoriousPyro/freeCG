@@ -167,6 +167,17 @@ In each project less than 1% of the links are wrong now, but only some projects 
 - Mathlib was read whole, and scored on two samples of 1 in 14 files (by SHA-1 of the path).
 - Nobody has read a sample by hand.
 
+These figures are for a checkout without a build. If Lake has built the project, freeCG reads the same `.ilean` files that judge it here. Its score then says only that reading them works, and is no measure of accuracy: 97.2% to 99.96% found in eight projects.
+
+What can be tested is a build that is out of date. In two projects 86 of 295 modules were edited after the build: lines and columns moved, up to 40 theorems renamed in each project, declarations added. freeCG read the old build, and the judge was a new build of the edited source.
+
+| Project | Without a build | Old build | Old build that does not record its sources | New build |
+| --- | --- | --- | --- | --- |
+| Batteries | 99.96 / 90.5 | 99.92 / 93.8 | 99.92 / 93.8 | 99.79 / 99.6 |
+| lean4lean | 99.89 / 68.4 | 99.92 / 78.8 | 99.92 / 78.6 | 99.97 / 100.0 |
+
+None of the 16,121 links from the old builds was missing from the graph of the new one. Most of the 20 wrong links with a new build of Batteries are names that the judge gives to another declaration: `Batteries.Linter.unusedHavesSuffices` counts as the structure `Batteries.Linter`.
+
 ```sh
 python baseline/accuracy/neutral.py lean REPO rows.jsonl REPO/.lake/build/lib/lean
 python baseline/accuracy/score.py lean REPO rows.jsonl freecg=baseline.sqlite --out lean-batteries.json

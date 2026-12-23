@@ -604,6 +604,16 @@ impl Context<'_> {
         lines.extend(totals.kinds.iter().map(|(k, n)| format!("- {k}: {n}")));
         lines.extend([String::new(), "**Languages:**".into()]);
         lines.extend(languages.iter().map(|(l, n)| format!("- {l}: {n}")));
+        if snapshot.compiled > 0 {
+            let all = languages.get("lean").copied().unwrap_or_default();
+            lines.extend([
+                String::new(),
+                format!(
+                    "**Lean files with links from the compiler:** {} of {all}",
+                    snapshot.compiled
+                ),
+            ]);
+        }
         if !snapshot.degraded.is_empty() {
             lines.extend([
                 String::new(),

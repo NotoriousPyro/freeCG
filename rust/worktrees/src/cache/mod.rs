@@ -85,6 +85,7 @@ fn location(root: &Path, git: &GitIdentity) -> Result<PathBuf> {
         || git.common_dir.to_str() != Some(key.clone.as_str())
         || !(hex(&key.commit, 40) || hex(&key.commit, 64))
         || !hex(&key.extraction, 64)
+        || !(key.build.is_empty() || hex(&key.build, 64))
     {
         return Err(Error::WrongView);
     }
@@ -108,7 +109,7 @@ fn location(root: &Path, git: &GitIdentity) -> Result<PathBuf> {
 
 fn validate_files(files: &Inventory) -> Result<()> {
     for (name, digest) in files {
-        if !hex(digest, 64)
+        if !hex(super::inventory::content(digest), 64)
             || name.contains(['\\', '\0', ':'])
             || name.split('/').any(|s| matches!(s, "" | "." | ".."))
         {
@@ -119,11 +120,14 @@ fn validate_files(files: &Inventory) -> Result<()> {
 }
 
 fn manifest(key: &IdentityKey, files: &Inventory, digest: &str) -> Result<Vec<u8>> {
-    let body = json!({
+    let mut body = json!({
         "format": 1, "clone": key.clone, "commit": key.commit,
         "schema": key.schema, "extraction": key.extraction,
         "files": files, "sqlite_sha256": digest
     });
+    if !key.build.is_empty() {
+        body["build"] = json!(key.build);
+    }
     let checksum = super::sha256_hex(body.to_string().as_bytes());
     serde_json::to_vec(&json!({"body": body, "sha256": checksum})).map_err(|_| Error::Corrupt)
 }
@@ -201,6 +205,11 @@ fn verify(dir: &Path, key: &IdentityKey, used: File) -> Result<Pin> {
         files,
         sha256,
     })
+}
+
+/// Whether there is a baseline. Only `pin` checks it.
+pub fn has(root: &Path, git: &GitIdentity) -> Result<bool> {
+    present(&location(root, git)?, true)
 }
 
 /// A miss is distinct from a corrupt generation. Never use a partial stage.
@@ -281,10 +290,11 @@ fn note(dir: &Path, key: &IdentityKey) -> Result<()> {
     if present(&path, false)? {
         return Ok(());
     }
-    save(
-        &path,
-        &json!({"clone": key.clone, "commit": key.commit, "schema": key.schema, "extraction": key.extraction}),
-    )
+    let mut data = json!({"clone": key.clone, "commit": key.commit, "schema": key.schema, "extraction": key.extraction});
+    if !key.build.is_empty() {
+        data["build"] = json!(key.build);
+    }
+    save(&path, &data)
 }
 
 /// Files in the cache root with an extension, with their content.
@@ -306,6 +316,7 @@ fn baselines(root: &Path, git: &GitIdentity) -> Result<Vec<GitIdentity>> {
         let text = |key: &str| data[key].as_str();
         let mut own = git.at(text("commit")?).ok()?;
         own.key.extraction = text("extraction")?.into();
+        own.key.build = text("build").unwrap_or_default().into();
         let same = text("clone")? == own.key.clone && data["schema"] == own.key.schema;
         let dir = location(root, &own).ok()?;
         // The root can have another spelling, such as a short name on Windows.
@@ -316,6 +327,13 @@ fn baselines(root: &Path, git: &GitIdentity) -> Result<Vec<GitIdentity>> {
         .into_iter()
         .filter_map(known)
         .collect())
+}
+
+/// The files that a baseline says it holds. `pin` checks that they are the ones.
+pub fn stated(root: &Path, git: &GitIdentity) -> Result<Option<Inventory>> {
+    let manifest = load(&location(root, git)?.join(MANIFEST));
+    let files = manifest.and_then(|mut m| Some(m.pointer_mut("/body/files")?.take()));
+    Ok(files.and_then(|files| serde_json::from_value(files).ok()))
 }
 
 /// Commits of this clone that have a baseline with the same extraction.
@@ -382,7 +400,8 @@ pub fn prune(root: &Path, git: &GitIdentity) -> Result<Vec<(String, String)>> {
     let mut removed = Vec::new();
     for own in known {
         let name = own.key.fingerprint();
-        if used.contains(&name) || heads.contains(&own.head) {
+        // Each new build makes another one for the same commit.
+        if used.contains(&name) || own.key.build.is_empty() && heads.contains(&own.head) {
             continue;
         }
         let dir = location(root, &own)?;

@@ -26,7 +26,7 @@ use freecg_sqlite::SqliteReader;
 use freecg_worktrees::{
     cache::{self, Inventory, Pin},
     discover, inventory,
-    inventory::{Project, Tree},
+    inventory::{content, Project, Tree},
     GitIdentity, Status,
 };
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
@@ -69,6 +69,8 @@ pub struct Checkout {
     large: usize,
     /// What that way knows of the baseline. `None` inside if it cannot serve.
     briefed: Mutex<Option<Option<part::Known>>>,
+    /// What the Lean compiler wrote in this checkout. Views of commits do not use it.
+    builds: Option<Builds>,
 }
 
 #[derive(Default)]
@@ -92,7 +94,10 @@ pub struct Snapshot {
     pub volatile: bool,
     /// Files with incomplete results in this view, with the reason.
     pub degraded: BTreeMap<String, String>,
-    /// Content digests of every indexed file in this view.
+    /// Files with links from what the Lean compiler wrote.
+    pub compiled: usize,
+    /// Content digests of every indexed file in this view, with a mark if there is
+    /// compiler output for it.
     pub files: Inventory,
     pub(crate) base: Arc<SqliteReader>,
     pub(crate) csr: Option<Arc<Layer<SqliteReader>>>,
@@ -126,6 +131,7 @@ impl Snapshot {
             partial: false,
             volatile: false,
             degraded: BTreeMap::new(),
+            compiled: 0,
             files,
             base: Arc::new(base),
             csr: None,
@@ -255,6 +261,7 @@ fn write(
 }
 
 mod bootstrap;
+mod builds;
 mod commits;
 mod compiler;
 mod decode;
@@ -262,6 +269,7 @@ mod nodes;
 mod part;
 mod places;
 pub use bootstrap::{bootstrap, bootstrap_scip, bootstrap_with};
+use builds::Builds;
 pub use commits::committed;
 pub use compiler::ScipIndex;
 use decode::{decode, Batch, Job};
@@ -273,6 +281,12 @@ fn differing(a: &Inventory, b: &Inventory) -> BTreeSet<String> {
         .filter(|path| a.get(*path) != b.get(*path))
         .cloned()
         .collect()
+}
+
+/// An inventory without the marks of compiler output.
+fn plain(files: &Inventory) -> Inventory {
+    let digest = |(path, digest): (&String, &String)| (path.clone(), content(digest).into());
+    files.iter().map(digest).collect()
 }
 
 fn writable(path: &Path) -> Result<(Connection, bool)> {
@@ -293,7 +307,8 @@ fn cache_db(root: &Path, git: &GitIdentity) -> Result<Connection> {
     let (db, _) = writable(&root.join(extracts(git, 2)))?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS extracts(k TEXT PRIMARY KEY, data BLOB NOT NULL, checksum TEXT NOT NULL) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS briefs(k TEXT PRIMARY KEY, data BLOB NOT NULL, words BLOB NOT NULL);
-        CREATE TABLE IF NOT EXISTS degraded(k TEXT PRIMARY KEY, path TEXT NOT NULL, content TEXT NOT NULL, reason TEXT NOT NULL) WITHOUT ROWID").map_err(storage)?;
+        CREATE TABLE IF NOT EXISTS degraded(k TEXT PRIMARY KEY, path TEXT NOT NULL, content TEXT NOT NULL, reason TEXT NOT NULL) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS unfit(k TEXT PRIMARY KEY) WITHOUT ROWID").map_err(storage)?;
     Ok(db)
 }
 
@@ -384,7 +399,7 @@ impl Checkout {
                 cache::pin(root, &candidate)?.ok_or(Error::WrongView)?
             }
         };
-        let head = pin.files.clone();
+        let head = plain(&pin.files);
         Self::over(root, git, pin, head, config)
     }
 
@@ -418,6 +433,7 @@ impl Checkout {
             warm: Mutex::default(),
             large: part::LARGE,
             briefed: Mutex::default(),
+            builds: None,
         })
     }
 
@@ -456,6 +472,7 @@ impl Checkout {
             warm: Mutex::default(),
             large: part::LARGE,
             briefed: Mutex::default(),
+            builds: None,
         })
     }
 
@@ -502,7 +519,18 @@ impl Checkout {
         &self.git.head
     }
 
+    /// The files on disk, with marks where compiler output fits them.
     fn scan(&self, cancel: &AtomicBool) -> Result<Inventory> {
+        let mut files = self.sources(cancel)?;
+        if let Some(builds) = &self.builds {
+            let packages = self.seen.lock().map_err(storage)?.packages.clone();
+            builds.update(files.keys().map(String::as_str), &packages, false)?;
+            builds.mark(&mut files, &self.inventory)?;
+        }
+        Ok(files)
+    }
+
+    fn sources(&self, cancel: &AtomicBool) -> Result<Inventory> {
         check(cancel)?;
         if self.blobs.is_some() {
             return Ok(self.head.clone());
@@ -526,17 +554,37 @@ impl Checkout {
         if files == snapshot.files {
             return Ok(None);
         }
+        if self.rebuilt(&files) {
+            return Err(Error::WrongView);
+        }
         self.at(files, cancel).map(Some)
     }
 
+    /// Whether many files of the baseline have other compiler output now. Then another
+    /// baseline serves better.
+    fn rebuilt(&self, files: &Inventory) -> bool {
+        if !self.builds.as_ref().is_some_and(Builds::moved) {
+            return false;
+        }
+        let other = (files.iter()).filter(|(path, digest)| {
+            let known = self.inventory.get(*path).filter(|known| known != digest);
+            known.is_some_and(|known| content(known) == content(digest))
+        });
+        !commits::near(other.count(), files.len())
+    }
+
     fn verify(&self, files: &Inventory, cancel: &AtomicBool) -> Result<()> {
-        if &self.scan(cancel)? != files {
+        // A build can go on. Facts are read by their own digest.
+        let now = self.sources(cancel)?;
+        let same =
+            |((a, x), (b, y)): ((&String, &String), (&String, &String))| a == b && x == content(y);
+        if now.len() != files.len() || !now.iter().zip(files).all(same) {
             return Err(Error::Conflict);
         }
         Ok(())
     }
 
-    fn content(&self, path: &str) -> Result<Vec<u8>> {
+    fn bytes(&self, path: &str) -> Result<Vec<u8>> {
         match &self.blobs {
             None => fs::read(self.git.checkout_root.join(path)).map_err(storage),
             Some(blobs) => match blobs.get(path) {
@@ -563,7 +611,7 @@ impl Checkout {
             jobs.push(job);
         }
         drop(db);
-        self.run(jobs, &|path| self.content(path), cancel)
+        self.run(jobs, &|path| self.bytes(path), cancel)
     }
 
     fn run(
@@ -573,7 +621,7 @@ impl Checkout {
         cancel: &AtomicBool,
     ) -> Result<(Batch, usize)> {
         let (out, parsed) = decode(
-            (&self.extractor, &self.project),
+            (&self.extractor, &self.project, self.builds.as_ref()),
             &mut cache_db(&self.root, &self.git)?,
             (&self.git.key.extraction, jobs.len()),
             read,
@@ -581,6 +629,10 @@ impl Checkout {
             None,
             |send| jobs.into_iter().try_for_each(send),
         )?;
+        // The next scan leaves its mark out.
+        if self.builds.as_ref().is_some_and(Builds::lost) {
+            return Err(Error::Conflict);
+        }
         Ok((out.into_iter().map(|f| (f.path, f.doc)).collect(), parsed))
     }
 
@@ -657,6 +709,37 @@ impl Checkout {
         degraded(&self.root, &self.git, &self.extractor, files)
     }
 
+    /// How many of these files have facts from the compiler that hold.
+    fn compiled(&self, files: &Inventory) -> Result<usize> {
+        let marked = || (files.iter()).filter(|(_, digest)| content(digest) != digest.as_str());
+        let count = marked().count();
+        if count == 0 {
+            return Ok(0);
+        }
+        let db = cache_db(&self.root, &self.git)?;
+        let mut stmt = db.prepare("SELECT k FROM unfit").map_err(storage)?;
+        let unfit = stmt
+            .query_map([], |r| r.get(0))
+            .and_then(|rows| rows.collect::<rusqlite::Result<BTreeSet<String>>>())
+            .map_err(storage)?;
+        if unfit.is_empty() {
+            return Ok(count);
+        }
+        let known = |(path, digest): &(&String, &String)| {
+            unfit.contains(&extract_key(&self.git.key.extraction, path, digest))
+        };
+        Ok(count - marked().filter(known).count())
+    }
+
+    /// As `sync`, or `None` if `attach` would find a better baseline after a large build.
+    pub fn sync_near(&self, cancel: &AtomicBool) -> Result<Option<Snapshot>> {
+        let files = self.scan(cancel)?;
+        if self.rebuilt(&files) {
+            return Ok(None);
+        }
+        self.at(files, cancel).map(Some)
+    }
+
     pub fn sync(&self, cancel: &AtomicBool) -> Result<Snapshot> {
         self.at(self.scan(cancel)?, cancel)
     }
@@ -681,7 +764,7 @@ impl Checkout {
         verified: impl FnOnce() -> Result<()>,
         cancel: &AtomicBool,
     ) -> Result<Snapshot> {
-        let changed = differing(files, &self.head).into_iter().collect();
+        let changed = differing(&plain(files), &self.head).into_iter().collect();
         let replaced = differing(files, &self.inventory);
         if replaced.is_empty() {
             verified()?;
@@ -694,6 +777,7 @@ impl Checkout {
                 replaced: vec![],
                 unlinked: None,
                 degraded: self.degraded(files)?,
+                compiled: self.compiled(files)?,
                 files: files.clone(),
                 base: self.base.clone(),
                 csr: self.csr.clone(),
@@ -764,6 +848,7 @@ impl Checkout {
             replaced: replaced.into_iter().collect(),
             unlinked: Some(unlinked),
             degraded: self.degraded(files)?,
+            compiled: self.compiled(files)?,
             files: files.clone(),
             base: self.base.clone(),
             csr: self.csr.clone(),

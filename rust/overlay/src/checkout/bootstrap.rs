@@ -51,7 +51,7 @@ pub fn bootstrap_with(
         backup,
         config,
         cancel,
-        (extractor, project),
+        (extractor, project, None),
         None,
         |root, git, files, backup, _| cache::publish(root, git, files, backup),
     )?;
@@ -82,7 +82,7 @@ pub fn bootstrap_scip(
         backup,
         &config,
         cancel,
-        (&Extractor::Native, &Project::default()),
+        (&Extractor::Native, &Project::default(), None),
         Some(index),
         |root, git, files, backup, _| cache::publish(root, git, files, backup),
     )?;
@@ -197,7 +197,7 @@ pub(super) fn build(
     backup: &Path,
     config: &Value,
     cancel: &AtomicBool,
-    (extractor, project): (&Extractor, &Project),
+    (extractor, project, builds): decode::Source<'_>,
     scip: Option<&ScipIndex>,
     publish: Publish,
 ) -> Result<(Pin, usize)> {
@@ -248,7 +248,7 @@ pub(super) fn build(
         git.key.extraction.clone()
     };
     let (decoded, parsed) = decode(
-        (extractor, project),
+        (extractor, project, builds),
         &mut db,
         (&extraction_key, usize::MAX),
         &|_| Err(Error::Corrupt),
@@ -263,6 +263,8 @@ pub(super) fn build(
             })
         },
     )?;
+    // Files without theirs have no mark.
+    builds.map(Builds::lost);
     let mut inventory = Inventory::new();
     let mut sizes = BTreeMap::new();
     let mut files: Files = decoded

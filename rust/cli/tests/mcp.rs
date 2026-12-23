@@ -479,3 +479,43 @@ fn a_plain_folder_names_its_checkouts() {
     mcp.child.wait().unwrap();
     fs::remove_dir_all(root).unwrap();
 }
+
+/// The Lean compiler tells what `x.area` means, as soon as Lake has built the module.
+#[test]
+fn a_running_server_sees_a_lean_build() {
+    let root = std::env::temp_dir().join(format!("freecg-lean-{}", std::process::id()));
+    let (repo, cache) = (root.join("main"), root.join("cache"));
+    let lib = repo.join(".lake/build/lib/lean/App");
+    for folder in [&repo.join("App"), &cache] {
+        fs::create_dir_all(folder).unwrap();
+    }
+    let shape = "structure Box where\n  side : Nat\ndef Box.area (b : Box) : Nat := b.side\n";
+    fs::write(repo.join("App/Shape.lean"), shape).unwrap();
+    let using = "import App.Shape\ndef total (x) := x.area\n";
+    fs::write(repo.join("App/Use.lean"), using).unwrap();
+    fs::write(repo.join("lakefile.toml"), "name = \"app\"\n").unwrap();
+    fs::write(repo.join(".gitignore"), "/.lake\n").unwrap();
+    assert!(git(&repo, &cache, &["init", "-q"]));
+    let mut mcp = Client::start(&repo, &cache, "direct");
+    let label = "Lean files with links from the compiler";
+    assert!(!mcp.ok("status", json!({})).contains(label));
+    assert!(!mcp
+        .ok("callers", json!({"symbol": "area"}))
+        .contains("total"));
+    fs::create_dir_all(&lib).unwrap();
+    let ilean = r#"{"version":6,"module":"App.Use","references":[[0,"App.Shape","Box.area"],{"definition":null,"usages":[[1,19,1,23,"total"]]}],"decls":{}}"#;
+    fs::write(lib.join("Use.ilean"), ilean).unwrap();
+    let trace = r#"{"schemaVersion":"2025-09-10","outputs":{"i":"dda597059f83c9e6.ilean"}}"#;
+    fs::write(lib.join("Use.trace"), trace).unwrap();
+    let callers = mcp.ok("callers", json!({"symbol": "area"}));
+    assert!(callers.contains("total"), "{callers}");
+    let status = mcp.ok("status", json!({}));
+    assert!(status.contains(&format!("**{label}:** 1 of 2")), "{status}");
+    fs::write(repo.join("App/Use.lean"), format!("-- edited\n{using}")).unwrap();
+    assert!(!mcp
+        .ok("callers", json!({"symbol": "area"}))
+        .contains("total"));
+    drop(mcp.input.take());
+    assert!(mcp.child.wait().unwrap().success());
+    fs::remove_dir_all(root).unwrap();
+}
