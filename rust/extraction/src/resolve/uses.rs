@@ -165,28 +165,33 @@ pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen<'_>, out: &mut V
     let value = matches!(hit.node["language"].as_str(), Some("hcl" | "terraform"))
         || matches!(hit.node["language"].as_str(), Some("powershell" | "bash")) && kind != "file";
     let elixir = hit.node["language"] == "elixir";
+    let haskell = hit.node["language"] == "haskell";
     // A module of Ruby is a type without instances.
     let is_type = matches!(
         kind,
         "class" | "struct" | "interface" | "enum" | "trait" | "protocol" | "type_alias" | "union"
-    ) || kind == "module" && (elixir || hit.node["language"] == "ruby");
+    ) || kind == "module" && (elixir || haskell || hit.node["language"] == "ruby");
     let kind = match site["referenceKind"].as_str() {
         // A property of Objective-C with a written accessor.
         // Fields and constructors of Lean are functions.
-        Some("implements") if elixir => "implements",
+        Some("implements") if elixir || haskell => "implements",
         Some("extends") if is_type => "extends",
         Some("calls") if script => "calls",
         Some("calls") if called || lean && matches!(kind, "field" | "enum_member") => "calls",
         Some("calls") if kind == "property" && hit.node["language"] == "objc" => "calls",
+        // A constructor of Haskell belongs to a type.
+        Some("instantiates") if haskell && kind == "enum_member" => "instantiates",
+        Some("calls") if haskell && kind == "field" => "calls",
+        Some("imports") if haskell => "imports",
         Some("calls" | "instantiates")
-            if !lean && !sql && !elixir && matches!(kind, "class" | "struct") =>
+            if !lean && !sql && !elixir && !haskell && matches!(kind, "class" | "struct") =>
         {
             "instantiates"
         }
         Some("decorates") if is_type => "decorates",
         Some("imports") if called || is_type || value || kind == "file" => "imports",
         // The links to values and modules are left out to keep the graph small.
-        _ if called || is_type || lean || sql || value => "references",
+        _ if called || is_type || lean || sql || haskell || value => "references",
         _ => return,
     };
     let key = (hit.confidence.to_bits(), hit.strategy, kind);

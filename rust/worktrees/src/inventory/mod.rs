@@ -444,6 +444,7 @@ pub fn language(path: &str) -> Option<&'static str> {
         "sol" => Some("solidity"),
         "erl" | "hrl" | "escript" => Some("erlang"),
         "ex" | "exs" => Some("elixir"),
+        "hs" | "lhs" => Some("haskell"),
         "lean" => Some("lean"),
         "sql" => Some("sql"),
         // A part of Libtool that projects keep a copy of.
@@ -485,6 +486,8 @@ pub fn language(path: &str) -> Option<&'static str> {
         {
             Some("liquid")
         }
+        // Source folders and dependencies of Haskell packages.
+        "cabal" => Some("properties"),
         // Names and dependencies of Rust crates.
         "toml" => (path.rsplit('/').next()? == "Cargo.toml").then_some("properties"),
         // What module names mean, see the resolution of scripts.
@@ -896,6 +899,8 @@ mod tests {
             ("Main.lean", "lean"),
             ("lib/a.ex", "elixir"),
             ("mix.exs", "elixir"),
+            ("src/A.hs", "haskell"),
+            ("a.cabal", "properties"),
             ("run.sh", "bash"),
             ("a.bats", "bash"),
             ("bin/tool", "bash"),

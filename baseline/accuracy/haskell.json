@@ -1,0 +1,132 @@
+{
+ "note": "Commands and rule: README.md, section Haskell. The held-out projects show their first result, and nothing was changed after it. Neither SpannerCG 0.1.19 nor CodeGraph 1.6.7 indexes .hs files.",
+ "judge": "haskell:9.8.4-slim (GHC 9.8.4) sha256:2221ee2d1e2e7c91a9a4cee9a62bc06db89e6a7a70d126419a67e4590811c1b1",
+ "projects": {
+  "shellcheck": {
+   "revision": "d414421",
+   "role": "tuned",
+   "files": 29,
+   "uses": 54994,
+   "kinds": {
+    "type": 1127,
+    "call": 10842,
+    "data": 3914
+   },
+   "links_judged": 11969,
+   "links_found": 11969,
+   "correct": 100.0,
+   "found": 100.0,
+   "found_with_data": 100.0,
+   "confirmed": 15889,
+   "wrong": 0,
+   "unjudged": 125,
+   "missed_no_node": 0
+  },
+  "aeson": {
+   "revision": "f8e9b7a",
+   "role": "tuned",
+   "files": 91,
+   "uses": 49804,
+   "kinds": {
+    "call": 6468,
+    "type": 4153,
+    "data": 1337
+   },
+   "links_judged": 10621,
+   "links_found": 10323,
+   "correct": 99.99,
+   "found": 97.19,
+   "found_with_data": 97.38,
+   "confirmed": 12410,
+   "wrong": 1,
+   "unjudged": 1862,
+   "missed_no_node": 0
+  },
+  "megaparsec": {
+   "revision": "a4d2b5d",
+   "role": "held out",
+   "files": 54,
+   "uses": 34881,
+   "kinds": {
+    "call": 5443,
+    "type": 1700,
+    "data": 727
+   },
+   "links_judged": 7143,
+   "links_found": 6942,
+   "correct": 98.47,
+   "found": 97.19,
+   "found_with_data": 96.09,
+   "confirmed": 7705,
+   "wrong": 120,
+   "unjudged": 121,
+   "missed_no_node": 0
+  },
+  "xmonad": {
+   "revision": "4bf9500",
+   "role": "held out",
+   "files": 27,
+   "uses": 12485,
+   "kinds": {
+    "call": 1274,
+    "type": 730,
+    "data": 546
+   },
+   "links_judged": 2004,
+   "links_found": 2004,
+   "correct": 99.92,
+   "found": 100.0,
+   "found_with_data": 100.0,
+   "confirmed": 2556,
+   "wrong": 2,
+   "unjudged": 128,
+   "missed_no_node": 0
+  },
+  "shake": {
+   "revision": "526051c",
+   "role": "held out",
+   "files": 125,
+   "uses": 47515,
+   "kinds": {
+    "type": 3271,
+    "call": 5302,
+    "data": 1748
+   },
+   "links_judged": 8573,
+   "links_found": 8522,
+   "correct": 99.54,
+   "found": 99.41,
+   "found_with_data": 99.5,
+   "confirmed": 10350,
+   "wrong": 48,
+   "unjudged": 419,
+   "missed_no_node": 0
+  }
+ },
+ "totals": {
+  "tuned": {
+   "confirmed": 28299,
+   "wrong": 1,
+   "links": 22590,
+   "links_found": 22292,
+   "correct": 100.0,
+   "found": 98.68
+  },
+  "held out": {
+   "confirmed": 20611,
+   "wrong": 170,
+   "links": 17720,
+   "links_found": 17468,
+   "correct": 99.18,
+   "found": 98.58
+  },
+  "all": {
+   "confirmed": 48910,
+   "wrong": 171,
+   "links": 40310,
+   "links_found": 39760,
+   "correct": 99.65,
+   "found": 98.64
+  }
+ }
+}

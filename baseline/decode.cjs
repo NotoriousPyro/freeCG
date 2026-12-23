@@ -173,7 +173,10 @@ async function main(){
                 paths.push([path,path.endsWith('.ts')?'typescript':'luau',fs.readFileSync(src+'/'+path,'utf8')]);
             }
         }
-        const batch=JSON.parse(execFileSync('rust/target/release/examples/decode.exe',[],{input:JSON.stringify(paths)}));
+        const [plain,resolving]=[[],['--resolution']].map(args=>
+            JSON.parse(execFileSync('rust/target/release/examples/decode.exe',args,{input:JSON.stringify(paths)})));
+        // The resolver of Luau needs more than the reference has.
+        const batch=paths.map(([,lang],i)=>(lang==='luau'?resolving:plain)[i]);
         for(const [i,[file,lang,source]] of paths.entries()){
             if(batch[i].failure) assert.match(batch[i].failure,/^defer:/);
             files[file]=batch[i].failure?extractFromSource(file,source,lang):batch[i];
@@ -183,12 +186,19 @@ async function main(){
         const nodes=Object.values(files).flatMap(file=>file.nodes);
         assert.deepEqual(nodes.map(n=>n.id).sort(),graph.nodes.map(n=>n.id).sort());
         const resolved=[...resolution.edges,...Object.values(files).flatMap(file=>file.edges)];
+        // Luau has a resolver of its own. It must have every link of the reference, but it can
+        // have more, keeps one per line, and its column is that of the name.
+        const luau=new Set(Object.values(files).flatMap(f=>f.nodes).filter(n=>n.language==='luau').map(n=>n.id));
         const edges=rows=>rows.map(e=>JSON.stringify([e.source,e.target,e.kind,e.line,e.column??e.col,e.provenance,
             Object.entries(typeof e.metadata==='string'?JSON.parse(e.metadata):e.metadata??{}).sort()])).sort();
-        assert.deepEqual(edges(resolved),edges(graph.edges));
-        const unresolved=Object.entries(resolution.unresolved).flatMap(([file,refs])=>refs.map(r=>JSON.stringify([file,r.fromNodeId,r.referenceName,r.referenceKind,r.line,r.column])));
-        assert.deepEqual(unresolved.sort(),graph.unresolved_refs.map(r=>JSON.stringify([r.file_path,r.from_node_id,r.reference_name,r.reference_kind,r.line,r.col])).sort());
-        console.log(phase,nodes.length,resolved.length,unresolved.length);
+        const other=rows=>rows.filter(e=>!luau.has(e.source));
+        assert.deepEqual(edges(other(resolved)),edges(other(graph.edges)));
+        const places=rows=>rows.filter(e=>luau.has(e.source)).map(e=>JSON.stringify([e.source,e.target,e.kind,e.line??null]));
+        const own=new Set(places(resolved)),expected=new Set(places(graph.edges));
+        for(const link of expected) assert.ok(own.delete(link),'missing in Luau: '+link);
+        const unresolved=Object.entries(resolution.unresolved).filter(([file])=>!file.endsWith('.luau')).flatMap(([file,refs])=>refs.map(r=>JSON.stringify([file,r.fromNodeId,r.referenceName,r.referenceKind,r.line,r.column])));
+        assert.deepEqual(unresolved.sort(),graph.unresolved_refs.filter(r=>!r.file_path.endsWith('.luau')).map(r=>JSON.stringify([r.file_path,r.from_node_id,r.reference_name,r.reference_kind,r.line,r.col])).sort());
+        console.log(phase,nodes.length,resolved.length,unresolved.length,'more in Luau:',[...own]);
     }
     console.log({passed,deferred,failed});
     if(failed) process.exitCode=1;

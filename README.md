@@ -76,6 +76,7 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 | Lua (4, not in the 137) | lua-language-server | **99.8%** | 86.8% | 98.4% | **95.9%** | 69.0% | 69.0% |
 | Luau (5, not in the 137) | luau-lsp | **99.6%** | 64.8% | 69.1% | **99.1%** | 28.9% | 28.9% |
 | Elixir (5, not in the 137) | Elixir compiler | **99.9%** | not indexed | not indexed | **98.8%** | not indexed | not indexed |
+| Haskell (5, not in the 137) | GHC | **99.6%** | not indexed | not indexed | **98.6%** | not indexed | not indexed |
 | PowerShell (5, not in the 137) | parser and `Get-Command` of PowerShell | **99.9%** | not indexed | not indexed | **99.4%** | not indexed | not indexed |
 | Bash (5, not in the 137) | calls seen while its tests run | **99.5%** | not indexed | not indexed | **97.5%** | not indexed | not indexed |
 | Lean 4 (9, not in the 137) | Lean compiler | **99.3%** | not indexed | not indexed | **88.7%** | not indexed | not indexed |
@@ -89,6 +90,8 @@ Some code picks what to call only while it runs, for example by a name from a fi
 Lua and Luau are judged by language servers, because neither has a compiler that names declarations. Four of the nine projects were not used to improve the resolver, except that one of them showed a crash. They gave [99.6% correct and 96.9% found for Lua, 99.0% and 98.3% for Luau](baseline/accuracy/README.md#lua-and-luau).
 
 Only freeCG indexes Elixir. Two of its five projects were used to build it. The other three gave [99.96% correct and 98.5% found](baseline/accuracy/README.md#elixir) with the first build.
+
+Only freeCG indexes Haskell. Two of its five projects were used to build it. The other three gave [99.2% correct and 98.6% found](baseline/accuracy/README.md#haskell) with the first build.
 
 Only freeCG indexes shell scripts. For Bash the judge sees only the lines that the tests ran, so many links have no answer. One project per language was scored once and never used for a fix. They gave [100% correct and found for PowerShell, 100% and 99.8% for Bash](baseline/accuracy/README.md#powershell-and-bash).
 
@@ -211,7 +214,7 @@ Storage and graph traversal sit behind [one interface](rust/contracts), so a new
 
 ## What it does not do yet
 
-- **Other languages.** 47 languages are indexed. HCL files of Terragrunt, Packer and Nomad are read like Terraform, but no compiler has checked their links. For VB.NET, most links to fields and constants are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository stays unlinked.
+- **Other languages.** 48 languages are indexed. HCL files of Terragrunt, Packer and Nomad are read like Terraform, but no compiler has checked their links. For VB.NET, most links to fields and constants are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository stays unlinked.
 - **Very large repositories.** Memory grows with the source: Mathlib needs 2.2 GB and VS Code 2.6 GB. From 1.1 on, a repository with over 100,000 files and several gigabytes of source needs about 14 GB, where 1.0 ran out of memory at 42 GB. An edit there takes 1 to 2 seconds if the files are Lean, but in other languages freeCG links everything again. Use [`exclude`](rust/cli/README.md#project-settings) for large folders of data. VS Code (21,743 files) takes 27 s and 2.6 GB of memory to index, and 1 GB of disk. An answer after an edit takes 2.4 s and up to 3.6 GB there, and 4 s for the first edit after a start. In a repository of 3,600 files it takes 0.3 s.
 
 [The progress tracker](PROGRESS.md) has the current state, including results that went against us.

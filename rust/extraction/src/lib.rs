@@ -15,6 +15,7 @@ mod elixir;
 mod erlang;
 pub mod files;
 mod forms;
+mod haskell;
 mod hcl;
 pub mod header;
 pub mod lean;
@@ -120,6 +121,14 @@ pub fn elixir_language() -> tree_sitter::Language {
     unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_elixir) }.into()
 }
 
+pub fn haskell_language() -> tree_sitter::Language {
+    unsafe extern "C" {
+        fn tree_sitter_haskell() -> *const ();
+    }
+    // SAFETY: build.rs links the Haskell parser with a static ABI 14 language.
+    unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_haskell) }.into()
+}
+
 pub fn solidity_language() -> tree_sitter::Language {
     unsafe extern "C" {
         fn tree_sitter_solidity() -> *const ();
@@ -173,11 +182,14 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
         {
             return Err("defer: unsupported Pascal extension".into())
         }
-        "terraform" | "hcl" | "nix" | "solidity" | "erlang" | "elixir" | "pascal" | "vbnet"
-        | "objc" | "arkts" | "cfquery" => {
+        "terraform" | "hcl" | "nix" | "solidity" | "erlang" | "elixir" | "haskell" | "pascal"
+        | "vbnet" | "objc" | "arkts" | "cfquery" => {
             let prepared;
             let content = if language == "vbnet" {
                 prepared = vbnet::with_final_newline(content);
+                prepared.as_ref()
+            } else if language == "haskell" {
+                prepared = haskell::code(path, content);
                 prepared.as_ref()
             } else {
                 content
@@ -190,6 +202,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
                 "pascal" => pascal_language(),
                 "erlang" => erlang_language(),
                 "elixir" => elixir_language(),
+                "haskell" => haskell_language(),
                 "solidity" => solidity_language(),
                 "nix" => nix_language(),
                 _ => terraform_language(),
@@ -237,6 +250,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
                     Ok(result)
                 }
                 "elixir" => elixir::extract(path, content, root, hints),
+                "haskell" => haskell::extract(path, content, root, hints),
                 "hcl" => hcl::extract(path, content, root, hints),
                 "solidity" => solidity::extract(path, content, root),
                 "nix" => nix::extract(path, content, root),

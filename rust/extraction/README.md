@@ -457,7 +457,7 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 
 ### PowerShell
 
-- v61 adds `.ps1`, `.psm1` and `.psd1`, read with a [parser of its own](src/powershell/mod.rs). The public grammar failed on `{}`, on one-line `switch`, on `??` and on others. See the [accuracy](../../baseline/accuracy/README.md#powershell-and-bash).
+- v62 adds `.ps1`, `.psm1` and `.psd1`, read with a [parser of its own](src/powershell/mod.rs). The public grammar failed on `{}`, on one-line `switch`, on `??` and on others. See the [accuracy](../../baseline/accuracy/README.md#powershell-and-bash).
 - **Declarations.** Functions, filters, classes with methods and properties, enums and `It` tests of Pester.
 - **[Commands](src/resolve/powershell/mod.rs)** match in any letter case. A name means the function of the block or function around it, then of the file, of files that it loads, of its module, and last the only one in the project. A function in a script block, as in a Pester test, is known only there. A common command such as `Get-Item` is never linked across the project.
 - **Files.** Dot sourcing, `&`, `Import-Module`, `using module` and the manifest settings `RootModule`, `NestedModules` and `ScriptsToProcess`, with a fixed path or `$PSScriptRoot`. Names in `FunctionsToExport` link to their function. Aliases of the project are followed.
@@ -466,7 +466,7 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 
 ### Bash and other shell scripts
 
-- v61 adds `.sh`, `.bash` and `.bats`, with [tree-sitter-bash](https://github.com/tree-sitter/tree-sitter-bash) 0.25.1 (MIT). A file without an extension is read if its first line names sh, bash, dash, ksh or bats. For that the first 1,024 bytes of such files are read, except names like `Makefile` and `LICENSE`. Scripts made by Autoconf and Automake are left out.
+- v62 adds `.sh`, `.bash` and `.bats`, with [tree-sitter-bash](https://github.com/tree-sitter/tree-sitter-bash) 0.25.1 (MIT). A file without an extension is read if its first line names sh, bash, dash, ksh or bats. For that the first 1,024 bytes of such files are read, except names like `Makefile` and `LICENSE`. Scripts made by Autoconf and Automake are left out.
 - **[Declarations](src/bash/mod.rs).** Functions, `readonly` constants and Bats tests.
 - **[Names](src/resolve/bash/mod.rs)** mean the function of the same file, of a file that it sources, of a file that is loaded together with it, and last the only one in the project. A function that a test or another function declares serves no other file.
 - **Files.** `source`, `.` and `load` of Bats, and scripts that run others. The path must be fixed or start at the folder of the script, as `$(dirname "$0")` and `${BASH_SOURCE[0]%/*}` do.
@@ -476,7 +476,7 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 
 ### HCL
 
-- v61 reads `.hcl` with the grammar for Terraform: Terragrunt, Packer, Nomad and tests of Terraform. `.terraform.lock.hcl` is left out. [Links](src/resolve/hcl/mod.rs) lead from `local`, `var`, `dependency`, `include` and `source` to their block, and from `terraform.source`, `config_path` and `read_terragrunt_config` to a local file or folder.
+- v62 reads `.hcl` with the grammar for Terraform: Terragrunt, Packer, Nomad and tests of Terraform. `.terraform.lock.hcl` is left out. [Links](src/resolve/hcl/mod.rs) lead from `local`, `var`, `dependency`, `include` and `source` to their block, and from `terraform.source`, `config_path` and `read_terragrunt_config` to a local file or folder.
 - No compiler has judged these links. 42 random ones from Terragrunt, bento and an example of live infrastructure were read by hand, and all were right.
 
 ### Lua and Luau
@@ -496,6 +496,17 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 - **Links.** Calls, captures, struct literals, types in specs, `@behaviour`, and from a function with `@impl` to the callback. A call of a protocol leads to the function of the protocol, not to an implementation. If a module does not write the function that is called, as with `Repo.get`, the link leads to the module.
 - Code in `~H` templates is read, with components such as `<.button>`. Files with `.heex` and `.eex` are not indexed.
 - **Left out:** `apply` and `module.f()` with a variable, functions that a macro or a loop makes, calls without a module inside of `quote`, routes of Phoenix, and names that two declarations fit, such as a function in both branches of an `if`. Module attributes have no links.
+
+### Haskell
+
+- v61 adds `.hs` and `.lhs`, read with [tree-sitter-haskell](vendor/haskell/README.md). The reference has no Haskell, so GHC is the judge. See the [accuracy](../../baseline/accuracy/README.md#haskell).
+- **Declarations.** Modules, functions, values and operators, data types, newtypes, constructors, fields, synonyms, type and data families, classes with their methods, instances with theirs, pattern synonyms and foreign imports. All equations of a name are one symbol, with the signature above them. A type is a struct, or an enum if it has several constructors. A class is a trait, and an instance is a class named after its head, such as `Show (Tree a)`.
+- **Local functions** in `let` and `where` have a node if they take arguments. A local value has none, and its code belongs to the function around it.
+- **[Names](src/resolve/haskell/mod.rs)** are looked up through the import and export lists: `qualified`, `as`, `hiding`, `T(..)`, `module X` and re-exports. Names bound by patterns, `do`, guards and comprehensions hide the others.
+- **Records.** Construction, update, patterns, puns and `C{..}` link to the field. The constructor says which one, if several records share a name.
+- **Modules** are searched in the `hs-source-dirs` of the part of the package that has the file, then in its library, then in the packages of the repository that it depends on. [Both `.cabal` and `package.yaml`](src/haskell/cabal.rs) are read.
+- A method leads to its class, because the instance depends on types. The method of an instance has an `implements` link to the method of the class.
+- **Left out:** what Template Haskell makes, declarations in `[d| |]`, `r.field` with `OverloadedRecordDot`, and names in pragmas. After `#if`, the grammar reads the first branch only. A name that the other branch declares or imports too has no link. A name that two open imports could give has none either. `.hsc` and `.hs-boot` files are not indexed.
 
 ### Lean
 

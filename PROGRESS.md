@@ -31,9 +31,9 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 ### Current results
 
 - **Extraction** matched [218/218 pinned files](baseline/source-parity.json) natively. Restart parsed zero files.
-- **Coverage** includes 47 languages in the [inventory](rust/extraction/coverage/coverage.json). All inventory samples ran natively. Elixir, Lean, SQL, HCL, PowerShell and Bash are not in the reference. Across the full suite 206 matched natively and 15 matched through fallback.
+- **Coverage** includes 48 languages in the [inventory](rust/extraction/coverage/coverage.json). All inventory samples ran natively. Elixir, Haskell, Lean, SQL, HCL, PowerShell and Bash are not in the reference. Across the full suite 206 matched natively and 15 matched through fallback.
 - **Lean 4** has its own scanner, because its syntax is not fixed. On projects not looked at before, 99.2% of its links were correct and 88% were found, from 67% to 92% per project ([accuracy](baseline/accuracy/README.md#lean)). It is below the 90% of the other languages.
-- **PowerShell, Bash and HCL** are in from v61 on. PowerShell itself judges its scripts, and a trace of the tests judges Bash. On five projects each, 99.99% of the links are correct and 99.4% are found for PowerShell, 99.46% and 97.5% for Bash. The project of each that was never used for a fix has 100% and 100%, 100% and 99.8%. The trace sees only code that ran: a third of the Bash links are judged ([accuracy](baseline/accuracy/README.md#powershell-and-bash)). HCL was only read by hand, 42 links, all right. In 164 projects all nodes and links of other languages are the same as before. What got worse: the program is 1.9 MB larger (103.5 to 105.5 MB, all features), and a repository with scripts takes the time to read them. Files without an extension are opened to read their first line. Medians of 9 alternating rounds of `freecg index` on 6 threads of a Windows PC in use:
+- **PowerShell, Bash and HCL** are in from v62 on. PowerShell itself judges its scripts, and a trace of the tests judges Bash. On five projects each, 99.99% of the links are correct and 99.4% are found for PowerShell, 99.46% and 97.5% for Bash. The project of each that was never used for a fix has 100% and 100%, 100% and 99.8%. The trace sees only code that ran: a third of the Bash links are judged ([accuracy](baseline/accuracy/README.md#powershell-and-bash)). HCL was only read by hand, 42 links, all right. In 164 projects all nodes and links of other languages are the same as before. What got worse: the program is 1.9 MB larger (103.5 to 105.5 MB, all features), and a repository with scripts takes the time to read them. Files without an extension are opened to read their first line. Medians of 9 alternating rounds of `freecg index` on 6 threads of a Windows PC in use:
 
   | | Before | After |
   | --- | --- | --- |
@@ -54,6 +54,16 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
   | --- | --- | --- |
   | TypeORM, no Elixir | 2.66 s, 259 MiB | 2.63 s, 260 MiB |
   | Hexpm, 1,122 Elixir files | 0.32 s, 39 MiB, none of them read | 1.00 s, 121 MiB |
+
+- **Haskell** is in from v61 on, with tree-sitter-haskell v0.23.1. GHC judges it. On three projects not looked at before, the first build had 99.18% of the links correct and 98.6% found. One of them, megaparsec, has 98.47% correct, mostly because the rule takes a constructor for the type of the same name. On the two it was built with, one link of 28,300 is wrong and 98.7% are found ([accuracy and commands](baseline/accuracy/README.md#haskell)). The graphs of 148 projects in other languages are the same as before, row by row. What got worse: the program is 4.2 MB larger (103.2 to 107.4 MB), and a repository with Haskell now takes the time to read it. Medians of 9 alternating rounds of `freecg index` on 6 threads of a Windows PC in use:
+
+  | | Before | After |
+  | --- | --- | --- |
+  | TypeORM, no Haskell | 2.86 s, 260 MiB | 2.85 s, 260 MiB |
+  | aeson, 130 Haskell files | 0.22 s, 17 MiB, none of them read | 0.43 s, 58 MiB |
+  | Shake, 135 Haskell files | 0.40 s, 48 MiB, none of them read | 0.52 s, 70 MiB |
+
+  `python baseline/differential.py EXE SCRATCH --steps 40 --jobs 2 REPO...` gave the graph of a fresh index on Shake, ShellCheck and click. aeson passes only without its two symlinked `.hs` files. Git for Windows writes such links as text, and then an updated index has them and a fresh one does not. A Python project with a symlink fails in the same way, so this is not from Haskell. It is not fixed yet.
 
 - **SQL** has its own scanner too, for the dialects of six databases. PostgreSQL and SQLite judge it. On four projects not looked at before, the first build had 98.54% of the links correct and 92.23% found, now it is 99.36% and 98.22% ([accuracy](baseline/accuracy/README.md#sql)).
 - **Typed map cost** split [12 paired runs](baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
