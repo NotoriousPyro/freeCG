@@ -14,9 +14,9 @@ pub const VERSION: u32 = 1;
 pub const LAYOUT: i64 = 1001;
 /// Bump when the native file set, projected graph semantics or SQLite layout change.
 /// This also participates in the checkout key and CI file fingerprint.
-pub const NATIVE_SCOPE: &str = "native-source-v54";
+pub const NATIVE_SCOPE: &str = "native-source-v55";
 /// The same rules, but a file with errors keeps what could be recovered.
-pub const RECOVERY_SCOPE: &str = "local-recovery-source-v54";
+pub const RECOVERY_SCOPE: &str = "local-recovery-source-v55";
 pub type Id = String;
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct View {
