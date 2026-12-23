@@ -521,3 +521,14 @@ return make
         "{found:?}"
     );
 }
+
+#[test]
+fn a_dotted_name_can_mean_the_init_file_of_a_folder() {
+    check(
+        &[
+            ("use.luau", "local math = require('pkg.math')\n"),
+            ("src/pkg/math/init.luau", "return {}\n"),
+        ],
+        &["1 imports src/pkg/math/init.luau"],
+    );
+}

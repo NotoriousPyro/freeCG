@@ -1,5 +1,5 @@
 {
- "note": "Commands and rule: README.md, section Lua and Luau. `before` is the build this work started from, commit 'before' of PROGRESS.md.",
+ "note": "Commands and rule: README.md, section Lua and Luau. `before` is the build this work started from, commit afc4ba7.",
  "judges": {
   "lua": "lua-language-server 3.19.4 win32-x64 sha256:2e4c5e5bf7c0efc88af194c16e5defe2bda684ed9c26bdcdfeb8408ca889e95c",
   "luau": "luau-lsp 1.71.0 win64 sha256:161e790671463b39b2f5060df1846c2e7cb1caa62bb579d0e49c695045cf1693",

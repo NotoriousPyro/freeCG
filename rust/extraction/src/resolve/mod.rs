@@ -1975,24 +1975,4 @@ mod tests {
         assert_eq!(lookup("../../lib"), None);
         assert_eq!(lookup("lib"), None);
     }
-
-    #[test]
-    fn dotted_string_require_resolves_init_file() {
-        let files = Files::from([
-            (
-                "use.luau".into(),
-                json!({
-                    "nodes":[{"kind":"file","language":"luau"},
-                        {"kind":"import","name":"pkg.math","startLine":1,"startColumn":0,
-                         "signature":"require('pkg.math')"}],
-                    "unresolvedReferences":[site("imports","pkg.math",1,0)]
-                }),
-            ),
-            (
-                "src/pkg/math/init.luau".into(),
-                json!({"nodes":[{"kind":"file","id":"math"}]}),
-            ),
-        ]);
-        assert_eq!(resolve(&files).edges[0]["target"], "math");
-    }
 }
