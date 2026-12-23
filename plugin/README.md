@@ -19,21 +19,21 @@ The plugin does not contain the program. [Install `freecg`](../rust/cli/README.m
 Claude Code:
 
 ```bash
-claude plugin marketplace add NotoriousPyro/freeCG
+claude plugin marketplace add getfreecg/freeCG
 claude plugin install freecg@freecg
 ```
 
 Codex:
 
 ```bash
-codex plugin marketplace add NotoriousPyro/freeCG
+codex plugin marketplace add getfreecg/freeCG
 codex plugin add freecg@freecg
 ```
 
 Antigravity:
 
 ```bash
-agy plugin install https://github.com/NotoriousPyro/freeCG/plugin
+agy plugin install https://github.com/getfreecg/freeCG/plugin
 ```
 
 To avoid first-use approval prompts in Claude Code, allow `mcp__plugin_freecg_freecg__*` in your settings.

@@ -43,9 +43,9 @@ def install(program, *commands):
 
 
 report.together({
-    "plugin for Claude Code": lambda: install("claude", "--version", "plugin marketplace add NotoriousPyro/freeCG",
+    "plugin for Claude Code": lambda: install("claude", "--version", "plugin marketplace add getfreecg/freeCG",
                                               "plugin install freecg@freecg", "plugin marketplace list", "plugin list"),
-    "plugin for Codex": lambda: install("codex", "--version", "plugin marketplace add NotoriousPyro/freeCG",
+    "plugin for Codex": lambda: install("codex", "--version", "plugin marketplace add getfreecg/freeCG",
                                         "plugin add freecg@freecg", "plugin marketplace list", "plugin list"),
 })
 report.finish()

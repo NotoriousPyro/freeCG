@@ -15,7 +15,7 @@ The steps were run on Linux and Windows, those with PostgreSQL 17.12 on Linux, o
 
 ## Before you start
 
-- The programs are in the [release archive](https://github.com/NotoriousPyro/freeCG/releases).
+- The programs are in the [release archive](https://github.com/getfreecg/freeCG/releases).
 - The store needs a local disk. SQLite cannot lock files reliably on a network share. A path that starts with `\\` is refused, but a mounted share is not recognised.
 - The server listens on 127.0.0.1 only and has no TLS. Remote clients need an encrypted tunnel with authentication, such as SSH port forwarding. We did not test a tunnel.
 

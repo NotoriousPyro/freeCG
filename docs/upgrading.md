@@ -6,8 +6,9 @@ The steps below were run on Windows and on Linux with published versions, last f
 
 ## Install
 
-- Download the archive for your system and `SHA256SUMS` from the [releases page](https://github.com/NotoriousPyro/freeCG/releases) into one directory.
+- Download the archive for your system and `SHA256SUMS` from the [releases page](https://github.com/getfreecg/freeCG/releases) into one directory.
 - Check it. On Linux run `sha256sum --check --ignore-missing SHA256SUMS`. On Windows compare `(Get-FileHash ARCHIVE).Hash` with the file.
+- To check who built it, run `gh attestation verify ARCHIVE --owner getfreecg`. Up to 1.1.0 the owner is `NotoriousPyro`, where the repository was before.
 - Unpack it and put `freecg` on your PATH. It needs Git and nothing else.
 - Run `freecg index` in a checkout to try it.
 
