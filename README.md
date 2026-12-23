@@ -74,6 +74,8 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 | Ruby (5) | calls seen while its tests run | **99.9%** | 85.3% | 96.6% | **96.2%** | 26.3% | 25.1% |
 | Lean 4 (9, not in the 137) | Lean compiler | **99.3%** | not indexed | not indexed | **88.7%** | not indexed | not indexed |
 
+Also compared: [CodeGraphContext](baseline/codegraphcontext/README.md), by the same rule, and [Egent Code Plexus](baseline/ecp/README.md), by an easier one because its links have no line.
+
 "Correct" is the share of a tool's links that the judge confirms. "Found" is the share of the judge's links between a project's functions, types and files that the tool has. freeCG leads on both in every language, and finds at least 90% in each except Lean. That also holds for the projects that we never tuned for: the lowest there is Ruby with 92%.
 
 Some code picks what to call only while it runs, for example by a name from a file. No index can link that, so freeCG adds a short note to the answer instead of staying silent.
