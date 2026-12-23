@@ -172,6 +172,42 @@ python baseline/accuracy/neutral.py lean REPO rows.jsonl REPO/.lake/build/lib/le
 python baseline/accuracy/score.py lean REPO rows.jsonl freecg=baseline.sqlite --out lean-batteries.json
 ```
 
+## SQL
+
+The judge is a database that has run the same files: PostgreSQL 16.16 or SQLite. After each file its catalog says which table, view, index, trigger, policy, type or function uses which other one. For bodies in PL/pgSQL it is [plpgsql_check](https://github.com/okbob/plpgsql_check), and a body in SQL is made again with `BEGIN ATOMIC`, which PostgreSQL resolves. The program that asks them is [sql.py](sql.py), the counts are in [sql.json](sql.json). SpannerCG has no `.sql` in its file table, and CodeGraph was not measured.
+
+"First result" is what a held-out project gave before anyone had looked at it. Many of its mistakes were in the judge, which did not see views in PL/pgSQL or tables that got a new name in a later migration. So the column after it scores the same first build with the corrected judge. "Now" is after freeCG was corrected as well, so it is not blind. Each cell is correct / found.
+
+| Project | Database | Role | Pairs judged | First result | First build, corrected judge | Now |
+| --- | --- | --- | --- | --- | --- | --- |
+| Chinook | PostgreSQL | tuned | 22 | - | - | 100.00 / 100.0 |
+| Chinook | SQLite | tuned | 22 | - | - | 100.00 / 100.0 |
+| Sakila | PostgreSQL | tuned | 178 | - | - | 100.00 / 100.0 |
+| Sakila | SQLite | tuned | 102 | - | - | 100.00 / 100.0 |
+| pg_partman | PostgreSQL | tuned | 132 | - | - | 100.00 / 100.0 |
+| Supabase Storage, tenant | PostgreSQL | tuned | 126 | - | - | 100.00 / 100.0 |
+| Supabase Storage, multitenant | PostgreSQL | tuned | 48 | - | - | 100.00 / 100.0 |
+| Vaultwarden | PostgreSQL | tuned | 37 | - | - | 100.00 / 100.0 |
+| Vaultwarden | SQLite | tuned | 38 | - | - | 100.00 / 100.0 |
+| Lemmy | PostgreSQL | held out | 1173 | 93.89 / 81.0 | 97.76 / 89.3 | 99.22 / 98.0 |
+| PostgREST tests | PostgreSQL | held out | 420 | 99.51 / 96.4 | 99.75 / 96.4 | 99.52 / 99.3 |
+| pgmq | PostgreSQL | held out | 91 | 100.00 / 100.0 | 100.00 / 100.0 | 100.00 / 100.0 |
+| Mattermost | PostgreSQL | held out | 221 | 99.53 / 96.8 | 99.53 / 96.8 | 99.53 / 96.8 |
+
+Together the four held-out projects gave 96.31 / 87.31 at first, 98.54 / 92.23 with the corrected judge and 99.36 / 98.22 now. Lemmy decides that: it was at 81.0% found, and at 89.3% with the corrected judge.
+
+- A link is a pair of objects, counted once per project. It is correct if the database had it after any of the files, and its target is a declaration that was in force then.
+- It is judged only if the database knows both ends and could read the body. `CREATE TABLE a AS SELECT`, `x users%ROWTYPE` and the texts of `EXECUTE` leave no trace in a catalog, so links there are unjudged. So is everything in a file that the judge did not run, such as tests and copies for other dialects.
+- Links that start at a file, such as those of `INSERT`, `DROP` or `ALTER TABLE` in a migration, are not judged either.
+- What is missing in Lemmy and Mattermost is mostly `ALTER COLUMN c TYPE t` and `SET DEFAULT f()` on a table of an older file. That link starts at the migration, not at the table. The database also reports types that the text does not name, such as the enum behind `kind = 'select'`.
+- Most links that count as wrong in Lemmy lead to the last version of a function, where the view had been dropped before that version came.
+- MySQL and SQL Server were not judged by a server. The files of Chinook for them and for Db2 give the same links by name as the one for SQLite.
+- The first results of the tuned projects were lower, for example 83.1 / 71.0 for pg_partman. They are not in the table, because the judge was built on the same projects at the same time.
+
+```sh
+python baseline/accuracy/sql.py CONFIG.json NAME... --list wrong --list missed --out sql-NAME.json
+```
+
 ## Run it
 
 ```sh

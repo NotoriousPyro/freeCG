@@ -311,7 +311,7 @@ field variable constant enum enum_member type_alias namespace parameter import e
 component";
 const LANGUAGES: &str = "typescript javascript tsx jsx arkts python go rust java c cpp csharp razor
 php ruby swift kotlin dart svelte vue astro liquid pascal scala lua luau objc r solidity nix yaml
-twig xml properties cfml cfscript cfquery cobol vbnet erlang lean terraform unknown";
+twig xml properties cfml cfscript cfquery cobol vbnet erlang lean sql terraform unknown";
 
 /// Field filters in a query (`kind:`, `lang:`, `path:`, `name:`), OR'd per field.
 #[derive(Default, Debug, PartialEq)]

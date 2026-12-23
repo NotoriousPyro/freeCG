@@ -27,8 +27,9 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 ### Current results
 
 - **Extraction** matched [218/218 pinned files](baseline/source-parity.json) natively. Restart parsed zero files.
-- **Coverage** includes 42 languages in the [inventory](rust/extraction/coverage/coverage.json). All inventory samples ran natively. Lean is not in the reference. Across the full suite 206 matched natively and 15 matched through fallback.
+- **Coverage** includes 43 languages in the [inventory](rust/extraction/coverage/coverage.json). All inventory samples ran natively. Lean and SQL are not in the reference. Across the full suite 206 matched natively and 15 matched through fallback.
 - **Lean 4** has its own scanner, because its syntax is not fixed. On projects not looked at before, 99.2% of its links were correct and 88% were found, from 67% to 92% per project ([accuracy](baseline/accuracy/README.md#lean)). It is below the 90% of the other languages.
+- **SQL** has its own scanner too, for the dialects of six databases. PostgreSQL and SQLite judge it. On four projects not looked at before, the first build had 98.54% of the links correct and 92.23% found, now it is 99.36% and 98.22% ([accuracy](baseline/accuracy/README.md#sql)).
 - **Typed map cost** split [12 paired runs](baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
 - **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.
 - **Local verification** passed 340 workspace tests, 22 kernel tests and both SQLite fixture sets.
@@ -37,7 +38,8 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 ### After 1.0
 
 - Index very large repositories with less memory and faster ([#37](https://github.com/NotoriousPyro/freeCG/issues/37)).
-- Index SQL files ([#24](https://github.com/NotoriousPyro/freeCG/issues/24)) and type callback parameters from their context, as in Hono.
+- Type callback parameters from their context, as in Hono.
+- Done for 1.1: SQL files are indexed ([#24](https://github.com/NotoriousPyro/freeCG/issues/24)).
 - Done for 1.1: Ruby, C++ and Kotlin are above 90% found on held-out projects too (92.4%, 97.9% and 99.3%), and Scala went from 92.1% to 96.0% over all. Only Lean is below 90%.
 - The TypeScript reference stays executable.
 

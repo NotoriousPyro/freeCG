@@ -354,6 +354,7 @@ pub fn language(path: &str) -> Option<&'static str> {
         "sol" => Some("solidity"),
         "erl" | "hrl" | "escript" => Some("erlang"),
         "lean" => Some("lean"),
+        "sql" => Some("sql"),
         ext if ext.eq_ignore_ascii_case("app")
             || (ext.eq_ignore_ascii_case("src")
                 && Path::new(path)
@@ -734,6 +735,7 @@ mod tests {
         );
         for (path, expected) in [
             ("Main.lean", "lean"),
+            ("db/schema.sql", "sql"),
             ("main.erl", "erlang"),
             ("types.hrl", "erlang"),
             ("demo.escript", "erlang"),

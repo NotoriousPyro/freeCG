@@ -80,6 +80,8 @@ Some code picks what to call only while it runs, for example by a name from a fi
 
 Only freeCG indexes Lean 4. How much it finds depends on the project, [from 68% to 98%](baseline/accuracy/README.md#lean): it leaves out names that only Lean itself can work out while it checks a proof. All of Mathlib (9,428 files) is indexed in about 30 seconds.
 
+SQL files are indexed as well: tables, views, functions, triggers and the links between them, for PostgreSQL, SQLite, MySQL, SQL Server, Spanner and BigQuery. Judged by PostgreSQL and SQLite on four projects that we had not looked at before, 98.54% of the links were correct and 92.23% were found by the first build. The judge was corrected after that. [Results](baseline/accuracy/README.md#sql). SQL in strings of other languages is not linked.
+
 We fixed mistakes in freeCG on many of these projects, so other code can score lower. In TypeScript and C++ about 40% of freeCG's links are in code that the compiler did not build, and they are not scored. [Rule, limits and every project](baseline/accuracy/README.md).
 
 **Agents spend less for the same answer.** Claude answered seven "how does this work" questions about seven open-source projects, four times with each tool. The average question:
@@ -173,7 +175,7 @@ Storage and graph traversal sit behind [one interface](rust/contracts), so a new
 
 ## What it does not do yet
 
-- **Other languages.** 42 languages are indexed. For VB.NET, most links to fields and constants are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository stays unlinked.
+- **Other languages.** 43 languages are indexed. For VB.NET, most links to fields and constants are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository stays unlinked.
 - **Very large repositories.** Memory grows with the source: Mathlib needs 2.2 GB and VS Code 3 GB, and a repository with several gigabytes of source can need more than 40 GB, more than most computers have. Use [`exclude`](rust/cli/README.md#project-settings) for large folders of data. Less memory is [planned](https://github.com/NotoriousPyro/freeCG/issues/37). VS Code (21,743 files) takes 46 s and 3 GB of memory to index, and 2 GB of disk. An answer after an edit takes 2.5 s there, and 5.9 s for the first edit after a start. In a repository of 3,600 files it takes 0.3 s.
 
 [The progress tracker](PROGRESS.md) has the current state, including results that went against us.

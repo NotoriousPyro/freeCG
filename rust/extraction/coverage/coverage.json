@@ -329,6 +329,15 @@
     "notes": "Lean 4, read by its own scanner without a grammar. The reference does not index it."
   },
   {
+    "language": "sql",
+    "extension": ".sql",
+    "native": true,
+    "reference": false,
+    "sample": "CREATE TABLE greeting (id int PRIMARY KEY, text text);\n\nCREATE VIEW greeter AS SELECT text FROM greeting;",
+    "symbol": "greeter",
+    "notes": "SQL of PostgreSQL, SQLite, MySQL, SQL Server, Spanner and BigQuery, read by its own scanner without a grammar. The reference does not index it."
+  },
+  {
     "language": "terraform",
     "extension": ".tf",
     "native": true,
