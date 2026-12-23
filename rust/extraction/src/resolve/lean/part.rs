@@ -161,6 +161,15 @@ pub struct Project {
     imports: Arc<Vec<Vec<Option<Import>>>>,
 }
 
+/// What others can see of the edit of a file.
+#[derive(Clone, Copy, Debug)]
+pub struct Seen {
+    /// More than that some declarations differ.
+    pub whole: bool,
+    /// Another list of `marks`.
+    pub marks: bool,
+}
+
 /// Files that see an edit, by position.
 pub struct Reach {
     /// Those that see other files than before.
@@ -234,15 +243,15 @@ impl Project {
     }
 
     /// Who sees an edit of the project `before` it. `seen` holds the edited files of which
-    /// others can see a difference, also those that came or went, and whether that is more
-    /// than declarations. `None` if the edit reaches further than imports.
-    pub fn reach(&self, before: &Self, seen: &BTreeMap<Arc<str>, bool>) -> Option<Reach> {
+    /// others can see a difference, also those that came or went. `None` if the edit reaches
+    /// further than imports.
+    pub fn reach(&self, before: &Self, seen: &BTreeMap<Arc<str>, Seen>) -> Option<Reach> {
         // The fields of a structure are known by its name alone.
         let mut owners = FastSet::default();
-        for path in seen.keys() {
+        for (path, edit) in seen {
             let brief = |project: &Self| Some(project.files[project.position(path)?].1.clone());
             let briefs = [brief(before), brief(self)].map(Option::unwrap_or_default);
-            if briefs.iter().any(|own| own.global) {
+            if edit.marks && briefs.iter().any(|own| own.global) {
                 return None;
             }
             let [old, new] = briefs.each_ref().map(|own| &own.owners);
@@ -255,7 +264,7 @@ impl Project {
             }
         }
         let place_of = |path: &Arc<str>| self.position(path);
-        let whole = seen.iter().filter(|(_, whole)| **whole);
+        let whole = seen.iter().filter(|(_, edit)| edit.whole);
         let mut open: Vec<usize> = whole.filter_map(|(path, _)| place_of(path)).collect();
         let mut some: Vec<usize> = seen.keys().filter_map(place_of).collect();
         if !owners.is_empty() {
@@ -336,9 +345,8 @@ impl Project {
     }
 
     /// Whether a file, as it is here, declares one of these names.
-    pub fn declares(&self, path: &str, asked: &Asked) -> bool {
-        self.position(path)
-            .is_some_and(|at| self.files[at].1.any(&asked.names))
+    pub fn declares(&self, at: usize, asked: &Asked) -> bool {
+        self.files[at].1.any(&asked.names)
     }
 
     /// The task to link some of the files that were read.
@@ -456,6 +464,8 @@ pub fn words(doc: &Doc) -> Vec<u8> {
 #[derive(Default)]
 pub struct Changed {
     words: BTreeSet<u32>,
+    /// Full names, as hashes.
+    names: FastSet<u64>,
 }
 
 /// What others can see of a declaration.
@@ -465,6 +475,8 @@ struct Shown {
     names: Vec<String>,
     facts: Value,
     words: BTreeSet<u32>,
+    /// An attribute makes another declaration of it.
+    made: bool,
 }
 
 /// By node.
@@ -479,6 +491,7 @@ fn shown(file: &Value) -> Vec<Shown> {
                 names: Vec::new(),
                 facts: json!([keys.map(|key| node[key].clone()).to_vec()]),
                 words: BTreeSet::new(),
+                made: false,
             }
         })
         .collect();
@@ -510,6 +523,16 @@ fn shown(file: &Value) -> Vec<Shown> {
         let of = other[1].as_u64().and_then(|at| out.get_mut(at as usize));
         if let Some((shown, name)) = of.zip(other[0].as_str()) {
             shown.names.push(name.to_owned());
+        }
+    }
+    for made in list(&lean["made"]) {
+        let name = made[3].as_str();
+        let of = |(at, shown): &(usize, &mut Shown)| match name {
+            Some(name) => shown.name == name || shown.names.iter().any(|own| own == name),
+            None => made[3].as_u64() == Some(*at as u64),
+        };
+        for (_, shown) in out.iter_mut().enumerate().filter(of) {
+            shown.made = true;
         }
     }
     for shown in &mut out {
@@ -560,7 +583,40 @@ fn notations(file: &Value) -> Vec<Value> {
     list(&lean["notations"]).map(own).collect()
 }
 
+/// Facts that files use without seeing where they are from.
+pub fn marks(file: &Value) -> Value {
+    let lean = &file["lean"];
+    let of = |own: &Value| match own.as_u64() {
+        Some(at) => json!([full(&file["nodes"][at as usize])]),
+        None => own.clone(),
+    };
+    let made = list(&lean["made"]).map(|m| json!([m[0], m[1], m[2], of(&m[3])]));
+    let longer = list(&lean["longer"]).map(|l| json!([l[0], of(&l[1]), l[2]]));
+    let texts = list(&lean["notations"]).map(|n| &n[0]);
+    let brackets = texts.filter(|text| text.as_str().is_some_and(|t| t.starts_with('[')));
+    json!([
+        made.collect::<Vec<_>>(),
+        longer.collect::<Vec<_>>(),
+        lean["hints"],
+        brackets.cloned().collect::<Vec<_>>()
+    ])
+}
+
 impl Changed {
+    /// A declaration. `None` if what an attribute makes of it differs as well.
+    fn add_shown(&mut self, shown: &Shown) -> Option<()> {
+        for name in shown.names.iter().chain([&shown.name]) {
+            self.add("", name)?;
+            self.names.insert(hash(name));
+        }
+        (!shown.made).then_some(())
+    }
+
+    /// Whether one of these names differs.
+    pub fn declares(&self, asked: &Asked) -> bool {
+        !self.names.is_disjoint(&asked.names)
+    }
+
     /// `None` for a name without a word.
     fn add(&mut self, kind: &str, name: &str) -> Option<()> {
         let last = name.rsplit('.').next().unwrap_or(name);
@@ -619,8 +675,7 @@ impl Changed {
                 if matches!(kind, "file" | "import" | "namespace") {
                     continue;
                 }
-                self.add("", &shown.name)?;
-                shown.names.iter().try_for_each(|name| self.add("", name))?;
+                self.add_shown(shown)?;
                 if kind == "field" {
                     self.add("", outer(&shown.name)?)?;
                 }
@@ -644,6 +699,7 @@ impl Changed {
 
     pub fn join(&mut self, other: Self) {
         self.words.extend(other.words);
+        self.names.extend(other.names);
     }
 
     /// Whether a file has one of the words, by its table.
@@ -672,7 +728,7 @@ impl Changed {
     }
 
     /// Add the declarations of a file whose types name one of the words. `None` if a
-    /// notation does.
+    /// notation does, or if an attribute makes another declaration of one.
     pub fn follow(&mut self, file: &Value) -> Option<()> {
         let all = shown(file);
         for notation in notations(file) {
@@ -685,8 +741,7 @@ impl Changed {
             let before = self.words.len();
             for shown in &all {
                 if !shown.words.is_disjoint(&self.words) {
-                    self.add("", &shown.name)?;
-                    shown.names.iter().try_for_each(|name| self.add("", name))?;
+                    self.add_shown(shown)?;
                 }
             }
             if self.words.len() == before {

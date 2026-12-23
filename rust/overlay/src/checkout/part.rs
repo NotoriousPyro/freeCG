@@ -15,7 +15,7 @@ use crate::{edge_text, node_text};
 use freecg_contracts::Edge;
 use freecg_extraction::{
     parallel,
-    resolve::lean::part::{face, words, Brief, Changed, Project as Lean, Reach},
+    resolve::lean::part::{face, marks, words, Brief, Changed, Project as Lean, Reach, Seen},
 };
 use std::collections::HashMap;
 
@@ -185,7 +185,7 @@ impl Checkout {
 
         // Edited files that look the same from outside only gave their nodes other IDs.
         let mut renamed: HashMap<&str, &str> = HashMap::new();
-        let mut seen: BTreeMap<Arc<str>, bool> = BTreeMap::new();
+        let mut seen: BTreeMap<Arc<str>, Seen> = BTreeMap::new();
         let mut words = Some(Changed::default());
         let mut names: BTreeSet<&str> = BTreeSet::new();
         for path in changed {
@@ -202,7 +202,11 @@ impl Checkout {
                     if let Some(words) = &mut words {
                         words.join(more);
                     }
-                    seen.insert(path.as_str().into(), same.is_none());
+                    let edit = Seen {
+                        whole: same.is_none(),
+                        marks: marks(old) != marks(new),
+                    };
+                    seen.insert(path.as_str().into(), edit);
                     same
                 };
                 let mut back = HashMap::new();
@@ -220,7 +224,11 @@ impl Checkout {
             } else {
                 // Its importers find another file than before.
                 words = None;
-                seen.insert(path.as_str().into(), true);
+                let edit = Seen {
+                    whole: true,
+                    marks: true,
+                };
+                seen.insert(path.as_str().into(), edit);
             }
             let own = |file: Option<&'_ Arc<Doc>>| -> BTreeMap<String, usize> {
                 let mut count = BTreeMap::new();
@@ -269,7 +277,10 @@ impl Checkout {
         let Some(reach) = lean.reach(&known.lean, &seen) else {
             return Ok(None);
         };
-        let mut only = self.narrow(&lean, &reach, files, words, cancel)?;
+        let (mut only, names) = self.narrow(&lean, &reach, files, words, cancel)?;
+        // Files whose declarations can all have got another meaning.
+        let blurred = |at: &usize| reach.all[*at] || names.is_none() && reach.some[*at];
+        let blurred: Vec<_> = (0..only.len()).filter(blurred).collect();
         for at in changed.iter().filter_map(|path| lean.position(path)) {
             only[at] = true;
         }
@@ -296,8 +307,13 @@ impl Checkout {
             let Some(asked) = asked else {
                 return Ok(None);
             };
-            let mut seen = seen.keys();
-            if seen.any(|p| known.lean.declares(p, &asked) || lean.declares(p, &asked)) {
+            // Nobody has to import what these names mean.
+            let whole = seen.iter().filter(|(_, edit)| edit.whole);
+            let mut were = whole.filter_map(|(path, _)| known.lean.position(path));
+            if names.as_ref().is_some_and(|names| names.declares(&asked))
+                || were.any(|at| known.lean.declares(at, &asked))
+                || blurred.iter().any(|at| lean.declares(*at, &asked))
+            {
                 return Ok(None);
             }
             if lean.declaring(&asked, &mut plan.read) {
@@ -316,7 +332,8 @@ impl Checkout {
         }
     }
 
-    /// Which files that see an edit can find something else than before.
+    /// Which files that see an edit can find something else than before. Then the names that
+    /// got another meaning, or `None` if all in these files can.
     fn narrow(
         &self,
         lean: &Lean,
@@ -324,14 +341,14 @@ impl Checkout {
         files: &Inventory,
         words: Option<Changed>,
         cancel: &AtomicBool,
-    ) -> Result<Vec<bool>> {
+    ) -> Result<(Vec<bool>, Option<Changed>)> {
         let both = |(all, some): (&bool, &bool)| *all || *some;
-        let every = || reach.all.iter().zip(&reach.some).map(both).collect();
+        let every = || (reach.all.iter().zip(&reach.some).map(both).collect(), None);
         let Some(mut words) = words else {
             return Ok(every());
         };
         if words.is_empty() {
-            return Ok(reach.all.clone());
+            return Ok((reach.all.clone(), Some(words)));
         }
         phase("view: read words");
         let key = &self.git.key.extraction;
@@ -389,7 +406,7 @@ impl Checkout {
                 }
             }
             if words.len() == before {
-                return Ok(found);
+                return Ok((found, Some(words)));
             }
         }
     }
