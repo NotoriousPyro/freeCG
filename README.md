@@ -156,7 +156,7 @@ flowchart TB
     O1 --> B[(Shared index of the commit<br/>SQLite)]
     O2 --> B
   end
-  B -.->|optional| P[(Team server<br/>PostgreSQL)]
+  B -.->|optional| P[(Team server<br/>SQLite or PostgreSQL)]
 ```
 
 1. **Parse.** Tree-sitter grammars turn each file into symbols and references. Results are cached by content, so an unchanged file is parsed once.

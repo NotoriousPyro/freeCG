@@ -2,46 +2,30 @@
 
 A team server shares the graphs of committed code. Private edits never leave a developer's machine. You do not need it to use freeCG alone.
 
-Every step below was run with PostgreSQL 17.12 on Linux, on loopback. [Scripts and results](../baseline/drills/README.md). The [server reference](../rust/server/README.md) has the protocol and all settings.
+The graphs are files in one directory, so nothing else has to run. [PostgreSQL](#postgresql) is an option for heavier use. freeCG 1.1 and older need it.
 
-| Part | Job | Secret it needs |
-| --- | --- | --- |
-| PostgreSQL | Holds the graphs | |
-| `freecg-server` | Answers clients, reads only | Password of `freecg_reader` |
-| `freecg-ingest` | Publishes one commit, then ends | Password of `freecg_writer` |
-| `freecg` on each developer's machine | Client | Its own token |
+The steps were run on Linux and Windows, those with PostgreSQL 17.12 on Linux, on loopback. [Scripts and results](../baseline/drills/README.md). The [server reference](../rust/server/README.md) has the protocol and all settings.
+
+| Part | Job |
+| --- | --- |
+| `freecg-server` | Answers clients |
+| `freecg-ingest` | Publishes one commit, then ends |
+| The store, a directory | Holds the graphs |
+| `freecg` on each developer's machine | Client with its own token |
 
 ## Before you start
 
 - The programs are in the [release archive](https://github.com/NotoriousPyro/freeCG/releases).
-- So are the SQL files, in `sql`. The archive of 0.2.0-beta.1 lacks them. In this repository they are in `rust/postgres/schema` and `rust/server`.
+- The store needs a local disk. SQLite cannot lock files reliably on a network share. A path that starts with `\\` is refused, but a mounted share is not recognised.
 - The server listens on 127.0.0.1 only and has no TLS. Remote clients need an encrypted tunnel with authentication, such as SSH port forwarding. We did not test a tunnel.
-- The connection to PostgreSQL has no TLS either. Keep both on one host.
 
 ## Deploy
 
-Create the roles and the database. `createuser` asks for each new password.
-
-```sh
-createuser -U postgres --pwprompt freecg_owner
-createuser -U postgres --pwprompt --connection-limit=8 freecg_reader
-createuser -U postgres --pwprompt freecg_writer
-createdb -U postgres --owner freecg_owner freecg
-```
-
-Apply the migrations and the grants as the owner, in this order:
-
-```sh
-for f in sql/00?_*.sql sql/reader.sql sql/writer.sql; do
-  psql -U freecg_owner -d freecg -v ON_ERROR_STOP=1 -f "$f" || break
-done
-```
-
-Set these for the server and start it. Only its account may read them.
+Create an empty directory for the store that only the account of the server and the publisher can read. Set these for the server and start it. Only its account may read them.
 
 | Variable | Value |
 | --- | --- |
-| `FREECG_DATABASE` | `host=127.0.0.1 port=5432 user=freecg_reader dbname=freecg password=...` |
+| `FREECG_STORE` | Absolute path of the store. With PostgreSQL, `FREECG_DATABASE` in its place |
 | `FREECG_TOKENS` | Path of the token file |
 | `FREECG_GRANTS` | Path of the grant file |
 | `FREECG_BODIES` | Optional. Absolute path of the source directory |
@@ -75,7 +59,7 @@ More client commands are in the [command line guide](../rust/cli/README.md#serve
 `freecg-ingest` reads a checkout on the host. It does not fetch from Git.
 
 - Create four directories first: checkout, `cache`, `scratch` and, for source, `bodies`. Use absolute paths.
-- Set `FREECG_WRITER_DATABASE` to the connection string of `freecg_writer`, and `FREECG_SOURCES` to a private file:
+- Set `FREECG_STORE` to the same directory as for the server, and `FREECG_SOURCES` to a private file:
 
 ```json
 {"shop": {"checkout": "/srv/shop", "cache": "/srv/cache", "scratch": "/srv/scratch", "bodies": "/srv/bodies",
@@ -92,12 +76,33 @@ echo '{"token":"<publisher token>","repository":"shop","commit":"<full commit>",
 - Update the file for every publication. HEAD of the checkout must be that commit.
 - Sending the same job again is safe. The answer then says `"replay":true`.
 - `publish: Conflict` means that `expected` is not the visible generation, or that this number or a higher one was used before.
-- `publish: Unsupported` means that the database lacks migration 5. See [Upgrade](#upgrade).
-- A publication stores only the rows that differ from the newest generation in the database.
+- Each generation is a file of its own with the whole graph. The newest ten stay. `FREECG_KEEP` changes that number, and 0 keeps all.
 - Clients keep getting answers while a publication runs.
 - Use a publisher token of its own.
 
 ## Sizing
+
+Both kinds of store, with the same clients on one PC that also did other work. 40% of the requests were searches, most of them for names that do not exist, which are the slowest. Medians of three rounds of 5 or 6 seconds.
+
+| | Clients | Files | PostgreSQL |
+| --- | ---: | ---: | ---: |
+| This repository, 1,296 files | 1 | 528 per second | 222 |
+| | 4 | 1,440 | 721 |
+| | 8 | 2,253 | 1,342 |
+| | 4, during a publication | 895 | 531 |
+| TypeORM, 3,676 files | 1 | 357 | 180 |
+| | 4 | 1,028 | 611 |
+| | 8 | 1,545 | 957 |
+
+| This repository | Files | PostgreSQL |
+| --- | ---: | ---: |
+| Publish a commit with one new file | 1.4 s | 2.0 s |
+| 20 more generations, each with one new file | 417 MB | 0.1 MB |
+
+- **Files need more disk.** Plan the size of one graph (21 MB here, 29 MB for TypeORM) times the generations that you keep, and as much again for a moment while you publish.
+- Repeat it with `baseline/drills/store.py`. We did not find a load that files cannot take, but tested no more than eight clients, which is what one server takes at a time.
+
+### PostgreSQL alone
 
 One trial run, with PostgreSQL, server and publisher held together to 2 CPUs and 4 GB. The repository was this one: 1,282 files, 23,226 symbols, 95,210 links.
 
@@ -136,8 +141,11 @@ Before migration 5 every generation was a full copy. Twenty of them took 2.2 GB,
 
 The server writes a line to standard error for each request it rejects, with the operation, the name behind the token and the reason. It never writes the token. The client only learns that it was rejected. Successful requests are not logged.
 
-- Give a monitor its own token and run `freecg list --port 7000`. It fails if the server, the token files or PostgreSQL do not work.
+- Give a monitor its own token and run `freecg list --port 7000`. It fails if the server, the token files or the store do not work.
 - Watch the process, free disk space and the exit status of `freecg-ingest`. Its reason is on standard error.
+- `freecg-server status` lists all generations with commit, size and time. `freecg-server check` compares every file with its checksum from the publication. Both need only `FREECG_STORE` and can run beside the server.
+
+With PostgreSQL:
 
 ```sql
 SELECT repository, visible_generation, to_timestamp(published_at / 1000) FROM publications ORDER BY 1;
@@ -150,19 +158,32 @@ After a crash of PostgreSQL the server connects again by itself.
 
 ## Roll back a bad publication
 
-Give the repository, the bad generation and the good one, as `freecg_writer` or the owner:
+Give the repository, the bad generation and the good one:
+
+```sh
+freecg-server rollback shop 2 1
+```
+
+With PostgreSQL, as `freecg_writer` or the owner:
 
 ```sql
 SELECT freecg_rollback_publication('shop', 2, 1);
 ```
 
-- Clients that asked for generation 2 are rejected once, list again and get generation 1. With four busy clients the longest gap between answers was under 50 ms.
+- Clients that asked for generation 2 are rejected once, list again and get generation 1. With PostgreSQL and four busy clients the longest gap between answers was under 50 ms.
 - The number 2 is spent, and so are lower ones. Publish the fix with `"expected": 1` and `"generation": 3`.
-- The directory in `bodies` and the rows of generation 2 stay.
+- The directory in `bodies` and the graph of generation 2 stay. The next publication removes that file, as it can never be shown again. PostgreSQL keeps its rows.
 
 ## Delete old generations
 
-As the owner of the tables:
+`freecg-ingest` does this after each publication. By hand:
+
+```sh
+freecg-server prune shop 3      # keep the visible one and the two before it
+freecg-server delete shop 7     # or one by number
+```
+
+With PostgreSQL nothing is deleted by itself. As the owner of the tables:
 
 ```sql
 SELECT freecg_prune('shop', 3);               -- keep the visible one and the two before it
@@ -171,14 +192,26 @@ SELECT freecg_delete_generation('shop', 7);   -- or one by number
 
 - The visible generation is never deleted. You cannot roll back to a deleted one, so keep at least two.
 - A deleted number is spent and cannot be published again.
+- On Windows a file that the server still has open stays until the next deletion.
 - PostgreSQL uses the freed space for the next generations. `VACUUM FULL` gives it back to the system and locks the tables meanwhile.
 - Files in `bodies` stay. Nothing deletes them yet. A file that did not change is a hard link to the one of the previous generation and takes no more space.
-- Rows that another generation still has stay. A deletion often frees little, because generations share most rows.
+- With PostgreSQL, rows that another generation still has stay. A deletion often frees little, because generations share most rows.
 - Deleting the newest generation after a rollback reads whole tables. Other deletions only read what they delete.
 
 ## Back up and restore
 
-Back up the database, the `bodies` directory, and the token, grant and source files. Copy `bodies` with a tool that keeps hard links, such as `tar` or `rsync -aH`, or the copy is much larger. Use the `pg_dump` of your PostgreSQL version.
+```sh
+freecg-server backup /srv/backup/2026-12-23
+```
+
+- It copies the store to a new directory while the server answers. Publications wait until it is done, for at most a minute.
+- To restore, put that directory in the place of the store and start the server.
+- `freecg-server check` finds a damaged file.
+
+Back up the `bodies` directory, and the token, grant and source files. Copy `bodies` with a tool that keeps hard links, such as `tar` or `rsync -aH`, or the copy is much larger. 
+### With PostgreSQL
+
+Use the `pg_dump` of your PostgreSQL version.
 
 ```sh
 pg_dump -U freecg_owner --format=custom --file freecg.dump freecg
@@ -186,7 +219,7 @@ pg_dump -U freecg_owner --format=custom --file freecg.dump freecg
 
 To restore into a new cluster:
 
-- Create the three roles and the empty database as in [Deploy](#deploy). A dump does not hold roles, and without them the restore stops at the grants.
+- Create the three roles and the empty database as [below](#postgresql). A dump does not hold roles, and without them the restore stops at the grants.
 - Do not apply the migrations. They are in the dump.
 - Restore, then refresh the statistics:
 
@@ -201,7 +234,9 @@ The restored server gave the same answers to all 89 questions we compared, sourc
 
 ## Upgrade
 
-Back up first. There is no way back from a migration except the backup.
+Back up first. With a store of files, replace the programs and start the server. The rest is for PostgreSQL.
+
+ There is no way back from a migration except the backup.
 
 1. Replace `freecg-server` and `freecg-ingest`, and start the server. New programs read the older schema.
 2. Apply the migrations that are missing, one time each. `SELECT max(version) FROM schema_migrations` shows the last one.
@@ -228,10 +263,60 @@ Fetched graphs have a smaller layout since 0.3.0-beta.1. Newer programs read tho
 
 0.2.0-beta.1 refuses to publish a repository with a file that it cannot parse. Newer versions publish what they can recover.
 
+## PostgreSQL
+
+| | Files (default) | PostgreSQL (option) |
+| --- | --- | --- |
+| Setup | nothing else to install | a database to run, back up and upgrade |
+| Where the work runs | in the server, on its machine | in the database, which can use another disk, and takes the load of queries off the server |
+| Disk | a whole graph for each generation | only what a commit changes |
+| Generations | the newest ten | all, until you delete them |
+| Access | who may read the directory | also roles: the server cannot write |
+| Copies and failover | a copy of the directory | replication and recovery to a point in time |
+
+Choose PostgreSQL to keep a long history, to separate the right to read from the right to write, or if you run and back up a database anyway. On one PC it was slower than files, see [Sizing](#sizing). A database on another machine needs a protected connection, which we did not test.
+
+The connection has no TLS, so keep both on one host. The SQL files are in `sql` in the release archive, and in `rust/postgres/schema` and `rust/server` in this repository.
+
+Create the roles and the database. `createuser` asks for each new password.
+
+```sh
+createuser -U postgres --pwprompt freecg_owner
+createuser -U postgres --pwprompt --connection-limit=8 freecg_reader
+createuser -U postgres --pwprompt freecg_writer
+createdb -U postgres --owner freecg_owner freecg
+```
+
+Apply the migrations and the grants as the owner, in this order:
+
+```sh
+for f in sql/00?_*.sql sql/reader.sql sql/writer.sql; do
+  psql -U freecg_owner -d freecg -v ON_ERROR_STOP=1 -f "$f" || break
+done
+```
+
+Then set these in place of `FREECG_STORE`. A program refuses to start with both.
+
+| Program | Variable | Value |
+| --- | --- | --- |
+| `freecg-server` | `FREECG_DATABASE` | `host=127.0.0.1 port=5432 user=freecg_reader dbname=freecg password=...` |
+| `freecg-ingest` | `FREECG_WRITER_DATABASE` | the same with `freecg_writer` |
+
+- `publish: Unsupported` means that the database lacks migration 5. See [Upgrade](#upgrade).
+- A publication stores only the rows that differ from the newest generation in the database.
+
+**Move from files to PostgreSQL.** With `FREECG_STORE` and `FREECG_WRITER_DATABASE` set, this publishes all generations with their numbers, without indexing again. The database must not have the repository yet.
+
+```sh
+freecg-server copy-to-postgres          # or one: copy-to-postgres shop
+```
+
+There is no way back except publishing again.
+
 ## Limits
 
-- Old generations are only deleted when you ask for it.
+- PostgreSQL keeps old generations until you delete them.
 - No TLS, no public address, no user accounts beyond the token file.
 - No automatic fetch from Git and no CI hook.
-- Two servers on one database were not tested, nor were macOS or a Windows service.
+- Two servers on one store or database were not tested, nor were macOS or a Windows service.
 - Everybody with a grant sees all of a repository.

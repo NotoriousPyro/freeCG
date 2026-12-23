@@ -137,7 +137,7 @@ No native command starts Node. These parts of SpannerCG remain TypeScript only:
 | `install`, `uninstall`, `upgrade` | The [plugin](../../plugin/README.md) or a release archive |
 | `affected`, `census`, `prompt-hook` | None |
 | `daemon`, `unlock` | Not needed |
-| `connect`, `setup`, `repos`, `drop-repo` and everything else for Spanner | None. The [team server](../server/README.md) uses PostgreSQL |
+| `connect`, `setup`, `repos`, `drop-repo` and everything else for Spanner | None. The [team server](../server/README.md) uses files or PostgreSQL |
 
 In this repository TypeScript also serves as the reference for the comparisons under `baseline/`, and Node drives the PostgreSQL and sync tests.
 
