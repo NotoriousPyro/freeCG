@@ -37,6 +37,8 @@ struct Function<'a> {
     node: &'a Value,
     /// The place in its file of the Bats test that declares it.
     test: Option<u64>,
+    /// Declared in a function or a Bats file, so mostly a stand-in for the time of a test.
+    inner: bool,
 }
 
 pub(super) struct Index<'a> {
@@ -92,6 +94,7 @@ impl<'a> Index<'a> {
                             file: at,
                             node,
                             test,
+                            inner: row[3] == true || path.ends_with(".bats"),
                         });
                     }
                 }
@@ -173,11 +176,16 @@ impl<'a> Index<'a> {
             return found;
         }
         let shared: Vec<_> = all.iter().filter(|f| f.test.is_none()).collect();
-        for near in [self.loads.loaded(from), self.loads.around(from)] {
-            let fit = shared.iter().filter(|f| near.contains(&f.file)).copied();
-            if let Some(found) = one(fit.collect(), false) {
-                return found;
-            }
+        let loaded = self.loads.loaded(from);
+        let fit = shared.iter().filter(|f| loaded.contains(&f.file));
+        if let Some(found) = one(fit.copied().collect(), false) {
+            return found;
+        }
+        let shared: Vec<_> = shared.into_iter().filter(|f| !f.inner).collect();
+        let around = self.loads.around(from);
+        let fit = shared.iter().filter(|f| around.contains(&f.file));
+        if let Some(found) = one(fit.copied().collect(), false) {
+            return found;
         }
         // A script of the project with that name can be meant as well.
         if outside(name) || self.names.contains_key(name) {

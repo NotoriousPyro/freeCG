@@ -111,6 +111,10 @@ fn children(node: Node<'_>) -> Vec<Node<'_>> {
     found.collect()
 }
 
+fn text<'a>(source: &'a str, node: &Node<'_>) -> &'a str {
+    source.get(node.byte_range()).unwrap_or_default()
+}
+
 #[derive(Clone, Copy)]
 struct Around {
     owner: usize,
@@ -131,7 +135,7 @@ struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     fn text(&self, node: Node) -> &'a str {
-        self.sheet.source.get(node.byte_range()).unwrap_or_default()
+        text(self.sheet.source, &node)
     }
 
     /// The words of the comment right above a place.
@@ -200,7 +204,8 @@ impl<'a> Reader<'a> {
             inner.test = Some(own);
         } else {
             // Bats runs each test in a shell of its own.
-            self.functions.push(json!([plain, own, around.test]));
+            self.functions
+                .push(json!([plain, own, around.test, around.owner != 0]));
         }
         self.read(body, inner);
     }
@@ -280,10 +285,12 @@ impl<'a> Reader<'a> {
     /// The use of a function whose name is written as a word.
     fn named(&mut self, node: Node<'_>, around: Around, kind: &str) {
         let text = self.text(node);
-        let name = text.trim_matches(['"', '\'']);
+        // `\name` is the name without an alias. The grammar can put a line break before it.
+        let start = text.trim_start();
+        let name = start.trim_start_matches('\\').trim_matches(['"', '\'']);
         self.call(
             name,
-            node.start_byte() + usize::from(name.len() < text.len()),
+            node.start_byte() + text.len() - start.len() + usize::from(name.len() < start.len()),
             around,
             kind,
         );
@@ -321,7 +328,8 @@ impl<'a> Reader<'a> {
         let source = self.sheet.source;
         let same = |a: &Node, b: &Node| {
             let gap = source.get(a.end_byte()..b.start_byte()).unwrap_or_default();
-            !gap.replace("\\\r\n", "").replace("\\\n", "").contains('\n')
+            !self::text(source, b).starts_with(['\r', '\n'])
+                && !gap.replace("\\\r\n", "").replace("\\\n", "").contains('\n')
         };
         for line in words.chunk_by(same) {
             self.words(line, around);
@@ -349,7 +357,8 @@ impl<'a> Reader<'a> {
         let Some((first, rest)) = words.split_first() else {
             return;
         };
-        let name = self.text(*first).trim_matches(['"', '\'']);
+        let name = self.text(*first).trim_start().trim_start_matches('\\');
+        let name = name.trim_matches(['"', '\'']);
         let source = self.sheet.source;
         let plain = |node: &Node| {
             let text = source.get(node.byte_range()).unwrap_or_default();
@@ -504,6 +513,14 @@ pub fn extract(path: &str, source: &str, hints: bool) -> Result<Value, String> {
         }
     } else {
         reader.read(root, around);
+    }
+    let mut names = FastMap::<_, usize>::default();
+    for name in reader.functions.iter().filter_map(|row| row[0].as_str()) {
+        *names.entry(name.to_owned()).or_default() += 1;
+    }
+    names.retain(|_, count| *count > 1);
+    if !names.is_empty() {
+        reader.sheet.split(|name| names.contains_key(name));
     }
     let mut facts = Map::new();
     let lists = [

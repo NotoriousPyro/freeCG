@@ -77,8 +77,9 @@ impl Reader<'_> {
             name.to_ascii_lowercase(),
             node,
             hidden && !global,
-            !self.blocks.is_empty(),
-            owner
+            !self.open.is_empty(),
+            owner,
+            self.open.last().copied().flatten()
         ]);
         let title = self.text.get(from..head).unwrap_or_default().trim();
         let mut title = title.to_owned();

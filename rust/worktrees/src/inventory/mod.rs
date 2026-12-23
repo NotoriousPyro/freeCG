@@ -356,10 +356,11 @@ fn ls_files(root: &Path, cancel: &AtomicBool) -> Result<Vec<u8>> {
 }
 
 /// Whether only the first line of a file says that it is a shell script. Names such as
-/// `Makefile` and `LICENSE` never are one.
+/// `Makefile`, `LICENSE` and `README` never are one.
 fn unsure(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
-    !name.contains('.') && name.starts_with(|c: char| c.is_ascii_lowercase() || c == '_')
+    let text = name.len() > 1 && name.bytes().take(2).all(|b| b.is_ascii_uppercase());
+    !name.contains('.') && !name.ends_with("file") && !text
 }
 
 /// How much of a file `script` needs.

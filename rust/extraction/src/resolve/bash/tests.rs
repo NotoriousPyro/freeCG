@@ -187,6 +187,24 @@ fn a_line_break_ends_a_command() {
 }
 
 #[test]
+fn stand_ins_of_tests_serve_no_other_file() {
+    let sources = [
+        ("lib.sh", "work() { tool; fetch; }\n"),
+        ("helper.bash", "setup() { fetch() { :; }; }\n"),
+        ("a.bats", ": lib.sh\n\\. ./lib.sh\nload helper\ntool() { :; }\n@test 'a' {\n  \\work\n  fetch\n}\n"),
+    ];
+    check(
+        &sources,
+        &[
+            "a.bats -imports-> helper.bash",
+            "a.bats -imports-> lib.sh",
+            "a.bats#a -calls-> helper.bash#fetch",
+            "a.bats#a -calls-> lib.sh#work",
+        ],
+    );
+}
+
+#[test]
 fn functions_of_a_program_are_its_own() {
     let sources = [
         ("bin/tool", "#!/bin/sh\nskip() { :; }\nonly() { :; }\n"),

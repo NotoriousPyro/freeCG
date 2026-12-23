@@ -36,6 +36,11 @@ ANY_CASE = ("php", "vbnet", "powershell")
 SHELLS = ("powershell", "bash")  # a name can have a hyphen
 
 
+def covers(language, path):
+    """Whether a file can be of the language. A shell script needs no extension."""
+    return path.endswith(tuple(EXTENSIONS[language].split())) or language == "bash" and "." not in path.rsplit("/", 1)[-1]
+
+
 def bare(name):
     """The last part of a name without type arguments, quotes or selector parts."""
     if LANGUAGE == "elixir":  # `get` and `get!` are two functions
@@ -103,7 +108,7 @@ class Graph:
             if source not in self.nodes or target not in self.nodes:
                 continue
             a, b = self.nodes[source], self.nodes[target]
-            if not a[2].endswith(extensions):
+            if not covers(language, a[2]):
                 continue
             if kind in ("extends", "implements"):
                 self.inherits.add((bare(a[1]), bare(b[1])))
@@ -258,7 +263,7 @@ def main():
         return texts[file]
 
     with open(args.rows, encoding="utf-8") as f:
-        covered = {p for p in json.loads(next(f))["files"] if p.endswith(extensions)}
+        covered = {p for p in json.loads(next(f))["files"] if covers(args.language, p)}
         uses = [row[:3] + row[4:] + row[3:4] for row in map(json.loads, f) if row[0] in covered]
     if args.language == "php":  # `namespace A\B;` uses nothing, although there may be a class A\B
         uses = [[*u[:3], u[3].lower(), *u[4:]] for u in uses if not re.match(r"\s*namespace\b", text(u[0])[u[2] - 1])]

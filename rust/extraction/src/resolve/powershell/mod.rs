@@ -50,8 +50,10 @@ struct Function<'a> {
     hidden: bool,
     /// The lines of that function.
     within: Option<(u64, u64)>,
-    /// Declared in a block of a test.
-    test: bool,
+    /// Declared in a script block, as in a Pester test. No other file sees it.
+    block: bool,
+    /// The lines where that block makes it known. All of the file if there are none.
+    area: Option<(u64, u64)>,
 }
 
 struct Class<'a> {
@@ -154,7 +156,8 @@ impl<'a> Index<'a> {
             let node = |n: &Value| Some(&file["nodes"][n.as_u64()? as usize]);
             for row in list(&own["functions"]) {
                 if let (Some(name), Some(node)) = (row[0].as_str(), node(&row[1])) {
-                    let (hidden, test) = (row[2] == true, row[3] == true);
+                    let (hidden, block) = (row[2] == true, row[3] == true);
+                    let area = row[5][0].as_u64().zip(row[5][1].as_u64());
                     let within = ends(&row[4]).filter(|_| hidden);
                     let known = index.functions.entry(name).or_default();
                     known.push(Function {
@@ -162,7 +165,8 @@ impl<'a> Index<'a> {
                         node,
                         hidden,
                         within,
-                        test,
+                        block,
+                        area,
                     });
                 }
             }
@@ -293,18 +297,26 @@ impl<'a> Index<'a> {
             [(_, node), ..] => return Some(node),
             _ => {}
         }
-        let open: Vec<_> = own().filter(|f| !f.hidden).collect();
+        // Then those of the smallest script block around it. The last one before it counts.
+        let size = |f: &Function| f.area.map_or(u64::MAX, |(start, end)| end - start);
+        let seen = |f: &&Function| {
+            !f.hidden && f.block && f.area.is_none_or(|(a, b)| (a..=b).contains(&line))
+        };
+        if let Some(least) = own().filter(seen).map(size).min() {
+            let near: Vec<_> = (own().filter(seen).filter(|f| size(f) == least))
+                .map(|f| f.node)
+                .collect();
+            let before = near.iter().filter(|n| lines(n).0 <= line);
+            let last = before.max_by_key(|n| lines(n).0).copied();
+            return last.or_else(|| near.first().copied().filter(|_| near.len() == 1));
+        }
+        let open: Vec<_> = own().filter(|f| !f.hidden && !f.block).collect();
         match open[..] {
             [] => {}
             [one] => return Some(one.node),
-            // Blocks of a test declare their own versions, one after the other.
-            _ if open.iter().all(|f| f.test) => {
-                let before = open.iter().filter(|f| lines(f.node).0 <= line);
-                return before.map(|f| f.node).max_by_key(|n| lines(n).0);
-            }
             _ => return None,
         }
-        let shared: Vec<_> = all.iter().filter(|f| !f.hidden && !f.test).collect();
+        let shared: Vec<_> = all.iter().filter(|f| !f.hidden && !f.block).collect();
         let found = self.nearest(from, &shared, |f| f.file)?;
         let far = !self.loads.loaded(from).contains(&found.file)
             && !self.loads.around(from).contains(&found.file)

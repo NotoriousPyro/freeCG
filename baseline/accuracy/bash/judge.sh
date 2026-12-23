@@ -15,7 +15,7 @@ git config core.fileMode true
 git ls-files -z | xargs -0 chmod a-x; git ls-files -s | awk '$1 == "100755"' | cut -f2 | tr '\n' '\0' | xargs -0 -r chmod a+x
 mkdir -p /trace
 export BASH_ENV=/judge/trace.sh
-printf '%s\n' "$@" | env -u BASH_ENV xargs -P 3 -I{} timeout 100 env BASH_ENV=/judge/trace.sh $command {} > /out/$name.tests 2>&1
+printf '%s\n' "$@" | env -u BASH_ENV xargs -d '\n' -P 3 -I{} timeout 100 env BASH_ENV=/judge/trace.sh $command {} > /out/$name.tests 2>&1
 unset BASH_ENV
 # The command itself is cut to its first word, which can have quotes.
 find /trace -type f -print0 | xargs -0 cat | LC_ALL=C awk -F'\001' '/^\++\001/ && NF > 14 { split($15, w, " "); sub(/^\++/, "+"); k = $0; k = substr(k, 1, length(k) - length($15)); if (!seen[k w[1]]++) print k w[1] }' > /out/$name.trace

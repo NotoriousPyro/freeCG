@@ -178,6 +178,27 @@ class Wheel { [void] Turn([int]$n) {} [void] Turn([int]$n, [int]$m) {} }
 }
 
 #[test]
+fn a_script_block_keeps_its_functions() {
+    let sources = [
+        ("lib.ps1", "function Get-Work { Send-It; Get-Real }\nfunction Get-Real { }\n"),
+        (
+            "Lib.Tests.ps1",
+            "Describe $name {\n  BeforeAll {\n    function Send-It { }\n  }\n  It 'one' {\n    function Get-Real { }\n    Send-It\n    Get-Real\n  }\n  It 'two' {\n    Get-Real\n  }\n  Send-It\n}\nSend-It\n",
+        ),
+    ];
+    check(
+        &sources,
+        &[
+            "lib.ps1#Get-Work -calls-> lib.ps1#Get-Real",
+            "Lib.Tests.ps1 -calls-> Lib.Tests.ps1#Send-It",
+            "Lib.Tests.ps1#one -calls-> Lib.Tests.ps1#Send-It",
+            "Lib.Tests.ps1#one -calls-> Lib.Tests.ps1#Get-Real",
+            "Lib.Tests.ps1#two -calls-> lib.ps1#Get-Real",
+        ],
+    );
+}
+
+#[test]
 fn an_edit_moves_a_link() {
     let mut all = files(&[
         ("a.ps1", ". $PSScriptRoot\\b.ps1\nRun-It\n"),

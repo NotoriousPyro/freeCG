@@ -13,7 +13,7 @@
 mod declare;
 mod path;
 
-use crate::files::FastMap;
+use crate::files::{FastMap, FastSet};
 use crate::sheet::Sheet;
 use crate::value::{json, Map, Value};
 
@@ -68,6 +68,12 @@ struct Reader<'a> {
     loads: Vec<Value>,
     /// Names of the Pester blocks around this place.
     blocks: Vec<String>,
+    /// Where the script blocks of the file start and end.
+    areas: Vec<(usize, usize)>,
+    /// The script blocks around this place, by their position in `areas`. `None` is the file.
+    open: Vec<Option<usize>>,
+    /// The next script block declares for the block around it, as `BeforeAll` does.
+    lift: bool,
 }
 
 fn word(c: u8) -> bool {
@@ -627,7 +633,20 @@ impl<'a> Reader<'a> {
             (b'{', _) => {
                 self.at += 1;
                 self.scopes.push(FastMap::default());
+                let own = !std::mem::take(&mut self.lift);
+                if own {
+                    self.areas.push((self.at, self.src.len()));
+                }
+                let area = match own {
+                    true => Some(self.areas.len() - 1),
+                    false => self.open.last().copied().flatten(),
+                };
+                self.open.push(area);
                 self.statements(b'}');
+                self.open.pop();
+                if let Some(area) = area.filter(|_| own) {
+                    self.areas[area].1 = self.at;
+                }
                 self.scopes.pop();
                 Val::None
             }
@@ -1145,7 +1164,9 @@ impl<'a> Reader<'a> {
             self.command_use("calls", &name, at);
         }
         let pester = self.pester(&lower, at);
+        self.lift = matches!(&*lower, "beforeall" | "beforeeach" | "beforediscovery");
         let args = self.tail();
+        self.lift = false;
         if let Some((owner, node)) = pester {
             self.owner = owner;
             if node > 0 {
@@ -1453,6 +1474,9 @@ pub fn extract(path: &str, source: &str, hints: bool) -> Result<Value, String> {
         aliases: Vec::new(),
         loads: Vec::new(),
         blocks: Vec::new(),
+        areas: Vec::new(),
+        open: Vec::new(),
+        lift: false,
     };
     if path.to_ascii_lowercase().ends_with(".psd1") {
         reader.manifest();
@@ -1461,6 +1485,22 @@ pub fn extract(path: &str, source: &str, hints: bool) -> Result<Value, String> {
             // No bracket is open, so none can end this.
             reader.statements(0);
         }
+    }
+    let mut near = FastSet::default();
+    for row in &mut reader.functions {
+        if row[2] == true || row[3] == true {
+            near.extend(row[0].as_str().map(str::to_owned));
+        }
+        if let Some(area) = row[5].as_u64() {
+            let (from, to) = reader.areas[area as usize];
+            let line = |at: usize| reader.sheet.place(at.min(source.len())).0;
+            row[5] = json!([line(from), line(to)]);
+        }
+    }
+    if !near.is_empty() {
+        reader
+            .sheet
+            .split(|name| near.contains(&name.to_ascii_lowercase()));
     }
     let mut facts = Map::new();
     let lists = [

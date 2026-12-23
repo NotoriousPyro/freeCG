@@ -155,6 +155,32 @@ impl<'a> Sheet<'a> {
         places.extend([line.into(), column.into()]);
     }
 
+    /// Give each place its own use if what a name means there depends on the line.
+    pub fn split(&mut self, by_line: impl Fn(&str) -> bool) {
+        for (value, places, latest) in std::mem::take(&mut self.uses) {
+            if !value["referenceName"].as_str().is_some_and(&by_line) {
+                self.uses.push((value, places, latest));
+                continue;
+            }
+            let (mut id, mut line) = (Value::Null, None);
+            for part in places {
+                if part.is_string() {
+                    id = part;
+                } else if let Some(line) = line.take() {
+                    let mut one = value.clone();
+                    one["fromNodeId"] = id.clone();
+                    one["line"] = Value::clone(&line);
+                    one["column"] = part.clone();
+                    self.uses.push((one, vec![id.clone(), line, part], latest));
+                } else {
+                    line = Some(part);
+                }
+            }
+        }
+        // The positions in `known` do not hold any more.
+        self.known.clear();
+    }
+
     /// The result of the extraction. With `hints` also what the resolver reads, `facts`
     /// under the name of the language.
     pub fn finish(self, hints: bool, facts: Map) -> Value {
