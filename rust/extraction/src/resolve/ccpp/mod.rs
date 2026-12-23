@@ -14,8 +14,8 @@
 //! unresolved: several matching definitions, unknown receivers, names that a
 //! visible macro replaces and names that only a library declares.
 
-use super::{nodes, ranking, reachable, unique, Files, Hit, Names};
-use crate::value::Value;
+use super::{nodes, ranked, unique, Files, Hit, Names};
+use crate::{files::FastSet, value::Value};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -93,7 +93,14 @@ struct File<'a> {
     spaces: Vec<Option<(String, bool)>>,
 }
 
-type Reach = Rc<HashSet<usize>>;
+type Reach = Rc<FastSet<usize>>;
+
+/// Definitions outside of their class or namespace, by it.
+#[derive(Default)]
+struct Outside {
+    classes: HashMap<Id, Vec<Id>>,
+    spaces: HashMap<String, Vec<Id>>,
+}
 
 /// Functions that an operator can mean.
 struct Operands {
@@ -119,6 +126,9 @@ pub(super) struct Index<'a> {
     inner: HashMap<Id, HashMap<&'a str, Vec<Id>>>,
     /// Functions defined with a qualified name, by last name.
     outside: HashMap<&'a str, Vec<Id>>,
+    by_owner: RefCell<HashMap<&'a str, Rc<Outside>>>,
+    /// Scopes that take names from others, by namespace, in order.
+    takers: HashMap<String, Vec<Id>>,
     macros: HashMap<&'a str, Vec<(usize, Option<&'a str>)>>,
     /// Macros that open namespaces.
     openers: HashMap<&'a str, Vec<(usize, &'a str)>>,
@@ -130,6 +140,8 @@ pub(super) struct Index<'a> {
     owners: RefCell<HashMap<Id, Option<Res>>>,
     definitions: RefCell<HashMap<Id, Option<Id>>>,
     nesting: Cell<usize>,
+    /// Calls of `owner` that are not done.
+    owning: Cell<usize>,
 }
 
 fn rows(value: &Value) -> impl Iterator<Item = &Value> {
@@ -175,6 +187,26 @@ fn within(space: &str, name: &str) -> String {
     }
 }
 
+/// Those of one file in a list in the order of files.
+fn of_file(list: &[Id], file: usize) -> &[Id] {
+    let start = list.partition_point(|id| id.0 < file);
+    let len = list[start..].partition_point(|id| id.0 == file);
+    &list[start..start + len]
+}
+
+/// Those of some files in a list in the order of files.
+fn among(list: &[Id], reach: &FastSet<usize>) -> Vec<Id> {
+    // The smaller side decides what it costs.
+    if reach.len() < list.len() / 16 {
+        let mut files: Vec<_> = reach.iter().copied().collect();
+        files.sort_unstable();
+        let found = files.into_iter().flat_map(|file| of_file(list, file));
+        return found.copied().collect();
+    }
+    let seen = list.iter().filter(|id| reach.contains(&id.0));
+    seen.copied().collect()
+}
+
 impl<'a> Index<'a> {
     pub(super) fn new(files: &'a Files) -> Self {
         let mut index = Self {
@@ -185,6 +217,8 @@ impl<'a> Index<'a> {
             spaces: HashSet::new(),
             inner: HashMap::new(),
             outside: HashMap::new(),
+            by_owner: RefCell::default(),
+            takers: HashMap::new(),
             macros: HashMap::new(),
             openers: HashMap::new(),
             declared: HashSet::new(),
@@ -194,6 +228,7 @@ impl<'a> Index<'a> {
             owners: RefCell::default(),
             definitions: RefCell::default(),
             nesting: Cell::default(),
+            owning: Cell::default(),
         };
         for (path, file) in files {
             let facts = &file["cc"];
@@ -407,6 +442,15 @@ impl<'a> Index<'a> {
                 names.entry(name).or_default().push((file, row));
             }
         }
+        for (row, scope) in rows(&facts["scopes"]).enumerate() {
+            let takes = ["use", "with", "short"]
+                .iter()
+                .any(|key| !scope[*key].is_null());
+            if let Some((space, _)) = spaces[row].as_ref().filter(|_| takes) {
+                let list = self.takers.entry(space.clone()).or_default();
+                list.push((file, row));
+            }
+        }
         self.files[file].spaces = spaces;
     }
 
@@ -448,7 +492,7 @@ impl<'a> Index<'a> {
         if let Some(found) = self.reaches.borrow().get(&file) {
             return found.clone();
         }
-        let mut seen = HashSet::from([file]);
+        let mut seen = FastSet::from_iter([file]);
         let mut pending = vec![file];
         while let Some(next) = pending.pop() {
             for &target in self.files[next].includes.values() {
@@ -467,7 +511,7 @@ impl<'a> Index<'a> {
         if let Some(found) = self.contexts.borrow().get(&file) {
             return found.clone();
         }
-        let mut seen = HashSet::from([file]);
+        let mut seen = FastSet::from_iter([file]);
         let mut pending = vec![file];
         while let Some(next) = pending.pop() {
             for &target in &self.includers[next] {
@@ -476,7 +520,7 @@ impl<'a> Index<'a> {
                 }
             }
         }
-        let mut all = HashSet::new();
+        let mut all = FastSet::default();
         for includer in seen {
             all.insert(includer);
             all.extend(self.files[includer].includes.values().copied());
@@ -571,10 +615,7 @@ impl<'a> Index<'a> {
         } else {
             self.reach(from)
         };
-        list.iter()
-            .copied()
-            .filter(|id| reach.contains(&id.0))
-            .collect()
+        among(list, &reach)
     }
 
     fn in_space(
@@ -602,19 +643,14 @@ impl<'a> Index<'a> {
         }
         // Names that a namespace takes from another one.
         if depth < 4 {
-            for file in self.reach(from).iter().copied() {
-                for (row, scope) in rows(&self.files[file].facts["scopes"]).enumerate() {
-                    if scope["use"].is_null() && scope["with"].is_null() && scope["short"].is_null()
-                        || self.files[file].spaces[row]
-                            .as_ref()
-                            .is_none_or(|(own, _)| own != space)
-                        || space.is_empty() && file != from
-                    {
-                        continue;
-                    }
-                    if let Some(found) = self.taken((file, row), from, name, want, depth) {
-                        return Some(found);
-                    }
+            let takers = self.takers.get(space).map_or(&[][..], Vec::as_slice);
+            let takers = match space {
+                "" => of_file(takers, from).to_vec(),
+                _ => among(takers, &self.reach(from)),
+            };
+            for scope in takers {
+                if let Some(found) = self.taken(scope, from, name, want, depth) {
+                    return Some(found);
                 }
             }
         }
@@ -764,6 +800,7 @@ impl<'a> Index<'a> {
             return known.clone();
         }
         self.owners.borrow_mut().insert(def, None);
+        self.owning.set(self.owning.get() + 1);
         let own = self.scope((def.0, number(&self.def(def)["o"])));
         let outer = (def.0, number(&own["p"]));
         let found = match self.path(outer, text(&own["q"]), Want::Type) {
@@ -773,7 +810,32 @@ impl<'a> Index<'a> {
             },
             other => other,
         };
+        self.owning.set(self.owning.get() - 1);
         self.owners.borrow_mut().insert(def, found.clone());
+        found
+    }
+
+    /// Functions with a name that are defined outside of their class or namespace.
+    fn outside(&self, name: &str) -> Rc<Outside> {
+        if let Some(known) = self.by_owner.borrow().get(name) {
+            return known.clone();
+        }
+        let mut found = Outside::default();
+        let Some((name, list)) = self.outside.get_key_value(name) else {
+            return Rc::default();
+        };
+        for &def in list {
+            match self.owner(def) {
+                Some(Res::Class(class)) => found.classes.entry(class).or_default().push(def),
+                Some(Res::Space(space)) => found.spaces.entry(space).or_default().push(def),
+                _ => {}
+            }
+        }
+        let found = Rc::new(found);
+        // Otherwise an owner of them can still be unknown.
+        if self.owning.get() == 0 {
+            self.by_owner.borrow_mut().insert(name, found.clone());
+        }
         found
     }
 
@@ -1642,30 +1704,23 @@ impl<'a> Index<'a> {
             return *known;
         }
         let name = text(&def["n"]);
-        let outside = self.outside.get(name).into_iter().flatten().copied();
-        let mut found: Vec<Id> =
-            match self.class_of(id) {
-                Some(Res::Class(class)) => outside
-                    .filter(|&o| matches!(self.owner(o), Some(Res::Class(c)) if c == class))
-                    .collect(),
-                _ => {
-                    let (space, _) = self.files[id.0].spaces[number(&def["s"])].clone()?;
-                    let same = self
-                        .global
-                        .get(&within(&space, name))
-                        .into_iter()
-                        .flatten()
-                        .copied();
-                    same.filter(|&d| self.def(d)["k"] == "fn")
-                        .filter(|&d| {
-                            !self.internal(d) || d.0 == id.0 || self.reach(d.0).contains(&id.0)
-                        })
-                        .chain(outside.filter(
-                            |&o| matches!(self.owner(o), Some(Res::Space(s)) if s == space),
-                        ))
-                        .collect()
-                }
-            };
+        let mut found: Vec<Id> = match self.class_of(id) {
+            Some(Res::Class(class)) => {
+                let outside = self.outside(name);
+                outside.classes.get(&class).cloned().unwrap_or_default()
+            }
+            _ => {
+                let (space, _) = self.files[id.0].spaces[number(&def["s"])].clone()?;
+                let same = self.global.get(&within(&space, name));
+                let same = same.into_iter().flatten().copied();
+                let seen =
+                    |d: &Id| !self.internal(*d) || d.0 == id.0 || self.reach(d.0).contains(&id.0);
+                let same = same.filter(|&d| self.def(d)["k"] == "fn").filter(seen);
+                let mut found: Vec<Id> = same.collect();
+                found.extend(self.outside(name).spaces.get(&space).into_iter().flatten());
+                found
+            }
+        };
         // A definition of another overload differs in its types.
         let other = |d: Id| {
             let (shape, scope) = (&self.def(d)["sg"], (id.0, number(&def["s"])));
@@ -2346,10 +2401,8 @@ impl<'a> Index<'a> {
         }
         // Scope and includes select the target. Ranking supplies the reference
         // resolver's metadata when it agrees.
-        let pool = names.get(name).into_iter().flatten().copied();
-        let candidates: Vec<_> = pool.filter(|n| reachable(files, path, site, n)).collect();
         let language = node["language"].as_str().unwrap_or_default();
-        let confidence = match ranking::choose(path, language, site, &candidates) {
+        let confidence = match ranked(names, files, path, language, site, name) {
             Some((best, confidence)) if best["id"] == node["id"] => confidence,
             _ => 0.9,
         };

@@ -16,7 +16,7 @@
 //! The reference resolver ranks nodes of the same name. Ranking only supplies
 //! metadata here, when it agrees.
 
-use super::{identifier, nodes, ranking, reachable, unique, Files, Hit, Names};
+use super::{identifier, nodes, ranked, unique, Files, Hit, Names};
 use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -1795,14 +1795,7 @@ impl<'a> Index<'a> {
         if kind == "file" || name.contains('.') && kind != "method" {
             return Some(Hit::imported(node));
         }
-        let candidates: Vec<_> = names
-            .get(name)
-            .into_iter()
-            .flatten()
-            .copied()
-            .filter(|n| reachable(files, path, site, n))
-            .collect();
-        match ranking::choose(path, "python", site, &candidates) {
+        match ranked(names, files, path, "python", site, name) {
             Some((best, confidence)) if best["id"] == node["id"] => hit("exact-match", confidence),
             _ if kind == "method" => hit("instance-method", 0.9),
             _ if node["filePath"] != path => Some(Hit::imported(node)),

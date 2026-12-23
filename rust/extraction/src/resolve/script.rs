@@ -140,8 +140,9 @@ pub(super) fn resolve<'a>(
         None => {
             let own = checker.files.all().get(path)?;
             let node = checker.checked(own, site["row"].as_u64()? as usize)?;
-            let same = shapes.names.get(node["name"].as_str()?)?.iter();
-            same.copied().find(|n| std::ptr::eq(*n, node))?
+            let path = node["filePath"].as_str()?;
+            let same = shapes.names.within(node["name"].as_str()?, path);
+            same.iter().copied().find(|n| std::ptr::eq(*n, node))?
         }
     };
     if node["filePath"] != path {

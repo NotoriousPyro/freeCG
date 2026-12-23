@@ -397,7 +397,7 @@ pub use link::{How, Link};
 mod outline;
 pub mod table;
 pub(crate) use outline::Outline;
-use table::{Ids, Names};
+use table::{Ids, Names, Test};
 mod ccpp;
 pub(crate) use ccpp::{annotate as annotate_ccpp, later_cpp, prepare as prepare_ccpp};
 mod csharp;
@@ -539,6 +539,20 @@ fn reachable(files: &Files, path: &str, site: &Value, node: &Value) -> bool {
     files.outline(file).reachable(file, node, line)
 }
 
+/// Ranking of the declarations of a name that a site can reach.
+fn ranked<'a>(
+    names: &Names<'a>,
+    files: &Files,
+    path: &str,
+    language: &str,
+    site: &Value,
+    name: &str,
+) -> Option<(&'a Value, f64)> {
+    let test = |path: &str, n: &Value| reachable(files, path, site, n);
+    let candidates = names.passing(name, path, Test::Reachable, test)?;
+    ranking::choose(path, language, site, &candidates)
+}
+
 fn exact<'a>(
     names: &Names<'a>,
     files: &Files,
@@ -546,20 +560,54 @@ fn exact<'a>(
     language: &str,
     site: &Value,
 ) -> Option<Hit<'a>> {
-    let pool = names.get(site["referenceName"].as_str()?)?;
+    exact_of(names, files, path, language, site, false)
+}
+
+/// Whether a bare name can mean a declaration without an import.
+fn visible(files: &Files, path: &str, node: &Value) -> bool {
+    !matches!(node["kind"].as_str(), Some("method" | "property"))
+        && (node["filePath"] == path
+            || !node["filePath"]
+                .as_str()
+                .and_then(|p| files.get(p))
+                .is_some_and(|file| files.outline(file).module))
+}
+
+/// As `exact`, of all declarations or of those that need no import.
+fn exact_of<'a>(
+    names: &Names<'a>,
+    files: &Files,
+    path: &str,
+    language: &str,
+    site: &Value,
+    bare: bool,
+) -> Option<Hit<'a>> {
+    let name = site["referenceName"].as_str()?;
+    let pool = names.get(name)?;
+    let seen = |path: &str, n: &Value| !bare || visible(files, path, n);
     if site["referenceKind"] == "function_ref" {
-        let functions: Vec<_> = pool
-            .iter()
-            .copied()
-            .filter(|n| n["kind"] == "function" && n["id"] != site["fromNodeId"])
-            .collect();
-        let local: Vec<_> = functions
-            .iter()
-            .copied()
-            .filter(|n| n["filePath"] == path)
+        let function = |path: &str, n: &Value| n["kind"] == "function" && seen(path, n);
+        let other = |n: &&Value| n["id"] != site["fromNodeId"];
+        let own = names.within(name, path).iter().copied();
+        let local: Vec<_> = own
+            .filter(|n| n["filePath"] == path && function(path, n))
+            .filter(other)
             .collect();
         let (node, confidence) = if local.is_empty() {
-            (unique(functions.into_iter())?, 0.8)
+            let kind = match bare {
+                true => Test::VisibleFunction,
+                false => Test::Function,
+            };
+            let node = match names.passing(name, path, kind, function) {
+                Some(found) => unique(found.into_iter().filter(other)),
+                // Among so many the second one is near.
+                None => unique(
+                    pool.iter()
+                        .copied()
+                        .filter(|n| function(path, n) && other(n)),
+                ),
+            };
+            (node?, 0.8)
         } else {
             (
                 *local.iter().min_by_key(|n| n["startLine"].as_u64())?,
@@ -572,13 +620,16 @@ fn exact<'a>(
             strategy: "function-ref",
         });
     }
-    let candidates: Vec<_> = pool
-        .iter()
-        .copied()
-        .filter(|n| reachable(files, path, site, n))
-        // A bare name never means a member of an interface or of an ambient class.
-        .filter(|n| n["kind"] != "method" || !receiver::declared(names, n))
-        .collect();
+    let kind = match bare {
+        true => Test::Visible,
+        false => Test::Script,
+    };
+    let candidates = names.passing(name, path, kind, |path, n| {
+        seen(path, n)
+            && reachable(files, path, site, n)
+            // A bare name never means a member of an interface or of an ambient class.
+            && (n["kind"] != "method" || !receiver::declared(names, n))
+    })?;
     let (node, confidence) = ranking::choose(path, language, site, &candidates)?;
     Some(Hit {
         node,
@@ -596,27 +647,9 @@ fn unbound<'a>(
     language: &str,
     site: &Value,
 ) -> Option<Hit<'a>> {
-    let visible = |n: &Value| {
-        !matches!(n["kind"].as_str(), Some("method" | "property"))
-            && (n["filePath"] == path
-                || !n["filePath"]
-                    .as_str()
-                    .and_then(|p| files.get(p))
-                    .is_some_and(|file| files.outline(file).module))
-    };
-    if let Some(hit) = exact(names, files, path, language, site).filter(|h| visible(h.node)) {
-        return Some(hit);
-    }
-    let name = site["referenceName"].as_str()?;
-    let (name, pool) = names.get_key_value(name)?;
-    let pool = pool.iter().copied().filter(|n| visible(n));
-    exact(
-        &Names::from_iter([(name, pool.collect())]),
-        files,
-        path,
-        language,
-        site,
-    )
+    exact(names, files, path, language, site)
+        .filter(|hit| visible(files, path, hit.node))
+        .or_else(|| exact_of(names, files, path, language, site, true))
 }
 
 // Build once per file. A None entry is ambiguous or unsupported and
@@ -1421,7 +1454,7 @@ fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
 }
 
 /// Tasks after which the types of scripts are dropped, to bound the memory.
-const PART: usize = 128;
+const PART: usize = 64;
 
 /// Files that one thread resolves.
 enum Task {
@@ -1492,6 +1525,7 @@ pub fn links_of<'a>(
     let sql = sql::Index::new(files);
     let terraform = terraform::Index::new(files);
     let ambient = methods::ambient(files);
+    let overrides = factories::Overrides::default();
 
     phase("resolve");
     let mut engines: BTreeMap<Engine, Vec<usize>> = BTreeMap::new();
@@ -1519,14 +1553,16 @@ pub fn links_of<'a>(
     parts.extend(files_of(&plain));
     tasks.splice(0..0, parts);
     let give_lean = hooks.lean;
-    let work = |scripts: &Scripts, tasks| {
+    let work = |scripts: &Scripts, tasks, taken: &(dyn Fn() + Sync)| {
         let part = Modules::with(files, scripts);
-        parallel::map_with(
+        // The checker does not ask for them.
+        let none = factories::Overrides::default();
+        parallel::map_until(
             tasks,
             || {
                 (
-                    Shapes::new(names, &modules, &ambient),
-                    Shapes::new(names, &part, &ambient),
+                    Shapes::new(names, &modules, &ambient, &overrides),
+                    Shapes::new(names, &part, &ambient, &none),
                 )
             },
             |(shapes, checker), task| match task {
@@ -1589,14 +1625,17 @@ pub fn links_of<'a>(
                     })
                     .collect(),
             },
+            taken,
         )
     };
     let mut done = Vec::with_capacity(tasks.len());
     // Each part makes its own tables, so files without such types stay in one.
     let (typed, rest) = tasks.split_at(first);
-    for part in typed.chunks(PART).chain([rest]) {
-        done.extend(work(&Scripts::new(files), part));
-    }
+    let parts: Vec<_> = typed.chunks(PART).chain([rest]).collect();
+    let found = parallel::overlap(&parts, |part, taken| {
+        work(&Scripts::new(files), *part, taken)
+    });
+    done.extend(found.into_iter().flatten());
     result.edges.resize_with(files.len(), Vec::new);
     for (task, done) in tasks.iter().zip(done) {
         let (Task::Engine(_, list) | Task::Files(list)) = task;
@@ -1623,7 +1662,7 @@ pub fn links_of<'a>(
     let asked = lean.filter(|_| only.is_some()).map(|lean| lean.asked());
     // These take more than what comes next.
     drop(web);
-    drop((modules, sql, terraform, copybooks, nix, ambient));
+    drop((overrides, modules, sql, terraform, copybooks, nix, ambient));
     drop(snapshot);
     let ids = Ids::new(files);
     server::apply(files, &ids, &mut result);

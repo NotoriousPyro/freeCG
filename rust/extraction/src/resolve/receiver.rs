@@ -88,8 +88,9 @@ fn interface<'a>(names: &Names<'a>, member: &Value) -> Option<&'a Value> {
         return None;
     }
     let (owner, _) = member["qualifiedName"].as_str()?.rsplit_once("::")?;
-    let mut owners = names.get(owner.rsplit("::").next()?)?.iter().copied();
-    owners.find(|n| {
+    let path = member["filePath"].as_str().unwrap_or_default();
+    let owners = names.within(owner.rsplit("::").next()?, path);
+    owners.iter().copied().find(|n| {
         n["kind"] == "interface"
             && n["filePath"] == member["filePath"]
             && n["qualifiedName"] == owner
@@ -125,11 +126,16 @@ pub(super) fn resolve<'a>(
     if let Some(ty) = site["receiverType"].as_str() {
         let owner = ty.rsplit('.').next()?;
         let qualified = format!("{owner}::{method}");
-        let matches = names.get(method)?.iter().copied().filter(|n| {
-            n["kind"] == "method" && n["language"] == language && n["qualifiedName"] == qualified
-        });
+        let matches = names.qualified(method, &qualified);
+        let matches = matches.filter(|n| n["language"] == language);
         // Never redirect a known receiver to an unrelated same-named method.
-        let mut own = matches.clone().filter(|n| n["filePath"] == path);
+        let own = names.within(method, path).iter().copied();
+        let mut own = own.filter(|n| {
+            n["kind"] == "method"
+                && n["language"] == language
+                && n["qualifiedName"] == qualified
+                && n["filePath"] == path
+        });
         let node = match own.next() {
             // Only the arguments tell the overloads of an interface apart.
             Some(node) if own.next().is_some() && interface(names, node).is_some() => return None,

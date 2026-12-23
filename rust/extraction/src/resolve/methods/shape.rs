@@ -94,7 +94,7 @@ pub(in super::super) fn ambient(files: &Files) -> Ambient<'_> {
 pub(in super::super) struct Shapes<'n, 'a> {
     pub names: &'n Names<'a>,
     pub files: &'n Modules<'a>,
-    pub overrides: Overrides<'a>,
+    pub overrides: &'n Overrides<'a>,
     pub words: super::Words<'a>,
     ambient: &'n Ambient<'a>,
     /// Of the shapes in one file.
@@ -156,11 +156,16 @@ fn after_brackets(text: &str) -> Option<&str> {
 }
 
 impl<'n, 'a> Shapes<'n, 'a> {
-    pub fn new(names: &'n Names<'a>, files: &'n Modules<'a>, ambient: &'n Ambient<'a>) -> Self {
+    pub fn new(
+        names: &'n Names<'a>,
+        files: &'n Modules<'a>,
+        ambient: &'n Ambient<'a>,
+        overrides: &'n Overrides<'a>,
+    ) -> Self {
         Self {
             names,
             files,
-            overrides: Overrides::default(),
+            overrides,
             words: super::Words::default(),
             ambient,
             targets: (std::ptr::null(), HashMap::new()),
@@ -337,7 +342,8 @@ impl<'n, 'a> Shapes<'n, 'a> {
         let next = depth + 1;
         let place = |this: &Self, class: bool| {
             let name = shape[1].as_str()?;
-            let found = this.names.get(name)?.iter().copied().filter(|n| {
+            let own = this.files.outline(file).file(file)?["filePath"].as_str()?;
+            let found = this.names.within(name, own).iter().copied().filter(|n| {
                 n["startLine"] == shape[2]
                     && (n["kind"] == "class") == class
                     && this.owner(n).is_some_and(|f| std::ptr::eq(f, file))

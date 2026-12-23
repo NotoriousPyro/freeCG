@@ -10,7 +10,7 @@
 use crate::value::Value;
 
 // Keep persistent graph semantics independent of the launching shell.
-const AMBIGUOUS_LIMIT: usize = 500;
+pub(super) const AMBIGUOUS_LIMIT: usize = 500;
 
 pub(super) fn proximity(path: &str, other: &str) -> i32 {
     let mut left = path.split('/');

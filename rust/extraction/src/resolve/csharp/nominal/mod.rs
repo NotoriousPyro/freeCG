@@ -14,7 +14,7 @@
 //! to it. Whatever stays open is unresolved: unknown receivers, external names and
 //! overloads that the known argument types do not separate.
 
-use super::super::{nodes, ranking, reachable, Files, Hit, Names};
+use super::super::{nodes, ranked, Files, Hit, Names};
 use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::cmp::Reverse;
@@ -2754,11 +2754,9 @@ impl<'a> Index<'a> {
             // Below the confidence of the view or controller of a framework.
             return hit("exact-match", 0.8);
         }
-        let pool = names.get(name).into_iter().flatten().copied();
-        let candidates: Vec<_> = pool.filter(|n| reachable(files, path, site, n)).collect();
         // Ranking supplies the metadata of the reference when both agree.
         let language = node["language"].as_str()?;
-        if let Some((best, confidence)) = ranking::choose(path, language, site, &candidates) {
+        if let Some((best, confidence)) = ranked(names, files, path, language, site, name) {
             if best["id"] == node["id"] {
                 return hit("exact-match", confidence);
             }

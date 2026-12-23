@@ -55,7 +55,30 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
   | Peak memory of that edit | - | 3.1 to 0.8 GB | - |
   | First question | 2.1 to 1.2 s | 5.0 to 2.3 s | - |
 
-  Times of an index are medians of five alternating rounds for Mathlib and three for the four copies. The rest are single runs. TypeORM indexes in 1.64 s, before 1.77 s, but takes 242 MB, before 223 MB. Projects in other languages still link everything after an edit. Calls of a method name that thousands of classes share are slow to link in TypeScript: twice the files take four times as long.
+  Times of an index are medians of five alternating rounds for Mathlib and three for the four copies. The rest are single runs. TypeORM indexes in 1.64 s, before 1.77 s, but takes 242 MB, before 223 MB. Projects in other languages still link everything after an edit.
+- **Large projects in other languages.** A call of a method name that thousands of classes share visited all of them, and TypeScript also made one table again for each thread and part. Long lists now have indexes by scope, owner and type, and the threads share the table. Parts of scripts overlap, so that a few large files at the end of one do not hold up the next. The graphs of 127 projects, VS Code and 17 kinds of invented projects are unchanged, row by row. 42 runs of random edits on Hono, tokio-util and six invented projects gave the graph of a fresh index. So did 8 on TypeORM, before a last change that only touches Rust. Medians of alternating rounds on a Windows PC in use, before and after (`python baseline/shared_names.py DIR LANGUAGE FILES` makes the invented projects):
+
+  | | Link the calls | Whole index | Peak memory of an index |
+  | --- | --- | --- | --- |
+  | TypeScript, 2,000 files | 0.68 to 0.07 s | 1.96 to 1.31 s | 0.22 to 0.18 GB |
+  | TypeScript, 8,000 files | 14.3 to 0.5 s | 19.4 to 5.5 s | 0.55 to 0.39 GB |
+  | Python, 8,000 files | 63.7 to 1.0 s | 67.9 to 5.0 s | 0.47 to 0.46 GB |
+  | C#, 8,000 files | 19.2 to 3.0 s | 24.1 to 7.7 s | 0.54 to 0.51 GB |
+  | Rust, 8,000 files | 5.2 to 0.2 s | 8.4 to 3.4 s | 0.30 to 0.33 GB |
+  | C++, 8,000 files | 3.1 to 0.7 s | 6.7 to 4.2 s | 0.33 to 0.33 GB |
+  | Java, 8,000 files | 1.9 to 2.0 s | 6.1 to 6.3 s | 0.61 to 0.62 GB |
+  | VS Code | 5.8 to 2.6 s | 35.3 to 32.8 s | 2.80 to 2.86 GB |
+  | TypeORM | 0.12 to 0.10 s | 1.69 to 1.68 s | 0.30 to 0.30 GB |
+
+  An answer after an edit in a running server, medians of three rounds with five edits each:
+
+  | | First edit | Later edits | Peak memory |
+  | --- | --- | --- | --- |
+  | VS Code | 8.1 to 5.1 s | 7.4 to 4.2 s | 3.49 to 3.56 GB |
+  | TypeScript, 8,000 files | 13.6 to 0.9 s | 13.3 to 0.8 s | 0.66 to 0.49 GB |
+  | TypeORM | 0.46 to 0.42 s | 0.39 to 0.33 s | 0.26 to 0.27 GB |
+
+  Worse: the invented Rust project takes 9% more memory, though real Rust projects take the same, and Java was linear before and gains nothing. Ruby takes six times as long for four times the files. An edit still links the whole project. In VS Code that is 2.4 s of 4.0 s. What it takes to [keep links](rust/overlay/README.md#keep-links-between-edits) is not built.
 - **Lean projects that were built.** freeCG reads the `.ilean` files that the compiler left in `.lake/build` and adds the links that only elaboration finds ([how](rust/extraction/README.md#lean)). A file that was edited since does without until the next build. The published accuracy is without a build. With one the same files are source and judge, so a score says nothing. With 86 of 295 modules of two projects edited after the build, none of the 16,121 links from the old build was missing from the graph of a new one. In 120 random edits of those projects the short way for large projects gave the graph of the full one. Without a build the graphs of 136 projects are the same as before, row by row. Single runs on a Windows PC in use:
 
   | | Mathlib, before | Mathlib, built | 113,136 files (12 Mathlibs), before | The same, built |

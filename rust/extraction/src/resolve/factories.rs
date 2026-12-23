@@ -11,7 +11,7 @@ use super::{forward, identifier, modules::Modules, nodes, quoted, unique, Hit, N
 use crate::files::{FastMap, FastSet};
 use crate::value::{json, Value};
 use std::collections::BTreeMap;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 pub fn annotate_factories(file: &mut Value, hints: Vec<codegraph_kernel::FactorySite>) {
     if hints.is_empty() {
@@ -173,7 +173,11 @@ fn declared_result(node: &Value, awaited: bool) -> Option<(Option<&str>, &str)> 
     (identifier(ty) && ty != "null").then_some((None, ty))
 }
 
-type Class<'a> = (*const Value, &'a str);
+type Class<'a> = (usize, &'a str);
+
+fn address(file: &Value) -> usize {
+    std::ptr::from_ref(file).addr()
+}
 
 /// Classes above one class.
 #[derive(Default)]
@@ -190,44 +194,50 @@ struct Above<'a> {
     uncertain: usize,
 }
 
-/// Which methods a derived class can replace.
+/// Made by the first thread that asks. The others wait for it.
+type Shared<T> = Arc<OnceLock<T>>;
+
+/// Which methods a derived class can replace. All threads share one, because the
+/// owners of a name can be thousands of classes.
 #[derive(Default)]
 pub(super) struct Overrides<'a> {
-    reach: FastMap<(Class<'a>, &'a str), Rc<Reach<'a>>>,
-    above: FastMap<(&'a str, &'a str), Rc<Above<'a>>>,
+    reach: Mutex<FastMap<(Class<'a>, &'a str), Arc<Reach<'a>>>>,
+    above: Mutex<FastMap<(&'a str, &'a str), Shared<Above<'a>>>>,
 }
 
 impl<'a> Overrides<'a> {
     fn reach(
-        &mut self,
+        &self,
         names: &Names<'a>,
         files: &Modules<'a>,
         lang: &'a str,
         start: (&'a Value, &'a str),
-    ) -> Rc<Reach<'a>> {
-        let key = ((std::ptr::from_ref(start.0), start.1), lang);
-        if let Some(known) = self.reach.get(&key) {
+    ) -> Arc<Reach<'a>> {
+        let key = ((address(start.0), start.1), lang);
+        // The map is whole even if a thread stopped while it held the lock.
+        let all = || self.reach.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(known) = all().get(&key) {
             return known.clone();
         }
         let mut reach = Reach::default();
         let mut pending = vec![start];
         let mut visited = FastSet::default();
         while let Some((file, name)) = pending.pop() {
-            if !visited.insert((std::ptr::from_ref(file), name)) {
+            if !visited.insert((address(file), name)) {
                 continue;
             }
             for parent in files.outline(file).parents(file, name) {
                 match class(files, file, parent, lang) {
                     Some((provider, name)) => {
-                        reach.classes.insert((std::ptr::from_ref(provider), name));
+                        reach.classes.insert((address(provider), name));
                         pending.push((provider, name));
                     }
                     None => reach.uncertain |= names.contains_key(parent),
                 }
             }
         }
-        let reach = Rc::new(reach);
-        self.reach.insert(key, reach.clone());
+        let reach = Arc::new(reach);
+        all().insert(key, reach.clone());
         reach
     }
 
@@ -235,7 +245,7 @@ impl<'a> Overrides<'a> {
     /// of them overrides the method, the declaration alone is insufficient. A
     /// class with an uncertain parent can derive from any other.
     pub(super) fn overridden(
-        &mut self,
+        &self,
         names: &Names<'a>,
         files: &Modules<'a>,
         lang: &'a str,
@@ -252,23 +262,22 @@ impl<'a> Overrides<'a> {
             return true;
         };
         let methods = |n: &&'a Value| n["kind"] == "method";
-        let above = match self.above.get(&(name, lang)) {
-            Some(known) => known.clone(),
-            None => {
-                let mut above = Above::default();
-                for start in candidates.iter().copied().filter(methods).filter_map(owner) {
-                    let reach = self.reach(names, files, lang, start);
-                    above.uncertain += usize::from(reach.uncertain);
-                    for class in &reach.classes {
-                        *above.classes.entry(*class).or_default() += 1;
-                    }
-                }
-                let above = Rc::new(above);
-                self.above.insert((name, lang), above.clone());
-                above
-            }
+        let above = {
+            let mut all = self.above.lock().unwrap_or_else(PoisonError::into_inner);
+            all.entry((name, lang)).or_default().clone()
         };
-        let class = (std::ptr::from_ref(target.0), target.1);
+        let above = above.get_or_init(|| {
+            let mut above = Above::default();
+            for start in candidates.iter().copied().filter(methods).filter_map(owner) {
+                let reach = self.reach(names, files, lang, start);
+                above.uncertain += usize::from(reach.uncertain);
+                for class in &reach.classes {
+                    *above.classes.entry(*class).or_default() += 1;
+                }
+            }
+            above
+        });
+        let class = (address(target.0), target.1);
         let mut found = above.uncertain + above.classes.get(&class).copied().unwrap_or_default();
         if methods(&method) {
             let own = self.reach(names, files, lang, target);
