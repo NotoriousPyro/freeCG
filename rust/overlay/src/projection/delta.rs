@@ -10,7 +10,7 @@
 use super::{NativeGraph, Number, COLUMNS};
 use crate::{check, edge_text, node_text};
 use freecg_contracts::{Direction, Error, Result};
-use freecg_extraction::{files::FastMap, parallel};
+use freecg_extraction::{files::FastMap, parallel, value::Text};
 use freecg_sqlite::SqliteReader;
 use rusqlite::types::ValueRef;
 use sha2::{Digest, Sha256};
@@ -151,14 +151,16 @@ pub(crate) fn changes(
     let outgoing = parallel::map_with(&files, RowDigest::default, |digest, file| {
         let numbers = graph.numbers(*file);
         let mut own = vec![[0; 2]; numbers.len()];
-        for r in &graph.edges[*file] {
+        let edges = &graph.edges[*file];
+        for r in edges.iter() {
+            let label = edges.label(r);
             digest.text(Some(graph.id(r.source)));
             digest.text(Some(graph.id(r.target)));
-            digest.text(Some(r.kind()));
+            digest.text(Some(label.kind.as_str()));
             digest.number(r.line);
             digest.number(r.column);
-            digest.text(r.metadata().as_deref());
-            digest.text(r.provenance());
+            digest.text(label.metadata.as_deref());
+            digest.text(label.provenance.as_ref().map(Text::as_str));
             let sum = digest.finish();
             add(&mut own[(r.source - numbers.start) as usize], sum);
             for (total, part) in incoming[r.target as usize].iter().zip(sum) {
@@ -213,7 +215,7 @@ pub(crate) fn changes(
         rows.iter()
             .flat_map(|r| ends(r).map(|end| (end, r)))
             .filter(|(end, _)| lists.contains_key(end))
-            .map(|(end, r)| (end, graph.edge(r)))
+            .map(|(end, r)| (end, graph.edge((r, rows.label(r)))))
             .collect::<Vec<_>>()
     });
     for (end, edge) in found.into_iter().flatten() {

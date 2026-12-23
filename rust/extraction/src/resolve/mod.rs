@@ -9,7 +9,6 @@
 //! Results are deltas: keep extraction edges separately. Sites retain decoder order
 //! within each file, including repeated calls to the same target.
 
-use crate::files::FastSet;
 use crate::value::{json, Text, Value};
 use freecg_contracts::phase;
 use std::{
@@ -152,7 +151,7 @@ impl<'a> Hit<'a> {
             kind: kind.into(),
             line: site["line"].clone(),
             column: site["column"].clone(),
-            metadata,
+            metadata: metadata.into(),
             provenance: Value::Null,
         })
     }
@@ -1202,10 +1201,11 @@ impl<'a> Snapshot<'a> {
             }
         }
         open.extend(list(&file["runtime"]).map(Cow::Borrowed));
-        let mut seen = FastSet::default();
+        let mut seen = uses::Seen::default();
         for (at, site) in list(&file["uses"]).enumerate() {
             if at == 0 {
-                seen.extend(edges[start..].iter().filter_map(uses::place));
+                seen.places
+                    .extend(edges[start..].iter().filter_map(uses::place));
             }
             if let Some(hit) = find(path, file, language, site) {
                 uses::edges(file, site, hit, &mut seen, &mut edges);

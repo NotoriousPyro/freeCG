@@ -16,6 +16,7 @@ use super::{nodes, Hit, Link};
 use crate::files::FastSet;
 use crate::value::{json, Value};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 type Place = (u64, u64);
 
@@ -235,13 +236,22 @@ pub(super) fn place(edge: &Link) -> Option<(Value, Value, u64)> {
     ))
 }
 
+/// What the edges of a file have so far.
+#[derive(Default)]
+pub(super) struct Seen {
+    /// Source, target and line.
+    pub places: FastSet<(Value, Value, u64)>,
+    /// Metadata by confidence and strategy.
+    metadata: Vec<((u64, &'static str), Arc<Value>)>,
+}
+
 /// Edges of one site of `file["uses"]`, except where one from the same source to the same
 /// target is already on the line.
 pub(super) fn edges(
     file: &Value,
     site: &Value,
     hit: Hit<'_>,
-    seen: &mut FastSet<(Value, Value, u64)>,
+    seen: &mut Seen,
     out: &mut Vec<Link>,
 ) {
     let target = &hit.node["id"];
@@ -270,9 +280,16 @@ pub(super) fn edges(
         _ => return,
     };
     let kind = Value::from(kind);
-    let metadata = json!({"confidence": hit.confidence, "resolvedBy": hit.strategy});
+    let how = (hit.confidence.to_bits(), hit.strategy);
+    let shared = seen.metadata.iter().position(|(known, _)| *known == how);
+    let shared = shared.unwrap_or_else(|| {
+        let new = json!({"confidence": hit.confidence, "resolvedBy": hit.strategy});
+        seen.metadata.push((how, new.into()));
+        seen.metadata.len() - 1
+    });
+    let metadata = seen.metadata[shared].1.clone();
     for (source, row, number) in places(file, site) {
-        if seen.insert((source.clone(), target.clone(), row)) {
+        if seen.places.insert((source.clone(), target.clone(), row)) {
             out.push(Link {
                 source: source.clone(),
                 target: target.clone(),

@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::projection::COLUMNS;
-use freecg_extraction::parallel;
+use freecg_extraction::{parallel, value::Text};
 use freecg_sqlite::layout;
 use rusqlite::params_from_iter;
 
@@ -126,6 +126,25 @@ fn create_indexes(
     Ok(())
 }
 
+/// Fill the nodes of an empty database, then its full-text index. In step with
+/// each node that index would be written out for each, which takes far longer.
+fn without_words<T>(db: &Connection, fill: impl FnOnce() -> Result<T>) -> Result<T> {
+    let trigger: String = db
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='nodes_ai'",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(storage)?;
+    db.execute_batch("DROP TRIGGER nodes_ai").map_err(storage)?;
+    let filled = fill()?;
+    phase("index words");
+    db.execute_batch("INSERT INTO nodes_fts(nodes_fts) VALUES('rebuild')")
+        .and_then(|()| db.execute_batch(&trigger))
+        .map_err(storage)?;
+    Ok(filled)
+}
+
 /// Returns the rowid of each node by its number.
 fn write_nodes(db: &Connection, graph: &NativeGraph<'_>, cancel: &AtomicBool) -> Result<Vec<i64>> {
     let mut rowids = Vec::new();
@@ -158,20 +177,17 @@ fn write_edges(
     for chunk in parallel::ranges(graph.len(), 512) {
         check(cancel)?;
         let files: Vec<usize> = chunk.collect();
-        let rows = parallel::map(&files, |file| {
-            let rows = graph.ordered(*file).into_iter();
-            rows.map(|r| (r, r.metadata())).collect::<Vec<_>>()
-        });
-        for (r, metadata) in rows.into_iter().flatten() {
+        let rows = parallel::map(&files, |file| graph.ordered(*file));
+        for (r, label) in rows.into_iter().flatten() {
             links
                 .add(&layout::Link {
                     source: rowids[r.source as usize],
                     target: rowids[r.target as usize],
-                    kind: r.kind(),
+                    kind: label.kind.as_str(),
                     line: r.line,
                     column: r.column,
-                    metadata: metadata.as_deref(),
-                    provenance: r.provenance(),
+                    metadata: label.metadata.as_deref(),
+                    provenance: label.provenance.as_ref().map(Text::as_str),
                 })
                 .map_err(storage)?;
         }
@@ -275,7 +291,7 @@ pub(super) fn build(
     // The reference inserts in path and extraction order, and row order breaks
     // search ties. It also keeps the nodes of one file on neighbouring pages.
     phase("write nodes");
-    let rowids = write_nodes(&tx, &graph, cancel)?;
+    let rowids = without_words(&tx, || write_nodes(&tx, &graph, cancel))?;
     phase("write links");
     write_edges(&tx, &graph, &rowids, cancel)?;
     phase("index nodes and links");
