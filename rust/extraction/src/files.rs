@@ -7,6 +7,7 @@
 //! The decoded files of one snapshot, in path order. Snapshots share the files
 //! that are equal in both, so an edit costs one new file and a list of pointers.
 use crate::{resolve::Outline, value::Value};
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::{Arc, OnceLock};
@@ -55,9 +56,20 @@ impl Hasher for Fast {
 pub type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<Fast>>;
 pub type FastSet<K> = std::collections::HashSet<K, BuildHasherDefault<Fast>>;
 
+/// Facts that few steps read, though they would take as much memory as the nodes.
+const APART: [&str; 2] = ["uses", "edges"];
+
+/// In a project of so many files, each file keeps up to so many bytes of them once
+/// read. The next edit then takes about 5% less time.
+const SMALL: (usize, usize) = (4096, 65536);
+
 /// One decoded file, with lookups that are made when they are first needed.
 pub struct Doc {
     value: Value,
+    /// The stored form of each of `APART`, unless the value has it.
+    apart: [Box<[u8]>; 2],
+    /// Those of `apart` that were read, in a small project.
+    read: [OnceLock<Value>; 2],
     outline: OnceLock<Outline>,
 }
 
@@ -65,6 +77,8 @@ impl From<Value> for Doc {
     fn from(value: Value) -> Self {
         Self {
             value,
+            apart: Default::default(),
+            read: Default::default(),
             outline: OnceLock::new(),
         }
     }
@@ -73,6 +87,62 @@ impl From<Value> for Doc {
 impl Doc {
     pub fn value(&self) -> &Value {
         &self.value
+    }
+
+    fn apart(&self, i: usize, keep: bool) -> Cow<'_, Value> {
+        let stored = &*self.apart[i];
+        // Whoever stored them checks that they came back as they were.
+        let read = || Value::decode(stored).unwrap_or_default();
+        match stored.len() {
+            0 => Cow::Borrowed(&self.value[APART[i]]),
+            size if keep && size <= SMALL.1 => Cow::Borrowed(self.read[i].get_or_init(read)),
+            _ => Cow::Owned(read()),
+        }
+    }
+
+    /// The stored form of the facts of a file.
+    pub fn encode(mut value: Value) -> Vec<u8> {
+        let apart = APART.map(|key| {
+            let part = value.as_object_mut().and_then(|file| file.remove(key));
+            part.map(|part| part.encode()).unwrap_or_default()
+        });
+        let mut out = Vec::new();
+        for part in &apart {
+            out.extend((part.len() as u64).to_le_bytes());
+            out.extend(part);
+        }
+        out.extend(value.encode());
+        out
+    }
+
+    /// Read what `encode` made. `None` if it is damaged.
+    pub fn decode(stored: &[u8]) -> Option<Self> {
+        let mut rest = stored;
+        let mut apart: [Box<[u8]>; 2] = Default::default();
+        for slot in &mut apart {
+            let (len, after) = rest.split_first_chunk()?;
+            let len = usize::try_from(u64::from_le_bytes(*len)).ok()?;
+            let part;
+            (part, rest) = after.split_at_checked(len)?;
+            *slot = part.into();
+        }
+        Some(Self {
+            apart,
+            ..Value::decode(rest)?.into()
+        })
+    }
+
+    /// The facts, to change them.
+    pub fn value_mut(&mut self) -> &mut Value {
+        self.outline = OnceLock::new();
+        for (i, key) in APART.into_iter().enumerate() {
+            if !self.apart[i].is_empty() {
+                self.value[key] = self.apart(i, false).into_owned();
+                self.apart[i] = Box::default();
+                self.read[i] = OnceLock::new();
+            }
+        }
+        &mut self.value
     }
 
     pub(crate) fn outline(&self) -> &Outline {
@@ -137,12 +207,28 @@ impl Files {
         let old = &mut self.list[at].1;
         self.values.remove(&address(&old.value));
         if Arc::get_mut(old).is_none() {
-            *old = Arc::new(old.value.clone().into());
+            *old = Arc::new(Doc {
+                apart: old.apart.clone(),
+                ..old.value.clone().into()
+            });
         }
         let doc = Arc::get_mut(old)?;
-        doc.outline = OnceLock::new();
         self.values.insert(address(&doc.value), at);
-        Some(&mut doc.value)
+        Some(doc.value_mut())
+    }
+
+    fn apart(&self, position: usize, i: usize) -> Cow<'_, Value> {
+        self.doc(position).apart(i, self.len() <= SMALL.0)
+    }
+
+    /// `uses` of the file at a position. A large project reads them for each call.
+    pub(crate) fn uses(&self, position: usize) -> Cow<'_, Value> {
+        self.apart(position, 0)
+    }
+
+    /// `edges` of the file at a position. A large project reads them for each call.
+    pub fn edges(&self, position: usize) -> Cow<'_, Value> {
+        self.apart(position, 1)
     }
 
     pub fn contains_key(&self, path: &str) -> bool {
@@ -292,6 +378,23 @@ impl<'de> serde::Deserialize<'de> for Files {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::value::json;
+
+    #[test]
+    fn facts_kept_apart_come_back_for_a_change() {
+        let whole = json!({"nodes": [{"id": "a"}], "uses": [{"at": ["a", 1, 2]}], "edges": []});
+        let stored = Doc::encode(whole.clone());
+        let doc = Arc::new(Doc::decode(&stored).unwrap());
+        assert!(doc.value()["uses"].is_null() && doc.value()["edges"].is_null());
+        let mut files: Files = [("a", doc.clone()), ("b", doc)].into_iter().collect();
+        assert_eq!(*files.uses(0), whole["uses"]);
+        assert_eq!(*files.edges(0), whole["edges"]);
+        assert_eq!(*files.get_mut("a").unwrap(), whole);
+        assert_eq!(*files.uses(0), whole["uses"]);
+        assert!(files["b"]["uses"].is_null());
+        assert!(Doc::decode(&stored[..stored.len() - 1]).is_none());
+        assert!(Doc::decode(&[]).is_none());
+    }
 
     #[test]
     fn changes_keep_path_order_and_share_the_rest() {

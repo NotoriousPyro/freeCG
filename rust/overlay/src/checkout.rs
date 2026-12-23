@@ -14,7 +14,7 @@ use super::{
     },
     remove, storage, OverlayReader,
 };
-use freecg_contracts::{Direction, Error, Id, Reader, Result, View};
+use freecg_contracts::{phase, Direction, Error, Id, Reader, Result, View};
 use freecg_csr::{Layer, Usage};
 pub use freecg_extraction::local::Extractor;
 use freecg_extraction::{
@@ -38,7 +38,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, Ordering},
         Arc, Mutex, OnceLock,
     },
     time::Duration,
@@ -250,10 +250,12 @@ fn write(
 mod bootstrap;
 mod commits;
 mod compiler;
+mod decode;
 mod places;
 pub use bootstrap::{bootstrap, bootstrap_scip, bootstrap_with};
 pub use commits::committed;
 pub use compiler::ScipIndex;
+use decode::{decode, Batch, Job};
 pub use places::RunTimeName;
 
 /// Paths that only one side has or whose content differs.
@@ -273,10 +275,14 @@ fn writable(path: &Path) -> Result<(Connection, bool)> {
     }
 }
 
+/// Where the decoded files of a clone are kept. Version 1 held JSON text.
+fn extracts(git: &GitIdentity, version: u32) -> String {
+    format!("extract-v{version}-{}.sqlite", hash(&git.key.clone))
+}
+
 fn cache_db(root: &Path, git: &GitIdentity) -> Result<Connection> {
-    let name = format!("extract-v1-{}.sqlite", hash(&git.key.clone));
-    let (db, _) = writable(&root.join(name))?;
-    db.execute_batch("CREATE TABLE IF NOT EXISTS extracts(k TEXT PRIMARY KEY, data TEXT NOT NULL, checksum TEXT NOT NULL) WITHOUT ROWID;
+    let (db, _) = writable(&root.join(extracts(git, 2)))?;
+    db.execute_batch("CREATE TABLE IF NOT EXISTS extracts(k TEXT PRIMARY KEY, data BLOB NOT NULL, checksum TEXT NOT NULL) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS degraded(k TEXT PRIMARY KEY, path TEXT NOT NULL, content TEXT NOT NULL, reason TEXT NOT NULL) WITHOUT ROWID").map_err(storage)?;
     Ok(db)
 }
@@ -305,7 +311,7 @@ fn config_matches(config: &Value, extractor: &Extractor) -> bool {
 }
 
 fn extract_key(extraction_key: &str, path: &str, content: &str) -> String {
-    hash(json!(["native-v1", extraction_key, path, content]).to_string())
+    hash(json!(["native-v2", extraction_key, path, content]).to_string())
 }
 
 /// Only the recovering extractor accepts bytes that are not valid UTF-8.
@@ -315,208 +321,6 @@ fn utf8<'a>(extractor: &Extractor, bytes: &'a [u8]) -> Result<Cow<'a, str>> {
         Err(_) if matches!(extractor, Extractor::Recovering) => Ok(String::from_utf8_lossy(bytes)),
         Err(_) => Err(Error::Unsupported),
     }
-}
-
-/// A file to decode with its expected content hash.
-struct Job {
-    path: String,
-    expected: String,
-}
-
-struct Fresh {
-    text: String,
-    checksum: String,
-    degraded: Option<String>,
-}
-
-type Batch = Vec<(String, Arc<Doc>)>;
-type Decoded = Result<(Arc<Doc>, Option<Fresh>)>;
-
-/// Everything except the cache database, so that files can run in parallel.
-fn decode(
-    extractor: &Extractor,
-    project: &Project,
-    k: &str,
-    job: &Job,
-    cached: Option<(String, String)>,
-    content: impl FnOnce() -> Result<Vec<u8>>,
-) -> Decoded {
-    let Job { path, expected } = job;
-    let source = || {
-        let bytes = content()?;
-        inventory::matching(bytes, expected).ok_or(Error::Conflict)
-    };
-    if let Some((text, sum)) = &cached {
-        if hash(format!("{k}{text}")) == *sum {
-            if let Ok(mut data) = Facts::parse(text) {
-                // Terraform defaults are input data. Rebuild transient hints
-                // from verified bytes instead of storing them in extracts.
-                if project.language(path) == Some("terraform") {
-                    let bytes = source()?;
-                    let source = utf8(extractor, &bytes)?;
-                    freecg_extraction::resolve::annotate_terraform(&mut data, &source);
-                }
-                return Ok((Arc::new(data.into()), None));
-            }
-        }
-    }
-    let bytes = source()?;
-    let lang = project.language(path).ok_or(Error::Unsupported)?;
-    let source = utf8(extractor, &bytes)?;
-    let lossy = matches!(source, Cow::Owned(_));
-    let source = source.as_ref();
-    let lang = if lang == "c" && path.to_lowercase().ends_with(".h") {
-        freecg_extraction::header::language(source)
-    } else {
-        lang
-    };
-    let mut data = extractor
-        .extract_for_resolution(path, lang, source)
-        .map_err(|_| Error::Unsupported)?;
-    if matches!(lang, "typescript" | "tsx" | "javascript" | "jsx") {
-        freecg_extraction::resolve::annotate_exports(&mut data, source);
-        freecg_extraction::resolve::annotate_receivers(&mut data, source);
-    }
-    if lossy {
-        data["degraded"] = "not valid UTF-8".into();
-    }
-    let text = serde_json::to_string(&data).map_err(storage)?;
-    let fresh = Fresh {
-        checksum: hash(format!("{k}{text}")),
-        text,
-        degraded: data["degraded"].as_str().map(str::to_owned),
-    };
-    if lang == "terraform" {
-        freecg_extraction::resolve::annotate_terraform(&mut data, source);
-    }
-    Ok((Arc::new(data.packed().into()), Some(fresh)))
-}
-
-/// The cached text of a file and its checksum.
-fn stored(db: &Connection, k: &str) -> Result<Option<(String, String)>> {
-    db.prepare_cached("SELECT data,checksum FROM extracts WHERE k=?")
-        .and_then(|mut stmt| {
-            stmt.query_row([k], |r| Ok((r.get(0)?, r.get(1)?)))
-                .optional()
-        })
-        .map_err(storage)
-}
-
-/// Decode a batch in parallel, then store new results in one transaction.
-/// Returns the data in input order and the number of files parsed.
-fn decode_batch(
-    extractor: &Extractor,
-    project: &Project,
-    db: &mut Connection,
-    extraction_key: &str,
-    batch: Vec<(String, String)>,
-    content: &(dyn Fn(usize, &str) -> Result<Vec<u8>> + Sync),
-    cancel: &AtomicBool,
-) -> Result<(Batch, usize)> {
-    // Deeply nested sources recurse far beyond the default stack of a thread.
-    const STACK: usize = 64 * 1024 * 1024;
-    let jobs: Vec<_> = batch
-        .into_iter()
-        .map(|(path, expected)| {
-            let k = extract_key(extraction_key, &path, &expected);
-            (k, Job { path, expected })
-        })
-        .collect();
-    // One connection reads far slower than several threads decode.
-    let source = db.path().map(PathBuf::from).filter(|_| jobs.len() > 16);
-    let shared = Mutex::new(&mut *db);
-    let shared = |k: &str| {
-        let db = shared.lock().map_err(storage)?;
-        stored(&db, k)
-    };
-    // The reference adapter starts a process per file. Keep those sequential.
-    let threads = match extractor {
-        Extractor::Local { .. } => 1,
-        _ => std::thread::available_parallelism()
-            .map_or(1, |n| n.get())
-            .min(16)
-            .min(jobs.len()),
-    };
-    let next = AtomicUsize::new(0);
-    let results = Mutex::new(jobs.iter().map(|_| None).collect::<Vec<Option<Decoded>>>());
-    std::thread::scope(|scope| -> Result<()> {
-        let mut workers = Vec::new();
-        for _ in 0..threads {
-            let work = || {
-                let flags = OpenFlags::SQLITE_OPEN_READ_ONLY;
-                let open = |path: &PathBuf| {
-                    let db = Connection::open_with_flags(path, flags).ok()?;
-                    // A row spans many pages, and each would be one call.
-                    db.pragma_update(None, "mmap_size", i64::from(i32::MAX))
-                        .ok()?;
-                    Some(db)
-                };
-                let own = source.as_ref().and_then(open);
-                let cached = |k: &str| match &own {
-                    Some(db) => stored(db, k).or_else(|_| shared(k)),
-                    None => shared(k),
-                };
-                loop {
-                    let i = next.fetch_add(1, Ordering::Relaxed);
-                    let Some((k, job)) = jobs.get(i) else { break };
-                    let result = check(cancel).and_then(|_| cached(k)).and_then(|cached| {
-                        decode(extractor, project, k, job, cached, || content(i, &job.path))
-                    });
-                    let failed = result.is_err();
-                    if let Ok(mut slots) = results.lock() {
-                        slots[i] = Some(result);
-                    }
-                    if failed {
-                        next.store(jobs.len(), Ordering::Relaxed);
-                    }
-                }
-            };
-            workers.push(
-                std::thread::Builder::new()
-                    .stack_size(STACK)
-                    .spawn_scoped(scope, work)
-                    .map_err(storage)?,
-            );
-        }
-        for worker in workers {
-            worker.join().map_err(|_| Error::Unsupported)?;
-        }
-        Ok(())
-    })?;
-    // Report the failure itself. Later files have no result after one.
-    let mut results = results.into_inner().map_err(storage)?;
-    if let Some(i) = results.iter().position(|r| matches!(r, Some(Err(_)))) {
-        if let Some(Err(e)) = results.swap_remove(i) {
-            return Err(e);
-        }
-    }
-    let tx = db.transaction().map_err(storage)?;
-    let mut out = Vec::with_capacity(jobs.len());
-    let mut parsed = 0;
-    for ((k, job), result) in jobs.into_iter().zip(results) {
-        let (data, fresh) = result.ok_or(Error::Unsupported)??;
-        if let Some(Fresh {
-            text,
-            checksum,
-            degraded,
-        }) = fresh
-        {
-            parsed += 1;
-            tx.prepare_cached("INSERT OR REPLACE INTO extracts VALUES(?,?,?)")
-                .map_err(storage)?
-                .execute(params![k, text, checksum])
-                .map_err(storage)?;
-            if let Some(reason) = degraded {
-                tx.prepare_cached("INSERT OR REPLACE INTO degraded VALUES(?,?,?,?)")
-                    .map_err(storage)?
-                    .execute(params![k, job.path, job.expected, reason])
-                    .map_err(storage)?;
-            }
-        }
-        out.push((job.path, data));
-    }
-    tx.commit().map_err(storage)?;
-    Ok((out, parsed))
 }
 
 /// Files of this view whose extraction was incomplete, with the reason.
@@ -730,25 +534,29 @@ impl Checkout {
 
     /// Decode files with these digests. Also returns the number of files parsed.
     fn decoded(&self, files: &[(String, String)], cancel: &AtomicBool) -> Result<(Batch, usize)> {
-        let mut out = Batch::new();
-        let mut parsed = 0;
-        if !files.is_empty() {
-            let mut db = cache_db(&self.root, &self.git)?;
-            for batch in files.chunks(512) {
-                let (data, count) = decode_batch(
-                    &self.extractor,
-                    &self.project,
-                    &mut db,
-                    &self.git.key.extraction,
-                    batch.to_vec(),
-                    &|_, path| self.content(path),
-                    cancel,
-                )?;
-                parsed += count;
-                out.extend(data);
-            }
+        if files.is_empty() {
+            return Ok((Batch::new(), 0));
         }
-        Ok((out, parsed))
+        let mut db = cache_db(&self.root, &self.git)?;
+        // Opening the cache once more for each thread pays off for many files.
+        let few = files.len() <= 16;
+        let mut jobs = Vec::new();
+        for (path, digest) in files {
+            let mut job = Job::known(&self.git.key.extraction, path, digest);
+            if few {
+                job.find(&db)?;
+            }
+            jobs.push(job);
+        }
+        let (out, parsed) = decode(
+            (&self.extractor, &self.project),
+            &mut db,
+            (&self.git.key.extraction, files.len()),
+            &|path| self.content(path),
+            cancel,
+            |send| jobs.into_iter().try_for_each(send),
+        )?;
+        Ok((out.into_iter().map(|f| (f.path, f.doc)).collect(), parsed))
     }
 
     /// The decoded files of a view and the number of files parsed for it.
@@ -941,6 +749,7 @@ impl Checkout {
         changed: &BTreeSet<String>,
         cancel: &AtomicBool,
     ) -> Result<(Vec<Change>, usize, usize)> {
+        phase("view: read files");
         let (covered, links) = self.base.compiler_partition(changed, cancel)?;
         std::thread::scope(|scope| {
             // Only the first edit has to read the baseline. The rest can go on.
@@ -955,6 +764,7 @@ impl Checkout {
                 let known = reading.join().map_err(|_| Error::Corrupt)??;
                 self.known.get_or_init(|| known);
             }
+            phase("view: compare");
             let rows = changes(self.known.get().ok_or(Error::Corrupt)?, &native, cancel)?;
             let sites = native.unresolved.values().flatten();
             let unlinked = sites

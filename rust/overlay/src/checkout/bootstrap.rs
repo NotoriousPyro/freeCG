@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::projection::COLUMNS;
-use freecg_extraction::parallel;
+use freecg_extraction::{parallel, value::Text};
 use freecg_sqlite::layout;
 use rusqlite::params_from_iter;
 
@@ -126,6 +126,25 @@ fn create_indexes(
     Ok(())
 }
 
+/// Fill the nodes of an empty database, then its full-text index. In step with
+/// each node that index would be written out for each, which takes far longer.
+fn without_words<T>(db: &Connection, fill: impl FnOnce() -> Result<T>) -> Result<T> {
+    let trigger: String = db
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='nodes_ai'",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(storage)?;
+    db.execute_batch("DROP TRIGGER nodes_ai").map_err(storage)?;
+    let filled = fill()?;
+    phase("index words");
+    db.execute_batch("INSERT INTO nodes_fts(nodes_fts) VALUES('rebuild')")
+        .and_then(|()| db.execute_batch(&trigger))
+        .map_err(storage)?;
+    Ok(filled)
+}
+
 /// Returns the rowid of each node by its number.
 fn write_nodes(db: &Connection, graph: &NativeGraph<'_>, cancel: &AtomicBool) -> Result<Vec<i64>> {
     let mut rowids = Vec::new();
@@ -158,20 +177,17 @@ fn write_edges(
     for chunk in parallel::ranges(graph.len(), 512) {
         check(cancel)?;
         let files: Vec<usize> = chunk.collect();
-        let rows = parallel::map(&files, |file| {
-            let rows = graph.ordered(*file).into_iter();
-            rows.map(|r| (r, r.metadata())).collect::<Vec<_>>()
-        });
-        for (r, metadata) in rows.into_iter().flatten() {
+        let rows = parallel::map(&files, |file| graph.ordered(*file));
+        for (r, label) in rows.into_iter().flatten() {
             links
                 .add(&layout::Link {
                     source: rowids[r.source as usize],
                     target: rowids[r.target as usize],
-                    kind: r.kind(),
+                    kind: label.kind.as_str(),
                     line: r.line,
                     column: r.column,
-                    metadata: metadata.as_deref(),
-                    provenance: r.provenance(),
+                    metadata: label.metadata.as_deref(),
+                    provenance: label.provenance.as_ref().map(Text::as_str),
                 })
                 .map_err(storage)?;
         }
@@ -199,50 +215,35 @@ pub(super) fn build(
     if let Some(pin) = cache::pin(root, git)? {
         return Ok((pin, 0));
     }
+    phase("parse");
     let mut db = cache_db(root, git)?;
-    let mut files = Vec::new();
-    let mut inventory = Inventory::new();
-    let mut sizes = BTreeMap::new();
-    let mut parsed = 0;
     let extraction_key = if scip.is_some() {
         freecg_worktrees::extraction_key(&extractor.config())
     } else {
         git.key.extraction.clone()
     };
-    // Bound the source text held while a batch is waiting.
-    let mut batch = Vec::new();
-    let mut blobs: Vec<Vec<u8>> = Vec::new();
-    let mut held = 0;
-    let mut decode = |batch: &mut Vec<(String, String)>, blobs: &mut Vec<Vec<u8>>| {
-        let (data, count) = decode_batch(
-            extractor,
-            project,
-            &mut db,
-            &extraction_key,
-            std::mem::take(batch),
-            &|i, _| Ok(blobs[i].clone()),
-            cancel,
-        )?;
-        blobs.clear();
-        parsed += count;
-        files.extend(data);
-        Ok(())
-    };
-    inventory::committed(git, project, cancel, |path, bytes| {
-        let digest = hash(bytes);
-        sizes.insert(path.to_owned(), bytes.len());
-        inventory.insert(path.to_owned(), digest.clone());
-        batch.push((path.to_owned(), digest));
-        blobs.push(bytes.to_vec());
-        held += bytes.len();
-        if batch.len() == 512 || held > 32 * 1024 * 1024 {
-            held = 0;
-            decode(&mut batch, &mut blobs)?;
-        }
-        Ok(())
-    })?;
-    decode(&mut batch, &mut blobs)?;
-    let mut files: Files = files.into_iter().collect();
+    let (decoded, parsed) = decode(
+        (extractor, project),
+        &mut db,
+        (&extraction_key, usize::MAX),
+        &|_| Err(Error::Corrupt),
+        cancel,
+        |send| {
+            inventory::committed(git, project, cancel, |path, bytes| {
+                send(Job::new(path, bytes))
+            })
+        },
+    )?;
+    let mut inventory = Inventory::new();
+    let mut sizes = BTreeMap::new();
+    let mut files: Files = decoded
+        .into_iter()
+        .map(|file| {
+            sizes.insert(file.path.clone(), file.size);
+            inventory.insert(file.path.clone(), file.digest);
+            (file.path, file.doc)
+        })
+        .collect();
     // A local checkout may hold nothing but uncommitted files.
     if files.is_empty() && !matches!(extractor, Extractor::Recovering) {
         return Err(Error::Unsupported);
@@ -289,14 +290,18 @@ pub(super) fn build(
     let indexes = drop_indexes(&tx)?;
     // The reference inserts in path and extraction order, and row order breaks
     // search ties. It also keeps the nodes of one file on neighbouring pages.
-    let rowids = write_nodes(&tx, &graph, cancel)?;
+    phase("write nodes");
+    let rowids = without_words(&tx, || write_nodes(&tx, &graph, cancel))?;
+    phase("write links");
     write_edges(&tx, &graph, &rowids, cancel)?;
+    phase("index nodes and links");
     create_indexes(
         &tx,
         &indexes,
         |table| matches!(table, "nodes" | "links"),
         cancel,
     )?;
+    phase("write references");
     let mut references = layout::References::new(&tx);
     for (path, digest) in &inventory {
         check(cancel)?;
@@ -349,6 +354,7 @@ pub(super) fn build(
                 .map_err(storage)?;
         }
     }
+    phase("index references");
     create_indexes(
         &tx,
         &indexes,
@@ -369,6 +375,7 @@ pub(super) fn build(
     // Freeing a large parsed graph takes long. Nothing below needs it.
     graph.discard();
     std::thread::spawn(move || drop(files));
+    phase("check");
     // The full check also compares every index with its table. Those indexes
     // were built from the finished tables a moment ago.
     let ok: String = dest
@@ -383,5 +390,6 @@ pub(super) fn build(
         return Err(Error::WrongView);
     }
     check(cancel)?;
+    phase("publish");
     Ok((publish(root, git, &inventory, backup)?, parsed))
 }

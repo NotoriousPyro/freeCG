@@ -122,7 +122,7 @@ def layout(folder=None):
     for path in folder.rglob("*"):
         if path.is_file():
             name = path.relative_to(folder).as_posix()
-            kind = next((k for k in ("baseline.sqlite", "manifest.json", "extract-v1", "overlay-", "freecg-build", ".stage")
+            kind = next((k for k in ("baseline.sqlite", "manifest.json", "extract-v", "overlay-", "freecg-build", ".stage")
                          if k in name), "other")
             kinds[kind] = kinds.get(kind, 0) + path.stat().st_size
     return {k: round(v / 1e6, 1) for k, v in sorted(kinds.items())}
@@ -298,7 +298,7 @@ def survive():
         fresh(folder).rmdir()
         return fact
 
-    kinds = ("baseline.sqlite", "manifest.json", "overlay-*.sqlite", "extract-v1-*.sqlite")
+    kinds = ("baseline.sqlite", "manifest.json", "overlay-*.sqlite", "extract-v2-*.sqlite")
     cases = [(kind, how) for kind in kinds for how in ("truncated", "emptied", 0.0, 0.0001, 0.25, 0.5, 0.75, 0.999)]
     with ThreadPoolExecutor(4) as pool:
         facts = list(pool.map(case, range(len(cases)), *zip(*cases)))

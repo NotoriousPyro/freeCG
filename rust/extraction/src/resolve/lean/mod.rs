@@ -17,31 +17,55 @@ use super::{list, nodes, Files, Hit};
 use crate::files::FastMap;
 use crate::parallel;
 use crate::value::Value;
+use std::sync::Arc;
 
-/// A set of files.
-#[derive(Clone, Default, PartialEq)]
-struct Set(Vec<u64>);
+/// Some of `BLOCK` files in a row.
+type Block = Arc<[u64; BLOCK / 64]>;
+const BLOCK: usize = 4096;
+
+/// A set of files. What a file sees is nearly what its largest import sees, so sets
+/// share the blocks that are equal. Otherwise they grow with the square of the files.
+#[derive(Clone, Default)]
+struct Set(Vec<Option<Block>>);
 
 impl Set {
     fn has(&self, file: usize) -> bool {
-        self.0
-            .get(file / 64)
-            .is_some_and(|w| w >> (file % 64) & 1 == 1)
+        let block = self.0.get(file / BLOCK).and_then(Option::as_ref);
+        block.is_some_and(|b| b[file % BLOCK / 64] >> (file % 64) & 1 == 1)
     }
 
     fn add(&mut self, file: usize) {
-        if self.0.len() <= file / 64 {
-            self.0.resize(file / 64 + 1, 0);
+        if self.has(file) {
+            return;
         }
-        self.0[file / 64] |= 1 << (file % 64);
+        if self.0.len() <= file / BLOCK {
+            self.0.resize(file / BLOCK + 1, None);
+        }
+        let block = self.0[file / BLOCK].get_or_insert_with(|| Arc::new([0; BLOCK / 64]));
+        Arc::make_mut(block)[file % BLOCK / 64] |= 1 << (file % 64);
     }
 
     fn join(&mut self, other: &Self) {
         if self.0.len() < other.0.len() {
-            self.0.resize(other.0.len(), 0);
+            self.0.resize(other.0.len(), None);
         }
         for (own, other) in self.0.iter_mut().zip(&other.0) {
-            *own |= other;
+            let Some(other) = other else { continue };
+            let Some(block) = own else {
+                *own = Some(other.clone());
+                continue;
+            };
+            let within = |a: &Block, b: &Block| a.iter().zip(b.iter()).all(|(a, b)| a & !b == 0);
+            if Arc::ptr_eq(block, other) || within(other, block) {
+                continue;
+            }
+            if within(block, other) {
+                *block = other.clone();
+                continue;
+            }
+            for (own, other) in Arc::make_mut(block).iter_mut().zip(other.iter()) {
+                *own |= other;
+            }
         }
     }
 }
@@ -293,10 +317,9 @@ fn closure(imports: &[Vec<Option<Import>>], follow: impl Fn(usize, &Import) -> b
                 continue;
             }
             let mut set = Set::default();
-            for import in next {
-                set.add(import.file);
-                set.join(&found[import.file]);
-            }
+            let next: Vec<_> = next.map(|import| import.file).collect();
+            next.iter().for_each(|import| set.join(&found[*import]));
+            next.iter().for_each(|import| set.add(*import));
             found[file] = set;
             state[file] = 2;
             open.pop();
@@ -352,10 +375,9 @@ impl<'a> Index<'a> {
                     return all[file].clone();
                 }
                 let mut set = Set::default();
-                for import in imports[file].iter().flatten() {
-                    set.add(import.file);
-                    set.join(&public[import.file]);
-                }
+                let own = || imports[file].iter().flatten().map(|import| import.file);
+                own().for_each(|import| set.join(&public[import]));
+                own().for_each(|import| set.add(import));
                 set
             })
             .collect();

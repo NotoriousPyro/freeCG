@@ -8,19 +8,19 @@
 //! The view borrows the files. Nodes have numbers, and an edge names its two
 //! ends by number, because a large repository has millions of them.
 use crate::check;
-use freecg_contracts::{Direction, Edge, Error, Id, Node, Reader, Result, View};
+use freecg_contracts::{phase, Direction, Edge, Error, Id, Node, Reader, Result, View};
 use freecg_extraction::{
     files::{FastMap, FastSet, Files},
     parallel,
-    resolve::{links, table::Table, Link},
-    value::Value,
+    resolve::{links, table::Table, How, Link},
+    value::{Text, Value},
 };
 use std::{
     borrow::Cow,
     cmp::Ordering,
     collections::BTreeMap,
     ops::Range,
-    sync::{atomic::AtomicBool, OnceLock},
+    sync::{atomic::AtomicBool, Arc, OnceLock},
 };
 
 pub(crate) mod delta;
@@ -30,34 +30,81 @@ pub(crate) use row::{attributes, Cell, COLUMNS};
 type Number = u32;
 
 /// One edge from a node of the file that holds it.
+#[derive(Clone, Copy)]
 pub(crate) struct Row {
     pub source: Number,
     pub target: Number,
-    kind: Value,
     pub line: Option<u32>,
     pub column: Option<u32>,
-    metadata: Metadata,
-    provenance: Value,
+    label: u32,
 }
 
-enum Metadata {
-    Fields(Value),
-    /// A compiler link keeps its text.
-    Text(Option<String>),
+/// What many edges have in common.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(crate) struct Label {
+    pub kind: Text,
+    pub metadata: Option<Box<str>>,
+    pub provenance: Option<Text>,
 }
 
-impl Row {
-    pub fn kind(&self) -> &str {
-        self.kind.as_str().unwrap_or_default()
+/// The edges of one file with their labels.
+#[derive(Default)]
+pub(crate) struct Rows {
+    rows: Vec<Row>,
+    labels: Vec<Label>,
+}
+
+impl Rows {
+    pub fn iter(&self) -> impl Iterator<Item = &Row> {
+        self.rows.iter()
     }
-    pub fn metadata(&self) -> Option<Cow<'_, str>> {
-        match &self.metadata {
-            Metadata::Fields(value) => metadata(value).map(Cow::Owned),
-            Metadata::Text(text) => text.as_deref().map(Cow::Borrowed),
+    pub fn label(&self, row: &Row) -> &Label {
+        &self.labels[row.label as usize]
+    }
+}
+
+impl From<(Row, Label)> for Rows {
+    fn from((row, label): (Row, Label)) -> Self {
+        Self {
+            rows: vec![Row { label: 0, ..row }],
+            labels: vec![label],
         }
     }
-    pub fn provenance(&self) -> Option<&str> {
-        self.provenance.as_str()
+}
+
+/// Gives equal labels one number.
+#[derive(Default)]
+struct Labels {
+    list: Vec<Label>,
+    known: FastMap<Label, u32>,
+    /// By address of what links share.
+    shared: FastMap<usize, u32>,
+}
+
+impl Labels {
+    fn number(&mut self, label: Label) -> u32 {
+        let next = self.list.len() as u32;
+        let number = *self.known.entry(label.clone()).or_insert(next);
+        if number == next {
+            self.list.push(label);
+        }
+        number
+    }
+
+    /// The link has to live as long as this.
+    fn of(&mut self, link: &Link) -> Result<u32> {
+        let key = Arc::as_ptr(&link.how).addr();
+        if let Some(known) = self.shared.get(&key) {
+            return Ok(*known);
+        }
+        let text = |value: &Value| value.as_str().map(Text::from);
+        let number = self.number(Label {
+            kind: text(&link.kind).ok_or(Error::Corrupt)?,
+            metadata: metadata(&link.metadata).map(Into::into),
+            provenance: text(&link.provenance),
+        });
+        self.shared.insert(key, number);
+        Ok(number)
     }
 }
 
@@ -73,7 +120,7 @@ pub struct NativeGraph<'a> {
     numbers: Numbers<'a>,
     names: FastMap<Number, String>,
     /// By file of the source, then ordered by source.
-    edges: Vec<Vec<Row>>,
+    edges: Vec<Rows>,
     /// Target, file and index of each edge, in order.
     incoming: OnceLock<Vec<(Number, u32, u32)>>,
 }
@@ -147,7 +194,7 @@ fn utf16(a: &str, b: &str) -> Ordering {
 
 /// Where the edges of one part of the resolution go: those of its own file,
 /// and the others with the position of their file.
-type Routed = (Vec<Row>, Vec<(usize, Row)>);
+type Routed = (Rows, Vec<(usize, Row, Label)>);
 
 struct Router<'a, 'n> {
     files: &'a Files,
@@ -160,21 +207,18 @@ impl Router<'_, '_> {
         self.numbers.get(id)?.map(|(first, _)| first)
     }
 
-    fn row(&self, link: Link) -> Result<Option<Row>> {
+    fn row(&self, link: &Link, labels: &mut Labels) -> Result<Option<Row>> {
         let source = link.source.as_str().ok_or(Error::Corrupt)?;
         let target = link.target.as_str().ok_or(Error::Corrupt)?;
         let (Some(source), Some(target)) = (self.number(source), self.number(target)) else {
             return Ok(None);
         };
-        link.kind.as_str().ok_or(Error::Corrupt)?;
         Ok(Some(Row {
             source,
             target,
             line: coordinate(&link.line)?,
             column: coordinate(&link.column)?,
-            kind: link.kind,
-            metadata: Metadata::Fields(link.metadata),
-            provenance: link.provenance,
+            label: labels.of(link)?,
         }))
     }
 
@@ -184,34 +228,47 @@ impl Router<'_, '_> {
         let nodes = content["nodes"].as_array().ok_or(Error::Corrupt)?;
         let local: FastSet<&str> = nodes.iter().filter_map(complete).collect();
         let is_local = |id: &Value| id.as_str().is_some_and(|id| local.contains(id));
-        let edges = content["edges"].as_array().ok_or(Error::Corrupt)?;
+        let edges = self.files.edges(file);
+        let edges = edges.as_array().ok_or(Error::Corrupt)?;
         let edges = edges
             .iter()
             .filter(|e| is_local(&e["source"]) && is_local(&e["target"]));
-        self.route(
-            file,
-            edges.map(|e| Link {
+        let mut last = Arc::new(How::default());
+        let links = edges.map(|e| {
+            let how = [&e["kind"], &e["metadata"], &e["provenance"]];
+            if how != [&last.kind, &last.metadata, &last.provenance] {
+                let [kind, metadata, provenance] = how.map(Value::clone);
+                last = Arc::new(How {
+                    kind,
+                    metadata,
+                    provenance,
+                });
+            }
+            Link {
                 source: e["source"].clone(),
                 target: e["target"].clone(),
-                kind: e["kind"].clone(),
                 line: e["line"].clone(),
                 column: e["column"].clone(),
-                metadata: e["metadata"].clone(),
-                provenance: e["provenance"].clone(),
-            }),
-        )
+                how: last.clone(),
+            }
+        });
+        self.route(file, &links.collect::<Vec<_>>())
     }
 
-    fn route(&self, own: usize, links: impl Iterator<Item = Link>) -> Result<Routed> {
-        let mut out = Routed::default();
+    fn route(&self, own: usize, links: &[Link]) -> Result<Routed> {
+        let mut labels = Labels::default();
+        let (mut rows, mut rest) = (Vec::with_capacity(links.len()), Vec::new());
         for link in links {
-            let Some(row) = self.row(link)? else { continue };
+            let Some(row) = self.row(link, &mut labels)? else {
+                continue;
+            };
             match file_of(self.starts, row.source) {
-                file if file == own => out.0.push(row),
-                file => out.1.push((file, row)),
+                file if file == own => rows.push(row),
+                file => rest.push((file, row, labels.list[row.label as usize].clone())),
             }
         }
-        Ok(out)
+        let labels = labels.list;
+        Ok((Rows { rows, labels }, rest))
     }
 }
 
@@ -225,6 +282,7 @@ impl<'a> NativeGraph<'a> {
     }
 
     pub fn with_compiler_edges(view: View, files: &'a Files, compiled: Vec<Edge>) -> Result<Self> {
+        phase("number nodes");
         let mut starts = vec![0];
         for file in files.values() {
             let count = file["nodes"].as_array().ok_or(Error::Corrupt)?.len();
@@ -270,25 +328,23 @@ impl<'a> NativeGraph<'a> {
             starts: &starts,
             numbers: &numbers,
         };
+        phase("route links");
         let places: Vec<_> = (0..files.len()).collect();
         let extracted = parallel::map(&places, |file| router.extracted(*file));
         let resolved = parallel::map_owned(std::mem::take(&mut resolution.edges), |i, part| {
-            router.route(i, part.into_iter())
+            router.route(i, &part)
         });
         // Per file, its edges in the order of their parts.
-        let mut parts: Vec<Vec<(usize, Vec<Row>)>> = Vec::new();
+        let mut parts: Vec<Vec<Rows>> = Vec::new();
         parts.resize_with(files.len(), Vec::new);
         for (i, part) in extracted.into_iter().chain(resolved).enumerate() {
             let (own, rest) = part?;
             // A part without edges of its own can be none of a file.
-            if !own.is_empty() {
-                parts[i % files.len()].push((i, own));
+            if !own.rows.is_empty() {
+                parts[i % files.len()].push(own);
             }
-            for (file, row) in rest {
-                match parts[file].last_mut().filter(|(part, _)| *part == i) {
-                    Some((_, rows)) => rows.push(row),
-                    None => parts[file].push((i, vec![row])),
-                }
+            for (file, row, label) in rest {
+                parts[file].push(Rows::from((row, label)));
             }
         }
         for edge in compiled {
@@ -299,28 +355,42 @@ impl<'a> NativeGraph<'a> {
             let row = Row {
                 source,
                 target,
-                kind: edge.kind.into(),
                 line: edge.line,
                 column: edge.column,
-                metadata: Metadata::Text(edge.metadata),
-                provenance: edge.provenance.into(),
+                label: 0,
             };
-            parts[file_of(&starts, source)].push((usize::MAX, vec![row]));
+            // A compiler link keeps its text.
+            let label = Label {
+                kind: edge.kind.as_str().into(),
+                metadata: edge.metadata.map(Into::into),
+                provenance: edge.provenance.as_deref().map(Into::into),
+            };
+            parts[file_of(&starts, source)].push(Rows::from((row, label)));
         }
+        phase("order links");
         // idx_edges_identity and INSERT OR IGNORE keep the first row per site,
         // including sites where both coordinates are absent.
         let edges = parallel::map_owned(parts, |_, parts| {
-            let mut rows: Vec<Row> = Vec::with_capacity(parts.iter().map(|p| p.1.len()).sum());
-            rows.extend(parts.into_iter().flat_map(|(_, rows)| rows));
+            let mut rows = Vec::with_capacity(parts.iter().map(|p| p.rows.len()).sum());
+            let mut labels = Labels::default();
+            for part in parts {
+                let numbers: Vec<u32> = (part.labels.into_iter())
+                    .map(|label| labels.number(label))
+                    .collect();
+                rows.extend(part.rows.into_iter().map(|row| Row {
+                    label: numbers[row.label as usize],
+                    ..row
+                }));
+            }
+            let labels = labels.list;
             let mut seen = FastSet::default();
-            let first: Vec<bool> = rows
-                .iter()
-                .map(|r| seen.insert((r.source, r.target, r.kind(), r.line, r.column)))
-                .collect();
-            let mut first = first.into_iter();
-            rows.retain(|_| first.next() == Some(true));
+            rows.retain(|r| {
+                let kind = labels[r.label as usize].kind.as_str();
+                seen.insert((r.source, r.target, kind, r.line, r.column))
+            });
             rows.sort_by_key(|r| r.source);
-            rows
+            rows.shrink_to_fit();
+            Rows { rows, labels }
         });
         let mut names = FastMap::default();
         for (id, name) in std::mem::take(&mut resolution.renames) {
@@ -368,25 +438,27 @@ impl<'a> NativeGraph<'a> {
     }
 
     /// The edges of one file, by source and then as readers order them.
-    pub(crate) fn ordered(&self, file: usize) -> Vec<&Row> {
-        let mut rows: Vec<_> = self.edges[file].iter().collect();
-        rows.sort_by(|a, b| {
+    pub(crate) fn ordered(&self, file: usize) -> Vec<(&Row, &Label)> {
+        let of = &self.edges[file];
+        let mut rows: Vec<_> = of.iter().map(|r| (r, of.label(r))).collect();
+        rows.sort_by(|(a, x), (b, y)| {
             (a.source.cmp(&b.source))
-                .then_with(|| utf16(a.kind(), b.kind()))
+                .then_with(|| utf16(x.kind.as_str(), y.kind.as_str()))
                 .then_with(|| utf16(self.id(a.target), self.id(b.target)))
                 .then_with(|| (a.line, a.column).cmp(&(b.line, b.column)))
         });
         rows
     }
 
-    fn outgoing(&self, number: Number) -> &[Row] {
-        let rows = &self.edges[file_of(&self.starts, number)];
+    fn outgoing(&self, number: Number) -> impl Iterator<Item = (&Row, &Label)> {
+        let of = &self.edges[file_of(&self.starts, number)];
+        let rows = &of.rows;
         let start = rows.partition_point(|r| r.source < number);
         let len = rows[start..].partition_point(|r| r.source == number);
-        &rows[start..start + len]
+        rows[start..start + len].iter().map(|r| (r, of.label(r)))
     }
 
-    fn incoming(&self, number: Number) -> impl Iterator<Item = &Row> {
+    fn incoming(&self, number: Number) -> impl Iterator<Item = (&Row, &Label)> {
         let all = self.incoming.get_or_init(|| {
             let mut all = Vec::new();
             for (file, rows) in self.edges.iter().enumerate() {
@@ -400,18 +472,22 @@ impl<'a> NativeGraph<'a> {
         all[start..]
             .iter()
             .take_while(move |(target, ..)| *target == number)
-            .map(|(_, file, i)| &self.edges[*file as usize][*i as usize])
+            .map(|(_, file, i)| {
+                let of = &self.edges[*file as usize];
+                let row = &of.rows[*i as usize];
+                (row, of.label(row))
+            })
     }
 
-    fn edge(&self, row: &Row) -> Edge {
+    fn edge(&self, (row, label): (&Row, &Label)) -> Edge {
         Edge {
             source: self.id(row.source).into(),
             target: self.id(row.target).into(),
-            kind: row.kind().into(),
+            kind: label.kind.as_str().into(),
             line: row.line,
             column: row.column,
-            metadata: row.metadata().map(Cow::into_owned),
-            provenance: row.provenance().map(str::to_owned),
+            metadata: label.metadata.as_deref().map(str::to_owned),
+            provenance: label.provenance.as_ref().map(|p| p.as_str().to_owned()),
         }
     }
 
@@ -476,8 +552,7 @@ impl Reader for NativeGraph<'_> {
             let mut slot: Vec<Edge> = match (self.numbers.get(id).copied().flatten(), direction) {
                 (None, _) => Vec::new(),
                 (Some((number, _)), Direction::Outgoing) => {
-                    let rows = self.outgoing(number).iter();
-                    rows.map(|r| self.edge(r)).collect()
+                    self.outgoing(number).map(|r| self.edge(r)).collect()
                 }
                 (Some((number, _)), Direction::Incoming) => {
                     self.incoming(number).map(|r| self.edge(r)).collect()
