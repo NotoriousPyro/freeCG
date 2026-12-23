@@ -31,7 +31,7 @@ const TRUE: u64 = 2;
 const FLOAT: u64 = 3;
 
 /// Far more than any extractor nests.
-const DEPTH: usize = 4096;
+pub(super) const DEPTH: usize = 4096;
 
 fn number(mut n: u64, out: &mut Vec<u8>) {
     while n >= 0x80 {
@@ -113,14 +113,74 @@ impl<'v> Writer<'v> {
     }
 }
 
-struct Reader<'b> {
-    rest: &'b [u8],
-    strings: Vec<Text>,
-    shapes: Vec<Vec<Text>>,
-    packer: Packer,
+/// The start of a stored value.
+pub(super) enum Head {
+    Null,
+    Bool(bool),
+    Int(i64),
+    Float(f64),
+    /// The order of a string.
+    Text(usize),
+    List(usize),
+    Object(usize),
+    Element(usize),
 }
 
-impl Reader<'_> {
+pub(super) struct Reader<'b> {
+    rest: &'b [u8],
+}
+
+impl<'b> Reader<'b> {
+    pub fn new(rest: &'b [u8]) -> Self {
+        Self { rest }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.rest.is_empty()
+    }
+
+    /// The lengths of all strings, and their text in one piece.
+    pub fn texts(&mut self) -> Option<(Vec<usize>, &'b str)> {
+        let count = self.number()?;
+        let mut lengths = Vec::with_capacity(self.count(count)?);
+        let mut all = 0usize;
+        for _ in 0..count {
+            let len = self.index()?;
+            all = all.checked_add(len)?;
+            lengths.push(len);
+        }
+        let (text, rest) = self.rest.split_at_checked(all)?;
+        self.rest = rest;
+        Some((lengths, std::str::from_utf8(text).ok()?))
+    }
+
+    pub fn index(&mut self) -> Option<usize> {
+        usize::try_from(self.number()?).ok()
+    }
+
+    pub fn head(&mut self) -> Option<Head> {
+        let head = self.number()?;
+        let n = head >> BITS;
+        let at = usize::try_from(n).ok()?;
+        Some(match head & ((1 << BITS) - 1) {
+            FIXED => match n {
+                NULL => Head::Null,
+                FALSE => Head::Bool(false),
+                TRUE => Head::Bool(true),
+                FLOAT => Head::Float(f64::from_bits(u64::from_le_bytes(self.bytes()?))),
+                _ => {
+                    let large = u64::from_le_bytes(self.bytes()?);
+                    Head::Int(integer(n - FLOAT - 1, large)?)
+                }
+            },
+            STRING => Head::Text(at),
+            ARRAY => Head::List(self.count(n)?),
+            OBJECT => Head::Object(self.count(n)?),
+            ELEMENT => Head::Element(at),
+            tag => Head::Int(integer(tag, n)?),
+        })
+    }
+
     fn number(&mut self) -> Option<u64> {
         let mut n = 0;
         for shift in (0..64).step_by(7) {
@@ -141,43 +201,44 @@ impl Reader<'_> {
     }
 
     /// The number of items that follow. Each takes at least a byte.
-    fn count(&self, n: u64) -> Option<usize> {
+    pub fn count(&self, n: u64) -> Option<usize> {
         let n = usize::try_from(n).ok()?;
         (n <= self.rest.len()).then_some(n)
     }
+}
 
-    fn string(&self, at: u64) -> Option<&Text> {
-        self.strings.get(usize::try_from(at).ok()?)
+struct Values<'b> {
+    reader: Reader<'b>,
+    strings: Vec<Text>,
+    shapes: Vec<Vec<Text>>,
+    packer: Packer,
+}
+
+impl Values<'_> {
+    fn key(&mut self) -> Option<&Text> {
+        let at = self.reader.index()?;
+        self.strings.get(at)
     }
 
     fn value(&mut self, depth: usize) -> Option<Value> {
         let depth = depth.checked_sub(1)?;
-        let head = self.number()?;
-        let n = head >> BITS;
-        Some(match head & ((1 << BITS) - 1) {
-            FIXED => match n {
-                NULL => Value::Null,
-                FALSE => Value::Bool(false),
-                TRUE => Value::Bool(true),
-                FLOAT => Value::Float(f64::from_bits(u64::from_le_bytes(self.bytes()?))),
-                _ => {
-                    let large = u64::from_le_bytes(self.bytes()?);
-                    integer(n - FLOAT - 1, large)?
-                }
-            },
-            STRING => Value::Text(self.string(n)?.clone()),
-            ARRAY => {
-                let mut items = Vec::with_capacity(self.count(n)?);
+        Some(match self.reader.head()? {
+            Head::Null => Value::Null,
+            Head::Bool(b) => Value::Bool(b),
+            Head::Int(n) => Value::Int(n),
+            Head::Float(n) => Value::Float(n),
+            Head::Text(at) => Value::Text(self.strings.get(at)?.clone()),
+            Head::List(n) => {
+                let mut items = Vec::with_capacity(n);
                 for _ in 0..n {
                     items.push(self.value(depth)?);
                 }
                 Value::Array(Box::new(items))
             }
-            OBJECT => {
-                let mut items: Vec<(Text, Value)> = Vec::with_capacity(self.count(n)?);
+            Head::Object(n) => {
+                let mut items: Vec<(Text, Value)> = Vec::with_capacity(n);
                 for _ in 0..n {
-                    let key = self.number()?;
-                    let key = self.string(key)?.clone();
+                    let key = self.key()?.clone();
                     if items.last().is_some_and(|(last, _)| *last >= key) {
                         return None;
                     }
@@ -185,15 +246,13 @@ impl Reader<'_> {
                 }
                 Value::Object(Box::new(Map::Open(items)))
             }
-            ELEMENT => {
-                let at = usize::try_from(n).ok()?;
+            Head::Element(at) => {
                 if at == self.shapes.len() {
-                    let count = self.number()?;
-                    let mut keys: Vec<Text> = Vec::with_capacity(self.count(count)?);
+                    let count = self.reader.number()?;
+                    let mut keys: Vec<Text> = Vec::with_capacity(self.reader.count(count)?);
                     for _ in 0..count {
-                        let key = self.number()?;
                         // The pool of key lists outlives the text of this file.
-                        let key = Text::from(self.string(key)?.as_str());
+                        let key = Text::from(self.key()?.as_str());
                         if keys.last().is_some_and(|last| *last >= key) {
                             return None;
                         }
@@ -208,16 +267,15 @@ impl Reader<'_> {
                 }
                 Value::Object(Box::new(self.packer.element(&self.shapes[at], values)))
             }
-            tag => integer(tag, n)?,
         })
     }
 }
 
-fn integer(tag: u64, n: u64) -> Option<Value> {
+fn integer(tag: u64, n: u64) -> Option<i64> {
     let n = i64::try_from(n).ok()?;
     match tag {
-        POSITIVE => Some(Value::Int(n)),
-        NEGATIVE => Some(Value::Int(!n)),
+        POSITIVE => Some(n),
+        NEGATIVE => Some(!n),
         _ => None,
     }
 }
@@ -240,24 +298,9 @@ impl Value {
 
     /// Read what `encode` wrote, in the packed form. `None` if it is damaged.
     pub fn decode(bytes: &[u8]) -> Option<Value> {
-        let mut reader = Reader {
-            rest: bytes,
-            strings: Vec::new(),
-            shapes: Vec::new(),
-            packer: Packer::default(),
-        };
-        let count = reader.number()?;
-        let mut lengths = Vec::with_capacity(reader.count(count)?);
-        let (mut all, mut long) = (0usize, 0);
-        for _ in 0..count {
-            let len = usize::try_from(reader.number()?).ok()?;
-            all = all.checked_add(len)?;
-            long += if len > INLINE { len } else { 0 };
-            lengths.push(len);
-        }
-        let (text, rest) = reader.rest.split_at_checked(all)?;
-        reader.rest = rest;
-        let mut text = std::str::from_utf8(text).ok()?;
+        let mut reader = Reader::new(bytes);
+        let (lengths, mut text) = reader.texts()?;
+        let long = lengths.iter().filter(|len| **len > INLINE).sum();
         // Short strings need no place in the shared text.
         let mut shared = String::with_capacity(long);
         let mut parts = Vec::with_capacity(lengths.len());
@@ -271,11 +314,15 @@ impl Value {
         }
         let shared: Arc<Box<str>> = Arc::new(shared.into());
         let strings = parts.into_iter();
-        reader.strings = strings
-            .map(|(at, part)| Text::part(&shared, at, part))
-            .collect();
-        let value = reader.value(DEPTH)?;
-        reader.rest.is_empty().then_some(value)
+        let strings = strings.map(|(at, part)| Text::part(&shared, at, part));
+        let mut values = Values {
+            reader,
+            strings: strings.collect(),
+            shapes: Vec::new(),
+            packer: Packer::default(),
+        };
+        let value = values.value(DEPTH)?;
+        values.reader.is_empty().then_some(value)
     }
 }
 

@@ -81,7 +81,11 @@ impl<'a> Context<'a> {
         let mut exposed: BTreeMap<_, Vec<_>> = BTreeMap::new();
         let mut transactions: BTreeMap<_, Vec<_>> = BTreeMap::new();
         let value = crate::server::re!(r#"(?i)\bVALUE\s+['"]([A-Za-z0-9$#@]{1,4})['"]"#);
-        for (path, file) in files {
+        let all: Vec<_> = files.values().collect();
+        let programs = parallel::map(&all, |file| {
+            nodes(file).find(|n| n["kind"] == "module" && n["language"] == "cobol")
+        });
+        for ((path, file), program) in files.iter().zip(programs) {
             let hints = &file["server"];
             for selector in hints["selectors"].as_array().into_iter().flatten() {
                 let name = selector[0].as_str().unwrap_or_default();
@@ -93,9 +97,7 @@ impl<'a> Context<'a> {
                     keys.entry(key).or_default().push(node);
                 }
             }
-            let Some(program) =
-                nodes(file).find(|n| n["kind"] == "module" && n["language"] == "cobol")
-            else {
+            let Some(program) = program else {
                 continue;
             };
             let owned: BTreeSet<_> = nodes(file)

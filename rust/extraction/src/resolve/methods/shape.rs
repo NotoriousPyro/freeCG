@@ -14,6 +14,7 @@ use super::super::{
     modules::Modules,
     quoted, unique, Files, Imported, Names,
 };
+use crate::files::FastMap;
 use crate::value::Value;
 use std::collections::HashMap;
 
@@ -98,18 +99,24 @@ pub(in super::super) struct Shapes<'n, 'a> {
     pub words: super::Words<'a>,
     ambient: &'n Ambient<'a>,
     /// Of the shapes in one file.
-    targets: (*const Value, HashMap<Box<str>, Option<Target<'a>>>),
-    lookups: HashMap<(*const Value, String), Option<Val<'a>>>,
+    targets: (*const Value, FastMap<Box<str>, Option<Target<'a>>>),
+    lookups: FastMap<(*const Value, String), Option<Val<'a>>>,
     pub memo: super::super::script::Memo<'a>,
 }
 
 /// Split at a separator outside brackets, quotes and arrows.
-fn split(text: &str, separators: &[char]) -> Vec<String> {
-    let mut parts = vec![String::new()];
+fn split<'t>(text: &'t str, separators: &[char]) -> Vec<&'t str> {
+    // Most types are one name.
+    if !text.contains(separators) {
+        return vec![text];
+    }
+    let mut parts = Vec::new();
+    let mut start = 0;
     let (mut depth, mut quote, mut previous) = (0i32, None, ' ');
-    for c in text.chars() {
+    for (i, c) in text.char_indices() {
         if quote.is_none() && depth == 0 && separators.contains(&c) {
-            parts.push(String::new());
+            parts.push(&text[start..i]);
+            start = i + c.len_utf8();
             previous = c;
             continue;
         }
@@ -125,10 +132,8 @@ fn split(text: &str, separators: &[char]) -> Vec<String> {
             },
         }
         previous = c;
-        if let Some(part) = parts.last_mut() {
-            part.push(c);
-        }
     }
+    parts.push(&text[start..]);
     parts
 }
 
@@ -168,8 +173,8 @@ impl<'n, 'a> Shapes<'n, 'a> {
             overrides,
             words: super::Words::default(),
             ambient,
-            targets: (std::ptr::null(), HashMap::new()),
-            lookups: HashMap::new(),
+            targets: (std::ptr::null(), FastMap::default()),
+            lookups: FastMap::default(),
             memo: Default::default(),
         }
     }
@@ -180,7 +185,7 @@ impl<'n, 'a> Shapes<'n, 'a> {
 
     pub fn target(&mut self, file: &'a Value, shape: &str) -> Option<Target<'a>> {
         if !std::ptr::eq(self.targets.0, file) {
-            self.targets = (file, HashMap::new());
+            self.targets = (file, FastMap::default());
         }
         if let Some(found) = self.targets.1.get(shape) {
             return *found;

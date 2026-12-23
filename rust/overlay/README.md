@@ -131,9 +131,9 @@ over combined overlays and native CLI cutover remain separate work.
 Only large Lean projects are linked in part after an edit. This is the design for
 scripts. It is not built, because no step of it is both safe and small.
 
-A later edit of VS Code took 4.0 s: scan 0.4 s, tables by name 0.2 s, link the
-calls 2.4 s, links that follow from others 0.5 s, routes 0.3 s, compare 0.2 s.
-The first edit also reads all files again, about 1 s.
+A later edit of VS Code takes 2.5 to 2.7 s: scan 0.4 s, tables by name 0.1 s, link
+the calls 1.2 s, links that follow from others 0.3 s, routes 0.3 s, compare 0.2 s.
+The first edit also reads all files again, about 1.2 s.
 
 - Imports do not limit what an edit reaches. In VS Code nearly every file
   imports nearly every other one through a few steps.
@@ -149,8 +149,8 @@ The first edit also reads all files again, about 1 s.
 - Links that follow from others and routes read the links of all files. They need
   the same, or stay as they are.
 
-The random edits above would have to run with at least two parts of scripts, and
-with a mode that links everything too and compares.
+The random edits above would have to run with a mode that links everything too and
+compares.
 
 ## Verification
 

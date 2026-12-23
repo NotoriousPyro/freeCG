@@ -118,12 +118,23 @@ impl<'a, V: Default + Send> Table<'a, V> {
         read: impl Fn(usize, &'a Value, &mut dyn FnMut(&'a str, T)) + Sync,
         add: impl Fn(&mut V, T) + Sync,
     ) -> Self {
-        let batches = parallel::ranges(files.len(), BATCH);
+        let all: Vec<_> = (0..files.len()).collect();
+        Self::gather_at(files, &all, read, add)
+    }
+
+    /// As `gather`, of the files at some positions, in order.
+    fn gather_at<T: Send>(
+        files: &'a Files,
+        positions: &[usize],
+        read: impl Fn(usize, &'a Value, &mut dyn FnMut(&'a str, T)) + Sync,
+        add: impl Fn(&mut V, T) + Sync,
+    ) -> Self {
+        let batches: Vec<_> = positions.chunks(BATCH).collect();
         let parts = if batches.len() < 2 { 1 } else { PARTS };
         let mut found = parallel::map(&batches, |batch| {
             let mut found: Vec<Vec<(&'a str, T)>> = Vec::new();
             found.resize_with(parts, Vec::new);
-            for i in batch.clone() {
+            for i in batch.iter().copied() {
                 read(i, files.at(i).1, &mut |key, value| {
                     found[part(key, parts)].push((key, value));
                 });
@@ -151,9 +162,16 @@ impl<'a, V: Default + Send> Table<'a, V> {
 impl<'a> Names<'a> {
     /// Nodes that pass a test, by name.
     pub fn of(files: &'a Files, test: impl Fn(&Value) -> bool + Sync) -> Self {
+        let all: Vec<_> = (0..files.len()).collect();
+        Self::at(files, &all, test)
+    }
+
+    /// As `of`. No node of a file at another position passes the test.
+    pub fn at(files: &'a Files, positions: &[usize], test: impl Fn(&Value) -> bool + Sync) -> Self {
         let ordered = AtomicBool::new((1..files.len()).all(|i| files.at(i - 1).0 < files.at(i).0));
-        let mut names = Self::gather(
+        let mut names = Self::gather_at(
             files,
+            positions,
             |at, file, emit| {
                 let path = files.at(at).0;
                 for node in nodes(file).filter(|n| test(n)) {

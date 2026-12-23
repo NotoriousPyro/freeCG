@@ -11,6 +11,7 @@
 //! declaration or a registered module name, and the name only rates the link.
 
 use super::{forward, modules::Modules, nodes, ranking, unique, Hit, Link, Names};
+use crate::parallel;
 use crate::value::Value;
 use crate::web::text::{statement, Import};
 use std::collections::BTreeMap;
@@ -84,8 +85,8 @@ impl<'s, 'a> Index<'s, 'a> {
                 native.entry(module).or_default().push((path, file));
             }
         }
-        let mut imports = BTreeMap::new();
-        for (path, file) in files.all() {
+        let all: Vec<_> = files.all().iter().collect();
+        let imports = parallel::map(&all, |(path, file)| {
             let statements = || nodes(file).filter(|n| n["kind"] == "import");
             let used = match language(file) {
                 Some(l) if component_file(l) => true,
@@ -97,19 +98,19 @@ impl<'s, 'a> Index<'s, 'a> {
                 }
                 _ => false,
             };
-            if used {
+            used.then(|| {
                 let mut bindings = BTreeMap::new();
                 for signature in statements().filter_map(|n| n["signature"].as_str()) {
                     statement(signature, &mut bindings);
                 }
-                imports.insert(path, bindings);
-            }
-        }
+                (*path, bindings)
+            })
+        });
         Self {
             files,
             names,
             indexes,
-            imports,
+            imports: imports.into_iter().flatten().collect(),
             native,
         }
     }
