@@ -147,3 +147,12 @@ Checked on 2026-12-22 with the examples in [its open issues](https://github.com/
   | First answer after an edit | 6.1 s | 0.28 s |
 
 - **Large repositories.** VS Code (21,743 files, 16,868 indexed) takes 53 s and peaks at 3.0 GB, before 335 s and 15.1 GB. An edit takes 2.8 s, the first one in a process 6.4 s, and the server process peaked at 3.0 GB. The cache takes 2 GB of disk: 0.6 GB for the graph and 1.4 GB for parsed files. These are single runs on a busy machine.
+- **Less memory for large indexes.** Parsed files stay in a compact form, links share what they have in common, and call sites are read for one file at a time. The cache of parsed files is about a quarter as large. Of two processes that index one commit at once, one waits for the other. The graphs of 137 projects are unchanged, row by row. Single runs of `baseline/large_project.py measure` on Windows, before and after:
+
+  | | Time | Peak memory | Disk |
+  | --- | --- | --- | --- |
+  | Mathlib (9,428 files) | 22.6 to 10.2 s | 2.03 to 0.99 GB | 0.92 to 0.52 GB |
+  | Invented Lean, 30,000 files, 280 MB | 85 to 35 s | 3.1 to 1.7 GB | 1.97 to 1.14 GB |
+  | Invented Lean, 180 files of about 0.9 MB | 34 to 15 s | 3.5 to 1.7 GB | 1.10 to 0.70 GB |
+
+  With uncommitted edits the parsed files are read once more. The part of their cache that the system maps, at most 2 GB, then counts as memory too: 3.0 GB for the 30,000 files, before 3.2 GB.
