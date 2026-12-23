@@ -11,6 +11,7 @@ fn main() {
         "nix",
         "solidity",
         "erlang",
+        "elixir",
         "pascal",
         "arkts",
         "objc",

@@ -384,6 +384,7 @@ pub fn language(path: &str) -> Option<&'static str> {
         "vb" => Some("vbnet"),
         "sol" => Some("solidity"),
         "erl" | "hrl" | "escript" => Some("erlang"),
+        "ex" | "exs" => Some("elixir"),
         "lean" => Some("lean"),
         "sql" => Some("sql"),
         ext if ext.eq_ignore_ascii_case("app")
@@ -819,6 +820,8 @@ mod tests {
         );
         for (path, expected) in [
             ("Main.lean", "lean"),
+            ("lib/a.ex", "elixir"),
+            ("mix.exs", "elixir"),
             ("db/schema.sql", "sql"),
             ("main.erl", "erlang"),
             ("types.hrl", "erlang"),

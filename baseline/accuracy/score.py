@@ -22,7 +22,7 @@ import argparse, bisect, collections, json, os, random, re, sqlite3, sys
 
 EXTENSIONS = {"java": ".java", "kotlin": ".kt .kts", "scala": ".scala .sc", "c": ".c .h", "cpp": ".c .h .cc .cpp .cxx .hh .hpp .hxx .inl .ipp",
               "objc": ".m .mm .h .c", "php": ".php", "ruby": ".rb", "go": ".go", "python": ".py .pyw", "csharp": ".cs", "vbnet": ".vb", "dart": ".dart",
-              "swift": ".swift", "rust": ".rs", "lean": ".lean", "typescript": ".ts .tsx .js .jsx .mts .cts .mjs .cjs"}
+              "swift": ".swift", "rust": ".rs", "lean": ".lean", "elixir": ".ex .exs", "typescript": ".ts .tsx .js .jsx .mts .cts .mjs .cjs"}
 TYPES = {"class", "struct", "interface", "enum", "trait", "type_alias", "protocol", "union", "component", "module"}
 CALLS = {"function", "method"}
 WHOLE = {"file", "module", "namespace"}
@@ -37,6 +37,8 @@ ANY_CASE = ("php", "vbnet")
 
 def bare(name):
     """The last part of a name without type arguments, quotes or selector parts."""
+    if LANGUAGE == "elixir":  # `get` and `get!` are two functions
+        return name.split(".")[-1] if name[:1].isupper() else name
     if LANGUAGE in ANY_CASE:
         name = name.lower()  # PHP finds classes and methods in any letter case
     if LANGUAGE == "vbnet":
@@ -61,6 +63,8 @@ def blank(rows, annotations=False):
     if LANGUAGE in ("php", "python", "ruby", "typescript", "dart"):
         # PHP calls functions by quoted names, so 'name' stays there.
         pattern = (r"'(?!\w+')" if LANGUAGE == "php" else "'") + r"(?:\\.|[^'\\\n{$])*'|" + pattern
+    if LANGUAGE == "elixir":
+        pattern = r'"(?:\\.|[^"\\\n{])*"|(?<![\w"])#(?!\{)[^\n]*'
     text = re.sub(pattern, lambda m: re.sub(r"[^\n]", " ", m.group()), "\n".join(rows), flags=re.S)
     return ["" if annotations and re.match(r"\s*(@|#\[|\*|/\*)", row) and not re.search(r"\b(class|def|func|fun|void)\b", row) else row
             for row in text.split("\n")]
@@ -274,7 +278,7 @@ def main():
     wanted, macros = {}, 0
     unknown = collections.Counter()
     for use in uses:
-        if not use[4] or use[5] == "local" or made_up(use):
+        if not use[4] or use[5] in ("local", "front", "implements") or made_up(use):
             continue
         if any(t[:2] == [use[0], use[2]] and t[3] == use[3] and t[2] in (None, use[6]) for t in use[4]):
             continue  # the declaration itself
@@ -339,8 +343,9 @@ def main():
         spots = {(u[2], u[6]) for u in here if u[3] == name}
         if any(c is None for _, c in spots):
             return False
+        around = r"(?<![\w$@])(?<!(?<!:):)%s(?![\w$?!]|:(?!:))" if args.language == "elixir" else r"(?<![\w$])%s(?![\w$])"
         for number, row in enumerate(blank(text(file)[first - 1:last]), first):
-            for m in re.finditer(r"(?<![\w$])%s(?![\w$])" % re.escape(name), row, re.I if args.language in ANY_CASE else 0):
+            for m in re.finditer(around % re.escape(name), row, re.I if args.language in ANY_CASE else 0):
                 if (number, m.start()) not in spots:
                     return True
         return False
@@ -384,7 +389,7 @@ def main():
             if any(target in nodes(u) for u in here):
                 state = "confirmed"
                 counts["exact_line"] += any(target in nodes(u) for u in exact)
-            elif node[0] in WHOLE and not any(u[5] == "include" for u in here):
+            elif node[0] in WHOLE and args.language != "elixir" and not any(u[5] == "include" for u in here):
                 state = "unjudged_module"
             elif any(u[5] == "macro" and u[3] == name for u in here):
                 row = text(node[2])[node[3] - 1:node[3]]

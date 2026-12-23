@@ -416,7 +416,7 @@ impl<'a> Labels<'a> {
     pub(super) fn pool(&self, name: &str) -> &[&'a Value] {
         let names = self.names.get_or_init(|| {
             // No framework is in Lean, so its names make no other name ambiguous.
-            let own = |n: &Value| n["kind"] != "import" && n["language"] != "lean";
+            let own = |n: &Value| n["kind"] != "import" && n["language"] != "lean" && n["language"] != "elixir";
             let mut names = Names::of(self.files, own);
             names.sort_by_key(|n| {
                 (
