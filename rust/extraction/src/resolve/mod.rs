@@ -444,6 +444,7 @@ mod dynamic;
 mod elixir;
 mod erlang;
 mod erlang_behaviour;
+mod hcl;
 pub(crate) use erlang_behaviour::annotate_erlang;
 mod factories;
 mod go;
@@ -1096,6 +1097,20 @@ fn quoted(text: &str) -> Option<&str> {
     (!inner.contains(quote) && !inner.contains('\\')).then_some(inner)
 }
 
+/// Languages with an index of their own. No name of another language can mean one of theirs.
+const APART: [&str; 5] = ["lean", "elixir", "hcl", "powershell", "bash"];
+
+fn apart(node: &Value) -> bool {
+    node["language"]
+        .as_str()
+        .is_some_and(|l| APART.contains(&l))
+}
+
+/// Whether a file is in one of those languages.
+fn apart_file(file: &Value) -> bool {
+    APART.iter().any(|language| file[*language].is_object())
+}
+
 // Keep the script family and Go package index separate. Lean, SQL and Elixir have
 // indexes of their own, and no other language can mean one of their names. All other
 // language slices share the same per-language declaration lookup.
@@ -1125,6 +1140,9 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
                     | "sql"
                     | "lean"
                     | "elixir"
+                    | "hcl"
+                    | "powershell"
+                    | "bash"
             ) && !languages.contains(&(lang, i))
                 && named(node)
             {
@@ -1543,6 +1561,7 @@ pub fn links_of<'a>(
         .then(|| lean::Index::new(files, imports));
     let sql = sql::Index::new(files);
     let elixir = elixir::Index::new(files);
+    let hcl = hcl::Index::new(files);
     let terraform = terraform::Index::new(files);
     let ambient = methods::ambient(files);
     let overrides = factories::Overrides::default();
@@ -1596,6 +1615,7 @@ pub fn links_of<'a>(
                             }
                             "sql" => sql.resolve(path, site),
                             "elixir" => elixir.resolve(path, site),
+                            "hcl" => hcl.resolve(path, site),
                             "lean" => lean.as_ref()?.resolve(path, site),
                             "nix" => nix.as_ref()?.resolve(files, path, site),
                             "erlang" => erlang::resolve(files, local, path, file, site),
@@ -1657,7 +1677,7 @@ pub fn links_of<'a>(
     // These take more than what comes next.
     drop(web);
     drop((
-        overrides, modules, sql, elixir, terraform, copybooks, nix, ambient,
+        overrides, modules, sql, elixir, hcl, terraform, copybooks, nix, ambient,
     ));
     drop(snapshot);
     let ids = Ids::new(files);

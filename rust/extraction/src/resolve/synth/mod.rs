@@ -199,7 +199,7 @@ impl<'a> Model<'a> {
         self.files.values().flat_map(super::nodes)
     }
 
-    /// Nodes of some of `KINDS`, in path order, without those of Lean. No pass links these.
+    /// Nodes of some of `KINDS`, in path order, without those of languages apart. No pass links these.
     fn of(&self, kinds: &[&str]) -> impl Iterator<Item = &'a Value> + use<'a> {
         debug_assert!(kinds.iter().all(|kind| KINDS.contains(kind)), "{kinds:?}");
         let known = self.kinds.get_or_init(|| {
@@ -208,10 +208,7 @@ impl<'a> Model<'a> {
                 |file, content, emit| {
                     for (i, node) in super::nodes(content).enumerate() {
                         let kind = get(node, "kind");
-                        if KINDS.contains(&kind)
-                            && !content["lean"].is_object()
-                            && !content["elixir"].is_object()
-                        {
+                        if KINDS.contains(&kind) && !super::apart_file(content) {
                             emit(kind, ((file, i), node));
                         }
                     }
@@ -250,11 +247,7 @@ impl<'a> Model<'a> {
     fn named(&self, name: &str) -> &[&'a Value] {
         self.names
             .get_or_init(|| {
-                let own = |n: &Value| {
-                    !is(n, &["import", "file"])
-                        && n["language"] != "lean"
-                        && n["language"] != "elixir"
-                };
+                let own = |n: &Value| !is(n, &["import", "file"]) && !super::apart(n);
                 Names::of(self.files, own)
             })
             .get(name)

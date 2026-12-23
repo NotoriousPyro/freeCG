@@ -401,6 +401,8 @@ pub fn language(path: &str) -> Option<&'static str> {
         {
             Some("erlang")
         }
+        // The versions of providers, written by a program.
+        "hcl" => (!path.ends_with(".terraform.lock.hcl")).then_some("hcl"),
         "tf" | "tfvars" | "tofu" => Some("terraform"),
         "twig" => Some("twig"),
         ext if ["dfm", "fmx", "pas", "dpr", "dpk", "lpr"]
@@ -828,6 +830,7 @@ mod tests {
             ("Main.lean", "lean"),
             ("lib/a.ex", "elixir"),
             ("mix.exs", "elixir"),
+            ("live/terragrunt.hcl", "hcl"),
             ("db/schema.sql", "sql"),
             ("main.erl", "erlang"),
             ("types.hrl", "erlang"),
@@ -931,6 +934,7 @@ mod tests {
             "script.js.map",
             "a.tss",
             "Makefile",
+            "infra/.terraform.lock.hcl",
             ".ts",
         ] {
             assert_eq!(classified(skipped).unwrap(), None, "{skipped}");

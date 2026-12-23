@@ -185,11 +185,8 @@ fn supers<'m, 'a>(model: &'m Model<'a>) -> &'m [(&'a str, &'a Value)] {
         let mut found = Vec::new();
         let mut known = HashSet::new();
         let above = |kind: &Value| matches!(kind.as_str(), Some("implements" | "extends"));
-        // Those of Lean lead to no override.
-        let other = |i: &usize| {
-            let file = model.files.at(*i).1;
-            !file["lean"].is_object() && !file["elixir"].is_object()
-        };
+        // Those of Lean and other languages apart lead to no override.
+        let other = |i: &usize| !super::super::apart_file(model.files.at(*i).1);
         let positions: Vec<_> = (0..model.files.len()).filter(other).collect();
         let extracted = parallel::map(&positions, |i| {
             let edges = model.files.edges(*i);
