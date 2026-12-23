@@ -6,6 +6,7 @@
 <a href="https://github.com/NotoriousPyro/freeCG/releases"><img src="https://img.shields.io/github/v/release/NotoriousPyro/freeCG?include_prereleases" alt="Latest release"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue" alt="MIT licence"></a>
 </p>
+<p align="center"><a href="https://notoriouspyro.github.io/freeCG/"><b>Website and documentation</b></a></p>
 
 freeCG indexes a Git checkout into a graph of functions, types, files and the links between them. Your agent then asks who calls a function, what a change affects or how a feature works, and gets the source back in one answer.
 
@@ -124,7 +125,19 @@ Over all seven projects the answers named 86% to 89% of the expected parts, with
 | Answer a question there | **9 ms** | 172 ms | 24 ms |
 | See an edit there | **0.25 s** | 0.63 s | 0.93 s |
 
-freeCG 1.0 was measured here. On the same PC 1.1 indexes VS Code in 27 s. Other tools win in places: `impact` on TypeORM takes 9 ms in freeCG and 2 to 3 ms in the others. [All figures](docs/release-candidate.md#speed-and-size).
+freeCG 1.0 was measured here. Other tools win in places: `impact` on TypeORM takes 9 ms in freeCG and 2 to 3 ms in the others. [All figures](docs/release-candidate.md#speed-and-size).
+
+freeCG 1.1 is faster again. VS Code on the same PC, medians of three rounds:
+
+| | freeCG 1.0 | freeCG 1.1 |
+| --- | ---: | ---: |
+| Index | 48 s | **27 s** |
+| Disk space of the index | 1.9 GB | **1.0 GB** |
+| First answer after an edit | 6.1 s | **4.0 s** |
+| Later answers after an edit | 2.6 s | **2.4 s** |
+| Peak memory while editing | **3.1 GB** | 3.6 GB |
+
+It also indexes a repository with over 100,000 files, on which 1.0 ran out of memory, in about 4 minutes. [Measurements](PROGRESS.md).
 
 **It finds the code a question is about.** We asked 51 questions in plain English and by name about five projects that played no part in tuning, and checked which files the answer showed:
 
@@ -136,6 +149,16 @@ freeCG 1.0 was measured here. On the same PC 1.1 indexes VS Code in 27 s. Other 
 The questions and the ranking have the same author, so small differences mean little. SpannerCG is better on 6 of all 98 questions. [Questions and results](baseline/explore-eval/README.md).
 
 **Answers are never out of date.** freeCG looks for changes before every answer, so an edit is in the next one, committed or not. You never run a sync command. A team server checks with every request that you ask about the current publication, also when it gives an answer again that it has kept.
+
+**A team can share one index.** The optional [team server](docs/team-server.md) is one program and one folder. PostgreSQL is an option for a long history, or to move the work to a database that you run anyway. Answers per second on one PC in use, for this repository:
+
+| Clients at once | Files (default) | PostgreSQL (option) |
+| --- | ---: | ---: |
+| 1 | **528** | 222 |
+| 4 | **1,440** | 721 |
+| 8 | **2,253** | 1,342 |
+
+Both gave the same 403 answers. Files need more disk: 20 more versions of this repository take 417 MB, in PostgreSQL 0.1 MB, so the server keeps the newest ten. Up to version 1.1 the team server needs PostgreSQL.
 
 **Worktrees share the work.** Ten agents in ten worktrees use one index of the common commit. Each adds only its own edits, which the others never see.
 

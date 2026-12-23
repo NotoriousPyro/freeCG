@@ -22,6 +22,8 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 |11 Native CLI and MCP|Verified on Windows and Linux|Indexing and queries need no Node, SDK or database server. Clean install, upgrade, rollback, backup and restore pass in the [drills](baseline/drills/README.md). macOS is tested in CI only. The [command line guide](rust/cli/README.md) lists what only the TypeScript program does. [Details](#goal-11-native-cli-and-mcp)|
 |12 Release readiness|[1.1.0](https://github.com/NotoriousPyro/freeCG/releases/tag/v1.1.0) and [1.0.0](https://github.com/NotoriousPyro/freeCG/releases/tag/v1.0.0) released on 2026-12-23|Speed, memory, CSR on and off, the server on 2 CPUs and 4 GB and 120 agent runs were measured on an idle machine. CSR stays optional. The owner approved 1.0 on 2026-12-22, with Lean 4 included. The [release candidate report](docs/release-candidate.md) has the results, also those that went against freeCG|
 
+**Website:** `site/` builds it from the Markdown files, and `site.yml` publishes main. The example on its first page comes from freeCG's own dashboard (`site/demo.mjs`).
+
 ## Goal 10. Extraction
 
 ### Current results
