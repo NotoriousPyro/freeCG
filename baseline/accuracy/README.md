@@ -330,7 +330,7 @@ Only freeCG indexes shell scripts. The file tables of SpannerCG and CodeGraph 1.
 - What a name means in a test now depends on its line. Before, the first line of a test file with that name counted for all.
 - `\. file`, as nvm writes it, loads the file.
 
-So these four no longer count as held out. PowerShellForGitHub and rbenv were added after that, scored once, and nothing was changed since. Files without an extension are read whatever their first letter is. That came from the list of files of nvm, before its first score.
+So these four no longer count as held out. PowerShellForGitHub and rbenv were added after that, scored once, and what is read and linked was not changed after that. Files without an extension are read whatever their first letter is. That came from the list of files of nvm, before its first score.
 
 - **Wrong:** 5 links for PowerShell, all in Pester, which tests how it replaces commands. For Bash 29. In 16, all in Bash-it, a test replaces a function of the project with its own, so the link is right for a reader. In 6 a function named `printf` is declared further down than its call.
 - **Missed:** in Pester, methods on objects whose type is not written. In Bash, functions that a test replaces, a file whose name is only known at run time, and functions passed by name.
