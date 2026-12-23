@@ -1098,8 +1098,8 @@ fn quoted(text: &str) -> Option<&str> {
 }
 
 // Keep the script family and Go package index separate. Lean, SQL, Elixir,
-// Haskell and Lua have indexes of their own, and no other language can mean one of their names. All other
-// language slices share the same per-language declaration lookup.
+// Haskell and Lua have indexes of their own, and no other language can mean one of
+// their names. All other language slices share the same per-language declaration lookup.
 fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
     let named = |n: &Value| n["kind"] != "import" && !web::synthetic(n) && !server::twin(n);
     let batches = parallel::ranges(files.len(), 128);

@@ -475,7 +475,7 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 
 ### Haskell
 
-- v60 adds `.hs` and `.lhs`, read with [tree-sitter-haskell](vendor/haskell/README.md). The reference has no Haskell, so GHC is the judge. See the [accuracy](../../baseline/accuracy/README.md#haskell).
+- v61 adds `.hs` and `.lhs`, read with [tree-sitter-haskell](vendor/haskell/README.md). The reference has no Haskell, so GHC is the judge. See the [accuracy](../../baseline/accuracy/README.md#haskell).
 - **Declarations.** Modules, functions, values and operators, data types, newtypes, constructors, fields, synonyms, type and data families, classes with their methods, instances with theirs, pattern synonyms and foreign imports. All equations of a name are one symbol, with the signature above them. A type is a struct, or an enum if it has several constructors. A class is a trait, and an instance is a class named after its head, such as `Show (Tree a)`.
 - **Local functions** in `let` and `where` have a node if they take arguments. A local value has none, and its code belongs to the function around it.
 - **[Names](src/resolve/haskell/mod.rs)** are looked up through the import and export lists: `qualified`, `as`, `hiding`, `T(..)`, `module X` and re-exports. Names bound by patterns, `do`, guards and comprehensions hide the others.
