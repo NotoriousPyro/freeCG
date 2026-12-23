@@ -329,6 +329,15 @@
     "notes": "Native elixir-lang/tree-sitter-elixir v0.3.5 (ABI 14). Also .exs. The reference does not index it."
   },
   {
+    "language": "haskell",
+    "extension": ".hs",
+    "native": true,
+    "reference": false,
+    "sample": "module Greeter where\n\ngreet :: String -> String\ngreet name = \"Hello, \" ++ name\n",
+    "symbol": "greet",
+    "notes": "Native tree-sitter/tree-sitter-haskell v0.23.1 (ABI 14). Also .lhs. The reference does not index it."
+  },
+  {
     "language": "lean",
     "extension": ".lean",
     "native": true,

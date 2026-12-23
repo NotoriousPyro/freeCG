@@ -215,6 +215,38 @@ python baseline/accuracy/score.py elixir REPO rows.jsonl freecg=baseline.sqlite 
 
 `judge.sh` needs line ends of Unix. It downloads the packages that the project depends on.
 
+## Haskell
+
+Only freeCG indexes Haskell. Neither SpannerCG nor CodeGraph 1.6.7 has `.hs` in its file table. So Haskell is not in the tables at the top. The five projects together give 99.65% correct and 98.6% found. [haskell.json](haskell.json) has the counts.
+
+The judge is GHC 9.8.4. With `-fwrite-ide-info` it writes `.hie` files with the declaration of every name. [Dump.hs](haskell/Dump.hs) reads them with the library of GHC. The projects and their tests are compiled in the official Docker image, but no test is run.
+
+| Project | Kind | Commit | Role | Links judged | Correct / found |
+| --- | --- | --- | --- | ---: | ---: |
+| ShellCheck | command line tool | d414421 | tuned | 11,969 | **100.00** / **100.0** |
+| aeson | JSON library, 6 packages with CPP and Template Haskell | f8e9b7a | tuned | 10,621 | **99.99** / **97.2** |
+| megaparsec | parser library with many classes | a4d2b5d | held out | 7,143 | **98.47** / **97.2** |
+| xmonad | window manager | 4bf9500 | held out | 2,004 | **99.92** / **100.0** |
+| Shake | build system | 526051c | held out | 8,573 | **99.54** / **99.4** |
+
+The held-out projects were scored once, with the build of commit 625ccd9. The extractor was not changed after that. Together they give 99.18 / 98.6. megaparsec alone is below 99% correct.
+
+- **Wrong:** 171 links. 106 lead to the type `ParsecT` of megaparsec and are right for a reader. Its node starts at the kind signature one line above, so the rule takes the constructor of the same name for the declaration. 46 are in one file of Shake, where the grammar does not read a local `infix` line and the operator below it. The other 19 are mostly fields of records that are updated in a scope that has the same names.
+- **Missed:** 550 links. 282 lead to `KeyMap` of aeson, which has two versions behind `#if` and `#else`. Which one is compiled depends on a flag, so there is no link. 195 are in one test of megaparsec that the grammar cannot read. 30 are in a test of Shake that stands after `#else`.
+- A name counts only if it is written at the place that GHC gives. What `deriving` or Template Haskell makes is in neither figure. A name bound by `C{..}` counts as a use of the field.
+- Constructors and fields are not in "found", as in the other languages. With them the five projects have 100.0, 97.4, 96.1, 100.0 and 99.5.
+- Signatures, `infix` lines, pragmas, further equations of a function, and names in quotes of Template Haskell are unjudged. So is code that this GHC and platform do not compile.
+- A type and a constructor of the same name on one line stand for each other, as the rule says.
+- 30 random links of the held-out projects were read by hand beside the source. All were right.
+
+```sh
+docker run --rm --cpus 2 --memory 8g -v REPOS:/src:ro -v $PWD/baseline/accuracy/haskell:/judge:ro -v OUT:/out haskell@sha256:2221ee2d1e2e7c91a9a4cee9a62bc06db89e6a7a70d126419a67e4590811c1b1 sh /judge/judge.sh NAME...
+python baseline/accuracy/neutral.py haskell REPOS/NAME rows.jsonl OUT/NAME.tsv
+python baseline/accuracy/score.py haskell REPOS/NAME rows.jsonl freecg=baseline.sqlite --out haskell-NAME.json
+```
+
+`judge.sh` needs line ends of Unix. It downloads the packages that the projects depend on. xmonad also needs `apt-get install libx11-dev libxrandr-dev libxinerama-dev libxss-dev` before it.
+
 ## Lean
 
 Only freeCG indexes Lean 4. The file table of SpannerCG has no `.lean`, and CodeGraph 1.6.7 left out every Lean file of a test repository. So there is one column, and Lean is not in the tables above. All ten measurements of the nine projects together give 99.3% correct and 88.7% found, which the main README shows. Lean itself has 64% of the links in that. [lean.json](lean.json) has the counts.
