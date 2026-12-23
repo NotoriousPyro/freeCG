@@ -89,6 +89,21 @@ class Cluster:
     def url(self, user):
         return f"host=127.0.0.1 port={self.port} user={user} dbname=freecg password={self.passwords[user]}"
 
+    def settings(self, user):
+        """Environment of a program that uses the database as this role."""
+        return {"FREECG_WRITER_DATABASE" if user == "freecg_writer" else "FREECG_DATABASE": self.url(user)}
+
+
+class Folder:
+    """A store of files, in place of a cluster."""
+
+    def __init__(self, folder, keep=None):
+        self.folder, self.keep = pathlib.Path(folder), keep
+        self.folder.mkdir(parents=True, exist_ok=True)
+
+    def settings(self, user):
+        return {"FREECG_STORE": str(self.folder), **({} if self.keep is None else {"FREECG_KEEP": str(self.keep)})}
+
 
 class Server:
     """freecg-server with its token and grant files."""
@@ -114,7 +129,7 @@ class Server:
         replace(self.folder / "grants.json", self.grants)
 
     def start(self, port=0):
-        env = {**os.environ, "FREECG_DATABASE": self.cluster.url("freecg_reader"), "FREECG_BODIES": str(self.bodies),
+        env = {**os.environ, **self.cluster.settings("freecg_reader"), "FREECG_BODIES": str(self.bodies),
                "FREECG_TOKENS": str(self.folder / "tokens.json"), "FREECG_GRANTS": str(self.folder / "grants.json")}
         self.process = subprocess.Popen([*self.wrap, str(self.exe), "--listen", str(port)], env=env,
                                         stdout=subprocess.PIPE, encoding="utf8")
@@ -175,7 +190,7 @@ class Publisher:
             (self.folder / part).mkdir(parents=True, exist_ok=True)
         self.token = secrets.token_hex(32)
 
-    def publish(self, expected, generation, exe=None):
+    def job(self, expected, generation):
         commit = must(["git", "rev-parse", "HEAD"], cwd=self.checkout).strip()
         source = {"checkout": str(self.checkout), "cache": str(self.folder / "cache"), "scratch": str(self.folder / "scratch"),
                   "publisher_sha256": digest(self.token), "commit": commit, "expected": expected, "generation": generation}
@@ -183,10 +198,25 @@ class Publisher:
             source["bodies"] = str(self.bodies)
         replace(self.folder / "sources.json", {self.name: source})
         job = {"token": self.token, "repository": self.name, "commit": commit, "expected": expected, "generation": generation}
+        env = {**os.environ, "FREECG_SOURCES": str(self.folder / "sources.json"), **self.cluster.settings("freecg_writer")}
+        return json.dumps(job) + "\n", env
+
+    def interrupted(self, expected, generation, seconds):
+        """Kill the publisher after a time. True if it had ended with success before."""
+        job, env = self.job(expected, generation)
+        process = subprocess.Popen([str(self.exe)], env=env, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
+        try:
+            process.communicate(job, timeout=seconds)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+            return False
+        return process.returncode == 0
+
+    def publish(self, expected, generation, exe=None):
+        job, env = self.job(expected, generation)
         started = time.perf_counter()
-        done = call([*self.wrap, exe or self.exe], input=json.dumps(job) + "\n",
-                    env={**os.environ, "FREECG_SOURCES": str(self.folder / "sources.json"),
-                         "FREECG_WRITER_DATABASE": self.cluster.url("freecg_writer")})
+        done = call([*self.wrap, exe or self.exe], input=job, env=env)
         if done.returncode:
             raise Rejected(done.stderr.strip())
         return {**json.loads(done.stdout), "ms": round((time.perf_counter() - started) * 1000)}

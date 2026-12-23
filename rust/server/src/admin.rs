@@ -71,7 +71,9 @@ pub fn run(args: &[String]) -> Option<Outcome> {
 
 fn text(error: Error) -> String {
     match error {
-        Error::Conflict => "refused: this is not the visible generation, or it is gone".into(),
+        Error::Conflict => {
+            "refused, because of the state of this generation. See `freecg-server status`".into()
+        }
         Error::Storage(cause) => cause,
         other => format!("{other:?}"),
     }
