@@ -1049,7 +1049,8 @@ fn luau<'a>(files: &'a Files, path: &str, file: &Value, site: &Value) -> Option<
     }
 }
 
-// Keep the script family and Go package index separate. All other
+// Keep the script family and Go package index separate. Lean has an index of its
+// own, and no other language can mean one of its names. All other
 // language slices share the same per-language declaration lookup.
 fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
     let named = |n: &Value| n["kind"] != "import" && !web::synthetic(n) && !server::twin(n);
@@ -1062,7 +1063,15 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
             };
             if !matches!(
                 lang,
-                "javascript" | "typescript" | "tsx" | "jsx" | "go" | "luau" | "terraform" | "sql"
+                "javascript"
+                    | "typescript"
+                    | "tsx"
+                    | "jsx"
+                    | "go"
+                    | "luau"
+                    | "terraform"
+                    | "sql"
+                    | "lean"
             ) && !languages.contains(lang)
                 && named(node)
             {
@@ -1467,8 +1476,9 @@ pub fn links_of<'a>(
     }
     let copybooks = cobol::Copybooks::new(snapshot.of("cobol"));
     let nix = indexes.contains_key("nix").then(|| nix::Index::new(files));
-    let lean = indexes
-        .contains_key("lean")
+    let lean = files
+        .values()
+        .any(|file| file["lean"].is_object())
         .then(|| lean::Index::new(files, imports));
     let sql = sql::Index::new(files);
     let terraform = terraform::Index::new(files);

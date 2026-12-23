@@ -162,6 +162,29 @@ impl Doc {
         any(&self.value, names) || (0..APART.len()).any(|i| any(&self.apart(i, false), names))
     }
 
+    /// Whether a text of the file is a path that ends with one of these file names.
+    pub fn names_file(&self, names: &BTreeSet<&str>) -> bool {
+        fn end(c: char) -> bool {
+            c.is_whitespace() || "/\\\"'`<>()?#,;".contains(c)
+        }
+        fn any(value: &Value, names: &BTreeSet<&str>) -> bool {
+            if let Some(text) = value.as_str() {
+                return text.split(end).any(|part| names.contains(part));
+            }
+            if let Some(list) = value.as_array() {
+                return list.iter().any(|value| any(value, names));
+            }
+            let map = value.as_object();
+            map.is_some_and(|map| {
+                map.iter()
+                    .any(|(key, value)| names.contains(key) || any(value, names))
+            })
+        }
+        let names = names.iter().filter_map(|name| name.rsplit(end).next());
+        let names = names.collect();
+        any(&self.value, &names) || (0..APART.len()).any(|i| any(&self.apart(i, false), &names))
+    }
+
     /// The stored form of the facts of a file.
     pub fn encode(mut value: Value) -> Vec<u8> {
         let apart = APART.map(|key| {
@@ -528,6 +551,18 @@ mod tests {
         assert!(files["b"]["uses"].is_null());
         assert!(Doc::decode(&stored[..stored.len() - 1]).is_none());
         assert!(Doc::decode(&[]).is_none());
+    }
+
+    #[test]
+    fn a_path_names_a_file_and_a_word_does_not() {
+        let stored = Doc::encode(
+            json!({"nodes": [{"name": "main", "signature": "main b.lean.old"}],
+            "uses": [{"at": "read('../x/A.b.lean')"}, "my file.lean"]}),
+        );
+        let doc = Doc::decode(&stored).unwrap();
+        let has = |name: &str| doc.names_file(&[name].into());
+        assert!(has("A.b.lean") && has("my file.lean"));
+        assert!(!has("b.lean") && !has("main.lean"));
     }
 
     #[test]
