@@ -283,7 +283,12 @@ thread_local! {
 /// Whether a tree with syntax errors must be deferred. Only `recovering` lets
 /// one through, because UTF-8 and UTF-16 parses can recover differently.
 pub fn rejects(root: tree_sitter::Node<'_>) -> bool {
-    root.has_error()
+    rejects_source(root.has_error())
+}
+
+/// As `rejects`, for a parser that is not from tree-sitter.
+pub fn rejects_source(bad: bool) -> bool {
+    bad
         && RECOVERY.with(|state| {
             let (allowed, used) = state.get();
             state.set((allowed, used || allowed));

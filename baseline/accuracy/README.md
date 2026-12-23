@@ -184,6 +184,58 @@ Both rounds were on the build of commit 39fe8245, before freeCG recorded uses ou
 - Index times are from one run on a busy machine.
 - VB.NET was added later. Six projects were used to improve freeCG, three were not looked at before. Their first result was 100.00 / 99.8 (WinNUT-Client), 99.79 / 97.7 (Owl) and 99.91 / 99.0 (DiskImageTool), see [summary.json](../dotnet-audit/summary.json) of the .NET audit. freeCG leaves out most links to VB.NET values: with them it finds 9% to 60% per project, CodeGraph 49% to 89%. Nobody has read a sample by hand.
 
+## Lua and Luau
+
+These nine projects are not in the tables at the top. [lua.json](lua.json) has the counts. Each cell is correct / found, and "before" is freeCG 1.1 without the parser and resolver for Lua.
+
+| Project | Kind | Commit | Role | Links judged | Before | freeCG | SpannerCG | CodeGraph |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| lazy.nvim | plugin manager for Neovim | 306a055 | tuned | 1,970 | 99.59 / 30.8 | **100.00** / **99.2** | 90.87 / 47.5 | 95.18 / 45.6 |
+| KOReader | e-book reader | 92295af | fixed after its first score | 23,727 | 99.66 / 51.4 | **99.81** / **95.1** | 86.00 / 72.2 | 98.70 / 71.9 |
+| APISIX | API gateway | ad292f2 | held out | 7,930 | 99.64 / 52.9 | **99.77** / **97.5** | 89.15 / 64.2 | 97.86 / 66.3 |
+| lite-xl | text editor | df8fffd | held out | 2,964 | 96.71 / 15.5 | **99.11** / **95.3** | 86.36 / 71.3 | 99.03 / 68.4 |
+| **Lua together** | | | | 36,591 | 99.58 / 48.0 | **99.76** / **95.9** | 86.83 / 69.0 | 98.42 / 69.0 |
+| Fusion | UI library for Roblox | 2790f7b | tuned | 1,954 | **100.00** / 5.8 | 99.90 / **99.9** | 47.96 / 31.4 | 45.70 / 30.7 |
+| Rojo | its Roblox plugin | 8c3278c | fixed after its first score | 1,393 | 97.54 / 21.8 | **99.93** / **97.3** | 88.58 / 57.7 | 89.92 / 58.1 |
+| Lute | Luau runtime and tools | b1d3dca | fixed after its first score | 14,959 | no links | **99.97** / **99.8** | 66.26 / 29.1 | 67.52 / 28.6 |
+| react-lua | React in Luau | df4b407 | held out | 10,252 | no links | **99.03** / **98.2** | 62.85 / 22.9 | 76.28 / 23.6 |
+| Matter | entity component library | f31981b | held out | 935 | **100.00** / 5.8 | 99.36 / **99.2** | 88.46 / 45.4 | 89.44 / 45.4 |
+| **Luau together** | | | | 29,493 | 98.42 / 1.6 | **99.61** / **99.1** | 64.84 / 28.9 | 69.10 / 28.9 |
+
+**The judges** are lua-language-server 3.19.4 for Lua and luau-lsp 1.71.0 for Luau, which uses the type checker of Luau. [ask.py](lua/ask.py) asks the server for the definition of every name and of every string in a `require`. For Roblox projects the server gets the tree that Rojo 7.8.1 makes.
+
+**What was held out.** Each language began with one project to tune on and two held out. The first score of the held-out ones missed the goal: KOReader had 62% found and Rojo 65%. Three causes were fixed:
+
+- One file that wraps the global `require` turned off `require` in the whole project.
+- `FindFirstAncestor` did not know the name of the Rojo project.
+- The type `setmetatable<T, M>` was not read.
+
+So KOReader, Rojo and Lute no longer count as held out. APISIX showed no cause that was fixed. lite-xl, react-lua and Matter were added after that. On lite-xl the program crashed at first. The crash is fixed, and the resolver was not changed in any other way.
+
+**The judge was corrected after the first scores**, by the same rule for all tools:
+
+- If a field or variable only gives another name to a value, as in `parse = parser.parse`, the answer of the server for that value counts. luau-lsp stops at the name.
+- If the server does not know the value, a link from that name is unjudged.
+- A place that luau-lsp gives in the wrong file is left out.
+
+Results:
+
+- **Wrong:** a field that a test replaces with its own function, a function that is wrapped under the same name in the same file, and methods where the type and the class both declare the name.
+- **Missed:** mostly functions of a table that several files fill, such as the devices of KOReader, and fields that the program fills by a computed name.
+- **Unjudged:** 30% of freeCG's links in KOReader. The server does not know the type of globals such as `G_reader_settings` and of some `self` fields. Neither figure has these links.
+- Files with a line of more than 5,000 characters are generated data and are not judged. Submodules and packages that are not in the repository were not fetched. Files of Luau with `declare` are not parsed.
+- 30 random links from the seven projects that were not tuned on were read by hand beside the source, also unjudged ones. All were right.
+
+```sh
+rojo sourcemap PROJECT.project.json --include-non-scripts -o sourcemap.json   # Roblox projects
+python baseline/accuracy/lua/ask.py --settings luals.json REPO asked.jsonl lua-language-server
+python baseline/accuracy/lua/ask.py --open --settings luau.json REPO asked.jsonl luau-lsp lsp
+python baseline/accuracy/neutral.py lua REPO rows.jsonl asked.jsonl
+python baseline/accuracy/score.py lua REPO rows.jsonl freecg=baseline.sqlite spannercg=spannercg.db codegraph=codegraph.db --out lua-NAME.json
+```
+
+`luau.json` is `{"luau-lsp": {"platform": {"type": "roblox"}, "sourcemap": {"enabled": true, "autogenerate": false}, "require": {"mode": "relativeToFile"}}}`. For Lute the platform is `standard`, without a sourcemap. `luals.json` is `{"Lua":{"runtime":{"version":"LuaJIT","path":["?.lua","?/init.lua","lua/?.lua","lua/?/init.lua"]},"workspace":{"checkThirdParty":false,"maxPreload":20000,"preloadFileSize":10000,"useGitIgnore":false},"diagnostics":{"enable":false},"telemetry":{"enable":false},"completion":{"enable":false},"semantic":{"enable":false}}}`.
+
 ## Elixir
 
 Only freeCG indexes Elixir. The file table of SpannerCG has no `.ex`, and CodeGraph 1.6.7 left out every Elixir file of Plug. So Elixir is not in the tables at the top. The five projects together give 99.94% correct and 98.8% found. [elixir.json](elixir.json) has the counts.

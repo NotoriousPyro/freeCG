@@ -19,6 +19,7 @@ pub mod header;
 pub mod lean;
 mod liquid;
 pub mod local;
+mod lua;
 mod mybatis;
 mod nix;
 mod objc;
@@ -251,6 +252,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
                 _ => terraform::extract(path, content, root),
             };
         }
+        "lua" | "luau" if hints => return lua::extract(path, content, language),
         "xml" => return mybatis::extract(path, content),
         "liquid" => return liquid::extract(path, content),
         "razor" => return razor::extract(path, content),

@@ -455,6 +455,14 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 - The fixture links `config.services.agent.enable` to the nested declaration. Two files declare `ports`, so the ambiguous write stays unlinked. The incremental TypeScript index loses the enable link after edit and rollback. The test checks the exact missing edge.
 - A signature clipped inside a surrogate pair at 100 UTF-16 units can differ from JavaScript. Rust substitutes U+FFFD. The fixture does not cover extreme nesting or all module systems.
 
+### Lua and Luau
+
+- v60 reads `.lua` and `.luau` with a [parser of its own](src/lua/mod.rs), for Lua 5.1 to 5.4, LuaJIT and Luau. The Luau grammar of the reference failed on 120 files of one project. See the [accuracy](../../baseline/accuracy/README.md#lua-and-luau).
+- **[Names](src/resolve/lua/mod.rs)** follow the blocks of the language. A field leads to what is assigned to it, through variables, returns, arguments, metatables with `__index`, `extend` functions and instances. The type of Luau or an annotation of LuaLS (`@class`, `@type`, `@param`, `@return`) goes first.
+- **[Modules](src/resolve/lua/modules.rs).** `require` takes dotted paths, relative paths, aliases of `.luaurc` and `.config.luau`, and Roblox instances such as `script.Parent.A`. Those follow the `*.project.json` files of Rojo.
+- A global has a link only if exactly one declaration fits. A file that sets `require`, `setmetatable`, `assert` or `pcall` does not change what they mean.
+- **Left out:** fields with a computed name, names that two declarations fit, `loadstring`, environments set with `setfenv`, and files of Luau with `declare`. A question stops after 20,000 steps, and then has no link.
+
 ### Elixir
 
 - v59 adds `.ex` and `.exs`, read with the [grammar of the Elixir team](vendor/elixir/README.md). The reference has no Elixir, so the compiler is the judge. See the [accuracy](../../baseline/accuracy/README.md#elixir).

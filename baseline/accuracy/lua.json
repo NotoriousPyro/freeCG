@@ -1,0 +1,444 @@
+{
+ "note": "Commands and rule: README.md, section Lua and Luau. `before` is the build this work started from, commit afc4ba7.",
+ "judges": {
+  "lua": "lua-language-server 3.19.4 win32-x64 sha256:2e4c5e5bf7c0efc88af194c16e5defe2bda684ed9c26bdcdfeb8408ca889e95c",
+  "luau": "luau-lsp 1.71.0 win64 sha256:161e790671463b39b2f5060df1846c2e7cb1caa62bb579d0e49c695045cf1693",
+  "sourcemaps": "Rojo 7.8.1 win64 sha256:24e97b03021afe7a24f32823098bb32b050f79b861d2eeb7247c1e491f146ee4"
+ },
+ "projects": {
+  "lazy.nvim": {
+   "language": "lua",
+   "revision": "306a055",
+   "role": "tuned",
+   "files": 65,
+   "links": 1970,
+   "freecg": {
+    "correct": 100.0,
+    "found": 99.24,
+    "confirmed": 1952,
+    "wrong": 0,
+    "links_found": 1955,
+    "unjudged": 1
+   },
+   "spannercg": {
+    "correct": 90.87,
+    "found": 47.46,
+    "confirmed": 955,
+    "wrong": 96,
+    "links_found": 935,
+    "unjudged": 161
+   },
+   "codegraph": {
+    "correct": 95.18,
+    "found": 45.58,
+    "confirmed": 908,
+    "wrong": 46,
+    "links_found": 898,
+    "unjudged": 5
+   },
+   "before": {
+    "correct": 99.59,
+    "found": 30.84,
+    "confirmed": 483,
+    "wrong": 2,
+    "links_found": 483,
+    "unjudged": 0,
+    "links": 1566
+   }
+  },
+  "koreader": {
+   "language": "lua",
+   "revision": "92295af",
+   "role": "fixed after its first score",
+   "files": 597,
+   "links": 23727,
+   "freecg": {
+    "correct": 99.81,
+    "found": 95.1,
+    "confirmed": 22499,
+    "wrong": 42,
+    "links_found": 22565,
+    "unjudged": 9826
+   },
+   "spannercg": {
+    "correct": 86.0,
+    "found": 72.15,
+    "confirmed": 17127,
+    "wrong": 2789,
+    "links_found": 17118,
+    "unjudged": 16152
+   },
+   "codegraph": {
+    "correct": 98.7,
+    "found": 71.92,
+    "confirmed": 17059,
+    "wrong": 225,
+    "links_found": 17065,
+    "unjudged": 13215
+   },
+   "before": {
+    "correct": 99.66,
+    "found": 51.39,
+    "confirmed": 11503,
+    "wrong": 39,
+    "links_found": 11503,
+    "unjudged": 18,
+    "links": 22384
+   }
+  },
+  "apisix": {
+   "language": "lua",
+   "revision": "ad292f2",
+   "role": "held out",
+   "files": 435,
+   "links": 7930,
+   "freecg": {
+    "correct": 99.77,
+    "found": 97.5,
+    "confirmed": 7724,
+    "wrong": 18,
+    "links_found": 7732,
+    "unjudged": 84
+   },
+   "spannercg": {
+    "correct": 89.15,
+    "found": 64.2,
+    "confirmed": 5161,
+    "wrong": 628,
+    "links_found": 5091,
+    "unjudged": 5364
+   },
+   "codegraph": {
+    "correct": 97.86,
+    "found": 66.32,
+    "confirmed": 5314,
+    "wrong": 116,
+    "links_found": 5259,
+    "unjudged": 1416
+   },
+   "before": {
+    "correct": 99.64,
+    "found": 52.92,
+    "confirmed": 4146,
+    "wrong": 15,
+    "links_found": 4146,
+    "unjudged": 3,
+    "links": 7834
+   }
+  },
+  "lite-xl": {
+   "language": "lua",
+   "revision": "df8fffd",
+   "role": "held out",
+   "files": 89,
+   "links": 2964,
+   "freecg": {
+    "correct": 99.11,
+    "found": 95.34,
+    "confirmed": 2794,
+    "wrong": 25,
+    "links_found": 2826,
+    "unjudged": 204
+   },
+   "spannercg": {
+    "correct": 86.36,
+    "found": 71.32,
+    "confirmed": 2203,
+    "wrong": 348,
+    "links_found": 2114,
+    "unjudged": 695
+   },
+   "codegraph": {
+    "correct": 99.03,
+    "found": 68.39,
+    "confirmed": 2042,
+    "wrong": 20,
+    "links_found": 2027,
+    "unjudged": 642
+   },
+   "before": {
+    "correct": 96.71,
+    "found": 15.47,
+    "confirmed": 412,
+    "wrong": 14,
+    "links_found": 412,
+    "unjudged": 0,
+    "links": 2663
+   }
+  },
+  "fusion": {
+   "language": "luau",
+   "revision": "2790f7b",
+   "role": "tuned",
+   "files": 109,
+   "links": 1954,
+   "freecg": {
+    "correct": 99.9,
+    "found": 99.9,
+    "confirmed": 1952,
+    "wrong": 2,
+    "links_found": 1952,
+    "unjudged": 50
+   },
+   "spannercg": {
+    "correct": 47.96,
+    "found": 31.37,
+    "confirmed": 1022,
+    "wrong": 1109,
+    "links_found": 613,
+    "unjudged": 101
+   },
+   "codegraph": {
+    "correct": 45.7,
+    "found": 30.66,
+    "confirmed": 855,
+    "wrong": 1016,
+    "links_found": 599,
+    "unjudged": 81
+   },
+   "before": {
+    "correct": 100.0,
+    "found": 5.83,
+    "confirmed": 108,
+    "wrong": 0,
+    "links_found": 108,
+    "unjudged": 0,
+    "links": 1854
+   }
+  },
+  "rojo": {
+   "language": "luau",
+   "revision": "8c3278c",
+   "role": "fixed after its first score",
+   "files": 113,
+   "links": 1393,
+   "freecg": {
+    "correct": 99.93,
+    "found": 97.27,
+    "confirmed": 1355,
+    "wrong": 1,
+    "links_found": 1355,
+    "unjudged": 170
+   },
+   "spannercg": {
+    "correct": 88.58,
+    "found": 57.72,
+    "confirmed": 807,
+    "wrong": 104,
+    "links_found": 804,
+    "unjudged": 766
+   },
+   "codegraph": {
+    "correct": 89.92,
+    "found": 58.08,
+    "confirmed": 812,
+    "wrong": 91,
+    "links_found": 809,
+    "unjudged": 545
+   },
+   "before": {
+    "correct": 97.54,
+    "found": 21.83,
+    "confirmed": 277,
+    "wrong": 7,
+    "links_found": 277,
+    "unjudged": 2,
+    "links": 1269
+   }
+  },
+  "lute": {
+   "language": "luau",
+   "revision": "b1d3dca",
+   "role": "fixed after its first score",
+   "files": 472,
+   "links": 14959,
+   "freecg": {
+    "correct": 99.97,
+    "found": 99.77,
+    "confirmed": 14924,
+    "wrong": 5,
+    "links_found": 14924,
+    "unjudged": 16
+   },
+   "spannercg": {
+    "correct": 66.26,
+    "found": 29.06,
+    "confirmed": 4358,
+    "wrong": 2219,
+    "links_found": 4347,
+    "unjudged": 821
+   },
+   "codegraph": {
+    "correct": 67.52,
+    "found": 28.56,
+    "confirmed": 4282,
+    "wrong": 2060,
+    "links_found": 4273,
+    "unjudged": 20
+   },
+   "before": {
+    "correct": null,
+    "found": 0.0,
+    "confirmed": 0,
+    "wrong": 0,
+    "links_found": 0,
+    "unjudged": 0,
+    "links": 14337
+   }
+  },
+  "react-lua": {
+   "language": "luau",
+   "revision": "df4b407",
+   "role": "held out",
+   "files": 318,
+   "links": 10252,
+   "freecg": {
+    "correct": 99.03,
+    "found": 98.2,
+    "confirmed": 10067,
+    "wrong": 99,
+    "links_found": 10067,
+    "unjudged": 1628
+   },
+   "spannercg": {
+    "correct": 62.85,
+    "found": 22.86,
+    "confirmed": 2490,
+    "wrong": 1472,
+    "links_found": 2344,
+    "unjudged": 9563
+   },
+   "codegraph": {
+    "correct": 76.28,
+    "found": 23.57,
+    "confirmed": 2547,
+    "wrong": 792,
+    "links_found": 2416,
+    "unjudged": 3957
+   },
+   "before": {
+    "correct": null,
+    "found": 0.0,
+    "confirmed": 0,
+    "wrong": 0,
+    "links_found": 0,
+    "unjudged": 15,
+    "links": 9350
+   }
+  },
+  "matter": {
+   "language": "luau",
+   "revision": "f31981b",
+   "role": "held out",
+   "files": 68,
+   "links": 935,
+   "freecg": {
+    "correct": 99.36,
+    "found": 99.25,
+    "confirmed": 928,
+    "wrong": 6,
+    "links_found": 928,
+    "unjudged": 102
+   },
+   "spannercg": {
+    "correct": 88.46,
+    "found": 45.35,
+    "confirmed": 483,
+    "wrong": 63,
+    "links_found": 424,
+    "unjudged": 268
+   },
+   "codegraph": {
+    "correct": 89.44,
+    "found": 45.35,
+    "confirmed": 483,
+    "wrong": 57,
+    "links_found": 424,
+    "unjudged": 171
+   },
+   "before": {
+    "correct": 100.0,
+    "found": 5.76,
+    "confirmed": 52,
+    "wrong": 0,
+    "links_found": 52,
+    "unjudged": 2,
+    "links": 902
+   }
+  }
+ },
+ "together": {
+  "lua": {
+   "freecg": {
+    "correct": 99.76,
+    "found": 95.87
+   },
+   "spannercg": {
+    "correct": 86.83,
+    "found": 69.03
+   },
+   "codegraph": {
+    "correct": 98.42,
+    "found": 69.0
+   },
+   "before": {
+    "correct": 99.58,
+    "found": 48.03
+   }
+  },
+  "lua held out": {
+   "freecg": {
+    "correct": 99.59,
+    "found": 96.92
+   },
+   "spannercg": {
+    "correct": 88.3,
+    "found": 66.14
+   },
+   "codegraph": {
+    "correct": 98.18,
+    "found": 66.88
+   },
+   "before": {
+    "correct": 99.37,
+    "found": 43.42
+   }
+  },
+  "luau": {
+   "freecg": {
+    "correct": 99.61,
+    "found": 99.09
+   },
+   "spannercg": {
+    "correct": 64.84,
+    "found": 28.93
+   },
+   "codegraph": {
+    "correct": 69.1,
+    "found": 28.89
+   },
+   "before": {
+    "correct": 98.42,
+    "found": 1.58
+   }
+  },
+  "luau held out": {
+   "freecg": {
+    "correct": 99.05,
+    "found": 98.28
+   },
+   "spannercg": {
+    "correct": 65.95,
+    "found": 24.74
+   },
+   "codegraph": {
+    "correct": 78.11,
+    "found": 25.39
+   },
+   "before": {
+    "correct": 100.0,
+    "found": 0.51
+   }
+  }
+ }
+}

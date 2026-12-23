@@ -73,6 +73,8 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 | Objective-C (2) | clang | **99.7%** | 86.5% | 94.6% | **96.3%** | 61.6% | 63.2% |
 | PHP (5) | PHPStan | **99.9%** | 94.9% | 99.2% | **99.5%** | 79.6% | 85.8% |
 | Ruby (5) | calls seen while its tests run | **99.9%** | 85.3% | 96.6% | **96.2%** | 26.3% | 25.1% |
+| Lua (4, not in the 137) | lua-language-server | **99.8%** | 86.8% | 98.4% | **95.9%** | 69.0% | 69.0% |
+| Luau (5, not in the 137) | luau-lsp | **99.6%** | 64.8% | 69.1% | **99.1%** | 28.9% | 28.9% |
 | Elixir (5, not in the 137) | Elixir compiler | **99.9%** | not indexed | not indexed | **98.8%** | not indexed | not indexed |
 | Haskell (5, not in the 137) | GHC | **99.6%** | not indexed | not indexed | **98.6%** | not indexed | not indexed |
 | Lean 4 (9, not in the 137) | Lean compiler | **99.3%** | not indexed | not indexed | **88.7%** | not indexed | not indexed |
@@ -82,6 +84,8 @@ Also compared: [CodeGraphContext](baseline/codegraphcontext/README.md), by the s
 "Correct" is the share of a tool's links that the judge confirms. "Found" is the share of the judge's links between a project's functions, types and files that the tool has. freeCG leads on both in every language, and finds at least 90% in each except Lean. That also holds for the projects that we never tuned for: the lowest there is Ruby with 92%.
 
 Some code picks what to call only while it runs, for example by a name from a file. No index can link that, so freeCG adds a short note to the answer instead of staying silent.
+
+Lua and Luau are judged by language servers, because neither has a compiler that names declarations. Four of the nine projects were not used to improve the resolver, except that one of them showed a crash. They gave [99.6% correct and 96.9% found for Lua, 99.0% and 98.3% for Luau](baseline/accuracy/README.md#lua-and-luau).
 
 Only freeCG indexes Elixir. Two of its five projects were used to build it. The other three gave [99.96% correct and 98.5% found](baseline/accuracy/README.md#elixir) with the first build.
 
