@@ -6,7 +6,7 @@
 
 use base64::prelude::*;
 use freecg_contracts::{Direction, Error, Reader, Result};
-use freecg_postgres::PgReader;
+use freecg_server::store::TeamReader;
 use freecg_sync::{export::Export, FileGraph, Snapshot, Stamp, MAX_BYTES};
 use serde_json::json;
 use std::sync::{atomic::AtomicBool, Mutex};
@@ -19,7 +19,7 @@ struct Session {
 }
 static CACHE: Mutex<Option<Session>> = Mutex::new(None);
 
-fn snapshot(reader: &PgReader) -> Result<Snapshot> {
+fn snapshot(reader: &TeamReader) -> Result<Snapshot> {
     let mut graph = Snapshot {
         repository: reader.view().repository.clone(),
         generation: reader.view().generation,
@@ -68,7 +68,7 @@ fn snapshot(reader: &PgReader) -> Result<Snapshot> {
     Ok(graph)
 }
 pub fn response(
-    reader: PgReader,
+    reader: TeamReader,
     base: Option<&Stamp>,
     index: Option<usize>,
     checksum: Option<&str>,

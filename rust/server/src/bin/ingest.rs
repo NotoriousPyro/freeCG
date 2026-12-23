@@ -8,7 +8,11 @@
 use freecg_contracts::View;
 use freecg_overlay::checkout::{self, bootstrap_scip, bootstrap_with, Extractor, ScipIndex};
 use freecg_postgres::import::publish_native;
-use freecg_server::bodies::Bodies;
+use freecg_server::{
+    bodies::Bodies,
+    files::FileStore,
+    store::{place, Place},
+};
 use freecg_worktrees::{discover, inventory::Project, Status};
 use serde::Deserialize;
 use serde_json::json;
@@ -59,7 +63,16 @@ enum CompilerInputs {
     Ordered(Vec<CompilerArtifact>),
 }
 
+/// Generations that a store of files keeps for each repository, unless
+/// `FREECG_KEEP` has another number. 0 keeps all.
+const KEEP: usize = 10;
+
 fn run() -> Result<(), Box<dyn std::error::Error>> {
+    let place = place("FREECG_WRITER_DATABASE")?;
+    let keep = match std::env::var("FREECG_KEEP") {
+        Ok(number) => number.parse().map_err(|_| "FREECG_KEEP is not a number")?,
+        Err(_) => KEEP,
+    };
     let mut line = Vec::new();
     io::stdin().lock().take(4097).read_until(b'\n', &mut line)?;
     if line.len() > 4096 {
@@ -166,14 +179,35 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|_| "source")?;
         bodies.flush()?;
     }
-    let mut db = std::env::var("FREECG_WRITER_DATABASE")?.parse::<postgres::Config>()?;
-    db.connect_timeout(Duration::from_secs(3))
-        .options("-c statement_timeout=60000 -c lock_timeout=5000");
-    let mut client = db.connect(postgres::NoTls)?;
     let view = View {
         repository: job.repository,
         generation: job.generation,
     };
+    let config = match place {
+        Place::Postgres(config) => config,
+        Place::Files(folder) => {
+            let store = FileStore::open(folder).map_err(|e| format!("store: {e:?}"))?;
+            let replay = store
+                .publish(pin.path(), &view, job.expected, &job.commit, authorized)
+                .map_err(|e| format!("publish: {e:?}"))?;
+            // The publication stands, whatever happens to the old ones.
+            let deleted = match keep {
+                0 => Ok(Vec::new()),
+                keep => store.prune(&view.repository, keep),
+            }
+            .unwrap_or_default();
+            println!(
+                "{}",
+                json!({"repository":view.repository,"generation":view.generation,
+                "commit":job.commit,"replay":replay,"parsed":parsed,"deleted":deleted})
+            );
+            return Ok(());
+        }
+    };
+    let mut db = config.parse::<postgres::Config>()?;
+    db.connect_timeout(Duration::from_secs(3))
+        .options("-c statement_timeout=60000 -c lock_timeout=5000");
+    let mut client = db.connect(postgres::NoTls)?;
     let result = publish_native(
         &mut client,
         pin.path(),

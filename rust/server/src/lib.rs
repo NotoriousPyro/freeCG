@@ -5,8 +5,10 @@
 // https://opensource.org/licenses/MIT.
 
 pub mod bodies;
+pub mod files;
 pub mod policy;
 pub mod publish;
+pub mod store;
 /// Scope source blobs to a single authorized repository and publication.
 /// No client-supplied path component reaches the filesystem.
 pub fn body_key(repository: &str, generation: u64, hash: &str) -> String {

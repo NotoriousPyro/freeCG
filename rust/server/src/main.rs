@@ -4,13 +4,16 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
+mod admin;
 mod answers;
 mod network;
 mod transfer;
 mod traversal;
 use freecg_contracts::{Direction, Reader, Search, View};
 use freecg_postgres::PgStore;
+use freecg_server::files::FileStore;
 use freecg_server::policy::{Access, Grant, Limits, Policy, Principal};
+use freecg_server::store::{place, Place, TeamStore};
 use serde::Deserialize;
 use serde_json::json;
 use std::io::{self, BufRead, Read, Write};
@@ -67,18 +70,27 @@ enum Permission {
     Explicit { repository: String, source: bool },
 }
 
-fn open_store() -> Result<PgStore, Box<dyn std::error::Error>> {
-    let mut config = std::env::var("FREECG_DATABASE")?.parse::<postgres::Config>()?;
+fn open_store() -> Result<TeamStore, Box<dyn std::error::Error>> {
+    let config = match place("FREECG_DATABASE")? {
+        Place::Files(folder) => {
+            let store = FileStore::open(folder).map_err(|e| format!("store: {e:?}"))?;
+            return Ok(TeamStore::Files(store));
+        }
+        Place::Postgres(config) => config,
+    };
+    let mut config = config.parse::<postgres::Config>()?;
     config
         .options("-c statement_timeout=2000 -c default_transaction_read_only=on")
         .connect_timeout(Duration::from_secs(2));
-    Ok(PgStore::connect(config).map_err(|_| "storage")?)
+    Ok(TeamStore::Postgres(
+        PgStore::connect(config).map_err(|_| "storage")?,
+    ))
 }
 
 // Identity is supplied by the authenticated transport or trusted stdio launcher.
 fn serve(
     input: &[u8],
-    store: &mut Option<PgStore>,
+    store: &mut Option<TeamStore>,
     id: String,
 ) -> Result<String, Box<dyn std::error::Error>> {
     let started = Instant::now();
@@ -322,13 +334,23 @@ fn main() {
         [] => false,
         [mode] if mode == "--session" => true,
         [mode, port] if mode == "--listen" => {
-            if network::listen(port).is_err() {
-                eprintln!("service unavailable");
+            if let Err(e) = network::listen(port) {
+                eprintln!("service unavailable: {}", network::reason(&*e));
                 std::process::exit(1)
             }
             return;
         }
-        _ => std::process::exit(2),
+        args => match admin::run(args) {
+            Some(Ok(())) => return,
+            Some(Err(e)) => {
+                eprintln!("freecg-server: {e}");
+                std::process::exit(1)
+            }
+            None => {
+                eprintln!("{}", admin::USAGE);
+                std::process::exit(2)
+            }
+        },
     };
     let id = std::env::var("FREECG_PRINCIPAL").unwrap_or_default();
     let mut store = None;
