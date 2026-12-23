@@ -273,6 +273,7 @@ class Outer {
 object Main {
   val f = make
   def run() = { make(1); make.all(2); app.make(\"\"); f(3); make.one(4); make.all.apply(5) }
+  val all = Seq(make.all(6))
 }
 ";
     assert_eq!(
@@ -284,6 +285,9 @@ object Main {
             "13 run > A.scala:make::all::apply",
             "13 run > A.scala:make::apply",
             "13 run > A.scala:make::one",
+            "14 all > A.scala:make",
+            "14 all > A.scala:make::all",
+            "14 all > A.scala:make::all::apply",
             "9 same > A.scala:Outer::Outer"
         ]
     );

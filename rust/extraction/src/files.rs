@@ -331,7 +331,14 @@ impl<P: Into<String>> FromIterator<(P, Value)> for Files {
     fn from_iter<I: IntoIterator<Item = (P, Value)>>(files: I) -> Self {
         files
             .into_iter()
-            .map(|(p, f)| (p, Arc::new(Doc::from(f))))
+            .map(|(p, f)| {
+                // Tests read files as a project does, with some lists kept apart.
+                #[cfg(test)]
+                let doc = Doc::decode(&Doc::encode(f)).unwrap();
+                #[cfg(not(test))]
+                let doc = Doc::from(f);
+                (p, Arc::new(doc))
+            })
             .collect()
     }
 }

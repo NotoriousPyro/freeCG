@@ -1282,8 +1282,9 @@ impl<'a> Snapshot<'a> {
                         let more = index.overloads(path, site).into_iter();
                         edges.extend(more.filter_map(|hit| hit.edge(file, site)));
                     }
-                    let sites = ["unresolvedReferences", "uses"].map(|key| &file[key]);
-                    for site in sites.into_iter().flat_map(self::list) {
+                    let uses = files.uses(*position);
+                    let references = self::list(&file["unresolvedReferences"]);
+                    for site in references.chain(self::list(&uses)) {
                         let Some(hit) = index.applied_object(path, site) else {
                             continue;
                         };
