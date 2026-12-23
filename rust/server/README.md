@@ -4,6 +4,11 @@ To run a server, follow the [team server guide](../../docs/team-server.md). It c
 
 ## Query service
 
+The store is a directory of SQLite files (FREECG_STORE) or PostgreSQL
+(FREECG_DATABASE). Exactly one must be set. `src/files.rs` has the first and
+its rules, and `src/store.rs` the interface of both. Whoever can read the
+directory can read all of its repositories.
+
 The database roles have cross-repository scope, so the server enforces the
 grants. Keep both database credentials on the host and give the query process
 only FREECG_DATABASE. Apply writer.sql only for the trusted publisher.
@@ -32,7 +37,7 @@ cooperative. PostgreSQL statement timeout is two seconds. A rejected
 frame ends the connection. The service rechecks tokens and grants before
 returning data. A statement that already runs may not be interrupted.
 
-FREECG_TRAVERSAL chooses how edges are read: `direct` from PostgreSQL, which
+FREECG_TRAVERSAL chooses how edges are read: `direct` from the store, which
 is the default, `csr` from a snapshot in memory once it is built, or
 `csr-wait`, which builds it first. The last two are experimental. A process
 keeps the snapshots of its four most recent generations. The request

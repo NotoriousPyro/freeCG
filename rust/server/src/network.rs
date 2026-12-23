@@ -6,7 +6,7 @@
 
 //! Local TCP transport. Remote deployments must use a protected tunnel.
 //! Requests carry a random bearer token. The server stores only its digest.
-use super::{open_store, serve, PgStore, MAX_INPUT};
+use super::{open_store, serve, TeamStore, MAX_INPUT};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, VecDeque};
@@ -34,7 +34,7 @@ fn principal(token: &str) -> Result<String> {
     Ok(identities.remove(&digest).ok_or("denied")?)
 }
 
-fn process(input: &[u8], store: &mut Option<PgStore>) -> Result<String> {
+fn process(input: &[u8], store: &mut Option<TeamStore>) -> Result<String> {
     let frame: Frame = serde_json::from_slice(input)?;
     let id = principal(&frame.token).map_err(|e| format!("unknown token: {}", reason(&*e)))?;
     let encoded = serde_json::to_vec(&frame.request)?;
@@ -53,7 +53,7 @@ fn operation(frame: &Frame) -> &str {
 
 /// Why a request failed, for the operator. The client is not told. Parser and
 /// file errors can quote their input, so only their kind is given.
-fn reason(error: &(dyn std::error::Error + 'static)) -> String {
+pub(super) fn reason(error: &(dyn std::error::Error + 'static)) -> String {
     if error.is::<serde_json::Error>() {
         return "malformed JSON".into();
     }
@@ -63,7 +63,7 @@ fn reason(error: &(dyn std::error::Error + 'static)) -> String {
     }
 }
 
-fn connection(socket: TcpStream, store: PgStore) -> Result<()> {
+fn connection(socket: TcpStream, store: TeamStore) -> Result<()> {
     let mut store = Some(store);
     socket.set_nodelay(true)?;
     socket.set_write_timeout(Some(Duration::from_secs(5)))?;

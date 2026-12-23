@@ -1,0 +1,198 @@
+{
+ "date": "2026-12-23",
+ "system": "Linux",
+ "cpus": 24,
+ "drills": {
+  "1 deploy": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "first publication",
+     "files": 1296,
+     "ms": 3819,
+     "store_megabytes": 20.8,
+     "repeated_job_is_a_replay": true,
+     "programs_to_run": 1
+    }
+   ],
+   "seconds": 5.2
+  },
+  "2 publish and roll back": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "publish, roll back and publish again",
+     "second_ms": 1466,
+     "third_ms": 1414,
+     "old_generation": "request rejected",
+     "spent_number": "publication rejected: publish: Conflict"
+    },
+    {
+     "step": "two publishers at once",
+     "published": 1,
+     "refused": 1
+    },
+    {
+     "step": "delete old generations",
+     "kept": 2,
+     "visible_one": "freecg-server: refused, because of the state of this generation. See `freecg-server status`",
+     "roll_back_to_a_deleted_one": "freecg-server: refused, because of the state of this generation. See `freecg-server status`"
+    }
+   ],
+   "seconds": 6.7
+  },
+  "3 backup": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "backup and restore",
+     "backup_ms": 66,
+     "megabytes": 41.7,
+     "answers": "equal"
+    },
+    {
+     "step": "one changed byte",
+     "found_by": "freecg-server check"
+    }
+   ],
+   "seconds": 1.2
+  },
+  "4 crash": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "publisher killed",
+     "runs": [
+      {
+       "after_s": 0.2,
+       "ended_by_itself": false
+      },
+      {
+       "after_s": 0.5,
+       "ended_by_itself": false
+      },
+      {
+       "after_s": 0.8,
+       "ended_by_itself": false
+      },
+      {
+       "after_s": 1.1,
+       "ended_by_itself": false
+      },
+      {
+       "after_s": 1.4,
+       "ended_by_itself": false
+      }
+     ],
+     "then": "the same job succeeded"
+    }
+   ],
+   "seconds": 5.1
+  },
+  "5 against PostgreSQL": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "move to PostgreSQL",
+     "ms": 5047,
+     "answers_compared": 403,
+     "equal": true,
+     "second_copy": "refused",
+     "searches": 100,
+     "same_first_result": 83
+    },
+    {
+     "step": "load, median of three rounds",
+     "store": "files",
+     "clients": 1,
+     "per_second": 528,
+     "median_ms": 0.45,
+     "p95_ms": 8.8,
+     "rejected": 0
+    },
+    {
+     "step": "load, median of three rounds",
+     "store": "files",
+     "clients": 4,
+     "per_second": 1440,
+     "median_ms": 0.31,
+     "p95_ms": 12.41,
+     "rejected": 4
+    },
+    {
+     "step": "load, median of three rounds",
+     "store": "files",
+     "clients": 8,
+     "per_second": 2253,
+     "median_ms": 0.43,
+     "p95_ms": 16.23,
+     "rejected": 4
+    },
+    {
+     "step": "load, median of three rounds",
+     "store": "postgres",
+     "clients": 1,
+     "per_second": 222,
+     "median_ms": 1.47,
+     "p95_ms": 9.3,
+     "rejected": 0
+    },
+    {
+     "step": "load, median of three rounds",
+     "store": "postgres",
+     "clients": 4,
+     "per_second": 721,
+     "median_ms": 0.99,
+     "p95_ms": 37.34,
+     "rejected": 3
+    },
+    {
+     "step": "load, median of three rounds",
+     "store": "postgres",
+     "clients": 8,
+     "per_second": 1342,
+     "median_ms": 1.06,
+     "p95_ms": 34.17,
+     "rejected": 3
+    },
+    {
+     "step": "more generations of one new file each",
+     "store": "files",
+     "count": 3,
+     "megabytes_before": 62.5,
+     "megabytes_after": 125.0,
+     "median_publish_ms": 1378
+    },
+    {
+     "step": "more generations of one new file each",
+     "store": "postgres",
+     "count": 3,
+     "megabytes_before": 86.3,
+     "megabytes_after": 86.3,
+     "median_publish_ms": 1970
+    },
+    {
+     "step": "load during a publication",
+     "store": "files",
+     "publish_ms": 1795,
+     "clients": 4,
+     "per_second": 895,
+     "median_ms": 0.63,
+     "p95_ms": 13.77,
+     "rejected": 8
+    },
+    {
+     "step": "load during a publication",
+     "store": "postgres",
+     "publish_ms": 2518,
+     "clients": 4,
+     "per_second": 531,
+     "median_ms": 1.9,
+     "p95_ms": 20.35,
+     "rejected": 7
+    }
+   ],
+   "seconds": 151.4
+  }
+ }
+}

@@ -10,13 +10,13 @@
 //! database. Callers have checked access and visibility before.
 use freecg_contracts::{Direction, Edge, Error, Reader, Result, View};
 use freecg_csr::Layer;
-use freecg_postgres::PgReader;
+use freecg_server::store::TeamReader;
 use std::sync::{atomic::AtomicBool, Arc, Mutex};
 
 /// Generations kept, most recently used last.
 const KEPT: usize = 4;
 /// With the time of publication: a restored database can reuse a number.
-type Kept = Vec<(View, i64, Arc<Layer<PgReader>>)>;
+type Kept = Vec<(View, i64, Arc<Layer<TeamReader>>)>;
 static GRAPHS: Mutex<Kept> = Mutex::new(Vec::new());
 
 /// Whether to use snapshots, and to wait for them.
@@ -30,7 +30,7 @@ fn mode() -> Result<Option<bool>> {
 }
 
 pub fn edges(
-    reader: &PgReader,
+    reader: &TeamReader,
     ids: &[String],
     direction: Direction,
     cancel: &AtomicBool,

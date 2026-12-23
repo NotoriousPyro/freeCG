@@ -9,6 +9,7 @@ pub mod layout;
 mod search;
 use freecg_contracts::{Direction, Edge, Error, Id, Node, Reader, Result, View, LAYOUT};
 use rusqlite::{Connection, OpenFlags, Row};
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::ops::RangeInclusive;
 use std::path::Path;
@@ -291,6 +292,49 @@ impl SqliteReader {
         }
     }
 
+    /// Fails if there are more edges than `limit`, and reads no more than that.
+    pub fn bounded_edges(
+        &self,
+        ids: &[Id],
+        direction: Direction,
+        cancel: &AtomicBool,
+        limit: usize,
+    ) -> Result<Vec<Vec<Edge>>> {
+        let count = Cell::new(0);
+        let mut slots = self
+            .batch(
+                ids,
+                edge_query(self.layout, direction),
+                cancel,
+                |r, slot: &mut Vec<Edge>| {
+                    count.set(count.get() + 1);
+                    if count.get() > limit {
+                        return Err(rusqlite::Error::InvalidQuery);
+                    }
+                    slot.push(Edge {
+                        source: r.get(1)?,
+                        target: r.get(2)?,
+                        kind: r.get(3)?,
+                        line: r.get(4)?,
+                        column: r.get(5)?,
+                        metadata: r.get(6)?,
+                        provenance: r.get(7)?,
+                    });
+                    Ok(())
+                },
+            )
+            .map_err(|e| match count.get() > limit {
+                true => Error::Unsupported,
+                false => e,
+            })?;
+        for slot in &mut slots {
+            check(cancel)?;
+            direction.sort(slot);
+        }
+        check(cancel)?;
+        Ok(slots)
+    }
+
     pub fn ids(&self, cancel: &AtomicBool) -> Result<Vec<Id>> {
         check(cancel)?;
         let db = self
@@ -336,29 +380,7 @@ impl Reader for SqliteReader {
         direction: Direction,
         cancel: &AtomicBool,
     ) -> Result<Vec<Vec<Edge>>> {
-        let mut slots = self.batch(
-            ids,
-            edge_query(self.layout, direction),
-            cancel,
-            |r, slot: &mut Vec<Edge>| {
-                slot.push(Edge {
-                    source: r.get(1)?,
-                    target: r.get(2)?,
-                    kind: r.get(3)?,
-                    line: r.get(4)?,
-                    column: r.get(5)?,
-                    metadata: r.get(6)?,
-                    provenance: r.get(7)?,
-                });
-                Ok(())
-            },
-        )?;
-        for slot in &mut slots {
-            check(cancel)?;
-            direction.sort(slot);
-        }
-        check(cancel)?;
-        Ok(slots)
+        self.bounded_edges(ids, direction, cancel, usize::MAX)
     }
 }
 
