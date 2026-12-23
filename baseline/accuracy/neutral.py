@@ -10,7 +10,7 @@ python baseline/accuracy/neutral.py FORMAT REPO OUT.jsonl ORACLE...
 
 FORMAT names the audit whose oracle wrote ORACLE: jvm, clang, php, ruby, lsp (Go and
 Python), dotnet (C#, VB.NET, Dart and Swift), lean (directories with .ilean files), elixir (rows of
-elixir/trace.exs), lua (rows of lua/ask.py) or rust
+elixir/trace.exs), powershell and bash (rows of powershell/judge.ps1 and bash/calls.py), lua (rows of lua/ask.py) or rust
 (PREFIX=INDEX.scip). REPO is the checkout that
 the oracle read. TypeScript rows come from `ts-audit/audit.cjs --dump OUT.jsonl`.
 
@@ -833,6 +833,21 @@ def lua(rows, oracles):
                 rows.use(path, line, line, None, "", [], "include")
             else:
                 rows.named(path, at, inside, name=word)
+
+
+def shell(rows, oracles):
+    """Rows of powershell/judge.ps1 and bash/calls.py: places, a name and its declarations."""
+    for oracle in oracles:
+        with open(oracle, encoding="utf-8") as f:
+            for row in map(json.loads, f):
+                rows.files.add(row[0])
+                if len(row) > 1:
+                    path, line, column, name, targets, note = row
+                    whole = note == "include"
+                    rows.use(path, line, line, column, name, [(t[0], 1 if whole else t[1], None, "" if whole else name if len(t) < 3 else t[2]) for t in targets], note or "")
+
+
+powershell = bash = shell
 
 
 if __name__ == "__main__":

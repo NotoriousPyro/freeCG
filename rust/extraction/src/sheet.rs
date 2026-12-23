@@ -108,8 +108,14 @@ impl<'a> Sheet<'a> {
         self.nodes.len() - 1
     }
 
+    /// Say where a node ends that was declared before its body was read.
+    pub fn end(&mut self, node: usize, at: usize) {
+        let (line, column) = self.place(at.min(self.source.len()));
+        self.nodes[node]["endLine"] = line.into();
+        self.nodes[node]["endColumn"] = column.into();
+    }
+
     pub fn signature(&mut self, node: usize, text: &str) {
-        let text = text.get(..SIGNATURE_LIMIT * 8).unwrap_or(text);
         let words: Vec<_> = text.split_whitespace().collect();
         self.nodes[node]["signature"] = cut(words.join(" "), SIGNATURE_LIMIT).into();
     }

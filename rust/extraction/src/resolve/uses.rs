@@ -174,6 +174,7 @@ pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen<'_>, out: &mut V
         // A property of Objective-C with a written accessor.
         // Fields and constructors of Lean are functions.
         Some("implements") if elixir => "implements",
+        Some("extends") if is_type => "extends",
         Some("calls") if script => "calls",
         Some("calls") if called || lean && matches!(kind, "field" | "enum_member") => "calls",
         Some("calls") if kind == "property" && hit.node["language"] == "objc" => "calls",

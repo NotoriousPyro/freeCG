@@ -388,6 +388,7 @@ pub fn language(path: &str) -> Option<&'static str> {
         "vb" => Some("vbnet"),
         "sol" => Some("solidity"),
         "erl" | "hrl" | "escript" => Some("erlang"),
+        "ps1" | "psm1" | "psd1" => Some("powershell"),
         "ex" | "exs" => Some("elixir"),
         "lean" => Some("lean"),
         "sql" => Some("sql"),

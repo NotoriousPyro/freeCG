@@ -429,6 +429,7 @@ impl<'a> Imported<'a> {
 }
 
 mod link;
+mod loads;
 pub use link::{How, Link};
 mod outline;
 pub mod table;
@@ -469,6 +470,7 @@ mod objc;
 pub(crate) use objc::{annotate as annotate_objc, prepare as prepare_objc};
 mod pascal;
 mod php;
+mod powershell;
 pub(crate) use php::annotate as annotate_php;
 mod ruby;
 pub(crate) use pascal::annotate as annotate_pascal;
@@ -1562,6 +1564,7 @@ pub fn links_of<'a>(
     let sql = sql::Index::new(files);
     let elixir = elixir::Index::new(files);
     let hcl = hcl::Index::new(files);
+    let powershell = powershell::Index::new(files);
     let terraform = terraform::Index::new(files);
     let ambient = methods::ambient(files);
     let overrides = factories::Overrides::default();
@@ -1616,6 +1619,7 @@ pub fn links_of<'a>(
                             "sql" => sql.resolve(path, site),
                             "elixir" => elixir.resolve(path, site),
                             "hcl" => hcl.resolve(path, site),
+                            "powershell" => powershell.resolve(path, site),
                             "lean" => lean.as_ref()?.resolve(path, site),
                             "nix" => nix.as_ref()?.resolve(files, path, site),
                             "erlang" => erlang::resolve(files, local, path, file, site),
@@ -1677,7 +1681,7 @@ pub fn links_of<'a>(
     // These take more than what comes next.
     drop(web);
     drop((
-        overrides, modules, sql, elixir, hcl, terraform, copybooks, nix, ambient,
+        overrides, modules, sql, elixir, hcl, powershell, terraform, copybooks, nix, ambient,
     ));
     drop(snapshot);
     let ids = Ids::new(files);

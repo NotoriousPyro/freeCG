@@ -25,6 +25,7 @@ mod nix;
 mod objc;
 pub mod parallel;
 mod pascal;
+mod powershell;
 mod razor;
 pub mod resolve;
 mod server;
@@ -241,6 +242,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
                 _ => terraform::extract(path, content, root),
             };
         }
+        "powershell" => return powershell::extract(path, content, hints),
         "lua" | "luau" if hints => return lua::extract(path, content, language),
         "xml" => return mybatis::extract(path, content),
         "liquid" => return liquid::extract(path, content),
