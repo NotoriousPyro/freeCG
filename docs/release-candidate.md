@@ -1,6 +1,6 @@
 # Release candidate report
 
-**Status: complete.** The owner decides on 1.0. Speed, memory, CSR, the server under load and the agents were measured on 22 December 2026 on an idle Windows 11 PC with 24 threads, with the build of commit 61da6d7.
+**Status: complete.** The owner approved 1.0 on 22 December 2026, once Lean 4 was included and measured. Speed, memory, CSR, the server under load and the agents were measured on 22 December 2026 on an idle Windows 11 PC with 24 threads, with the build of commit 61da6d7.
 
 ## Is it ready?
 
@@ -31,6 +31,24 @@ Ready for 1.0, with one choice for the owner. The three held-out results below 9
 - [Accuracy](../baseline/accuracy/README.md) compares links with a compiler or type checker in 137 projects and 16 languages. The page lists every result and the links that could not be judged. CodeGraph is slightly ahead on correct links in PHP when the exact line counts.
 - An edit, commit, branch switch or restart gives the same graph as a new index. 3,840 random steps and 49 steps of this repository's history were compared.
 - 25 comparisons with the TypeScript reference and the PostgreSQL suite pass. Each accepted difference has a written reason.
+
+### Lean 4, and the build of 1.0
+
+Lean 4 was added after the measurements above. On 22 December 2026 the build with Lean was scored again, on a PC in use:
+
+- All 137 projects give the same counts of confirmed, wrong and found links as before. The change to Lean did not touch other languages.
+- On Lean projects that had not been looked at before, 99.2% of the links were correct and 88% were found, from 67% (lean4lean) to 92% (CSLib). That is below the 90% of the other languages. freeCG leaves out names that only Lean's own elaborator can resolve. [All ten measurements](../baseline/accuracy/README.md#lean).
+- Neither SpannerCG nor CodeGraph 1.6.7 indexes Lean.
+- An index takes as long as in 0.3.0-beta.2. Medians of 7 alternating rounds: TypeORM 3.6 s and 3.9 s in the beta, OkHttp 2.0 s in both, Rich 0.52 s in both, Spectre.Console 1.1 s in both.
+
+| Index of | Lean files | Time, 3 rounds | Index on disk |
+| --- | ---: | ---: | ---: |
+| Mathlib | 9,428 | 26 to 30 s | 326 MB |
+| Lean itself | 2,890 | 8 to 10 s | 113 MB |
+| Verso | 799 | 1.3 to 1.9 s | 12 MB |
+| Batteries | 297 | 0.7 to 1.0 s | 4 MB |
+
+Mathlib peaked at 2.2 GB of memory on Linux.
 
 ### Against Tectum
 
@@ -144,7 +162,8 @@ Nothing at run time: indexing and queries need one program and Git, no Node, SDK
 ## Known limits
 
 - Links come from syntax, without a type checker. Names that only exist at run time have no link, and answers say where such calls are.
-- 41 languages are indexed and 16 are measured. Most links to VB.NET fields and constants are left out. Resolving VB.NET by type made its index up to twice as slow (staxrip 0.67 s to 1.25 s, DiskImageTool 0.61 s to 1.10 s).
+- 42 languages are indexed and 17 are measured. Most links to VB.NET fields and constants are left out. Resolving VB.NET by type made its index up to twice as slow (staxrip 0.67 s to 1.25 s, DiskImageTool 0.61 s to 1.10 s).
+- Memory grows with the source. A repository with over 100,000 files and several gigabytes of source used 42 GB before its index was complete, and the run was stopped ([#37](https://github.com/NotoriousPyro/freeCG/issues/37)).
 - The team server has no TLS and no user accounts beyond a token file.
 - After a return to 0.2.0-beta.1, offline graphs need one `freecg refresh`.
 - No macOS drill has run outside CI.

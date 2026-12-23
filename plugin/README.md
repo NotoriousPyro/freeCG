@@ -12,7 +12,7 @@ This plugin connects Antigravity, Claude Code, Codex, Gemini CLI or any [Agent P
 
 ## Before you start
 
-The plugin does not contain the program. [Install `freecg`](../rust/cli/README.md#install) and put it on your PATH. It needs Git, but no account, server or Node.js. This is beta software.
+The plugin does not contain the program. [Install `freecg`](../rust/cli/README.md#install) and put it on your PATH. It needs Git, but no account, server or Node.js.
 
 ## Install
 

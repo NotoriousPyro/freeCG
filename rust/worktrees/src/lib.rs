@@ -181,6 +181,12 @@ fn find_git_entry(start: &Path) -> Result<(PathBuf, bool), Error> {
     }
 }
 
+/// The directory that all worktrees of a checkout share.
+fn common_dir(checkout_root: &Path) -> Option<PathBuf> {
+    let (root, git_is_dir) = find_git_entry(checkout_root).ok()?;
+    Some(resolve_dirs(&root, git_is_dir).ok()?.1)
+}
+
 /// Resolve the administrative and common directories for a checkout root.
 fn resolve_dirs(checkout_root: &Path, git_is_dir: bool) -> Result<(PathBuf, PathBuf), Error> {
     let admin_dir = if git_is_dir {

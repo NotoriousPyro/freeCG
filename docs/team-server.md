@@ -2,7 +2,7 @@
 
 A team server shares the graphs of committed code. Private edits never leave a developer's machine. You do not need it to use freeCG alone.
 
-This is beta software. Every step below was run with PostgreSQL 17.12 on Linux, on loopback. [Scripts and results](../baseline/drills/README.md). The [server reference](../rust/server/README.md) has the protocol and all settings.
+Every step below was run with PostgreSQL 17.12 on Linux, on loopback. [Scripts and results](../baseline/drills/README.md). The [server reference](../rust/server/README.md) has the protocol and all settings.
 
 | Part | Job | Secret it needs |
 | --- | --- | --- |

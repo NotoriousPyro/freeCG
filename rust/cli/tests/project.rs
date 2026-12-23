@@ -144,3 +144,45 @@ fn applies_and_migrates_project_settings() {
     }
     f.end();
 }
+
+#[test]
+fn private_settings_stay_out_of_the_repository() {
+    let f = Fixture::new("private");
+    f.write("a.ts", "export function kept(){}\n");
+    f.write("data/b.ts", "export function data(){}\n");
+    f.write("old/c.ts", "export function old(){}\n");
+    f.write("freecg.json", r#"{"exclude": ["old/"]}"#);
+    f.git(&["add", "."]);
+    f.git(&["commit", "-qm", "one"]);
+    f.git(&["worktree", "add", "-q", "../linked", "-b", "other"]);
+    let expect = |data: bool, old: bool| {
+        assert_eq!(
+            (f.finds("kept"), f.finds("data"), f.finds("old")),
+            (true, data, old)
+        );
+    };
+    expect(true, false);
+    let private = f.repo.join(".git/info/freecg.json");
+    fs::create_dir_all(private.parent().unwrap()).unwrap();
+    fs::write(&private, r#"{"exclude": ["data/"], "colour": 1}"#).unwrap();
+    // It replaces the file of the repository.
+    expect(false, true);
+    let cache = f.root.join("cache");
+    let linked = f.root.join("linked");
+    let args = [
+        "--cache",
+        cache.to_str().unwrap(),
+        "--repo",
+        linked.to_str().unwrap(),
+    ];
+    let found = f.freecg(&[&["search", "data"], &args[..]].concat());
+    assert!(!found.to_string().contains("data/b.ts"), "{found}");
+    let status = f.freecg(&[&["status"], &args[..]].concat());
+    assert_eq!(status["project"]["file"], ".git/info/freecg.json");
+    assert!(status["project"]["warnings"]
+        .to_string()
+        .contains("unknown setting"));
+    fs::remove_file(&private).unwrap();
+    expect(true, false);
+    f.end();
+}
