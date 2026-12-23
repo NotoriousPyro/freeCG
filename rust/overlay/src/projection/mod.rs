@@ -12,7 +12,7 @@ use freecg_contracts::{phase, Direction, Edge, Error, Id, Node, Reader, Result, 
 use freecg_extraction::{
     files::{FastMap, FastSet, Files},
     parallel,
-    resolve::{links, table::Table, Link},
+    resolve::{links, table::Table, How, Link},
     value::{Text, Value},
 };
 use std::{
@@ -77,8 +77,8 @@ impl From<(Row, Label)> for Rows {
 struct Labels {
     list: Vec<Label>,
     known: FastMap<Label, u32>,
-    /// Links that share metadata have the same label, if the other two agree.
-    shared: FastMap<(usize, Text, Option<Text>), u32>,
+    /// By address of what links share.
+    shared: FastMap<usize, u32>,
 }
 
 impl Labels {
@@ -91,19 +91,17 @@ impl Labels {
         number
     }
 
-    /// The metadata has to live as long as this.
+    /// The link has to live as long as this.
     fn of(&mut self, link: &Link) -> Result<u32> {
-        let text = |value: &Value| value.as_str().map(Text::from);
-        let kind = text(&link.kind).ok_or(Error::Corrupt)?;
-        let provenance = text(&link.provenance);
-        let key = (Arc::as_ptr(&link.metadata).addr(), kind, provenance);
+        let key = Arc::as_ptr(&link.how).addr();
         if let Some(known) = self.shared.get(&key) {
             return Ok(*known);
         }
+        let text = |value: &Value| value.as_str().map(Text::from);
         let number = self.number(Label {
-            kind: key.1.clone(),
+            kind: text(&link.kind).ok_or(Error::Corrupt)?,
             metadata: metadata(&link.metadata).map(Into::into),
-            provenance: key.2.clone(),
+            provenance: text(&link.provenance),
         });
         self.shared.insert(key, number);
         Ok(number)
@@ -234,18 +232,24 @@ impl Router<'_, '_> {
         let edges = edges
             .iter()
             .filter(|e| is_local(&e["source"]) && is_local(&e["target"]));
-        let none = Arc::new(Value::Null);
-        let links = edges.map(|e| Link {
-            source: e["source"].clone(),
-            target: e["target"].clone(),
-            kind: e["kind"].clone(),
-            line: e["line"].clone(),
-            column: e["column"].clone(),
-            metadata: match &e["metadata"] {
-                Value::Null => none.clone(),
-                own => Arc::new(own.clone()),
-            },
-            provenance: e["provenance"].clone(),
+        let mut last = Arc::new(How::default());
+        let links = edges.map(|e| {
+            let how = [&e["kind"], &e["metadata"], &e["provenance"]];
+            if how != [&last.kind, &last.metadata, &last.provenance] {
+                let [kind, metadata, provenance] = how.map(Value::clone);
+                last = Arc::new(How {
+                    kind,
+                    metadata,
+                    provenance,
+                });
+            }
+            Link {
+                source: e["source"].clone(),
+                target: e["target"].clone(),
+                line: e["line"].clone(),
+                column: e["column"].clone(),
+                how: last.clone(),
+            }
         });
         self.route(file, &links.collect::<Vec<_>>())
     }

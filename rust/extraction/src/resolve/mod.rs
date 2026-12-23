@@ -15,6 +15,7 @@ use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},
     marker::PhantomData,
+    sync::Arc,
 };
 
 pub use crate::files::Files;
@@ -149,11 +150,13 @@ impl<'a> Hit<'a> {
         Some(Link {
             source: site["fromNodeId"].clone(),
             target: self.node["id"].clone(),
-            kind: kind.into(),
             line: site["line"].clone(),
             column: site["column"].clone(),
-            metadata: metadata.into(),
-            provenance: Value::Null,
+            how: Arc::new(How {
+                kind: kind.into(),
+                metadata,
+                provenance: Value::Null,
+            }),
         })
     }
 }
@@ -380,7 +383,7 @@ impl<'a> Imported<'a> {
 }
 
 mod link;
-pub use link::Link;
+pub use link::{How, Link};
 mod outline;
 pub mod table;
 pub(crate) use outline::Outline;
@@ -1221,6 +1224,9 @@ impl<'a> Snapshot<'a> {
         // Read for this file alone, since they take much of its memory.
         for (at, site) in list(&self.files.uses(position)).enumerate() {
             if at == 0 {
+                seen.ids = (nodes(file).map(|n| &n["id"]))
+                    .filter_map(|id| Some((id.as_str()?, id)))
+                    .collect();
                 seen.places
                     .extend(edges[start..].iter().filter_map(uses::place));
             }
@@ -1228,6 +1234,7 @@ impl<'a> Snapshot<'a> {
                 uses::edges(site, hit, &mut seen, &mut edges);
             }
         }
+        edges.shrink_to_fit();
         (edges, open)
     }
 

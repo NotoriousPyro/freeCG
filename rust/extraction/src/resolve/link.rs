@@ -13,12 +13,24 @@ use std::sync::Arc;
 pub struct Link {
     pub source: Value,
     pub target: Value,
-    pub kind: Value,
     pub line: Value,
     pub column: Value,
-    /// Many links of a file share theirs.
-    pub metadata: Arc<Value>,
+    pub how: Arc<How>,
+}
+
+/// What many links of a file have in common, so that they share it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct How {
+    pub kind: Value,
+    pub metadata: Value,
     pub provenance: Value,
+}
+
+impl std::ops::Deref for Link {
+    type Target = How;
+    fn deref(&self) -> &How {
+        &self.how
+    }
 }
 
 const KEYS: [&str; 7] = [
@@ -42,11 +54,13 @@ impl From<Value> for Link {
         Self {
             source,
             target,
-            kind,
             line,
             column,
-            metadata: metadata.into(),
-            provenance,
+            how: Arc::new(How {
+                kind,
+                metadata,
+                provenance,
+            }),
         }
     }
 }

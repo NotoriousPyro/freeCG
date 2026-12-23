@@ -12,8 +12,8 @@
 //! column of each use in it. A use without a certain target is dropped, not kept as an
 //! unresolved reference. A graph has one such edge per source, target and line.
 
-use super::{nodes, Hit, Link};
-use crate::files::FastSet;
+use super::{nodes, Hit, How, Link};
+use crate::files::{FastMap, FastSet};
 use crate::value::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -138,16 +138,18 @@ pub(super) fn place(edge: &Link) -> Option<(Value, Value, u64)> {
 
 /// What the edges of a file have so far.
 #[derive(Default)]
-pub(super) struct Seen {
+pub(super) struct Seen<'a> {
+    /// IDs of the file. Those of a site would keep all its text.
+    pub ids: FastMap<&'a str, &'a Value>,
     /// Source, target and line.
     pub places: FastSet<(Value, Value, u64)>,
-    /// Metadata by confidence and strategy.
-    metadata: Vec<((u64, &'static str), Arc<Value>)>,
+    /// By confidence, strategy and kind.
+    hows: Vec<((u64, &'static str, &'static str), Arc<How>)>,
 }
 
 /// Edges of one site of `file["uses"]`, except where one from the same source to the same
 /// target is already on the line.
-pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen, out: &mut Vec<Link>) {
+pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen<'_>, out: &mut Vec<Link>) {
     let target = &hit.node["id"];
     let Some(kind) = hit.node["kind"].as_str().filter(|_| target.is_string()) else {
         return;
@@ -173,20 +175,23 @@ pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen, out: &mut Vec<L
         _ if called || is_type || lean => "references",
         _ => return,
     };
-    let kind = Value::from(kind);
-    let how = (hit.confidence.to_bits(), hit.strategy);
-    let shared = seen.metadata.iter().position(|(known, _)| *known == how);
+    let key = (hit.confidence.to_bits(), hit.strategy, kind);
+    let shared = seen.hows.iter().position(|(known, _)| *known == key);
     let shared = shared.unwrap_or_else(|| {
-        let new = json!({"confidence": hit.confidence, "resolvedBy": hit.strategy});
-        seen.metadata.push((how, new.into()));
-        seen.metadata.len() - 1
+        let how = How {
+            kind: kind.into(),
+            metadata: json!({"confidence": hit.confidence, "resolvedBy": hit.strategy}),
+            provenance: Value::Null,
+        };
+        seen.hows.push((key, how.into()));
+        seen.hows.len() - 1
     });
-    let metadata = seen.metadata[shared].1.clone();
+    let how = seen.hows[shared].1.clone();
     let mut source = &Value::Null;
     let mut line = None;
     for part in site["at"].as_array().into_iter().flatten() {
-        if part.is_string() {
-            source = part;
+        if let Some(id) = part.as_str() {
+            source = seen.ids.get(id).copied().unwrap_or(part);
             continue;
         }
         let Some(number) = part.as_u64() else {
@@ -200,11 +205,9 @@ pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen, out: &mut Vec<L
             out.push(Link {
                 source: source.clone(),
                 target: target.clone(),
-                kind: kind.clone(),
                 line: row.into(),
                 column: number.into(),
-                metadata: metadata.clone(),
-                provenance: Value::Null,
+                how: how.clone(),
             });
         }
     }
