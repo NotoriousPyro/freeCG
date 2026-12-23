@@ -23,7 +23,8 @@
 - Scala and Objective-C are left out, as `ecp` does not list them as supported.
 - "Found" counts links to calls, types and files. Links that `ecp` calls heuristic are left out.
 - The projects are those that freeCG was developed with and judged on. For `ecp` they are new.
-- **Time for a first index:** a median of 0.65 s for freeCG and 0.76 s for `ecp`, one run each on a busy PC. `ecp` was faster in 49 of 128 projects, among them TypeORM with 1.5 s against 2.7 s. It took over two minutes for this repository. Large projects have not been timed on an idle PC, and its own page gives a much shorter time for VS Code than we measured for freeCG.
+- **Time for a first index:** a median of 0.65 s for freeCG and 0.76 s for `ecp`, one run each on a busy PC. `ecp` was faster in 49 of 128 projects, among them TypeORM with 1.5 s against 2.7 s. It took over two minutes for this repository.
+- **VS Code on a quiet PC** (21,743 files, medians of three alternating rounds, freeCG 1.1): `ecp` is faster and smaller. It took 19.7 s, 2.3 GB of memory and 0.47 GB of disk, freeCG 26.6 s, 2.6 GB and 1.09 GB. `ecp` skipped 9 files over 1 MB. Its own page gives 8.6 s on other hardware.
 
 To repeat it for one project, run in this order: `ecp admin index --repo REPO`, `freecg index --repo REPO --cache CACHE`, then
 
