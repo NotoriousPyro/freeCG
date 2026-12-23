@@ -58,7 +58,7 @@ pub type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<Fast>>;
 pub type FastSet<K> = std::collections::HashSet<K, BuildHasherDefault<Fast>>;
 
 /// Facts that few steps read, though they would take as much memory as the nodes.
-const APART: [&str; 2] = ["uses", "edges"];
+const APART: [&str; 3] = ["uses", "edges", "script"];
 
 /// In a project of so many files, each file keeps up to so many bytes of them once
 /// read. The next edit then takes about 5% less time.
@@ -100,9 +100,9 @@ impl Stored {
 pub struct Doc {
     value: Value,
     /// The stored form of each of `APART`, unless the value has it.
-    apart: [Stored; 2],
+    apart: [Stored; 3],
     /// Those of `apart` that were read, in a small project.
-    read: [OnceLock<Value>; 2],
+    read: [OnceLock<Value>; 3],
     outline: OnceLock<Outline>,
 }
 
@@ -180,7 +180,7 @@ impl Doc {
     /// Read what `encode` made. `None` if it is damaged.
     pub fn decode(stored: &[u8]) -> Option<Self> {
         let mut rest = stored;
-        let mut apart: [Stored; 2] = Default::default();
+        let mut apart: [Stored; 3] = Default::default();
         for slot in &mut apart {
             let (len, after) = rest.split_first_chunk()?;
             let len = usize::try_from(u64::from_le_bytes(*len)).ok()?;
@@ -248,6 +248,21 @@ impl Doc {
 
     pub(crate) fn outline(&self) -> &Outline {
         self.outline.get_or_init(|| Outline::new(&self.value))
+    }
+}
+
+/// `script` of the files that some linking reads. It is dropped with the linking,
+/// because it takes more memory than all else that a file has.
+pub(crate) struct Scripts(Vec<OnceLock<Value>>);
+
+impl Scripts {
+    pub fn new(files: &Files) -> Self {
+        Self(files.list.iter().map(|_| OnceLock::new()).collect())
+    }
+
+    pub fn of<'a>(&'a self, files: &'a Files, file: &Value) -> &'a Value {
+        let position = files.values[&address(file)];
+        self.0[position].get_or_init(|| files.doc(position).apart(2, false).into_owned())
     }
 }
 
@@ -320,6 +335,12 @@ impl Files {
 
     fn apart(&self, position: usize, i: usize) -> Cow<'_, Value> {
         self.doc(position).apart(i, self.len() <= SMALL.0)
+    }
+
+    /// Whether the file at a position has `script`.
+    pub(crate) fn scripted(&self, position: usize) -> bool {
+        let doc = self.doc(position);
+        doc.apart[2].len() > 0 || !doc.value[APART[2]].is_null()
     }
 
     /// `uses` of the file at a position. A large project reads them for each call.

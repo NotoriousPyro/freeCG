@@ -124,6 +124,8 @@ pub fn annotate_exports(file: &mut Value, source: &str) {
             }
         }
     }
+    // `script` finds `export { default }`, which has no reference.
+    exports.extend(list(&file["defaults"]).cloned());
     if !exports.is_empty() {
         file["forwarded"] = exports.into();
     }
@@ -134,6 +136,8 @@ pub fn annotate_exports(file: &mut Value, source: &str) {
 pub(super) enum Want {
     Type,
     Value,
+    /// The first of all, such as one of several overloads.
+    Any,
 }
 
 /// Whether a declaration is inside a namespace.
@@ -178,6 +182,7 @@ pub(super) fn pick<'a>(
             of(&|n| !kind(n, &["interface", "type_alias"]))
         }
         Want::Value => of(&|_| true),
+        Want::Any => found.first().copied(),
     }
 }
 
@@ -195,13 +200,39 @@ pub(super) fn space<'a>(
         if !visited.insert((std::ptr::from_ref(file), name)) || visited.len() > LIMIT {
             continue;
         }
-        if !file["spaces"][name].is_null() {
+        if !file["spaces"][name].is_null() || !file["starSpaces"][name].is_null() {
             if found.replace((file, name)).is_some() {
                 return None;
             }
             continue;
         }
         let path = nodes(file).find(|n| n["kind"] == "file")?["filePath"].as_str()?;
+        // `export { A }` of an imported namespace.
+        let listed = match file["renamed"][name].as_str() {
+            Some(local) => Some(local),
+            None => list(&file["localExports"])
+                .any(|n| n == name)
+                .then_some(name),
+        };
+        let mut bound = listed
+            .into_iter()
+            .flat_map(|n| files.outline(file).bound(file, n));
+        if let Some((import, original, mode)) = bound.next() {
+            match Imported::new(original, mode) {
+                Imported::Named(original) => {
+                    let next = files.find(path, import["name"].as_str()?, language)?;
+                    pending.push((next, original));
+                }
+                // `import * as a from 'a'; export { a };`
+                Imported::Namespace => {
+                    if found.replace((file, listed?)).is_some() {
+                        return None;
+                    }
+                }
+                Imported::Default => (),
+            }
+            continue;
+        }
         let mut links = list(&file["forwarded"])
             .filter(|e| e["alias"] == name)
             .peekable();

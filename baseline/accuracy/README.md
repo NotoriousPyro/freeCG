@@ -208,6 +208,35 @@ Together the four held-out projects gave 96.31 / 87.31 at first, 98.54 / 92.23 w
 python baseline/accuracy/sql.py CONFIG.json NAME... --list wrong --list missed --out sql-NAME.json
 ```
 
+## TypeScript callbacks
+
+Correct / found in percent before and after v57, with the number of wrong links. The table at the top is older. Four more public projects of other styles were added for this. Verdaccio and Vite were chosen before anyone looked at them. Their first result is below the table.
+
+| Project | Commit | Role | Before | After |
+| --- | --- | --- | --- | --- |
+| Hono | as above | tuned | 99.97 / 84.0 (5) | 99.98 / 96.5 (5) |
+| repo-176dd07 | as above | tuned | 99.96 / 95.5 (11) | 99.96 / 98.6 (11) |
+| vscode-languageserver-node | as above | tuned | 99.83 / 91.4 (30) | 99.84 / 96.8 (30) |
+| Excalidraw, a React app | c2afe49 | tuned | 100.00 / 95.1 (1) | 100.00 / 96.2 (1) |
+| Changesets, a command line tool | 808bb6e | tuned | 100.00 / 77.0 (0) | 100.00 / 98.9 (0) |
+| TypeORM | as above | held out until now | 100.00 / 96.1 (0) | 100.00 / 99.5 (0) |
+| Verdaccio, an Express server | bad4f6a | blind at first | 99.31 / 88.3 (132) | 99.37 / 97.2 (132) |
+| Vite, `packages/vite` only | 073b941 | blind at first | 99.78 / 90.8 (26) | 99.79 / 94.8 (26) |
+
+- The first blind result was 99.32 / 89.5 (132) for Verdaccio and 99.78 / 94.8 (27) for Vite. After it, links through `import * as a; export { a }` and `export { default as b } from` were added and one wrong link through `Omit` was removed. So these two are no longer blind, and neither is TypeORM, whose wrong and missed links were read during the work.
+- The compiler was TypeScript 5.9.3. The packages of a workspace were mapped to their source, since they were not built.
+- Most links that Hono still lacks need a conditional type: the overload of `c.req.param()` and the client that is inferred from the routes.
+- Nodes and links of files in other languages are the same in all 127 projects.
+- The second reading costs time and memory (Hono and TypeORM: median of 7 alternating rounds, VS Code: 3):
+
+| | Before | After |
+| --- | --- | --- |
+| Hono | 0.56 s, 110 MiB | 0.70 s, 138 MiB |
+| TypeORM | 1.64 s, 224 MiB | 2.05 s, 257 MiB |
+| VS Code | 27.8 s, 2,283 MiB | 38.4 s, 2,548 MiB |
+
+The processor time of VS Code rose from 164 to 262 s. The largest part, 33 s, is that each file is parsed a second time.
+
 ## Run it
 
 ```sh
