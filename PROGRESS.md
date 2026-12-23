@@ -103,6 +103,28 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
   | Peak memory of the server | 3.12 GB | 3.64 GB |
   | Memory of the server after the edits | 3.0 GB | 2.4 GB |
 
+- <a id="keep-links-study"></a>**Keeping links between edits, a study.** After an edit of a script all files are linked again. Whether to keep the links of files that an edit cannot reach was measured and is not built. The [design and the reasons](rust/overlay/README.md#keep-links-between-edits) are with the overlay. 30 random single edits in each of VS Code (21,743 files) and TypeORM (3,620 files), one server each, every view compared with the baseline after renaming ids that only moved:
+
+  | Edit | VS Code: other files with other links | TypeORM | VS Code: other files where only ids moved | TypeORM |
+  | --- | --- | --- | --- | --- |
+  | Statement in a body, 10 each | 0 | 0 | 0 to 163 | 0 |
+  | New line at the top, 10 each | 0, and 1 or 2 files in 2 edits where a derived link names the line | 0 | 0 to 17 | 0 to 3 |
+  | Added export, 5 each | 0 | 0 | 0 | 0 |
+  | Renamed export, 5 each | 1, 2, 3, 3 and 25 | 1, 1, 2, 2 and 3 | 0 | 0 |
+
+  Linking VS Code once asks 42.5 million questions: 19.0 million names and ids, 19.4 million files by path, 1.8 million modules and 2.2 million for derived links. Counting them and storing a hash for each did not change the time of an edit beyond its noise, and takes at most 0.7 GB. So a record of what each file asked is affordable. It is not built because about 190 places in the resolver ask, and one without a record gives a wrong graph.
+
+  Two changes that cannot alter the graph are built. The baseline is read on up to eight threads, so the first edit no longer waits for it. A scan checks the files of the last list while Git makes the new one. Medians of three alternating rounds with five edits each in one server, 1.1.0 against commit 9c14024, both at idle priority on 6 of 24 threads of a PC in use, so the times are longer than above and only their ratio counts:
+
+  | | VS Code, 1.1.0 | VS Code, now | TypeORM, 1.1.0 | TypeORM, now |
+  | --- | --- | --- | --- | --- |
+  | First edit | 8.9 s | 6.9 s | 0.53 s | 0.51 s |
+  | Later edits | 6.3 s | 5.5 s | 0.45 s | 0.41 s |
+  | Scan of a later edit | 0.35 s | 0.24 s | 0.11 s | 0.08 s |
+  | Peak memory of the server | 3.55 GB | 3.69 GB | 0.24 GB | 0.24 GB |
+  | Memory of the server after the edits | 2.21 GB | 2.25 GB | 0.24 GB | 0.24 GB |
+
+  Worse: the peak of the first edit is 0.14 GB higher, because the baseline is in memory sooner. Of that peak about 1.4 GB is the cache file, which 16 threads map and Windows counts once for each. The private memory peaks at 2.95 GB. Reading the cache without the map lowers the peak to 2.4 GB but decodes in 2.6 s instead of 1.25 s, so it stays. All nodes and links of the 127 scored projects are those of 1.1.0. In 40 runs of 40 random edits on TypeORM, Hono and Gin each step gave the graph of a fresh index (`python baseline/differential.py EXE SCRATCH --steps 40 --jobs 3 REPO...`).
 - **Many uncommitted files.** In a checkout with tens of thousands of files that were not committed, the first question of every process took 80 to 110 s and 5.5 GB, also with a complete cache, so an agent gave up after 60 s ([#48](https://github.com/NotoriousPyro/freeCG/issues/48)). It now takes 7 to 10 s and 0.8 GB. With an empty cache it takes 34 s, before 119 s, and still 5.2 GB. Single runs on Linux on a PC in use.
 - **Lean projects that were built.** freeCG reads the `.ilean` files that the compiler left in `.lake/build` and adds the links that only elaboration finds ([how](rust/extraction/README.md#lean)). A file that was edited since does without until the next build. The published accuracy is without a build. With one the same files are source and judge, so a score says nothing. With 86 of 295 modules of two projects edited after the build, none of the 16,121 links from the old build was missing from the graph of a new one. In 120 random edits of those projects the short way for large projects gave the graph of the full one. Without a build the graphs of 136 projects are the same as before, row by row. Single runs on a Windows PC in use:
 
