@@ -553,11 +553,13 @@ impl<'a> Index<'a> {
                 .collect();
             declared.sort_by_key(|((file, _), _)| *file != at);
             let found = declared.into_iter().find_map(|((file, _), _)| {
-                self.files[file].nodes.values().copied().find(|n| {
+                // Unfinished code can declare it twice. The map has no order.
+                let nodes = self.files[file].nodes.iter().filter(|(_, n)| {
                     n["kind"] == "property"
                         && n["name"] == name
                         && text(&n["qualifiedName"]) == format!("{class}::{name}")
-                })
+                });
+                nodes.min_by_key(|(place, _)| **place).map(|(_, n)| *n)
             });
             if found.is_some() {
                 return found;
