@@ -1454,7 +1454,7 @@ fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
 }
 
 /// Tasks after which the types of scripts are dropped, to bound the memory.
-const PART: usize = 128;
+const PART: usize = 64;
 
 /// Files that one thread resolves.
 enum Task {
