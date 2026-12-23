@@ -325,7 +325,7 @@ pub(super) fn decode(
                     job,
                     &own,
                     read,
-                    split.map(|split| Some(split.spill).filter(|_| at >= SPILL)),
+                    split.map(|split| (at >= SPILL).then_some(split.spill)),
                 )
             });
             let failed = result.is_err();
