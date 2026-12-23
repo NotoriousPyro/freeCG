@@ -38,7 +38,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 - Index very large repositories with less memory and faster ([#37](https://github.com/NotoriousPyro/freeCG/issues/37)).
 - Index SQL files ([#24](https://github.com/NotoriousPyro/freeCG/issues/24)) and type callback parameters from their context, as in Hono.
-- Raise Ruby, C++ and Kotlin above 90% found on held-out projects.
+- Done for 1.1: Ruby, C++ and Kotlin are above 90% found on held-out projects too (92.4%, 97.9% and 99.3%), and Scala went from 92.1% to 96.0% over all. Only Lean is below 90%.
 - The TypeScript reference stays executable.
 
 ### Whole repository
