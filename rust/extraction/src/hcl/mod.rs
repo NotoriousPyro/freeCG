@@ -86,10 +86,7 @@ impl<'a> Reader<'a> {
     }
 
     fn fact(&mut self, group: &str, name: &str, value: Value) {
-        let all = self
-            .facts
-            .entry(group.to_owned())
-            .or_insert_with(|| json!({}));
+        let all = self.facts.entry(group).or_insert_with(|| json!({}));
         all[name] = value;
     }
 

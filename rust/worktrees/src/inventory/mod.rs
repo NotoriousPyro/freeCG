@@ -360,7 +360,12 @@ fn ls_files(root: &Path, cancel: &AtomicBool) -> Result<Vec<u8>> {
 fn unsure(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
     let text = name.len() > 1 && name.bytes().take(2).all(|b| b.is_ascii_uppercase());
-    !name.contains('.') && !name.ends_with("file") && !text
+    !name.contains('.') && !name.ends_with("file") && !text && !routes(path)
+}
+
+/// Whether a file has the routes of a Play application.
+fn routes(path: &str) -> bool {
+    path == "conf/routes" || path.ends_with("/conf/routes")
 }
 
 /// How much of a file `script` needs.
@@ -392,7 +397,7 @@ fn begins(path: &Path) -> Result<bool> {
 /// Keep this list aligned with the supported subset of src/extraction/grammars.ts.
 pub fn language(path: &str) -> Option<&'static str> {
     // Play route files; the reference tracks them as YAML.
-    if path == "conf/routes" || path.ends_with("/conf/routes") || path.ends_with(".routes") {
+    if routes(path) || path.ends_with(".routes") {
         return Some("yaml");
     }
     // Aliases of Luau modules.

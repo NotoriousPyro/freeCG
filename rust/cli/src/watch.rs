@@ -79,7 +79,8 @@ fn relevant(root: &Path, project: &Project, event: &Event) -> bool {
         name == ".gitignore"
             // The Lean compiler has built a module.
             || name.ends_with(".trace") && name.contains(".lake/build/lib/")
-            || project.language(&name).is_some()
+            // A name without an extension can be a script or a directory.
+            || project.language(&name).is_some() && !path.is_dir()
             // A directory can bring or take source files. A write inside one
             // also touches it, which its own event reports.
             || match fs::symlink_metadata(path) {

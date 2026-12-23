@@ -267,6 +267,57 @@ python baseline/accuracy/score.py elixir REPO rows.jsonl freecg=baseline.sqlite 
 
 `judge.sh` needs line ends of Unix. It downloads the packages that the project depends on.
 
+## PowerShell and Bash
+
+Only freeCG indexes shell scripts. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.ps1`, `.sh` or `.bash`. So both languages are not in the tables at the top. [shells.json](shells.json) has the counts.
+
+"Judged" is the share of freeCG's links for which the judge has an answer. The rest is in neither figure.
+
+| Project | Kind | Commit | Role | Links judged | Judged | First score | Now |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: |
+| Scoop | command line installer | fdd8f6a | tuned | 2,259 | 99% | - | **100.00** / **100.0** |
+| PoshBot | chat bot with classes | 0eb5d33 | tuned | 1,845 | 96% | - | **100.00** / **100.0** |
+| Pester | test framework | 3c2bdb5 | fixed after its first score | 11,355 | 71% | 99.65 / 96.6 | **99.96** / **98.0** |
+| dbatools | SQL Server administration | 8069dac | fixed after its first score | 20,912 | 94% | 100.00 / 96.8 | **100.00** / **99.9** |
+| PowerShellForGitHub | client of a web API | fd4fa65 | held out | 2,571 | 92% | 100.00 / 100.0 | **100.00** / **100.0** |
+| **PowerShell together** | | | | 38,942 | 86% | | **99.99** / **99.4** |
+| bats-core | test framework | 76427d9 | tuned | 1,534 | 85% | - | **99.67** / **97.0** |
+| asdf | version manager | 31e8c93 | tuned | 524 | 72% | - | **100.00** / **99.4** |
+| Bash-it | shell framework | 362e802 | fixed after its first score | 358 | 15% | 96.23 / 92.7 | **95.47** / **94.1** |
+| nvm | version manager in POSIX sh | f31a166 | fixed after its first score | 2,590 | 22% | 99.72 / 95.3 | **99.68** / **97.5** |
+| rbenv | version manager | 305403b | held out | 482 | 92% | 100.00 / 99.8 | **100.00** / **99.8** |
+| **Bash together** | | | | 5,488 | 32% | | **99.46** / **97.5** |
+
+**The judge of PowerShell** is PowerShell itself, in [judge.ps1](powershell/judge.ps1). Its parser finds the names. The functions of the module are loaded, and `Get-Command` says what each command name means there. The type inference of PowerShell gives the type of a receiver. It has no answer for a command of a module that is not installed.
+
+**The judge of Bash** is a trace of the project's own tests, in [trace.sh](bash/trace.sh). Bash writes each command that it runs, with its file, line and function. So only code that the tests ran is judged. In Bash-it that is 15% of the links and in nvm 22%, because one run takes one branch and one theme. The tests ran in a container without network: 358 of 360 pass for asdf, 513 of 517 for bats-core, 359 of 363 for Bash-it, 461 of 498 for nvm and 178 of 179 for rbenv.
+
+**What was held out.** Pester, dbatools, Bash-it and nvm were scored once. Then random links were read by hand, and that found a mistake which the judge had not seen. Of the links in dbatools, 3,786 led to a stand-in for `Write-Message` inside one test. The real one is a compiled command that is not in the container, so the judge had no answer, and the first 100.00 is too good. Three causes were fixed:
+
+- A function that a script block, a Bats file or another function declares now serves no other file.
+- What a name means in a test now depends on its line. Before, the first line of a test file with that name counted for all.
+- `\. file`, as nvm writes it, loads the file.
+
+So these four no longer count as held out. PowerShellForGitHub and rbenv were added after that, scored once, and nothing was changed since. Files without an extension are read whatever their first letter is. That came from the list of files of nvm, before its first score.
+
+- **Wrong:** 5 links for PowerShell, all in Pester, which tests how it replaces commands. For Bash 29. In 16, all in Bash-it, a test replaces a function of the project with its own, so the link is right for a reader. In 6 a function named `printf` is declared further down than its call.
+- **Missed:** in Pester, methods on objects whose type is not written. In Bash, functions that a test replaces, a file whose name is only known at run time, and functions passed by name.
+- A source whose file name does not stand on the line, as in `source "$FILE"`, is not judged.
+- **The scorer was changed** before the held-out projects were scored: it counts names with a hyphen as one name, and files without an extension belong to Bash.
+- 30 random links per language were read by hand beside the source with the last build, also unjudged ones. All were right.
+
+The scripts run code of the project, so use them only in a container. Line ends must be those of Unix.
+
+```sh
+docker run --rm --network none -v REPO:/src:ro -v $PWD/baseline/accuracy/powershell:/judge:ro -v OUT:/out mcr.microsoft.com/powershell@sha256:042240d57ec9e47e511033b92625a8d95875ee5860af3015992c248b58a8be81 pwsh -NoProfile -File /judge/judge.ps1 /src /out/NAME.jsonl 'src/*.ps1'
+docker run --rm --network none -v REPO:/src:ro -v BATS:/bats:ro -v $PWD/baseline/accuracy/bash:/judge:ro -v OUT:/out IMAGE bash -c 'cd /src; bash /judge/judge.sh NAME "/bats/bin/bats --tap" test/*.bats'
+python baseline/accuracy/bash/calls.py REPO OUT/NAME.trace OUT/NAME.jsonl
+python baseline/accuracy/neutral.py bash REPO rows.jsonl OUT/NAME.jsonl
+python baseline/accuracy/score.py bash REPO rows.jsonl freecg=baseline.sqlite --out bash-NAME.json
+```
+
+The last arguments of `judge.ps1` are the files that the module loads. IMAGE is made with [Dockerfile](bash/Dockerfile). BATS is bats-core at the commit above. nvm has scripts instead of Bats tests, and [urchin.sh](bash/urchin.sh) runs one of them. Bash-it needs `MAIN_BASH_IT_DIR=/work/bash-it` and `MAIN_BASH_IT_GITDIR=/work/bash-it/.git`.
+
 ## Lean
 
 Only freeCG indexes Lean 4. The file table of SpannerCG has no `.lean`, and CodeGraph 1.6.7 left out every Lean file of a test repository. So there is one column, and Lean is not in the tables above. All ten measurements of the nine projects together give 99.3% correct and 88.7% found, which the main README shows. Lean itself has 64% of the links in that. [lean.json](lean.json) has the counts.

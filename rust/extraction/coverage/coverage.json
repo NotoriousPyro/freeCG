@@ -329,6 +329,33 @@
     "notes": "Native elixir-lang/tree-sitter-elixir v0.3.5 (ABI 14). Also .exs. The reference does not index it."
   },
   {
+    "language": "hcl",
+    "extension": ".hcl",
+    "native": true,
+    "reference": false,
+    "sample": "locals {\n  greeting = \"Hello\"\n}\n",
+    "symbol": "greeting",
+    "notes": "Native terraform grammar. Terragrunt, Packer, Nomad and Terraform tests. The reference does not index it."
+  },
+  {
+    "language": "powershell",
+    "extension": ".ps1",
+    "native": true,
+    "reference": false,
+    "sample": "function Get-Greeting($Name) {\n  \"Hello, $Name\"\n}\n",
+    "symbol": "Get-Greeting",
+    "notes": "Own parser. Also .psm1 and .psd1. The reference does not index it."
+  },
+  {
+    "language": "bash",
+    "extension": ".sh",
+    "native": true,
+    "reference": false,
+    "sample": "greet() {\n  echo \"Hello, $1\"\n}\n",
+    "symbol": "greet",
+    "notes": "Native tree-sitter-bash 0.25.1. Also .bash, .bats and scripts without an extension whose first line names a shell. The reference does not index it."
+  },
+  {
     "language": "lean",
     "extension": ".lean",
     "native": true,

@@ -92,7 +92,7 @@ impl Reader<'_> {
             {
                 title = format!(
                     "{title} {}",
-                    &inner[open..open + close]
+                    inner[open..open + close]
                         .split_whitespace()
                         .collect::<Vec<_>>()
                         .join(" ")

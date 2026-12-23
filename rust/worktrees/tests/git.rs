@@ -115,6 +115,7 @@ fn a_script_is_known_by_its_first_line_and_a_submodule_is_left_out() {
     write("bin/tool", "#!/usr/bin/env bash\nrun\n");
     write("bin/other", "#!/usr/bin/env python\n");
     write("bin/notes", "bash\n");
+    write("conf/routes", "GET / app.Home.index\n");
     git(&root, &["add", "."]);
     git(&root, &["commit", "-q", "-m", "one"]);
     // The name of a submodule has no extension, and Git lists its folder like a file.
@@ -126,8 +127,14 @@ fn a_script_is_known_by_its_first_line_and_a_submodule_is_left_out() {
     let identity = discover(&root, &json!({"version":1})).unwrap();
     let go = AtomicBool::new(false);
     let tree = Tree::read(&identity, &Project::default(), &go).unwrap();
-    assert_eq!(tree.paths().collect::<Vec<_>>(), ["bin/tool"]);
+    assert_eq!(
+        tree.paths().collect::<Vec<_>>(),
+        ["bin/tool", "conf/routes"]
+    );
     let found = scan(&identity, &go).unwrap();
-    assert_eq!(found.keys().collect::<Vec<_>>(), ["bin/tool"]);
+    assert_eq!(
+        found.keys().collect::<Vec<_>>(),
+        ["bin/tool", "conf/routes"]
+    );
     fs::remove_dir_all(root).unwrap();
 }

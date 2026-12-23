@@ -1233,7 +1233,7 @@ impl<'a> Reader<'a> {
             let (c, next) = (self.peek(), self.ahead(1));
             match c {
                 0 | b'\n' | b';' | b')' | b'}' | b'|' => break,
-                b'&' if next == b'&' || !matches!(next, b'0'..=b'9') => break,
+                b'&' if next == b'&' || !next.is_ascii_digit() => break,
                 b'&' => self.at += 2,
                 b'>' | b'<' => {
                     self.at += 1;

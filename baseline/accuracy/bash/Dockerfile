@@ -1,0 +1,2 @@
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends bash git curl ca-certificates unzip procps make jq gawk parallel util-linux bsdextrautils findutils ncurses-bin bc wget xz-utils >/dev/null && mkdir -p /work && printf '#!/bin/bash\nexec /bin/bash "$@"\n' > /usr/local/bin/sh && chmod +x /usr/local/bin/sh
