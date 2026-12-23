@@ -118,10 +118,8 @@ pub(crate) fn annotate(
     runtime::record(file, unknown);
 }
 
-/// `checker` lives for a part of the files only, `shapes` for all of them.
 pub(super) fn resolve<'a>(
     shapes: &mut Shapes<'_, 'a>,
-    checker: &mut Shapes<'_, '_>,
     modules: &Modules<'a>,
     file: &'a Value,
     path: &str,
@@ -138,8 +136,7 @@ pub(super) fn resolve<'a>(
     let node = match target {
         Some(target) => target.node,
         None => {
-            let own = checker.files.all().get(path)?;
-            let node = checker.checked(own, site["row"].as_u64()? as usize)?;
+            let node = shapes.checked(file, site["row"].as_u64()? as usize)?;
             let path = node["filePath"].as_str()?;
             let same = shapes.names.within(node["name"].as_str()?, path);
             same.iter().copied().find(|n| std::ptr::eq(*n, node))?

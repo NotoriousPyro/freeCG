@@ -6,7 +6,11 @@
 
 //! The decoded files of one snapshot, in path order. Snapshots share the files
 //! that are equal in both, so an edit costs one new file and a list of pointers.
-use crate::{resolve::Outline, spill::Spill, value::Value};
+use crate::{
+    resolve::Outline,
+    spill::Spill,
+    value::{flat::Flat, Value},
+};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::collections::HashMap;
@@ -58,7 +62,9 @@ pub type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<Fast>>;
 pub type FastSet<K> = std::collections::HashSet<K, BuildHasherDefault<Fast>>;
 
 /// Facts that few steps read, though they would take as much memory as the nodes.
-const APART: [&str; 3] = ["uses", "edges", "script"];
+const APART: [&str; 2] = ["uses", "edges"];
+/// Facts that the checker of scripts reads where they lie. They are stored after `APART`.
+const SCRIPT: &str = "script";
 
 /// In a project of so many files, each file keeps up to so many bytes of them once
 /// read. The next edit then takes about 5% less time.
@@ -100,9 +106,11 @@ impl Stored {
 pub struct Doc {
     value: Value,
     /// The stored form of each of `APART`, unless the value has it.
-    apart: [Stored; 3],
+    apart: [Stored; 2],
     /// Those of `apart` that were read, in a small project.
-    read: [OnceLock<Value>; 3],
+    read: [OnceLock<Value>; 2],
+    /// `SCRIPT`, made from the value if that has it.
+    script: OnceLock<Option<Arc<Flat>>>,
     outline: OnceLock<Outline>,
 }
 
@@ -112,6 +120,7 @@ impl From<Value> for Doc {
             value,
             apart: Default::default(),
             read: Default::default(),
+            script: OnceLock::new(),
             outline: OnceLock::new(),
         }
     }
@@ -134,6 +143,15 @@ impl Doc {
             size if keep && size <= SMALL.1 => Cow::Borrowed(self.read[i].get_or_init(read)),
             _ => Cow::Owned(read()),
         }
+    }
+
+    /// What `resolve::script::reader` wrote about the file.
+    pub(crate) fn script(&self) -> Option<&Flat> {
+        let made = || {
+            let value = self.value.get(SCRIPT).filter(|v| !v.is_null())?;
+            Flat::read(&value.encode()).map(Arc::new)
+        };
+        self.script.get_or_init(made).as_deref()
     }
 
     /// The `uses`, which `value` does not have.
@@ -159,7 +177,9 @@ impl Doc {
                 all.any(|(key, value)| names.contains(key) || any(value, names))
             })
         }
-        any(&self.value, names) || (0..APART.len()).any(|i| any(&self.apart(i, false), names))
+        any(&self.value, names)
+            || (0..APART.len()).any(|i| any(&self.apart(i, false), names))
+            || (self.script()).is_some_and(|script| any(&script.root().value(), names))
     }
 
     /// Whether a text of the file is a path that ends with one of these file names.
@@ -182,12 +202,15 @@ impl Doc {
         }
         let names = names.iter().filter_map(|name| name.rsplit(end).next());
         let names = names.collect();
-        any(&self.value, &names) || (0..APART.len()).any(|i| any(&self.apart(i, false), &names))
+        any(&self.value, &names)
+            || (0..APART.len()).any(|i| any(&self.apart(i, false), &names))
+            || (self.script()).is_some_and(|script| any(&script.root().value(), &names))
     }
 
     /// The stored form of the facts of a file.
     pub fn encode(mut value: Value) -> Vec<u8> {
-        let apart = APART.map(|key| {
+        let [uses, edges] = APART;
+        let apart = [uses, edges, SCRIPT].map(|key| {
             let part = value.as_object_mut().and_then(|file| file.remove(key));
             part.map(|part| part.encode()).unwrap_or_default()
         });
@@ -203,16 +226,24 @@ impl Doc {
     /// Read what `encode` made. `None` if it is damaged.
     pub fn decode(stored: &[u8]) -> Option<Self> {
         let mut rest = stored;
-        let mut apart: [Stored; 3] = Default::default();
-        for slot in &mut apart {
+        let mut part = || {
             let (len, after) = rest.split_first_chunk()?;
             let len = usize::try_from(u64::from_le_bytes(*len)).ok()?;
             let part;
             (part, rest) = after.split_at_checked(len)?;
-            *slot = Stored::Here(part.into());
+            Some(part)
+        };
+        let mut apart: [Stored; 2] = Default::default();
+        for slot in &mut apart {
+            *slot = Stored::Here(part()?.into());
         }
+        let script = match part()? {
+            [] => None,
+            script => Some(Arc::new(Flat::read(script)?)),
+        };
         Some(Self {
             apart,
+            script: script.into(),
             ..Value::decode(rest)?.into()
         })
     }
@@ -252,6 +283,7 @@ impl Doc {
         // Its texts are in one piece with those that went.
         Some(Self {
             apart,
+            script: self.script.clone(),
             ..Value::decode(&value.encode())?.into()
         })
     }
@@ -266,26 +298,14 @@ impl Doc {
                 self.read[i] = OnceLock::new();
             }
         }
+        if let Some(script) = self.script.take().flatten() {
+            self.value[SCRIPT] = script.root().value();
+        }
         &mut self.value
     }
 
     pub(crate) fn outline(&self) -> &Outline {
         self.outline.get_or_init(|| Outline::new(&self.value))
-    }
-}
-
-/// `script` of the files that some linking reads. It is dropped with the linking,
-/// because it takes more memory than all else that a file has.
-pub(crate) struct Scripts(Vec<OnceLock<Value>>);
-
-impl Scripts {
-    pub fn new(files: &Files) -> Self {
-        Self(files.list.iter().map(|_| OnceLock::new()).collect())
-    }
-
-    pub fn of<'a>(&'a self, files: &'a Files, file: &Value) -> &'a Value {
-        let position = files.values[&address(file)];
-        self.0[position].get_or_init(|| files.doc(position).apart(2, false).into_owned())
     }
 }
 
@@ -348,6 +368,7 @@ impl Files {
         if Arc::get_mut(old).is_none() {
             *old = Arc::new(Doc {
                 apart: old.apart.clone(),
+                script: old.script.clone(),
                 ..old.value.clone().into()
             });
         }
@@ -360,10 +381,9 @@ impl Files {
         self.doc(position).apart(i, self.len() <= SMALL.0)
     }
 
-    /// Whether the file at a position has `script`.
-    pub(crate) fn scripted(&self, position: usize) -> bool {
-        let doc = self.doc(position);
-        doc.apart[2].len() > 0 || !doc.value[APART[2]].is_null()
+    /// What `resolve::script::reader` wrote about a file of this snapshot.
+    pub(crate) fn script(&self, file: &Value) -> Option<&Flat> {
+        self.doc(self.values[&address(file)]).script()
     }
 
     /// `uses` of the file at a position. A large project reads them for each call.

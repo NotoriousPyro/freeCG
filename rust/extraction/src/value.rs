@@ -19,6 +19,7 @@ use std::ops::{Index, IndexMut};
 use std::sync::{Arc, LazyLock, Mutex};
 
 mod codec;
+pub(crate) mod flat;
 
 const INLINE: usize = 14;
 
