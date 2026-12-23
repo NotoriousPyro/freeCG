@@ -409,7 +409,7 @@ impl<'a> Reader<'a> {
             }
             "do_block" | "stab_clause" | "anonymous_function" | "after_block" | "else_block"
             | "rescue_block" | "catch_block" => {
-                if node.kind() == "do_block" {
+                if node.kind().ends_with("_block") {
                     around.block = src.at(node);
                 }
                 self.block(src, node, around);
@@ -476,7 +476,8 @@ impl<'a> Reader<'a> {
 
     /// `&name/1`, `&Module.name/1` or an expression with `&1`.
     fn capture(&mut self, src: Src, node: Node, around: Around) {
-        let Some(inner) = operand(node, "operand") else { return };
+        // The operand of `&(a + b)` starts with a token for the parenthesis.
+        let Some(inner) = children(node).pop() else { return };
         let inner = match (inner.kind(), &children(inner)[..]) {
             ("block", [one]) => *one,
             _ => inner,
@@ -599,6 +600,13 @@ impl<'a> Reader<'a> {
                         self.quotes.push((module, "__using__".into(), json!(["dispatch"])));
                     }
                 }
+            }
+            // `ExUnit.CaseTemplate` makes `__using__` of it.
+            "using" if around.outer && !around.quoted && body.is_some() => {
+                let before = std::mem::replace(&mut self.function, "__using__".into());
+                self.rest(src, node, around);
+                self.function = before;
+                return;
             }
             "describe" if around.outer && body.is_some() => {
                 let text = args.first().map_or("", |a| src.of(*a)).trim_matches('"');
@@ -857,6 +865,7 @@ impl<'a> Reader<'a> {
             if how == "defdelegate" {
                 let other = keyword(src, &args, "as").map(|n| src.of(n).trim_start_matches(':'));
                 let to = keyword(src, &args, "to").and_then(|to| self.module_of(src, to, around));
+                self.all(src, keyword(src, &args, "to").into_iter().collect(), inner);
                 if let Some(to) = to {
                     let site = self.site(inner, "calls", "remote", src.at(head));
                     site.module = Some(to);

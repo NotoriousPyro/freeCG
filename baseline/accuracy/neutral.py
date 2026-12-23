@@ -72,7 +72,7 @@ class Source:
         return bisect.bisect_right(self.starts, offset)
 
     def row(self, line):
-        return self.text[self.starts[line - 1]:self.starts[line] if line < len(self.starts) else None]
+        return "" if line > len(self.starts) else self.text[self.starts[line - 1]:self.starts[line] if line < len(self.starts) else None]
 
     def at(self, line, column, units="utf-16-le"):
         start = self.starts[min(line, len(self.starts)) - 1]
@@ -625,8 +625,9 @@ def elixir(rows, oracles):
 
     def target(kind, module, name, arity):
         """A declaration that is written in the project."""
-        place = places.get((kind, module, name, arity)) or kind == "callback" and places.get(("def", module, name, arity))
-        return [(*place, None, name)] if place and written(*place, name) else []
+        # The functions of a protocol are its callbacks.
+        found = [places.get((k, module, name, arity)) for k in ((kind, "def") if kind == "callback" else (kind,))]
+        return [(*place, None, name) for place in found if place and written(*place, name)]
 
     def whole(module, struct=False):
         found = [(*places["module", module], None, module.split(".")[-1])] if ("module", module) in places else []
@@ -641,7 +642,13 @@ def elixir(rows, oracles):
             continue
         source = rows.source(path)
         rows.files.add(path)
+        if line > len(source.starts):
+            continue
         if kind == "struct":
+            # `%Name{}` is an alias as well.
+            own = source.row(line).find("%__MODULE__") + 1
+            if own and whole(module, True):
+                rows.use(path, line, line, own, module.split(".")[-1], whole(module, True))
             continue
         if not column:
             # `defdelegate` is a macro, and its line names the function.
