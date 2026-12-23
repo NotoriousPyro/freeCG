@@ -65,6 +65,11 @@ pub(super) fn facts(source: &Source, out: &mut Facts) {
 /// Methods declared in another file than their type, and implicit `implements`.
 pub(super) fn go(model: &Model) -> Vec<Value> {
     let mut out = Vec::new();
+    let positions: Vec<_> = (0..model.files.len()).collect();
+    let own = |i: &usize| super::super::nodes(model.files.at(*i).1).any(|n| n["language"] == "go");
+    if !parallel::map(&positions, own).contains(&true) {
+        return out;
+    }
     let go = |kinds: &'static [&str]| model.of(kinds).filter(|n| n["language"] == "go");
     let mut types = HashMap::new();
     for node in go(TYPES) {
@@ -337,15 +342,15 @@ pub(super) fn overrides(model: &Model, out: &mut Vec<Value>) {
         .facts("static")
         .filter_map(|(_, f)| f.as_str())
         .collect();
-    for wanted in ["cpp", ""] {
-        for (class, bases) in &derived.0 {
+    for cpp in [true, false] {
+        let found = parallel::map(&derived.0, |(class, bases)| {
+            let mut out = Vec::new();
             let Some(class) = model.node(class).filter(|c| is(c, &["class", "struct"])) else {
-                continue;
+                return out;
             };
             let language = get(class, "language");
-            let cpp = wanted == "cpp";
             if cpp != (language == "cpp") || cpp && class["kind"] != "class" {
-                continue;
+                return out;
             }
             let methods = model.members(id(class));
             let mut seen = HashSet::new();
@@ -381,7 +386,9 @@ pub(super) fn overrides(model: &Model, out: &mut Vec<Value>) {
                     ));
                 }
             }
-        }
+            out
+        });
+        out.extend(found.into_iter().flatten());
     }
 }
 

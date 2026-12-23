@@ -10,8 +10,10 @@
 //! matching, and the higher confidence wins. Ties go to the framework.
 use super::super::{nodes, ranking, reachable, Files, Names};
 use super::text;
+use crate::parallel;
 use crate::value::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 
 struct Rule {
     suffixes: &'static [&'static str],
@@ -365,7 +367,7 @@ pub(super) struct Labels<'a> {
     files: &'a Files,
     active: BTreeSet<&'a str>,
     /// Declarations by name, in the reference's lookup order.
-    names: Names<'a>,
+    names: OnceLock<Names<'a>>,
     selectors: BTreeMap<String, Vec<&'a Value>>,
 }
 
@@ -381,27 +383,18 @@ impl<'a> Labels<'a> {
         if files.keys().any(|p| p.ends_with(".go")) {
             active.insert("go");
         }
-        // No framework is in Lean, so its names make no other name ambiguous.
-        let mut names = Names::of(files, |n| n["kind"] != "import" && n["language"] != "lean");
-        names.sort_by_key(|n| {
-            (
-                text(n, "filePath"),
-                n["startLine"].as_u64(),
-                text(n, "kind"),
-                text(n, "id"),
-            )
-        });
         // Bridging needs callers on the Swift side.
         let swift = files.keys().any(|p| p.ends_with(".swift"));
-        let objc = files
-            .iter()
-            .filter(|_| swift)
-            .flat_map(|(_, f)| nodes(f))
-            .filter(|n| n["language"] == "objc" && n["kind"] == "method");
+        let all: Vec<_> = files.values().filter(|_| swift).collect();
+        let objc = parallel::map(&all, |file| {
+            let methods = nodes(file).filter(|n| n["language"] == "objc" && n["kind"] == "method");
+            methods.collect::<Vec<_>>()
+        });
+        let objc = objc.into_iter().flatten();
         Self {
             files,
             active,
-            names,
+            names: OnceLock::new(),
             selectors: super::bridge::index(objc),
         }
     }
@@ -421,7 +414,21 @@ impl<'a> Labels<'a> {
     }
 
     pub(super) fn pool(&self, name: &str) -> &[&'a Value] {
-        self.names.get(name).map_or(&[], Vec::as_slice)
+        let names = self.names.get_or_init(|| {
+            // No framework is in Lean, so its names make no other name ambiguous.
+            let own = |n: &Value| n["kind"] != "import" && n["language"] != "lean";
+            let mut names = Names::of(self.files, own);
+            names.sort_by_key(|n| {
+                (
+                    text(n, "filePath"),
+                    n["startLine"].as_u64(),
+                    text(n, "kind"),
+                    text(n, "id"),
+                )
+            });
+            names
+        });
+        names.get(name).map_or(&[], Vec::as_slice)
     }
 
     /// Whether a framework rule can choose a target for a name.
