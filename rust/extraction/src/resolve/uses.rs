@@ -136,6 +136,9 @@ pub(super) fn place(edge: &Link) -> Option<(Value, Value, u64)> {
     ))
 }
 
+/// Confidence, strategy and kind of a link.
+type Key = (u64, &'static str, &'static str);
+
 /// What the edges of a file have so far.
 #[derive(Default)]
 pub(super) struct Seen<'a> {
@@ -143,8 +146,7 @@ pub(super) struct Seen<'a> {
     pub ids: FastMap<&'a str, &'a Value>,
     /// Source, target and line.
     pub places: FastSet<(Value, Value, u64)>,
-    /// By confidence, strategy and kind.
-    hows: Vec<((u64, &'static str, &'static str), Arc<How>)>,
+    hows: Vec<(Key, Arc<How>)>,
 }
 
 /// Edges of one site of `file["uses"]`, except where one from the same source to the same

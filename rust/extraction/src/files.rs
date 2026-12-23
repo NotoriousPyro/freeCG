@@ -363,6 +363,23 @@ impl<'de> serde::Deserialize<'de> for Files {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::value::json;
+
+    #[test]
+    fn facts_kept_apart_come_back_for_a_change() {
+        let whole = json!({"nodes": [{"id": "a"}], "uses": [{"at": ["a", 1, 2]}], "edges": []});
+        let stored = Doc::encode(whole.clone());
+        let doc = Arc::new(Doc::decode(&stored).unwrap());
+        assert!(doc.value()["uses"].is_null() && doc.value()["edges"].is_null());
+        let mut files: Files = [("a", doc.clone()), ("b", doc)].into_iter().collect();
+        assert_eq!(*files.uses(0), whole["uses"]);
+        assert_eq!(*files.edges(0), whole["edges"]);
+        assert_eq!(*files.get_mut("a").unwrap(), whole);
+        assert_eq!(*files.uses(0), whole["uses"]);
+        assert!(files["b"]["uses"].is_null());
+        assert!(Doc::decode(&stored[..stored.len() - 1]).is_none());
+        assert!(Doc::decode(&[]).is_none());
+    }
 
     #[test]
     fn changes_keep_path_order_and_share_the_rest() {
