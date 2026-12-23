@@ -19,6 +19,7 @@ use std::{
 };
 
 pub use crate::files::Files;
+use crate::files::Scripts;
 use crate::parallel;
 
 #[derive(Debug, Default, PartialEq)]
@@ -1401,6 +1402,9 @@ fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
     (threads.map(|(edges, _)| edges).collect(), order)
 }
 
+/// Tasks after which the types of scripts are dropped, to bound the memory.
+const PART: usize = 128;
+
 /// Files that one thread resolves.
 enum Task {
     Engine(Engine, Vec<usize>),
@@ -1457,62 +1461,76 @@ pub fn links(files: &Files) -> Links<'_> {
         .into_iter()
         .map(|(engine, list)| Task::Engine(engine, list))
         .collect();
-    tasks.extend(plain.chunks(8).map(|list| Task::Files(list.to_vec())));
-    let done = parallel::map_with(
-        &tasks,
-        || Shapes::new(names, &modules, &ambient),
-        |shapes, task| match task {
-            Task::Engine(engine, list) => snapshot.engine(&web, *engine, list),
-            Task::Files(list) => list
-                .iter()
-                .map(|position| {
-                    let mut known = None;
-                    snapshot.file(&web, *position, |within, site| {
-                        let Within { path, file, .. } = within;
-                        let lang = within.language?;
-                        let local = snapshot.of(lang);
-                        match lang {
-                            "typescript" | "tsx" | "javascript" | "jsx" => {
-                                if uses::is_use(site) {
-                                    return script::resolve(
-                                        shapes, &modules, file, path, lang, site,
-                                    );
+    let files_of = plain.chunks(8).map(|list| Task::Files(list.to_vec()));
+    tasks.splice(0..0, files_of);
+    let work = |scripts: &Scripts, tasks| {
+        let part = Modules::with(files, scripts);
+        parallel::map_with(
+            tasks,
+            || {
+                (
+                    Shapes::new(names, &modules, &ambient),
+                    Shapes::new(names, &part, &ambient),
+                )
+            },
+            |(shapes, checker), task| match task {
+                Task::Engine(engine, list) => snapshot.engine(&web, *engine, list),
+                Task::Files(list) => list
+                    .iter()
+                    .map(|position| {
+                        let mut known = None;
+                        snapshot.file(&web, *position, |within, site| {
+                            let Within { path, file, .. } = within;
+                            let lang = within.language?;
+                            let local = snapshot.of(lang);
+                            match lang {
+                                "typescript" | "tsx" | "javascript" | "jsx" => {
+                                    if uses::is_use(site) {
+                                        return script::resolve(
+                                            shapes, checker, &modules, file, path, lang, site,
+                                        );
+                                    }
+                                    let bindings =
+                                        known.get_or_insert_with(|| bindings(files, file));
+                                    script_reference(
+                                        shapes, bindings, names, &modules, path, lang, site,
+                                    )
                                 }
-                                let bindings = known.get_or_insert_with(|| bindings(files, file));
-                                script_reference(
-                                    shapes, bindings, names, &modules, path, lang, site,
-                                )
+                                "sql" => sql.resolve(path, site),
+                                "lean" => lean.as_ref()?.resolve(path, site),
+                                "nix" => nix.as_ref()?.resolve(files, path, site),
+                                "erlang" => erlang::resolve(files, local, path, file, site),
+                                "cfml" => {
+                                    let other = snapshot.of("cfscript");
+                                    lexical::resolve_cf(local, other, path, file, site)
+                                }
+                                "cfscript" => {
+                                    let other = snapshot.of("cfml");
+                                    lexical::resolve_cf(local, other, path, file, site)
+                                }
+                                "cobol" => copybooks.resolve(local, path, site),
+                                "arkts" => arkts::resolve(local, path, file, site),
+                                "pascal" => pascal::resolve(files, local, path, file, site),
+                                "solidity" => solidity::resolve(files, local, path, file, site),
+                                "terraform" => terraform.resolve(path, site),
+                                "luau" => luau(files, path, file, site),
+                                "lua" => luau(files, path, file, site)
+                                    .or_else(|| lexical::resolve(local, path, file, site)),
+                                "r" | "astro" | "vue" | "svelte" => {
+                                    lexical::resolve(local, path, file, site)
+                                }
+                                _ => None,
                             }
-                            "sql" => sql.resolve(path, site),
-                            "lean" => lean.as_ref()?.resolve(path, site),
-                            "nix" => nix.as_ref()?.resolve(files, path, site),
-                            "erlang" => erlang::resolve(files, local, path, file, site),
-                            "cfml" => {
-                                let other = snapshot.of("cfscript");
-                                lexical::resolve_cf(local, other, path, file, site)
-                            }
-                            "cfscript" => {
-                                let other = snapshot.of("cfml");
-                                lexical::resolve_cf(local, other, path, file, site)
-                            }
-                            "cobol" => copybooks.resolve(local, path, site),
-                            "arkts" => arkts::resolve(local, path, file, site),
-                            "pascal" => pascal::resolve(files, local, path, file, site),
-                            "solidity" => solidity::resolve(files, local, path, file, site),
-                            "terraform" => terraform.resolve(path, site),
-                            "luau" => luau(files, path, file, site),
-                            "lua" => luau(files, path, file, site)
-                                .or_else(|| lexical::resolve(local, path, file, site)),
-                            "r" | "astro" | "vue" | "svelte" => {
-                                lexical::resolve(local, path, file, site)
-                            }
-                            _ => None,
-                        }
+                        })
                     })
-                })
-                .collect(),
-        },
-    );
+                    .collect(),
+            },
+        )
+    };
+    let mut done = Vec::with_capacity(tasks.len());
+    for part in tasks.chunks(PART) {
+        done.extend(work(&Scripts::new(files), part));
+    }
     result.edges.resize_with(files.len(), Vec::new);
     for (task, done) in tasks.iter().zip(done) {
         let (Task::Engine(_, list) | Task::Files(list)) = task;

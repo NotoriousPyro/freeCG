@@ -134,6 +134,8 @@ pub fn annotate_exports(file: &mut Value, source: &str) {
 pub(super) enum Want {
     Type,
     Value,
+    /// The first of all, such as one of several overloads.
+    Any,
 }
 
 /// Whether a declaration is inside a namespace.
@@ -178,6 +180,7 @@ pub(super) fn pick<'a>(
             of(&|n| !kind(n, &["interface", "type_alias"]))
         }
         Want::Value => of(&|_| true),
+        Want::Any => found.first().copied(),
     }
 }
 
@@ -202,6 +205,23 @@ pub(super) fn space<'a>(
             continue;
         }
         let path = nodes(file).find(|n| n["kind"] == "file")?["filePath"].as_str()?;
+        // `export { A }` of an imported namespace.
+        let listed = match file["renamed"][name].as_str() {
+            Some(local) => Some(local),
+            None => list(&file["localExports"])
+                .any(|n| n == name)
+                .then_some(name),
+        };
+        let mut bound = listed
+            .into_iter()
+            .flat_map(|n| files.outline(file).bound(file, n));
+        if let Some((import, original, mode)) = bound.next() {
+            if let Imported::Named(original) = Imported::new(original, mode) {
+                let next = files.find(path, import["name"].as_str()?, language)?;
+                pending.push((next, original));
+            }
+            continue;
+        }
         let mut links = list(&file["forwarded"])
             .filter(|e| e["alias"] == name)
             .peekable();

@@ -92,14 +92,15 @@ pub(in super::super) fn ambient(files: &Files) -> Ambient<'_> {
 }
 
 pub(in super::super) struct Shapes<'n, 'a> {
-    names: &'n Names<'a>,
-    files: &'n Modules<'a>,
+    pub names: &'n Names<'a>,
+    pub files: &'n Modules<'a>,
     pub overrides: Overrides<'a>,
     pub words: super::Words<'a>,
     ambient: &'n Ambient<'a>,
     /// Of the shapes in one file.
     targets: (*const Value, HashMap<Box<str>, Option<Target<'a>>>),
     lookups: HashMap<(*const Value, String), Option<Val<'a>>>,
+    pub memo: super::super::script::Memo<'a>,
 }
 
 /// Split at a separator outside brackets, quotes and arrows.
@@ -164,10 +165,11 @@ impl<'n, 'a> Shapes<'n, 'a> {
             ambient,
             targets: (std::ptr::null(), HashMap::new()),
             lookups: HashMap::new(),
+            memo: Default::default(),
         }
     }
 
-    fn file_node(&self, file: &'a Value) -> Option<&'a Value> {
+    pub fn file_node(&self, file: &'a Value) -> Option<&'a Value> {
         self.files.outline(file).file(file)
     }
 
@@ -193,11 +195,11 @@ impl<'n, 'a> Shapes<'n, 'a> {
         result
     }
 
-    fn lang(&self, file: &'a Value) -> Option<&'a str> {
+    pub fn lang(&self, file: &'a Value) -> Option<&'a str> {
         self.file_node(file)?["language"].as_str()
     }
 
-    fn module(&self, file: &'a Value, spec: &str) -> Option<&'a Value> {
+    pub fn module(&self, file: &'a Value, spec: &str) -> Option<&'a Value> {
         let node = self.file_node(file)?;
         let path = node["filePath"].as_str()?;
         // TypeScript can also load a CommonJS file at run time.
@@ -282,6 +284,12 @@ impl<'n, 'a> Shapes<'n, 'a> {
             Imported::Default => self.exported(module, "default", want),
             Imported::Namespace => Some(Val::Module(module)),
         }
+    }
+
+    /// File and first line of the only `declare module` block for a package.
+    pub fn block(&self, spec: &str) -> Option<(&'a Value, u64)> {
+        let &(owner, start, _) = self.ambient.get(spec)?.as_ref()?;
+        Some((owner, start))
     }
 
     /// Whether a `declare module` block describes this package.
