@@ -57,7 +57,7 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 
 | Language (projects) | Judge | freeCG correct | SpannerCG correct | CodeGraph correct | freeCG found | SpannerCG found | CodeGraph found |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| TypeScript, JavaScript (4) | TypeScript compiler | **99.9%** | 71.4% | 97.5% | **98.0%** | 65.6% | 72.7% |
+| TS/JS (4) | TypeScript compiler | **99.9%** | 71.4% | 97.5% | **98.0%** | 65.6% | 72.7% |
 | Rust (38) | rust-analyzer | **99.6%** | 65.7% | 95.0% | **95.1%** | 41.6% | 70.1% |
 | Go (12) | go/types | **100%** | 88.4% | 99.5% | **97.5%** | 62.8% | 78.7% |
 | Python (12) | pyright | **99.9%** | 80.6% | 98.7% | **99.3%** | 54.9% | 74.5% |
