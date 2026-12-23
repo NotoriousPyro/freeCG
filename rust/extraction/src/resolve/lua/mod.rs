@@ -599,10 +599,16 @@ impl<'a> Index<'a> {
     }
 
     /// The name of a function that every program has.
+    /// A function of Lua. One file that wraps `require` does not change what it gives.
+    fn standard(&self, name: &str) -> bool {
+        matches!(name, "require" | "setmetatable" | "assert" | "pcall")
+            || !self.globals.contains_key(name)
+    }
+
     fn builtin(&self, file: u32, row: u32) -> Option<&'a str> {
         let own = self.row(file, row);
         match own[0].as_str()? {
-            "g" => own[1].as_str().filter(|n| !self.globals.contains_key(n)),
+            "g" => own[1].as_str().filter(|n| self.standard(n)),
             "i" => {
                 let base = self.builtin(file, int(&own[1]))?;
                 Some(match (base, own[2].as_str()?) {
@@ -618,7 +624,7 @@ impl<'a> Index<'a> {
                     [init] if int(&local[1]) == 0 => {
                         let init = self.row(file, int(init));
                         let name = init[1].as_str().filter(|_| init[0] == "g")?;
-                        (!self.globals.contains_key(name)).then_some(name)
+                        self.standard(name).then_some(name)
                     }
                     _ => None,
                 }
@@ -1041,6 +1047,11 @@ impl<'a> Index<'a> {
                             add(&mut out, self.instance(file, alias, &own[2], file, env));
                         } else if let Some(class) = self.class_names.get(text(&own[1])) {
                             out.push(Val::Class(*class, 0));
+                        } else if let ("setmetatable", [value, meta]) =
+                            (text(&own[1]), own[2].as_array().map_or(&[][..], Vec::as_slice))
+                        {
+                            let value = Val::Type(file, int(value), env);
+                            out.push(self.with(value, Val::Type(file, int(meta), env)));
                         }
                     }
                     "q" => {
@@ -1146,7 +1157,10 @@ impl<'a> Index<'a> {
             match val {
                 Val::Table(file, table, env) => {
                     let own = &self.facts(file)["tables"][table as usize];
-                    let fields = list(&own[0]).map(|f| int(&f[1]));
+                    // An unknown key can only mean a field if all of them are alike.
+                    let kind = |f: &Value| &self.row(file, int(&f[1]))[0];
+                    let alike = list(&own[0]).all(|f| kind(f) == kind(&own[0][0]));
+                    let fields = list(&own[0]).filter(|_| alike).map(|f| int(&f[1]));
                     for row in list(&own[1]).map(int).chain(fields) {
                         add(&mut out, self.eval(file, row, env).iter().copied());
                     }
@@ -1233,9 +1247,20 @@ impl<'a> Index<'a> {
         found
     }
 
+    /// What is assigned to a field. A file that replaces a field of another one comes last.
     fn sets(&self, slot: u32, name: &str, env: u32) -> Vec<Found> {
         let slots = self.slots.borrow();
-        let sets = slots[slot as usize].1.sets.get(name).into_iter().flatten();
+        let (key, slot) = &slots[slot as usize];
+        let all = slot.sets.get(name).map_or(&[][..], Vec::as_slice);
+        let home = |file: u32| match key.root {
+            Root::Local(own, _) => own == file,
+            Root::Global(name) => {
+                let mut own = self.globals.get(name).into_iter().flatten();
+                own.any(|(own, _)| *own == file)
+            }
+        };
+        let own = all.iter().any(|(file, _)| home(*file));
+        let sets = all.iter().filter(|(file, _)| !own || home(*file));
         sets.map(|(file, set)| Found {
             file: *file,
             node: set[3].as_u64().map(|n| n as u32),

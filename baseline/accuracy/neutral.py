@@ -706,8 +706,43 @@ def lua(rows, oracles):
     value = re.compile(r"function\s+(?:[\w.]+[.:])?(\w+)")
     kind_of = re.compile(r"(?:export\s+)?type\s+(?:function\s+)?(\w+)")
     before = re.compile(r"(\w+)\s*=\s*$")
+    # A field that only gives another name to a value, such as `parse = parser.parse`.
+    second = re.compile(r"(\w+)\s*=\s*(?:\w+\s*\.\s*)*(\w+)\s*(?=[,;}]|\n(?!\s*[.:(\[+*/%^<>=~]|\s*(?:and|or)\b))")
+    empty = re.compile(r"local\s[\w\s,]*?$")
     with open(oracles[0], encoding="utf-8") as f:
-        for kind, path, line, column, word, targets in map(json.loads, f):
+        asked = [json.loads(row) for row in f]
+        places = {(path, line, column): targets for kind, path, line, column, _, targets in asked if kind == "id"}
+        bodies = collections.defaultdict(set)
+        for kind, path, line, column, word, targets in asked:
+            source = rows.source(path)
+            at = source.at(line, column)
+            if kind == "id" and re.search(r"(?<!local )function\s+$", source.text[max(0, at - 40):at]) and re.match(r"\w+\s*[(<]", source.text[at:at + 200]):
+                for target in targets:
+                    if target and target[0] == path and tuple(target[1:3]) != (line, column):
+                        bodies[tuple(target[:3])].add((path, line, column, word))
+
+        def follow(target):
+            """The functions behind a field or an empty `local`, by the answers of the same server."""
+            for _ in range(5):
+                file, row, col, name = target
+                there = rows.source(file)
+                spot = there.at(row, col)
+                if (file, row, col) in bodies:
+                    return [list(body) for body in bodies[file, row, col]]
+                found = second.match(there.text, spot)
+                if not found or empty.search(there.row(row)[:spot - there.starts[row - 1]]):
+                    break
+                at, start = there.place(found.start(2))
+                units = len(there.row(at)[:start].encode("utf-16-le", "surrogatepass")) // 2
+                own = [t for t in places.get((file, at, units), ()) if t]
+                if len(own) != 1 or own[0][:3] == [file, row, col]:
+                    break
+                target = own[0]
+            return [target]
+
+        for kind, path, line, column, word, targets in asked:
+            if kind == "id":
+                targets = [t for target in targets for t in (follow(target) if target else [target])]
             if word == "self" or word == "require" and None in targets:
                 continue  # a parameter, and a function of Lua that a file also sets
             source = rows.source(path)

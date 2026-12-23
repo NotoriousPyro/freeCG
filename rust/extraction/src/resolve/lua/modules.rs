@@ -19,6 +19,7 @@ const DEPTH: usize = 40;
 
 /// A place in the tree of a Rojo project.
 struct Place<'a> {
+    name: &'a str,
     parent: Option<usize>,
     children: FastMap<&'a str, usize>,
     /// The folder or file, without its extension.
@@ -100,7 +101,7 @@ pub(crate) fn annotate(file: &mut Value, path: &str, source: &str) {
     };
     if project {
         if data["tree"].is_object() {
-            file["rojo"] = data["tree"].clone();
+            file["rojo"] = json!({"name": data["name"], "tree": data["tree"]});
         }
     } else if let Some(aliases) = data["aliases"].as_object() {
         let all = aliases.iter().map(|(name, path)| json!([name, path]));
@@ -153,7 +154,7 @@ impl<'a> Modules<'a> {
         }
         let mut roots = FastMap::default();
         for (path, tree) in &projects {
-            let root = modules.place(folder(path), tree, None);
+            let root = modules.place(folder(path), text(&tree["name"]), &tree["tree"], None);
             modules.roots.push(root);
             roots.insert(*path, root);
         }
@@ -207,7 +208,13 @@ impl<'a> Modules<'a> {
         self.aliases.entry(folder).or_default().extend(all);
     }
 
-    fn place(&mut self, folder: &str, tree: &'a Value, parent: Option<usize>) -> usize {
+    fn place(
+        &mut self,
+        folder: &str,
+        name: &'a str,
+        tree: &'a Value,
+        parent: Option<usize>,
+    ) -> usize {
         let at = self.places.len();
         let path = match &tree["$path"] {
             Value::Object(path) => path.get("optional").and_then(Value::as_str),
@@ -224,13 +231,14 @@ impl<'a> Modules<'a> {
             self.mounts.entry(path.clone()).or_default().push(at);
         }
         self.places.push(Place {
+            name,
             parent,
             children: FastMap::default(),
             path,
         });
         for (name, child) in tree.as_object().into_iter().flat_map(|t| t.iter()) {
             if !name.starts_with('$') && child.is_object() {
-                let child = self.place(folder, child, Some(at));
+                let child = self.place(folder, name, child, Some(at));
                 self.places[at].children.insert(name, child);
             }
         }
@@ -458,11 +466,7 @@ impl<'a> Modules<'a> {
         for _ in 0..DEPTH {
             let named = |i: &&Instance| match i {
                 Instance::Path(path) => path.rsplit('/').next() == Some(name),
-                Instance::Place(at) => {
-                    let parent = self.places[*at].parent;
-                    let own = parent.and_then(|p| self.places[p].children.get(name));
-                    own == Some(at)
-                }
+                Instance::Place(at) => self.places[*at].name == name,
             };
             let found: Vec<_> = at.iter().filter(named).cloned().collect();
             if !found.is_empty() || at.is_empty() {
