@@ -18,6 +18,15 @@
 
 Ready for 1.0, with one choice for the owner. The three held-out results below 90% are the only condition that is not met in its strictest reading. In each of the 137 projects on its own, freeCG still finds more links than both other tools, and neither has a higher share of correct ones. The lowest are kramdown (Ruby, 75.7% found), yaml-cpp (82.4%) and snappy (84.0%, both C++). Waiting for these would delay a version that is already ahead.
 
+### Since 1.0
+
+This report is about 1.0. Work for 1.1 on 23 December 2026 changed these points, measured with commit 272e8c6:
+
+- **Over 90% found on held-out projects** is now met in the 14 languages that have such projects in the scored set. Lowest are Ruby (92.4%), Scala (92.9%) and Go (94.1%). C++ has 97.9% and Kotlin 99.3%. The TypeScript project there was read during this work, so it is no longer unseen. Two new ones gave 89.5% (Verdaccio) and 94.8% (Vite) at first sight.
+- **Lean stays below 90%**: 88.7% over nine projects, 88.3% without the tuned ones. The rest needs Lean's own elaboration.
+- **Very large repositories:** the project that did not finish in 1.0 now takes 4 minutes and 14 GB.
+- [Speed and memory against 1.0](../PROGRESS.md).
+
 ### Acceptance of the open goals
 
 | Goal | Test | Result |
