@@ -10,6 +10,7 @@ mod cfml;
 mod cfscript;
 mod cobol;
 pub mod decode;
+mod elixir;
 mod erlang;
 pub mod files;
 mod forms;
@@ -106,6 +107,14 @@ pub fn erlang_language() -> tree_sitter::Language {
     unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_erlang) }.into()
 }
 
+pub fn elixir_language() -> tree_sitter::Language {
+    unsafe extern "C" {
+        fn tree_sitter_elixir() -> *const ();
+    }
+    // SAFETY: build.rs links the Elixir parser with a static ABI 14 language.
+    unsafe { tree_sitter_language::LanguageFn::from_raw(tree_sitter_elixir) }.into()
+}
+
 pub fn solidity_language() -> tree_sitter::Language {
     unsafe extern "C" {
         fn tree_sitter_solidity() -> *const ();
@@ -159,8 +168,8 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
         {
             return Err("defer: unsupported Pascal extension".into())
         }
-        "terraform" | "nix" | "solidity" | "erlang" | "pascal" | "vbnet" | "objc" | "arkts"
-        | "cfquery" => {
+        "terraform" | "nix" | "solidity" | "erlang" | "elixir" | "pascal" | "vbnet" | "objc"
+        | "arkts" | "cfquery" => {
             let prepared;
             let content = if language == "vbnet" {
                 prepared = vbnet::with_final_newline(content);
@@ -175,6 +184,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
                 "arkts" => arkts_language(),
                 "pascal" => pascal_language(),
                 "erlang" => erlang_language(),
+                "elixir" => elixir_language(),
                 "solidity" => solidity_language(),
                 "nix" => nix_language(),
                 _ => terraform_language(),
@@ -221,6 +231,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
                     }
                     Ok(result)
                 }
+                "elixir" => elixir::extract(path, content, root, hints),
                 "solidity" => solidity::extract(path, content, root),
                 "nix" => nix::extract(path, content, root),
                 _ => terraform::extract(path, content, root),

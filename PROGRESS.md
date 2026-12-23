@@ -1,8 +1,8 @@
 # freeCG progress
 
-Reference b4f30132ff1c80596efc96154861bfd3c344b17d. [PR #2](https://github.com/NotoriousPyro/freeCG/pull/2) merged as 3c03ec9 after all eight checks passed.
-[PR #1](https://github.com/NotoriousPyro/freeCG/pull/1) merged as 8c05960 after all six checks passed.
-[PR #3](https://github.com/NotoriousPyro/freeCG/pull/3) added the Rust workspace and merged as ecf3ea7 after all eight checks passed.
+Reference b4f30132ff1c80596efc96154861bfd3c344b17d. [PR #2](https://github.com/getfreecg/freeCG/pull/2) merged as 3c03ec9 after all eight checks passed.
+[PR #1](https://github.com/getfreecg/freeCG/pull/1) merged as 8c05960 after all six checks passed.
+[PR #3](https://github.com/getfreecg/freeCG/pull/3) added the Rust workspace and merged as ecf3ea7 after all eight checks passed.
 The lead owns integration, manifests, locks, shared builds and acceptance.
 Use T3 delegate_task only. New delegates are restricted to Opus 5.6 Low,
 Sonnet 5.6 Low and Mistral. No Astra subagents.
@@ -20,7 +20,9 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 |09 Sync|Local fixture gate verified|Full 126,121 application bytes, one-file delta 63,198, unchanged 482. Drop, corruption, revocation, offline restart, rollback, private overlay rebase and clean TypeScript graph parity passed. See rust/sync/README.md and baseline/sync.json. Whole graph in memory, manual retention, native overlay limits|
 |10 Extraction|Gate met|All 25 comparisons with the reference pass, and each accepted difference has a reason. In 137 projects and 16 languages at least 99.5% of links are correct and over 90% are found, more than in SpannerCG and CodeGraph ([accuracy](baseline/accuracy/README.md)). [Details](#goal-10-extraction)|
 |11 Native CLI and MCP|Verified on Windows and Linux|Indexing and queries need no Node, SDK or database server. Clean install, upgrade, rollback, backup and restore pass in the [drills](baseline/drills/README.md). macOS is tested in CI only. The [command line guide](rust/cli/README.md) lists what only the TypeScript program does. [Details](#goal-11-native-cli-and-mcp)|
-|12 Release readiness|[1.1.0](https://github.com/NotoriousPyro/freeCG/releases/tag/v1.1.0) and [1.0.0](https://github.com/NotoriousPyro/freeCG/releases/tag/v1.0.0) released on 2026-12-23|Speed, memory, CSR on and off, the server on 2 CPUs and 4 GB and 120 agent runs were measured on an idle machine. CSR stays optional. The owner approved 1.0 on 2026-12-22, with Lean 4 included. The [release candidate report](docs/release-candidate.md) has the results, also those that went against freeCG|
+|12 Release readiness|[1.1.0](https://github.com/getfreecg/freeCG/releases/tag/v1.1.0) and [1.0.0](https://github.com/getfreecg/freeCG/releases/tag/v1.0.0) released on 2026-12-23|Speed, memory, CSR on and off, the server on 2 CPUs and 4 GB and 120 agent runs were measured on an idle machine. CSR stays optional. The owner approved 1.0 on 2026-12-22, with Lean 4 included. The [release candidate report](docs/release-candidate.md) has the results, also those that went against freeCG|
+
+**Home:** the repository moved from NotoriousPyro to [getfreecg/freeCG](https://github.com/getfreecg/freeCG) on 2026-12-23. Old addresses of the repository, pull requests, files, releases and Git redirect. Direct links to old issues do not. Releases up to 1.1.0 are signed for the old name, so `gh attestation verify` needs `--owner NotoriousPyro` for them.
 
 **Website:** `site/` builds it from the Markdown files, and [getfreecg.github.io](https://github.com/getfreecg/getfreecg.github.io) publishes main every hour. The example on its first page comes from freeCG's own dashboard (`site/demo.mjs`).
 
@@ -29,8 +31,15 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 ### Current results
 
 - **Extraction** matched [218/218 pinned files](baseline/source-parity.json) natively. Restart parsed zero files.
-- **Coverage** includes 43 languages in the [inventory](rust/extraction/coverage/coverage.json). All inventory samples ran natively. Lean and SQL are not in the reference. Across the full suite 206 matched natively and 15 matched through fallback.
+- **Coverage** includes 44 languages in the [inventory](rust/extraction/coverage/coverage.json). All inventory samples ran natively. Elixir, Lean and SQL are not in the reference. Across the full suite 206 matched natively and 15 matched through fallback.
 - **Lean 4** has its own scanner, because its syntax is not fixed. On projects not looked at before, 99.2% of its links were correct and 88% were found, from 67% to 92% per project ([accuracy](baseline/accuracy/README.md#lean)). It is below the 90% of the other languages.
+- **Elixir** is in from v59 on, with the grammar of the Elixir team. The compiler judges it. On three projects not looked at before, the first build had 99.96% of the links correct and 98.5% found. On the two it was built with, it has 99.88% and 99.6% ([accuracy](baseline/accuracy/README.md#elixir)). The graphs of 148 projects in other languages are the same as before, row by row. What got worse: the program is 1.6 MB larger (101.5 to 103.2 MB, all features), and a repository with Elixir now takes the time to read it. Medians of 9 alternating rounds of `freecg index` on 6 threads of a Windows PC in use:
+
+  | | Before | After |
+  | --- | --- | --- |
+  | TypeORM, no Elixir | 2.66 s, 259 MiB | 2.63 s, 260 MiB |
+  | Hexpm, 1,122 Elixir files | 0.32 s, 39 MiB, none of them read | 1.00 s, 121 MiB |
+
 - **SQL** has its own scanner too, for the dialects of six databases. PostgreSQL and SQLite judge it. On four projects not looked at before, the first build had 98.54% of the links correct and 92.23% found, now it is 99.36% and 98.22% ([accuracy](baseline/accuracy/README.md#sql)).
 - **Typed map cost** split [12 paired runs](baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.
 - **Terraform** matched [250 nodes and 805 edges across 11 pinned files](baseline/tf-source.json). [Module edits and rollback](baseline/terraform.json) passed.
@@ -105,7 +114,29 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
   | Peak memory of the server | 3.12 GB | 3.64 GB |
   | Memory of the server after the edits | 3.0 GB | 2.4 GB |
 
-- **Many uncommitted files.** In a checkout with tens of thousands of files that were not committed, the first question of every process took 80 to 110 s and 5.5 GB, also with a complete cache, so an agent gave up after 60 s ([#48](https://github.com/NotoriousPyro/freeCG/issues/48)). It now takes 7 to 10 s and 0.8 GB. With an empty cache it takes 34 s, before 119 s, and still 5.2 GB. Single runs on Linux on a PC in use.
+- <a id="keep-links-study"></a>**Keeping links between edits, a study.** After an edit of a script all files are linked again. Whether to keep the links of files that an edit cannot reach was measured and is not built. The [design and the reasons](rust/overlay/README.md#keep-links-between-edits) are with the overlay. 30 random single edits in each of VS Code (21,743 files) and TypeORM (3,620 files), one server each, every view compared with the baseline after renaming ids that only moved:
+
+  | Edit | VS Code: other files with other links | TypeORM | VS Code: other files where only ids moved | TypeORM |
+  | --- | --- | --- | --- | --- |
+  | Statement in a body, 10 each | 0 | 0 | 0 to 163 | 0 |
+  | New line at the top, 10 each | 0, and 1 or 2 files in 2 edits where a derived link names the line | 0 | 0 to 17 | 0 to 3 |
+  | Added export, 5 each | 0 | 0 | 0 | 0 |
+  | Renamed export, 5 each | 1, 2, 3, 3 and 25 | 1, 1, 2, 2 and 3 | 0 | 0 |
+
+  Linking VS Code once asks 42.5 million questions: 19.0 million names and ids, 19.4 million files by path, 1.8 million modules and 2.2 million for derived links. Counting them and storing a hash for each did not change the time of an edit beyond its noise, and takes at most 0.7 GB. So a record of what each file asked is affordable. It is not built because about 190 places in the resolver ask, and one without a record gives a wrong graph.
+
+  Two changes that cannot alter the graph are built. The baseline is read on up to eight threads, so the first edit no longer waits for it. A scan checks the files of the last list while Git makes the new one. Medians of three alternating rounds with five edits each in one server, 1.1.0 against commit 9c14024, both at idle priority on 6 of 24 threads of a PC in use, so the times are longer than above and only their ratio counts:
+
+  | | VS Code, 1.1.0 | VS Code, now | TypeORM, 1.1.0 | TypeORM, now |
+  | --- | --- | --- | --- | --- |
+  | First edit | 8.9 s | 6.9 s | 0.53 s | 0.51 s |
+  | Later edits | 6.3 s | 5.5 s | 0.45 s | 0.41 s |
+  | Scan of a later edit | 0.35 s | 0.24 s | 0.11 s | 0.08 s |
+  | Peak memory of the server | 3.55 GB | 3.69 GB | 0.24 GB | 0.24 GB |
+  | Memory of the server after the edits | 2.21 GB | 2.25 GB | 0.24 GB | 0.24 GB |
+
+  Worse: the peak of the first edit is 0.14 GB higher, because the baseline is in memory sooner. Of that peak about 1.4 GB is the cache file, which 16 threads map and Windows counts once for each. The private memory peaks at 2.95 GB. Reading the cache without the map lowers the peak to 2.4 GB but decodes in 2.6 s instead of 1.25 s, so it stays. All nodes and links of the 127 scored projects are those of 1.1.0. In 40 runs of 40 random edits on TypeORM, Hono and Gin each step gave the graph of a fresh index (`python baseline/differential.py EXE SCRATCH --steps 40 --jobs 3 REPO...`).
+- **Many uncommitted files.** In a checkout with tens of thousands of files that were not committed, the first question of every process took 80 to 110 s and 5.5 GB, also with a complete cache, so an agent gave up after 60 s ([#48](https://github.com/getfreecg/freeCG/issues/48)). It now takes 7 to 10 s and 0.8 GB. With an empty cache it takes 34 s, before 119 s, and still 5.2 GB. Single runs on Linux on a PC in use.
 - **Lean projects that were built.** freeCG reads the `.ilean` files that the compiler left in `.lake/build` and adds the links that only elaboration finds ([how](rust/extraction/README.md#lean)). A file that was edited since does without until the next build. The published accuracy is without a build. With one the same files are source and judge, so a score says nothing. With 86 of 295 modules of two projects edited after the build, none of the 16,121 links from the old build was missing from the graph of a new one. In 120 random edits of those projects the short way for large projects gave the graph of the full one. Without a build the graphs of 136 projects are the same as before, row by row. Single runs on a Windows PC in use:
 
   | | Mathlib, before | Mathlib, built | 113,136 files (12 Mathlibs), before | The same, built |
@@ -122,9 +153,9 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 ### After 1.0
 
-- Done for 1.1: index very large repositories with less memory and faster ([#37](https://github.com/NotoriousPyro/freeCG/issues/37)).
+- Done for 1.1: index very large repositories with less memory and faster ([#37](https://github.com/getfreecg/freeCG/issues/37)).
 - Done for 1.1: callback parameters in TypeScript and JavaScript have the type that their context states. Hono went from 84.0% to 96.5% found, and [eight projects](baseline/accuracy/README.md#typescript-callbacks) are at 94.8% or more. Indexing takes longer: 27.8 s to 38.4 s for VS Code.
-- Done for 1.1: SQL files are indexed ([#24](https://github.com/NotoriousPyro/freeCG/issues/24)).
+- Done for 1.1: SQL files are indexed ([#24](https://github.com/getfreecg/freeCG/issues/24)).
 - Done for 1.1: Ruby, C++ and Kotlin are above 90% found on held-out projects too (92.4%, 97.9% and 99.3%), and Scala went from 92.1% to 96.0% over all. Only Lean is below 90%.
 - The TypeScript reference stays executable.
 
@@ -223,7 +254,7 @@ Checked on 2026-12-22 with the examples in [its open issues](https://github.com/
 
 - **CSR** can be switched on with `freecg mcp --traversal csr`. The default stays SQLite. Trial runs gave identical answers in all modes, including a one-file edit and two dirty worktrees. `freecg_status` reports how many reads each backend served. The server has the same switch, `FREECG_TRAVERSAL`. Timings on an idle machine are in the [report](docs/release-candidate.md#csr).
 - **Publishing a real repository** did not work before 2026-12-22. The first attempt with this repository (15,240 symbols, 51,878 links) hit the limit of 60 seconds per statement. The check of each link picked an index that reads a whole generation. Migration 003 reorders the indexes, and it now takes about 9 s.
-- **Team server without PostgreSQL** ([#46](https://github.com/NotoriousPyro/freeCG/issues/46), for 2.0). A directory of SQLite files is the default store, one file for each generation. Clients got equal answers from both stores in 403 comparisons, with a checksum of the whole graph among them. On a PC in use, files gave 1.6 to 2.4 times as many answers per second. Searches at once first waited for the lock of SQLite's memory counter, which is now off. Worse: 20 generations of this repository take 417 MB, in PostgreSQL 0.1 MB more than one. The first result of a search was the same in 83 of 100 on this repository and in 100 of 100 on TypeORM, as the two rank text differently. [How to run it](docs/team-server.md).
+- **Team server without PostgreSQL** ([#46](https://github.com/getfreecg/freeCG/issues/46), for 2.0). A directory of SQLite files is the default store, one file for each generation. Clients got equal answers from both stores in 403 comparisons, with a checksum of the whole graph among them. On a PC in use, files gave 1.6 to 2.4 times as many answers per second. Searches at once first waited for the lock of SQLite's memory counter, which is now off. Worse: 20 generations of this repository take 417 MB, in PostgreSQL 0.1 MB more than one. The first result of a search was the same in 83 of 100 on this repository and in 100 of 100 on TypeORM, as the two rank text differently. [How to run it](docs/team-server.md).
 - **Publishing costs in proportion to the change** since migration 005. Rows carry the generations that have them, so a commit stores only the rows that differ. On TypeORM a commit of one file writes 2 MB instead of 482 MB, and 20 generations take 108 MB instead of 2.2 GB. Search, node and link queries stay as fast. `rust/postgres/examples/check.rs --generations` compares random publications, rollbacks and deletions with full copies. [Figures](docs/team-server.md#sizing).
 - **Agent benchmark.** [`baseline/agent-bench`](baseline/agent-bench/run.py) repeats the published CodeGraph benchmark without a tool and with freeCG, SpannerCG, CodeGraph and Tectum. Results of all 120 runs are in the [report](docs/release-candidate.md#agent-benchmark).
 - **Edits and memory.** Decoded files stay in memory, only changed files are parsed, links are resolved on several threads and only rows that differ are written. No link is carried over from before the edit, except in large Lean projects. 3,840 random edits, commits, branch switches and restarts gave the graph of a fresh index. All 128 scored projects have the same results as before. Medians of three alternating runs on TypeORM (3,620 files) on a busy machine:

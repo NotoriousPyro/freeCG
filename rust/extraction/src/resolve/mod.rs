@@ -441,6 +441,7 @@ pub(crate) use csharp::{annotate as annotate_csharp, annotate_msbuild};
 pub(crate) use dart::{annotate as annotate_dart, mend as mend_dart};
 pub(crate) use swift::annotate as annotate_swift;
 mod dynamic;
+mod elixir;
 mod erlang;
 mod erlang_behaviour;
 pub(crate) use erlang_behaviour::annotate_erlang;
@@ -1194,8 +1195,8 @@ fn luau<'a>(files: &'a Files, path: &str, file: &Value, site: &Value) -> Option<
     }
 }
 
-// Keep the script family and Go package index separate. Lean has an index of its
-// own, and no other language can mean one of its names. All other
+// Keep the script family and Go package index separate. Lean, SQL and Elixir have
+// indexes of their own, and no other language can mean one of their names. All other
 // language slices share the same per-language declaration lookup.
 fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
     let named = |n: &Value| n["kind"] != "import" && !web::synthetic(n) && !server::twin(n);
@@ -1221,6 +1222,7 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
                     | "terraform"
                     | "sql"
                     | "lean"
+                    | "elixir"
             ) && !languages.contains(&(lang, i))
                 && named(node)
             {
@@ -1632,6 +1634,7 @@ pub fn links_of<'a>(
         .any(|file| file["lean"].is_object())
         .then(|| lean::Index::new(files, imports));
     let sql = sql::Index::new(files);
+    let elixir = elixir::Index::new(files);
     let terraform = terraform::Index::new(files);
     let ambient = methods::ambient(files);
     let overrides = factories::Overrides::default();
@@ -1684,6 +1687,7 @@ pub fn links_of<'a>(
                                     .find(shapes, &modules, path, lang, site)
                             }
                             "sql" => sql.resolve(path, site),
+                            "elixir" => elixir.resolve(path, site),
                             "lean" => lean.as_ref()?.resolve(path, site),
                             "nix" => nix.as_ref()?.resolve(files, path, site),
                             "erlang" => erlang::resolve(files, local, path, file, site),
@@ -1747,7 +1751,9 @@ pub fn links_of<'a>(
     let asked = lean.filter(|_| only.is_some()).map(|lean| lean.asked());
     // These take more than what comes next.
     drop(web);
-    drop((overrides, modules, sql, terraform, copybooks, nix, ambient));
+    drop((
+        overrides, modules, sql, elixir, terraform, copybooks, nix, ambient,
+    ));
     drop(snapshot);
     let ids = Ids::new(files);
     server::apply(files, &ids, &mut result);

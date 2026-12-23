@@ -24,7 +24,7 @@ Run `freecg status` inside a Git repository. If it prints JSON, freeCG works: go
 
 Ask the user before downloading or installing anything.
 
-1. Download the archive for this system from https://github.com/NotoriousPyro/freeCG/releases/latest.
+1. Download the archive for this system from https://github.com/getfreecg/freeCG/releases/latest.
 2. Check it against `SHA256SUMS` from the same release. Stop if it does not match.
 3. Unpack it and put `freecg` in a directory on the user's PATH.
 

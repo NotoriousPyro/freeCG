@@ -6,7 +6,7 @@ The [progress tracker](../../PROGRESS.md) lists known differences from the TypeS
 
 ## Install
 
-Download the archive for your system from the [releases page](https://github.com/NotoriousPyro/freeCG/releases), check it against `SHA256SUMS`, unpack it and put `freecg` on your PATH. To build it instead, use stable Rust and a C/C++ toolchain:
+Download the archive for your system from the [releases page](https://github.com/getfreecg/freeCG/releases), check it against `SHA256SUMS`, unpack it and put `freecg` on your PATH. To build it instead, use stable Rust and a C/C++ toolchain:
 
 ```sh
 cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-cli

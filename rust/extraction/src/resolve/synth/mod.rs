@@ -208,7 +208,10 @@ impl<'a> Model<'a> {
                 |file, content, emit| {
                     for (i, node) in super::nodes(content).enumerate() {
                         let kind = get(node, "kind");
-                        if KINDS.contains(&kind) && !content["lean"].is_object() {
+                        if KINDS.contains(&kind)
+                            && !content["lean"].is_object()
+                            && !content["elixir"].is_object()
+                        {
                             emit(kind, ((file, i), node));
                         }
                     }
@@ -247,7 +250,11 @@ impl<'a> Model<'a> {
     fn named(&self, name: &str) -> &[&'a Value] {
         self.names
             .get_or_init(|| {
-                let own = |n: &Value| !is(n, &["import", "file"]) && n["language"] != "lean";
+                let own = |n: &Value| {
+                    !is(n, &["import", "file"])
+                        && n["language"] != "lean"
+                        && n["language"] != "elixir"
+                };
                 Names::of(self.files, own)
             })
             .get(name)

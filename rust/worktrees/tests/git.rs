@@ -62,3 +62,41 @@ fn linked_checkouts_share_only_the_base() {
     assert_ne!(read(&tmp.join("clone")).key, a.key);
     std::fs::remove_dir_all(tmp).unwrap();
 }
+
+/// A scan that knows the list of the last one gives what a first scan gives.
+#[test]
+fn a_later_scan_agrees_with_a_first_one() {
+    use freecg_worktrees::inventory::{scan, scan_against, Project, Seen};
+    use std::{fs, sync::atomic::AtomicBool};
+    let root = std::env::temp_dir().join(format!("freecg-scan-again-{}", std::process::id()));
+    fs::create_dir_all(root.join("src")).unwrap();
+    git(&root, &["init", "-q", "-b", "main"]);
+    let write = |name: &str, text: &str| fs::write(root.join(name), text).unwrap();
+    write("src/a.ts", "export const a = 1;\n");
+    write("src/b.ts", "export const b = 2;\n");
+    let identity = discover(&root, &json!({"version":1})).unwrap();
+    let go = AtomicBool::new(false);
+    let mut seen = Seen::default();
+    let (project, base) = (Project::default(), Default::default());
+    let mut sizes = Vec::new();
+    let steps: [&dyn Fn(); 7] = [
+        &|| {},
+        &|| {},
+        &|| write("src/a.ts", "export const a = 3;\n"),
+        &|| write("src/c.ts", "export const c = 4;\n"),
+        &|| fs::remove_file(root.join("src/b.ts")).unwrap(),
+        &|| write(".gitignore", "c.ts\n"),
+        &|| write("src/lakefile.toml", "name = \"x\"\n"),
+    ];
+    for step in steps {
+        step();
+        let again = scan_against(&identity, &project, &base, &mut seen, &go).unwrap();
+        assert_eq!(again, scan(&identity, &go).unwrap());
+        sizes.push((again.len(), seen.packages.len()));
+    }
+    assert_eq!(
+        sizes,
+        [(2, 0), (2, 0), (2, 0), (3, 0), (2, 0), (1, 0), (1, 1)]
+    );
+    fs::remove_dir_all(root).unwrap();
+}

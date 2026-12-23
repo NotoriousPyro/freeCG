@@ -46,10 +46,11 @@ vendored = [d for parent in ("codegraph-kernel/third_party/grammars", "rust/extr
 vendored.append(ROOT / "extraction/src/resolve/lean")
 for folder in vendored:
     files = sorted(folder.glob("LICENSE*"))
+    notices = sorted(folder.glob("NOTICE*"))
     name = folder.relative_to(REPO).as_posix()
     if not files:
         sys.exit("no licence file in " + name)
     out.append("%s\n%s" % ("=" * 78, name))
-    out += [f.read_text(encoding="utf8").strip() for f in files]
+    out += [f.read_text(encoding="utf8").strip() for f in files + notices]
 pathlib.Path(sys.argv[1]).write_text("\n\n".join(out) + "\n", encoding="utf8")
 print("%d crates, %d without a licence file, %d vendored parts" % (len(seen), len(missing), len(vendored)))

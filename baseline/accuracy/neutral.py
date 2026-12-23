@@ -9,7 +9,8 @@
 python baseline/accuracy/neutral.py FORMAT REPO OUT.jsonl ORACLE...
 
 FORMAT names the audit whose oracle wrote ORACLE: jvm, clang, php, ruby, lsp (Go and
-Python), dotnet (C#, VB.NET, Dart and Swift), lean (directories with .ilean files) or rust
+Python), dotnet (C#, VB.NET, Dart and Swift), lean (directories with .ilean files), elixir (rows of
+elixir/trace.exs) or rust
 (PREFIX=INDEX.scip). REPO is the checkout that
 the oracle read. TypeScript rows come from `ts-audit/audit.cjs --dump OUT.jsonl`.
 
@@ -27,6 +28,8 @@ compiler could not bind has no row. A note says more about a target:
     macro    a C macro, which has no place in the oracle
     include  an import of a whole file
     open     clang saw a declaration without a definition
+    front    a module in front of a name that is itself linked
+    implements  a function is the callback of a behaviour
     A B|sel  an Objective-C message `sel` for a receiver of class A, whose superclass is B
 
 Names in comments are left out, also when a compiler reads references in them.
@@ -67,6 +70,9 @@ class Source:
 
     def line(self, offset):
         return bisect.bisect_right(self.starts, offset)
+
+    def row(self, line):
+        return "" if line > len(self.starts) else self.text[self.starts[line - 1]:self.starts[line] if line < len(self.starts) else None]
 
     def at(self, line, column, units="utf-16-le"):
         start = self.starts[min(line, len(self.starts)) - 1]
@@ -597,6 +603,97 @@ def lean(rows, oracles):
     for token, path, line, column in silent:
         if token not in spoken:
             rows.use(path, line, line, column, notations[token], [], "silent")
+
+
+def elixir(rows, oracles):
+    """Rows of elixir/trace.exs. A place is kept only if the name is written there, so that what a
+    macro made does not count."""
+    events, places, behaviours = [], {}, collections.defaultdict(set)
+    written = lambda path, line, name: rows.exists(path) and re.search(r"(?<![\w@.])%s(?![\w?!])" % re.escape(name), rows.source(path).row(line))
+    for oracle in oracles:
+        with open(oracle, encoding="utf-8") as f:
+            for kind, *row in map(json.loads, f):
+                if kind == "behaviour":
+                    behaviours[row[0]].add(row[1])
+                elif kind in ("module", "def", "type", "callback"):
+                    path, line, module, *own = row
+                    if line and rows.exists(path):
+                        rows.files.add(path)
+                        places[(kind, module, *own)] = path, line
+                else:
+                    events.append((kind, *row))
+
+    def target(kind, module, name, arity):
+        """A declaration that is written in the project."""
+        # The functions of a protocol are its callbacks.
+        found = [places.get((k, module, name, arity)) for k in ((kind, "def") if kind == "callback" else (kind,))]
+        return [(*place, None, name) for place in found if place and written(*place, name)]
+
+    def whole(module, struct=False):
+        found = [(*places["module", module], None, module.split(".")[-1])] if ("module", module) in places else []
+        own = places.get(("def", module, "__struct__", 0))
+        return found + ([(*own, None, module.split(".")[-1])] if found and struct and own else [])
+
+    word = re.compile(r"\s*\.?\s*([A-Za-z_]\w*[?!]?|[^\s\w]+)")
+    names = re.compile(r"(?:__MODULE__|[A-Z]\w*)(?:\s*\.\s*[A-Z]\w*)*")
+    fronts, spots = [], {}
+    for kind, path, line, column, module, name, arity in events:
+        if not line or not rows.exists(path):
+            continue
+        source = rows.source(path)
+        rows.files.add(path)
+        if line > len(source.starts):
+            continue
+        if kind == "struct":
+            # `%Name{}` is an alias as well.
+            own = source.row(line).find("%__MODULE__") + 1
+            if own and whole(module, True):
+                rows.use(path, line, line, own, module.split(".")[-1], whole(module, True))
+            continue
+        if not column:
+            # `defdelegate` is a macro, and its line names the function.
+            if kind.startswith("remote") and source.row(line).lstrip().startswith("defdelegate") and target("def", module, name, arity):
+                rows.use(path, line, line, None, name, target("def", module, name, arity))
+            continue
+        at = source.starts[line - 1] + column - 1
+        if kind in ("alias", "import", "require"):
+            # The event stands at the keyword, also for `alias A.{B, C}`.
+            head = re.compile(r"(?:alias|import|require|use)[\s(]+(%s)?\s*(\.\s*\{[^}]*\})?" % names.pattern).match(source.text, at)
+            if not head:
+                continue
+            parts = [m for m in names.finditer(source.text, head.start(2), head.end(2))] if head[2] else [head]
+            for part in parts:
+                text, start = (part[1], part.start(1)) if part is head else (part[0], part.start())
+                if text and (len(parts) == 1 or module.endswith("." + re.sub(r"\s", "", text))):
+                    row, col = source.place(start)
+                    rows.use(path, line, row, col, module.split(".")[-1], whole(module))
+            continue
+        if kind == "alias_reference":
+            found = names.match(source.text, at)
+            if found:
+                fronts.append((path, line, source.place(at)[1], module, found.end(), source.text[max(0, at - 1):at] == "%"))
+            continue
+        found = word.match(source.text, at)
+        if kind == "type_use":
+            own = target("type", module, name, arity)
+        else:
+            own = target("def", module, name, arity)
+        sigil = name.startswith("sigil_") and source.text[at] == "~"
+        if not sigil and not (found and (found[1] == name or not name[0].isalpha() and found[1].startswith(name))):
+            continue
+        row, col = source.place(at if sigil else found.start(1))
+        spots[path, row, col] = bool(own)
+        rows.use(path, row, row, col, name, own)
+    for path, line, column, module, end, struct in fronts:
+        source = rows.source(path)
+        after = re.compile(r"\s*\.\s*(?=[a-z_])").match(source.text, end)
+        front = after and spots.get((path, *source.place(after.end())))
+        rows.use(path, line, line, column, module.split(".")[-1], whole(module, struct), "front" if front else "")
+    for (kind, module, *own), (path, line) in list(places.items()):
+        if kind == "def" and written(path, line, own[0]):
+            found = [t for b in behaviours[module] for t in target("callback", b, *own)]
+            if found:
+                rows.use(path, line, line, None, own[0], found, "implements")
 
 
 if __name__ == "__main__":

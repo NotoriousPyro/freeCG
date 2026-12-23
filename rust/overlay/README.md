@@ -128,29 +128,73 @@ over combined overlays and native CLI cutover remain separate work.
 
 ## Keep links between edits
 
-Only large Lean projects are linked in part after an edit. This is the design for
-scripts. It is not built, because no step of it is both safe and small.
+Only large Lean projects are linked in part after an edit. For scripts this was
+studied on VS Code (21,743 files) and TypeORM (3,620 files) and is not built.
 
-A later edit of VS Code takes 2.5 to 2.7 s: scan 0.4 s, tables by name 0.1 s, link
-the calls 1.2 s, links that follow from others 0.3 s, routes 0.3 s, compare 0.2 s.
-The first edit also reads all files again, about 1.2 s.
+What an edit changes. 30 single edits in each project, each compared with the
+graph before, after renaming ids that only moved:
 
-- Imports do not limit what an edit reaches. In VS Code nearly every file
-  imports nearly every other one through a few steps.
-- Changed names alone are too coarse. Thousands of files call `get` or `dispose`.
-- So each file has to keep what it asked: files by content, modules by path and
-  names by query, each with a hash of the answer. After an edit only questions
-  about changed files, paths and names are asked again. A file with the same
-  answers keeps its links.
-- Node ids contain lines. A new line at the top of a file changes the ids below
-  it, so links need targets by name and order, or a step that renames them.
-- Threads share types that the checker found from several files. Each such result
-  must carry its own questions. If one is forgotten, the graph is wrong.
-- Links that follow from others and routes read the links of all files. They need
-  the same, or stay as they are.
+| Edit | Other files with other links | Other files where only ids moved |
+| --- | --- | --- |
+| Statement in a body, 20 edits | 0 | 0 to 163 |
+| New line at the top, 20 edits | 0, and 1 or 2 where a derived link names a line of the edited file | 0 to 17 |
+| Added export, 10 edits | 0 | 0 |
+| Renamed export, 10 edits | 1 to 25 in VS Code, 1 to 3 in TypeORM | 0 |
 
-The random edits above would have to run with a mode that links everything too and
-compares.
+So an edit needs the links of 1 to 26 files, and all 21,743 are linked. Of a later
+edit of VS Code (2.4 s) that is 1.2 s for the calls, 0.3 s for links that follow
+from others, 0.3 s for routes and 0.2 s to compare. TypeORM takes 0.33 s and
+would gain nothing that a user notices.
+
+What a safe method costs. Each file has to keep what it asked, with a hash of the
+answer. Linking VS Code once asks 42.5 million questions: 19.0 million names and
+ids, 19.4 million files by path, 1.8 million modules, and 2.2 million for derived
+links. That is about 2,000 for each file.
+
+- Memory: 16 bytes for each, so at most 0.7 GB, and a fraction of it without
+  repeats in one file.
+- Time: counting and storing them did not change the time of an edit beyond its
+  noise of a few percent. The first index would be slower by as much.
+- Risk: this is the cost that counts. About 190 places in 116 files of the
+  resolver ask something. Lists of declarations with one name, types that the
+  threads share and the 23 passes for derived links read without asking for a
+  key. Each needs its own record. One that is forgotten gives a wrong graph, and
+  no test of today would show it.
+
+The design, if it is wanted:
+
+1. All lookups of a file go through one recorder. The tables are private to it,
+   so that code cannot ask without a record.
+2. A file keeps the hashes of its questions and answers: files by content,
+   modules by path, names by query. After an edit only questions about changed
+   files, paths and names are asked again. A file with the same answers keeps
+   its links.
+3. Links name their targets by file and position, or a step renames the ids
+   that an edit moved. A derived link that names a line needs the same.
+4. Derived links and routes read the links of all files. They run as now, which
+   leaves about 0.5 s of an edit, until they have records of their own.
+5. The random edits run in a mode that links everything too and compares.
+
+The expected gain is about 1.3 s of a 2.4 s edit of VS Code, for 0.1 to 0.7 GB.
+
+Built instead, because they cannot change the graph:
+
+- The baseline is read on up to eight threads. The first edit waited 0.5 to
+  0.8 s for it.
+- A scan checks the files of the last list while Git makes the new one. If Git
+  lists the same bytes, the names of the last scan hold.
+
+Looked at and left, each below 10% of an edit:
+
+- Of the 3.6 GB peak of the first edit about 1.4 GB is the cache file. Each of
+  16 threads maps it, and Windows counts its 0.5 GB once for each. The private
+  peak is 2.95 GB. Without the map the peak is 2.4 GB, but decoding takes 2.6 s
+  instead of 1.25 s.
+- Decoding all files at the first edit, 1.25 s. Doing it when the server starts
+  would hold 2.3 GB in servers that never see an edit.
+- The check for Go files before the derived links, 0.12 s, and the server
+  routes, 0.11 s.
+- Routes, 0.23 s, and the lists of changed nodes with the write, 0.1 s.
 
 ## Verification
 

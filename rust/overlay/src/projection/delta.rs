@@ -14,7 +14,10 @@ use freecg_extraction::{files::FastMap, parallel, value::Text};
 use freecg_sqlite::SqliteReader;
 use rusqlite::types::ValueRef;
 use sha2::{Digest, Sha256};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::{
+    ops::RangeInclusive,
+    sync::atomic::{AtomicBool, AtomicU64, Ordering},
+};
 
 type Sum = [u64; 2];
 
@@ -74,38 +77,66 @@ pub(crate) struct Baseline {
 
 const ABSENT: [Sum; 3] = [[0; 2]; 3];
 
+/// The sums of the edges to and from each node, which threads add to.
+type Ends = [AtomicU64; 4];
+
+fn add_to(ends: &Ends, first: usize, sum: Sum) {
+    ends[first].fetch_add(sum[0], Ordering::Relaxed);
+    ends[first + 1].fetch_add(sum[1], Ordering::Relaxed);
+}
+
 impl Baseline {
+    /// Several threads read a large baseline, so that the first edit does not wait
+    /// for it. A sum does not depend on the order of its edges.
     pub fn read(base: &SqliteReader, cancel: &AtomicBool) -> Result<Self> {
-        let mut out = Self::default();
-        let mut row = RowDigest::default();
-        let mut complete = true;
-        // By slot, and the slot of each rowid.
-        let mut ids: Vec<Box<str>> = Vec::new();
-        let mut slots: Vec<u32> = Vec::new();
-        base.query(|db| {
-            let sql = format!(
-                "SELECT {},rowid FROM nodes ORDER BY rowid",
-                COLUMNS.join(",")
-            );
+        let sql = format!(
+            "SELECT {},rowid FROM nodes WHERE rowid BETWEEN ? AND ? ORDER BY rowid",
+            COLUMNS.join(",")
+        );
+        let parts = base.scan(|db, rowids| {
+            let mut row = RowDigest::default();
+            let mut out: Vec<(i64, Box<str>, Sum)> = Vec::new();
             let mut stmt = db.prepare(&sql)?;
-            let mut rows = stmt.query([])?;
+            let mut rows = stmt.query([rowids.start(), rowids.end()])?;
             while let Some(r) = rows.next()? {
                 if check(cancel).is_err() {
-                    return Ok(());
+                    break;
                 }
                 for i in 0..COLUMNS.len() {
                     row.push(r.get_ref(i)?);
                 }
-                slots.resize(r.get(COLUMNS.len())?, u32::MAX);
-                slots.push(ids.len() as u32);
-                ids.push(r.get_ref(0)?.as_str()?.into());
-                out.slots.push([row.finish(), [0; 2], [0; 2]]);
+                let id = r.get_ref(0)?.as_str()?.into();
+                out.push((r.get(COLUMNS.len())?, id, row.finish()));
             }
-            let mut stmt = db.prepare(base.all_edges())?;
-            let mut rows = stmt.query([])?;
+            Ok(out)
+        })?;
+        check(cancel)?;
+        let mut out = Self::default();
+        // By slot, and the slot of each rowid.
+        let mut ids: Vec<Box<str>> = Vec::new();
+        let mut slots: Vec<u32> = Vec::new();
+        for (rowid, id, sum) in parts.into_iter().flatten() {
+            let rowid = usize::try_from(rowid).map_err(|_| Error::Corrupt)?;
+            slots.resize(rowid, u32::MAX);
+            slots.push(ids.len() as u32);
+            ids.push(id);
+            out.slots.push([sum, [0; 2], [0; 2]]);
+        }
+        let ends: Vec<Ends> = (ids.iter())
+            .map(|_| std::array::from_fn(|_| AtomicU64::new(0)))
+            .collect();
+        // Whether every edge has both nodes.
+        let read = |db: &rusqlite::Connection, sql: &str, rowids: Option<RangeInclusive<i64>>| {
+            let mut row = RowDigest::default();
+            let mut stmt = db.prepare(sql)?;
+            let mut rows = match rowids {
+                Some(rowids) => stmt.query([rowids.start(), rowids.end()])?,
+                None => stmt.query([])?,
+            };
+            let mut complete = true;
             while let Some(r) = rows.next()? {
                 if check(cancel).is_err() {
-                    return Ok(());
+                    break;
                 }
                 let end = |column| -> rusqlite::Result<Option<usize>> {
                     let rowid: Option<usize> = r.get(column)?;
@@ -124,13 +155,22 @@ impl Baseline {
                     row.push(r.get_ref(i)?);
                 }
                 let sum = row.finish();
-                add(&mut out.slots[target][1], sum);
-                add(&mut out.slots[source][2], sum);
+                add_to(&ends[target], 0, sum);
+                add_to(&ends[source], 2, sum);
             }
-            Ok(())
-        })?;
+            Ok(complete)
+        };
+        let complete = match base.edges_from()? {
+            Some(sql) => base.scan(|db, rowids| read(db, sql, Some(rowids)))?,
+            None => vec![base.query(|db| read(db, base.all_edges(), None))?],
+        };
         check(cancel)?;
+        for (slot, ends) in out.slots.iter_mut().zip(ends) {
+            let [a, b, c, d] = ends.map(AtomicU64::into_inner);
+            (slot[1], slot[2]) = ([a, b], [c, d]);
+        }
         out.numbers = ids.into_iter().zip(0..).collect();
+        let complete = complete.iter().all(|part| *part);
         complete.then_some(out).ok_or(Error::Corrupt)
     }
 }

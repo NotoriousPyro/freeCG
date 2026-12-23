@@ -1,6 +1,6 @@
 # Contributing to freeCG
 
-Open pull requests against `main` in [NotoriousPyro/freeCG](https://github.com/NotoriousPyro/freeCG).
+Open pull requests against `main` in [getfreecg/freeCG](https://github.com/getfreecg/freeCG).
 Keep changes focused and describe how you tested them. All submissions
 go through pull request review.
 

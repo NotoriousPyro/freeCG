@@ -159,17 +159,21 @@ pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen<'_>, out: &mut V
     let called = matches!(kind, "function" | "method");
     let lean = hit.node["language"] == "lean";
     let sql = hit.node["language"] == "sql";
+    let elixir = hit.node["language"] == "elixir";
     // A module of Ruby is a type without instances.
     let is_type = matches!(
         kind,
         "class" | "struct" | "interface" | "enum" | "trait" | "protocol" | "type_alias" | "union"
-    ) || kind == "module" && hit.node["language"] == "ruby";
+    ) || kind == "module" && (elixir || hit.node["language"] == "ruby");
     let kind = match site["referenceKind"].as_str() {
         // A property of Objective-C with a written accessor.
         // Fields and constructors of Lean are functions.
+        Some("implements") if elixir => "implements",
         Some("calls") if called || lean && matches!(kind, "field" | "enum_member") => "calls",
         Some("calls") if kind == "property" && hit.node["language"] == "objc" => "calls",
-        Some("calls" | "instantiates") if !lean && !sql && matches!(kind, "class" | "struct") => {
+        Some("calls" | "instantiates")
+            if !lean && !sql && !elixir && matches!(kind, "class" | "struct") =>
+        {
             "instantiates"
         }
         Some("decorates") if is_type => "decorates",
