@@ -17,8 +17,10 @@
 //! - `locals`: node, type, rows that it gets, function and position of a parameter, and
 //!   whether it is the `self` of a method.
 //! - `functions`: node, parameters, `self`, rows of each `return`, types of the results,
-//!   names of the type parameters, and the function around it.
-//! - `tables`: fields as name, row, node and type, and the rows without a name.
+//!   names of the type parameters, the function around it, and what expects it.
+//! - `tables`: fields as name, row, node and type, the rows without a name, and what
+//!   expects it: `a` a parameter of the function in a row, `t` a field of a table, `y` a
+//!   type, `i` a field of a row, `e` an element of a table.
 //! - `sets`: `a.b = c` as row of `a`, name, row of `c`, node and type.
 //! - `globals`: name, row, node and type.
 //! - `metas`: arguments of `setmetatable`.
@@ -116,6 +118,7 @@ struct Function<'s> {
     results: Vec<usize>,
     generics: Vec<&'s str>,
     around: usize,
+    expected: Value,
 }
 
 struct Class<'s> {
@@ -124,6 +127,8 @@ struct Class<'s> {
     parents: Vec<usize>,
     fields: Vec<Value>,
     alias: usize,
+    /// Whether the variable below belongs to it.
+    binds: bool,
     rows: Vec<usize>,
     generics: Vec<&'s str>,
 }
@@ -191,6 +196,10 @@ struct Reader<'s> {
     docs: Docs<'s>,
     /// The token at which a function has this name.
     naming: Option<(usize, Naming<'s>)>,
+    /// What expects the function or table at this token.
+    expected: Option<(usize, Value)>,
+    /// The same for the next function.
+    pending: Value,
     /// What a table in this statement belongs to.
     prefix: String,
 }
@@ -234,14 +243,23 @@ impl<'s> Reader<'s> {
 
     fn expect(&mut self, text: &str) {
         if !self.skip(text) {
-            self.clean = false;
+            self.fail();
         }
+    }
+
+    /// The source is broken at this token.
+    fn fail(&mut self) {
+        if self.clean && std::env::var_os("LUADEBUG").is_some() {
+            let line = self.line(self.token().start);
+            eprintln!("BAD {}:{line} {:?}", self.path, self.text(self.at));
+        }
+        self.clean = false;
     }
 
     fn name(&mut self) -> Option<(&'s str, usize)> {
         // A field can have the name of a keyword only in broken code.
         if !self.is_name(0) {
-            self.clean = false;
+            self.fail();
             return None;
         }
         let found = (self.text(self.at), self.token().start);
@@ -408,7 +426,7 @@ impl<'s> Reader<'s> {
                 if self.depth > 1 {
                     break;
                 }
-                self.clean = false;
+                self.fail();
                 self.next();
                 continue;
             }
@@ -417,7 +435,7 @@ impl<'s> Reader<'s> {
                 self.statement();
             }
             if self.at == before {
-                self.clean = false;
+                self.fail();
                 self.next();
             }
         }
@@ -435,15 +453,7 @@ impl<'s> Reader<'s> {
             return;
         }
         // Attributes of Luau.
-        while self.is("@") {
-            self.next();
-            if self.skip("[") {
-                while !self.is("]") && self.token().kind != Kind::End {
-                    self.next();
-                }
-            }
-            self.next();
-        }
+        self.attributes();
         let start = self.token().start;
         if self.token().kind != Kind::Name {
             return self.expression_statement();
@@ -475,14 +485,16 @@ impl<'s> Reader<'s> {
             "function" => self.function_statement(start),
             "if" => {
                 self.next();
-                self.expression();
+                let seen = self.condition();
                 self.expect("then");
                 self.block();
+                self.visible.truncate(seen);
                 loop {
                     if self.skip("elseif") {
-                        self.expression();
+                        let seen = self.condition();
                         self.expect("then");
                         self.block();
+                        self.visible.truncate(seen);
                     } else if self.skip("else") {
                         self.block();
                     } else {
@@ -493,10 +505,11 @@ impl<'s> Reader<'s> {
             }
             "while" => {
                 self.next();
-                self.expression();
+                let seen = self.condition();
                 self.expect("do");
                 self.block();
                 self.expect("end");
+                self.visible.truncate(seen);
             }
             "do" => {
                 self.next();
@@ -552,6 +565,49 @@ impl<'s> Reader<'s> {
             || kind == Kind::Sign && !matches!(self.text(next), ";" | "::" | "@" | "}" | ")")
     }
 
+    fn attributes(&mut self) {
+        while self.is("@") {
+            self.next();
+            if self.skip("[") {
+                while !self.is("]") && self.token().kind != Kind::End {
+                    self.next();
+                }
+            }
+            self.next();
+        }
+    }
+
+    /// The condition of `if` and `while`, which can declare variables: `if local a = b then`.
+    /// Gives the number of names that were visible before.
+    fn condition(&mut self) -> usize {
+        let seen = self.visible.len();
+        if !(self.is("local") || self.is("const") && self.is_name(1)) {
+            self.expression();
+            return seen;
+        }
+        self.next();
+        let mut names = Vec::new();
+        while let Some((name, _)) = self.name() {
+            let ty = if self.skip(":") { self.ty() } else { 0 };
+            names.push((name, ty));
+            if !self.skip(",") {
+                break;
+            }
+        }
+        self.expect("=");
+        let mut rows = self.expressions();
+        self.spread(&mut rows, names.len());
+        for (at, (name, ty)) in names.into_iter().enumerate() {
+            let local = self.local(name, ty);
+            let row = rows.get(at).copied().filter(|row| *row > 0);
+            self.locals[local].init.extend(row);
+        }
+        if self.skip("in") {
+            self.expression();
+        }
+        seen
+    }
+
     fn local_function(&mut self, start: usize) {
         let Some((name, _)) = self.name() else {
             return;
@@ -602,6 +658,13 @@ impl<'s> Reader<'s> {
                 start: if names.len() == 1 { start } else { *at },
             });
             let namings: Vec<_> = namings.collect();
+            let ty = match names.first() {
+                Some((_, _, ty)) if *ty > 0 => *ty,
+                _ => docs.ty,
+            };
+            if ty > 0 {
+                self.expected = Some((self.at, json!(["y", ty])));
+            }
             rows = self.values(&namings, names.len());
         }
         let trailing = self.trailing();
@@ -631,7 +694,8 @@ impl<'s> Reader<'s> {
                         format!("= {}", Self::short(text.trim())).into();
                 }
             }
-            if let Some(class) = docs.class.filter(|_| at == 0) {
+            let class = docs.class.filter(|class| at == 0 && self.classes[*class].binds);
+            if let Some(class) = class {
                 self.bind(class, Row::Local(local));
                 self.locals[local].ty = self.class_type(class);
             }
@@ -740,7 +804,7 @@ impl<'s> Reader<'s> {
         if !self.skip("=") {
             let call = matches!(self.rows[targets[0].0], Row::Call(..) | Row::Method(..));
             if !call && targets[0].1.is_some() || targets.len() > 1 {
-                self.clean = false;
+                self.fail();
             }
             return;
         }
@@ -769,6 +833,13 @@ impl<'s> Reader<'s> {
         if known.len() == 1 {
             known[0].start = start;
         }
+        self.expected = if docs.ty > 0 {
+            Some((self.at, json!(["y", docs.ty])))
+        } else if let Row::Field(base, name) = self.rows[targets[0].0] {
+            Some((self.at, json!(["i", base, name])))
+        } else {
+            None
+        };
         let rows = self.values(&known, targets.len());
         let trailing = self.trailing();
         for (at, (row, site)) in targets.into_iter().enumerate() {
@@ -780,7 +851,8 @@ impl<'s> Reader<'s> {
             let mut ty = 0;
             if at == 0 {
                 ty = if docs.ty > 0 { docs.ty } else { trailing };
-                if let Some(class) = docs.class {
+                let class = docs.class.filter(|class| self.classes[*class].binds);
+                if let Some(class) = class {
                     ty = self.class_type(class);
                     self.classes[class].rows.push(row);
                 }
@@ -894,7 +966,7 @@ impl<'s> Reader<'s> {
         let row = if self.depth < DEPTH {
             self.binary(0)
         } else {
-            self.clean = false;
+            self.fail();
             self.next();
             0
         };
@@ -935,7 +1007,7 @@ impl<'s> Reader<'s> {
             let right = if self.depth < DEPTH {
                 self.binary(level)
             } else {
-                self.clean = false;
+                self.fail();
                 0
             };
             self.depth -= 1;
@@ -985,7 +1057,7 @@ impl<'s> Reader<'s> {
                 if self.token().kind == Kind::Close {
                     self.next();
                 } else {
-                    self.clean = false;
+                    self.fail();
                 }
                 0
             }
@@ -998,9 +1070,12 @@ impl<'s> Reader<'s> {
                 0
             }
             Kind::Name if self.is("if") => self.choice(),
-            Kind::Name if self.is("function") || self.is("@") => {
+            _ if self.is("function") || self.is("@") => {
                 let naming = self.naming.take().filter(|(at, _)| *at == self.at);
-                self.next();
+                let expected = self.expected.take().filter(|(at, _)| *at == self.at);
+                self.attributes();
+                self.expect("function");
+                self.pending = expected.map_or(Value::Null, |(_, e)| e);
                 let function = self.function(naming.map(|(_, n)| n), None);
                 self.row(Row::Function(function))
             }
@@ -1041,9 +1116,10 @@ impl<'s> Reader<'s> {
     fn choice(&mut self) -> usize {
         let mut rows = Vec::new();
         while self.skip("if") || self.skip("elseif") {
-            self.expression();
+            let seen = self.condition();
             self.expect("then");
             rows.push(self.expression());
+            self.visible.truncate(seen);
         }
         self.expect("else");
         rows.push(self.expression());
@@ -1076,7 +1152,7 @@ impl<'s> Reader<'s> {
             site = Some(self.site("references", row, name, at));
             row
         } else {
-            self.clean = false;
+            self.fail();
             return (0, None);
         };
         loop {
@@ -1107,12 +1183,12 @@ impl<'s> Reader<'s> {
                 self.type_arguments();
                 let field = self.row(Row::Field(row, name));
                 self.site("calls", field, name, at);
-                let args = self.arguments();
+                let args = self.arguments(field, true);
                 row = self.row(Row::Method(row, name, args));
                 site = None;
             } else if self.starts_arguments() {
                 self.type_arguments();
-                let args = self.arguments();
+                let args = self.arguments(row, false);
                 if let Some(site) = site.take() {
                     self.sites[site].kind = "calls";
                 }
@@ -1164,17 +1240,20 @@ impl<'s> Reader<'s> {
         false
     }
 
-    fn arguments(&mut self) -> Vec<usize> {
+    fn arguments(&mut self, function: usize, method: bool) -> Vec<usize> {
+        let expected = |at: usize| json!(["a", function, at, method]);
+        self.expected = Some((self.at, expected(0)));
         if matches!(self.token().kind, Kind::Text | Kind::Open) || self.is("{") {
             return vec![self.simple()];
         }
         if !self.skip("(") {
-            self.clean = false;
+            self.fail();
             return Vec::new();
         }
         let mut rows = Vec::new();
         while !self.is(")") && self.token().kind != Kind::End {
             let before = self.at;
+            self.expected = Some((self.at, expected(rows.len())));
             rows.push(self.expression());
             if !self.skip(",") || before == self.at {
                 break;
@@ -1185,8 +1264,19 @@ impl<'s> Reader<'s> {
     }
 
     fn call(&mut self, function: usize, args: Vec<usize>, start: usize) -> usize {
-        let Row::Global(name) = self.rows[function] else {
-            return self.row(Row::Call(function, args));
+        let mut function = function;
+        let name = match self.rows[function] {
+            Row::Global(name) => name,
+            // A function that loads modules in another way, under the usual name.
+            Row::Local(local) if matches!(args[..], [one] if matches!(self.rows[one], Row::Text(_))) => {
+                let named = self.visible.iter().rfind(|(_, l)| *l == local);
+                if named.is_none_or(|(name, _)| *name != "require") {
+                    return self.row(Row::Call(function, args));
+                }
+                function = self.row(Row::Global("require"));
+                "require"
+            }
+            _ => return self.row(Row::Call(function, args)),
         };
         if name == "setmetatable" && args.len() == 2 {
             self.metas.push(json!([args[0], args[1], self.function]));
@@ -1230,6 +1320,11 @@ impl<'s> Reader<'s> {
     fn table(&mut self) -> usize {
         let own = self.naming.take().filter(|(at, _)| *at == self.at);
         let prefix = own.map_or_else(|| self.prefix.clone(), |(_, n)| n.qualified);
+        let expected = self.expected.take().filter(|(at, _)| *at == self.at);
+        let expected = expected.map_or(Value::Null, |(_, e)| e);
+        // Inner tables have this number, so it is taken before they are read.
+        let id = self.tables.len();
+        self.tables.push(Value::Null);
         self.next();
         let (mut fields, mut items) = (Vec::new(), Vec::new());
         while !self.is("}") && self.token().kind != Kind::End {
@@ -1249,6 +1344,7 @@ impl<'s> Reader<'s> {
                     _ => None,
                 }
             } else {
+                self.expected = Some((self.at, json!(["e", id])));
                 items.push(self.expression());
                 if !self.skip(",") && !self.skip(";") || self.at == before {
                     break;
@@ -1273,6 +1369,14 @@ impl<'s> Reader<'s> {
                 };
                 (self.at, naming)
             });
+            self.expected = known.map(|name| {
+                let context = if ty > 0 {
+                    json!(["y", ty])
+                } else {
+                    json!(["t", id, name])
+                };
+                (self.at, context)
+            });
             let value = self.expression();
             self.naming = None;
             self.prefix = outer;
@@ -1291,11 +1395,11 @@ impl<'s> Reader<'s> {
             }
         }
         if !self.skip("}") {
-            self.clean = false;
+            self.fail();
         }
         items.retain(|r| *r > 0);
-        self.tables.push(json!([fields, items]));
-        self.tables.len() - 1
+        self.tables[id] = json!([fields, items, expected]);
+        id
     }
 
     /// A function from its type parameters on. `this` is the receiver of a method.
@@ -1305,6 +1409,7 @@ impl<'s> Reader<'s> {
         let id = self.functions.len();
         self.functions.push(Function {
             around: self.function,
+            expected: std::mem::take(&mut self.pending),
             ..Function::default()
         });
         let node = naming.map(|naming| {
@@ -1389,7 +1494,12 @@ impl<'s> Reader<'s> {
                 Row::Field(base, _) => standard[*base],
                 Row::Local(local) => {
                     let local = &self.locals[*local];
-                    local.ty == 0 && local.init.is_empty() && local.node.is_none()
+                    let typed = local.ty > 0 || !local.init.is_empty() || local.node.is_some();
+                    // The call around can say what a parameter is.
+                    let given = local.parameter.is_some_and(|(function, _)| {
+                        !self.functions[function].expected.is_null()
+                    });
+                    !typed && !given
                 }
                 _ => false,
             };
@@ -1451,7 +1561,8 @@ impl<'s> Reader<'s> {
                 f.returns,
                 f.results,
                 f.generics,
-                f.around
+                f.around,
+                f.expected
             ])
         });
         let classes = self.classes.into_iter().map(|c| {
@@ -1517,6 +1628,8 @@ pub fn extract(path: &str, source: &str, language: &str) -> Result<Value, String
         function: 0,
         docs: Docs::default(),
         naming: None,
+        expected: None,
+        pending: Value::Null,
         prefix: String::new(),
     };
     reader.block();

@@ -66,7 +66,7 @@ def blank(rows, annotations=False):
     if LANGUAGE == "elixir":
         pattern = r'"(?:\\.|[^"\\\n{])*"|(?<![\w"])#(?!\{)[^\n]*'
     if LANGUAGE == "lua":  # names in annotations count
-        pattern = r"""--(?!\[\[@as)\[(=*)\[.*?\]\1\]|--(?!-\s*[@|]|\[\[@as)[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""
+        pattern = r"""--(?!\[\[@as)\[(=*)\[.*?\]\1\]|(?<!-)--(?!-\s*[@|]|\[\[@as)[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""
     text = re.sub(pattern, lambda m: re.sub(r"[^\n]", " ", m.group()), "\n".join(rows), flags=re.S)
     return ["" if annotations and re.match(r"\s*(@|#\[|\*|/\*)", row) and not re.search(r"\b(class|def|func|fun|void)\b", row) else row
             for row in text.split("\n")]

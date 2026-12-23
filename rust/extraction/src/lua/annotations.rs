@@ -219,6 +219,7 @@ impl<'s> Reader<'s> {
                         parents,
                         fields: Vec::new(),
                         alias,
+                        binds: tag != "alias",
                         rows: Vec::new(),
                         generics,
                     });

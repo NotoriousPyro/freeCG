@@ -708,11 +708,11 @@ def lua(rows, oracles):
     before = re.compile(r"(\w+)\s*=\s*$")
     with open(oracles[0], encoding="utf-8") as f:
         for kind, path, line, column, word, targets in map(json.loads, f):
-            if word == "require" or word == "self":
-                continue  # the link is that of the text behind it, and `self` is a parameter
+            if word == "self" or word == "require" and None in targets:
+                continue  # a parameter, and a function of Lua that a file also sets
             source = rows.source(path)
             at = source.at(line, column)
-            inside, whole = [], False
+            inside, whole, lost = [], False, False
             for target in targets:
                 if not target:
                     continue
@@ -727,6 +727,10 @@ def lua(rows, oracles):
                     # The place of a value. Its name stands behind the word or in front of it.
                     found = value.match(there.text, spot)
                     front = before.search(there.row(row)[:spot - there.starts[row - 1]])
+                    if path.endswith(".luau") and (not found or found[1] != word):
+                        # luau-lsp gives a place in another file than it means.
+                        lost = True
+                        continue
                     if found:
                         spot = found.start(1)
                     elif front:
@@ -735,6 +739,16 @@ def lua(rows, oracles):
                         continue
                     row, col = there.place(spot)
                     name = found[1] if found else front[1]
+                elif name != word and path.endswith(".luau") and (head := re.match(r"(?:local\s+)?function\s+[\w.]+[.:](\w+)", there.row(row))) and col < head.end():
+                    # luau-lsp can give the start of the whole name.
+                    row, col, name = row, head.start(1), head[1]
+                elif not name:
+                    # lua-language-server gives the type that an alias stands for.
+                    alias = re.match(r"\s*---\s*@alias\s+(%s)" % re.escape(word), there.row(row))
+                    if not alias:
+                        lost = lost or path.endswith(".luau")
+                        continue
+                    row, col, name = row, alias.start(1), word
                 elif name in ("export", "type"):
                     if found := kind_of.match(there.text, spot):
                         row, col = there.place(found.start(1))
@@ -742,6 +756,8 @@ def lua(rows, oracles):
                 elif kind == "doc" and there.text.startswith(word, spot):
                     name = word
                 inside.append((file, row, col if there.ascii else spot - there.starts[row - 1] if name == target[3] else col, name))
+            if lost and not whole:
+                continue
             if whole:
                 inside = [t for t in inside if not t[3]]
                 rows.use(path, line, line, None if kind == "module" else at - source.starts[line - 1], "", inside, "include")

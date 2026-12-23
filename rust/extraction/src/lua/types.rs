@@ -116,7 +116,7 @@ impl<'s> Reader<'s> {
             let first = self.simple_type();
             self.rest(first)
         } else {
-            self.clean = false;
+            self.fail();
             0
         };
         self.depth -= 1;
@@ -180,7 +180,7 @@ impl<'s> Reader<'s> {
                     self.simple_type();
                     return 0;
                 }
-                self.clean = false;
+                self.fail();
                 return 0;
             }
             Kind::Name if matches!(self.text(self.at), "nil" | "true" | "false") => {

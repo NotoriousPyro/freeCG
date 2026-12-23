@@ -85,6 +85,8 @@ struct Found {
     row: u32,
     ty: u32,
     env: u32,
+    /// `self.a = self`: the value is the table itself.
+    same: bool,
 }
 
 struct Source<'a> {
@@ -399,7 +401,7 @@ impl<'a> Index<'a> {
                     if place.is_array() && int(&place[0]) == given.function {
                         if let Some(arg) = given.args.get(int(&place[1]) as usize) {
                             if !arg.is_empty() && int(&local[1]) == 0 {
-                                return arg.to_vec();
+                                return self.given(file, own, local, arg, env);
                             }
                         }
                     }
@@ -438,16 +440,13 @@ impl<'a> Index<'a> {
                 for found in self.members(file, int(&own[1]), name, env) {
                     add(&mut out, self.values_of(found));
                 }
-                if let Some(slot) = self.slot_of(file, row) {
-                    let has = {
-                        let slots = self.slots.borrow();
-                        let slot = &slots[slot as usize].1;
-                        !slot.sets.is_empty() || !slot.metas.is_empty()
-                    };
-                    if has {
-                        out.insert(0, Val::Fields(slot));
-                    }
+                let mut below = Vec::new();
+                for val in self.eval(file, int(&own[1]), env).iter() {
+                    self.below(*val, name, &mut below, 0);
                 }
+                below.extend(out);
+                out = Vec::new();
+                add(&mut out, below);
             }
             "e" => {
                 for val in self.eval(file, int(&own[1]), env).iter() {
@@ -477,6 +476,120 @@ impl<'a> Index<'a> {
             _ => {}
         }
         out
+    }
+
+    /// A parameter with the argument of a call, after what the function does with it.
+    fn given(&self, file: u32, own: &Value, local: &'a Value, arg: &Vals, env: u32) -> Vec<Val> {
+        let slot = self.slot(Key {
+            root: Root::Local(file, int(&own[1])),
+            path: String::new(),
+        });
+        let metas = self.metas(Val::Slot(slot, env));
+        let mut out = Vec::new();
+        for init in list(&local[2]) {
+            add(&mut out, self.eval(file, int(init), env).iter().copied());
+        }
+        for val in arg.iter() {
+            if metas.is_empty() {
+                add(&mut out, [*val]);
+            }
+            add(&mut out, metas.iter().map(|meta| self.with(*val, *meta)));
+        }
+        out
+    }
+
+    /// The variable for a field of a variable, if something is assigned below it.
+    fn below(&self, val: Val, name: &str, out: &mut Vec<Val>, depth: usize) {
+        if let Val::Slot(slot, _) | Val::Fields(slot) = val {
+            let mut key = self.slots.borrow()[slot as usize].0.clone();
+            key.path.push('.');
+            key.path.push_str(name);
+            let found = self.keys.borrow().get(&key).copied();
+            let found = found.filter(|slot| {
+                let slots = self.slots.borrow();
+                let slot = &slots[*slot as usize].1;
+                !slot.sets.is_empty() || !slot.metas.is_empty()
+            });
+            out.extend(found.map(Val::Fields));
+        }
+        if depth < 4 && matches!(val, Val::Slot(..) | Val::With(_)) {
+            for val in self.open(val) {
+                self.below(val, name, out, depth + 1);
+            }
+        }
+    }
+
+    /// The types that the code around a function or table expects.
+    fn expected(&self, file: u32, context: &'a Value) -> Vec<Val> {
+        self.deeper(|| {
+            let mut out = Vec::new();
+            match context[0].as_str().unwrap_or_default() {
+                "y" => out.push(Val::Type(file, int(&context[1]), 0)),
+                "t" => {
+                    let table = &self.facts(file)["tables"][int(&context[1]) as usize];
+                    let Some(name) = context[2].as_str() else {
+                        return out;
+                    };
+                    for val in self.expected(file, &table[2]) {
+                        for found in self.fields(val, name) {
+                            add(&mut out, self.values_of(found));
+                        }
+                    }
+                }
+                "e" => {
+                    let table = &self.facts(file)["tables"][int(&context[1]) as usize];
+                    for val in self.expected(file, &table[2]) {
+                        add(&mut out, self.elements(val));
+                    }
+                }
+                "i" => {
+                    let row = int(&context[1]);
+                    let Some(name) = context[2].as_str() else {
+                        return out;
+                    };
+                    for found in self.members(file, row, name, 0) {
+                        if found.ty > 0 {
+                            add(&mut out, self.values_of(found));
+                        }
+                    }
+                }
+                "a" => {
+                    let place = int(&context[2]) as usize;
+                    for val in self.eval(file, int(&context[1]), 0).iter() {
+                        self.parameter(*val, place, context[3] == true, &mut out, 0);
+                    }
+                }
+                _ => {}
+            }
+            out
+        })
+    }
+
+    /// The written type of a parameter.
+    fn parameter(&self, val: Val, place: usize, method: bool, out: &mut Vec<Val>, depth: usize) {
+        match val {
+            Val::Function(file, id, _) => {
+                let function = &self.facts(file)["functions"][id as usize];
+                // `function M.f(self, a)` has one more than `M:f(a)`.
+                let own = function[2].is_u64();
+                let place = place + usize::from(method && !own);
+                if let Some(local) = function[1].get(place) {
+                    let ty = int(&self.local(file, int(local))[1]);
+                    add(out, (ty > 0).then_some(Val::Type(file, ty, 0)));
+                }
+            }
+            Val::Type(file, ty, env) if self.facts(file)["types"][ty as usize][0] == "f" => {
+                let own = &self.facts(file)["types"][ty as usize];
+                let ty = int(&own[1][place + usize::from(method)]);
+                add(out, (ty > 0).then_some(Val::Type(file, ty, env)));
+            }
+            _ if depth < 8 => {
+                for val in self.open(val) {
+                    self.parameter(val, place, method, out, depth + 1);
+                }
+            }
+            _ => {}
+        }
     }
 
     /// The name of a function that every program has.
@@ -870,6 +983,13 @@ impl<'a> Index<'a> {
                         for init in list(&local[2]) {
                             add(&mut out, self.eval(file, int(init), env).iter().copied());
                         }
+                        if let (true, Some(function)) = (out.is_empty(), local[3][0].as_u64()) {
+                            let place = int(&local[3][1]) as usize;
+                            let context = &self.facts(file)["functions"][function as usize][7];
+                            for val in self.expected(file, context) {
+                                self.parameter(val, place, false, &mut out, 0);
+                            }
+                        }
                     }
                     Root::Global(name) => {
                         for (file, global) in self.globals.get(name).into_iter().flatten() {
@@ -1098,6 +1218,7 @@ impl<'a> Index<'a> {
             row: int(&set[2]),
             ty: int(&set[4]),
             env,
+            same: set[0] == set[2],
         })
         .collect()
     }
@@ -1157,17 +1278,20 @@ impl<'a> Index<'a> {
                         row: int(&f[1]),
                         ty: int(&f[3]),
                         env,
+                        same: false,
                     })
                     .collect()
             }
             Val::With(at) => {
                 let (value, meta) = self.withs.borrow().1[at as usize];
-                let found = self.fields(value, name);
+                let mut found = self.own_fields(value, name, 0);
                 if found.is_empty() {
-                    self.indexed(meta, name)
-                } else {
-                    found
+                    found = self.indexed(meta, name);
                 }
+                if found.is_empty() {
+                    found = self.fields(value, name);
+                }
+                found
             }
             Val::Type(file, ty, env) => {
                 let own = &self.facts(file)["types"][ty as usize];
@@ -1184,6 +1308,7 @@ impl<'a> Index<'a> {
                         row: 0,
                         ty,
                         env,
+                        same: false,
                     });
                     return found.collect();
                 }
@@ -1201,13 +1326,15 @@ impl<'a> Index<'a> {
                         row: 0,
                         ty: int(&f[1]),
                         env,
+                        same: false,
                     }));
                     for row in list(&own[5]).map(int) {
                         if let Some(slot) = self.slot_of(*file, row) {
                             found.extend(self.sets(slot, name, 0));
                         }
                         let own = self.row(*file, row);
-                        if own[0] == "l" {
+                        // What the variable was made from comes after its own fields.
+                        if own[0] == "l" && found.iter().all(|f| f.node.is_none()) {
                             let local = self.local(*file, int(&own[1]));
                             for init in list(&local[2]).map(int) {
                                 for val in self.eval(*file, init, 0).iter() {
@@ -1246,13 +1373,34 @@ impl<'a> Index<'a> {
         }
     }
 
+    /// The fields without those of a metatable, which another one takes the place of.
+    fn own_fields(&self, val: Val, name: &'a str, depth: usize) -> Vec<Found> {
+        match val {
+            Val::Slot(slot, env) => {
+                let mut found = self.sets(slot, name, env);
+                if found.is_empty() && depth < 8 {
+                    for val in self.open(val) {
+                        found.extend(self.own_fields(val, name, depth + 1));
+                    }
+                }
+                found
+            }
+            Val::With(at) if depth < 8 => {
+                let (value, _) = self.withs.borrow().1[at as usize];
+                self.own_fields(value, name, depth + 1)
+            }
+            _ => self.fields(val, name),
+        }
+    }
+
     /// A field that `__index` of a metatable gives.
     fn indexed(&self, meta: Val, name: &'a str) -> Vec<Found> {
-        if name == "__index" {
-            return Vec::new();
-        }
         let mut out = Vec::new();
         for found in self.fields(meta, "__index") {
+            if found.same {
+                out.extend(self.fields(meta, name));
+                continue;
+            }
             for val in self.values_of(found) {
                 out.extend(self.fields(val, name));
             }
@@ -1365,19 +1513,16 @@ impl<'a> Index<'a> {
             "i" => {
                 let name = own[2].as_str()?;
                 let all = self.members(file, int(&own[1]), name, 0);
-                self.target(&all, site["referenceKind"] == "calls")?
+                self.target(&all)?
             }
             _ => return None,
         };
         Some(Hit::qualified(node))
     }
 
-    fn target(&self, all: &[Found], called: bool) -> Option<&'a Value> {
+    fn target(&self, all: &[Found]) -> Option<&'a Value> {
         let mut nodes = all.iter().filter_map(|f| Some((f.file, f.node?)));
         let Some((file, node)) = nodes.next() else {
-            if !called {
-                return None;
-            }
             let mut vals = Vec::new();
             for found in all {
                 add(&mut vals, self.values_of(*found));
@@ -1385,9 +1530,12 @@ impl<'a> Index<'a> {
             return self.function(&vals);
         };
         // The branches of one file can each define the function.
+        let first = self.node(file, node);
         nodes
-            .all(|(other, _)| other == file)
-            .then(|| self.node(file, node))
+            .all(|(other, node)| {
+                other == file && self.node(file, node)["qualifiedName"] == first["qualifiedName"]
+            })
+            .then_some(first)
     }
 
     fn type_target(&self, file: u32, own: &'a Value) -> Option<&'a Value> {
