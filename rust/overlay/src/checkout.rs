@@ -258,6 +258,7 @@ mod bootstrap;
 mod commits;
 mod compiler;
 mod decode;
+mod nodes;
 mod part;
 mod places;
 pub use bootstrap::{bootstrap, bootstrap_scip, bootstrap_with};
@@ -577,6 +578,7 @@ impl Checkout {
             (&self.git.key.extraction, jobs.len()),
             read,
             cancel,
+            None,
             |send| jobs.into_iter().try_for_each(send),
         )?;
         Ok((out.into_iter().map(|f| (f.path, f.doc)).collect(), parsed))

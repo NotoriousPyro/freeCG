@@ -5,10 +5,9 @@
 // https://opensource.org/licenses/MIT.
 
 use super::*;
-use crate::projection::COLUMNS;
+use crate::projection::{Number, Numbering, Steps};
 use freecg_extraction::{parallel, value::Text};
 use freecg_sqlite::layout;
-use rusqlite::params_from_iter;
 
 /// Build the experimental source slice from committed Git objects. The caller
 /// supplies a private, fresh backup path outside the repository and cache. A
@@ -53,7 +52,7 @@ pub fn bootstrap_with(
         cancel,
         (extractor, project),
         None,
-        cache::publish,
+        |root, git, files, backup, _| cache::publish(root, git, files, backup),
     )?;
     unmoved(checkout, config, &git)?;
     Ok(built)
@@ -84,7 +83,7 @@ pub fn bootstrap_scip(
         cancel,
         (&Extractor::Native, &Project::default()),
         Some(index),
-        cache::publish,
+        |root, git, files, backup, _| cache::publish(root, git, files, backup),
     )?;
     unmoved(checkout, &config, &git)?;
     Ok(built)
@@ -110,6 +109,9 @@ fn drop_indexes(db: &Connection) -> Result<Vec<(String, String)>> {
         .collect())
 }
 
+/// Pages kept while tables are filled, in one thread.
+const CACHE: &str = "PRAGMA cache_size=-262144; PRAGMA threads=0";
+
 /// Keep the order of the schema, which decides between equally good indexes.
 fn create_indexes(
     db: &Connection,
@@ -117,54 +119,32 @@ fn create_indexes(
     wanted: impl Fn(&str) -> bool,
     cancel: &AtomicBool,
 ) -> Result<()> {
+    // Threads sort one share of the rows each, and a share is as large as the cache.
+    db.execute_batch("PRAGMA cache_size=-32768; PRAGMA threads=8")
+        .map_err(storage)?;
     for (table, sql) in indexes {
         if wanted(table) {
             check(cancel)?;
             db.execute_batch(sql).map_err(storage)?;
         }
     }
-    Ok(())
+    db.execute_batch(CACHE).map_err(storage)
 }
 
-/// Fill the nodes of an empty database, then its full-text index. In step with
-/// each node that index would be written out for each, which takes far longer.
-fn without_words<T>(db: &Connection, fill: impl FnOnce() -> Result<T>) -> Result<T> {
-    let trigger: String = db
-        .query_row(
-            "SELECT sql FROM sqlite_master WHERE type='trigger' AND name='nodes_ai'",
-            [],
-            |r| r.get(0),
-        )
-        .map_err(storage)?;
-    db.execute_batch("DROP TRIGGER nodes_ai").map_err(storage)?;
-    let filled = fill()?;
-    phase("index words");
-    db.execute_batch("INSERT INTO nodes_fts(nodes_fts) VALUES('rebuild')")
-        .and_then(|()| db.execute_batch(&trigger))
-        .map_err(storage)?;
-    Ok(filled)
-}
-
-/// Returns the rowid of each node by its number.
-fn write_nodes(db: &Connection, graph: &NativeGraph<'_>, cancel: &AtomicBool) -> Result<Vec<i64>> {
-    let mut rowids = Vec::new();
-    let sql = format!(
-        "INSERT INTO nodes({},updated_at) VALUES({}0)",
-        COLUMNS.join(","),
-        "?,".repeat(COLUMNS.len())
-    );
-    let mut insert = db.prepare(&sql).map_err(storage)?;
-    for file in 0..graph.len() {
-        check(cancel)?;
-        for number in graph.numbers(file) {
-            let mut rowid = 0;
-            if let Some(cells) = graph.cells(number)? {
-                rowid = insert.insert(params_from_iter(&cells)).map_err(storage)?;
-            }
-            rowids.push(rowid);
+/// The rowid that each number will have.
+fn rowids(nodes: &Numbering<'_>, files: usize) -> Vec<i64> {
+    let mut next = 0;
+    let row = |number| match nodes.has(number) {
+        true => {
+            next += 1;
+            next
         }
-    }
-    Ok(rowids)
+        false => 0,
+    };
+    (0..files)
+        .flat_map(|file| nodes.range(file))
+        .map(row)
+        .collect()
 }
 
 fn write_edges(
@@ -174,28 +154,40 @@ fn write_edges(
     cancel: &AtomicBool,
 ) -> Result<()> {
     let mut links = layout::Links::new(db).map_err(storage)?;
-    for chunk in parallel::ranges(graph.len(), 512) {
-        check(cancel)?;
-        let files: Vec<usize> = chunk.collect();
-        let rows = parallel::map(&files, |file| graph.ordered(*file));
-        for (r, label) in rows.into_iter().flatten() {
-            links
-                .add(&layout::Link {
-                    source: rowids[r.source as usize],
-                    target: rowids[r.target as usize],
-                    kind: label.kind.as_str(),
-                    line: r.line,
-                    column: r.column,
-                    metadata: label.metadata.as_deref(),
-                    provenance: label.provenance.as_ref().map(Text::as_str),
-                })
-                .map_err(storage)?;
+    std::thread::scope(|scope| {
+        // Files are put in order while those before them are written.
+        let (send, parts) = std::sync::mpsc::sync_channel(4);
+        scope.spawn(move || {
+            for chunk in parallel::ranges(graph.len(), 512) {
+                let files: Vec<usize> = chunk.collect();
+                let rows = parallel::map(&files, |file| graph.ordered(*file));
+                if send.send(rows).is_err() {
+                    return;
+                }
+            }
+        });
+        for rows in parts {
+            check(cancel)?;
+            for (r, label) in rows.into_iter().flatten() {
+                links
+                    .add(&layout::Link {
+                        source: rowids[r.source as usize],
+                        target: rowids[r.target as usize],
+                        kind: label.kind.as_str(),
+                        line: r.line,
+                        column: r.column,
+                        metadata: label.metadata.as_deref(),
+                        provenance: label.provenance.as_ref().map(Text::as_str),
+                    })
+                    .map_err(storage)?;
+            }
         }
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
-type Publish = fn(&Path, &GitIdentity, &Inventory, &Path) -> Result<Pin>;
+/// The last argument is the digest of the database.
+type Publish = fn(&Path, &GitIdentity, &Inventory, &Path, &str) -> Result<Pin>;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build(
@@ -215,6 +207,35 @@ pub(super) fn build(
     if let Some(pin) = cache::pin(root, git)? {
         return Ok((pin, 0));
     }
+    let parent = backup
+        .parent()
+        .ok_or(Error::Unsupported)?
+        .canonicalize()
+        .map_err(storage)?;
+    for dir in [root, &git.checkout_root, &git.admin_dir, &git.common_dir] {
+        if parent.starts_with(dir.canonicalize().map_err(storage)?) {
+            return Err(Error::Unsupported);
+        }
+    }
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let mut name = backup.as_os_str().to_owned();
+        name.push(suffix);
+        if !matches!(fs::symlink_metadata(name),Err(e) if e.kind()==std::io::ErrorKind::NotFound) {
+            return Err(Error::Conflict);
+        }
+    }
+    fs::File::create_new(backup).map_err(storage)?;
+    let dest =
+        Connection::open_with_flags(backup, OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(storage)?;
+    // This file is a staging copy. After any failure it is thrown away, and
+    // publication syncs and verifies it. So it needs no journal.
+    dest.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF")
+        .map_err(storage)?;
+    dest.execute_batch(CACHE).map_err(storage)?;
+    dest.execute_batch("BEGIN").map_err(storage)?;
+    layout::create(&dest).map_err(storage)?;
+    let indexes = drop_indexes(&dest)?;
+    let mut writer = nodes::Writer::start(dest);
     phase("parse");
     let mut db = cache_db(root, git)?;
     let extraction_key = if scip.is_some() {
@@ -228,6 +249,7 @@ pub(super) fn build(
         (&extraction_key, usize::MAX),
         &|_| Err(Error::Corrupt),
         cancel,
+        writer.files().filter(|_| scip.is_none()),
         |send| {
             inventory::committed(git, project, cancel, |path, bytes| {
                 send(Job::new(path, bytes))
@@ -251,58 +273,48 @@ pub(super) fn build(
     let evidence = scip
         .map(|index| index.bind(&mut files, cancel))
         .transpose()?;
-    let mut graph = NativeGraph::build(
-        View {
-            repository: git.key.fingerprint(),
-            generation: 1,
-        },
-        &files,
-    )?;
+    if let Some(give) = writer.files().filter(|_| scip.is_some()) {
+        // The compiler has changed them until now.
+        for (at, path) in files.keys().enumerate() {
+            let file = files.shared(path).ok_or(Error::Corrupt)?;
+            let _ = give.send((at, file.clone()));
+        }
+    }
+    writer.close();
+    let nodes = Arc::new(Numbering::of(&files)?);
     check(cancel)?;
-    let parent = backup
-        .parent()
-        .ok_or(Error::Unsupported)?
-        .canonicalize()
-        .map_err(storage)?;
-    for dir in [root, &git.checkout_root, &git.admin_dir, &git.common_dir] {
-        if parent.starts_with(dir.canonicalize().map_err(storage)?) {
-            return Err(Error::Unsupported);
-        }
+    let rowids = rowids(&nodes, files.len());
+    let rename = |renames: Vec<(Number, String)>| {
+        let rows = renames.into_iter();
+        writer.rename(rows.map(|(n, name)| (rowids[n as usize], name)).collect());
+    };
+    let steps = Steps {
+        nodes: Some(nodes),
+        renames: Some(&rename),
+    };
+    let view = View {
+        repository: git.key.fingerprint(),
+        generation: 1,
+    };
+    let mut graph = NativeGraph::in_steps(view, &files, steps)?;
+    phase("index words");
+    let (dest, count) = writer.finish()?;
+    if Some(count) != rowids.iter().max().copied().or(Some(0)) {
+        return Err(Error::Corrupt);
     }
-    for suffix in ["-wal", "-shm", "-journal"] {
-        let mut name = backup.as_os_str().to_owned();
-        name.push(suffix);
-        if !matches!(fs::symlink_metadata(name),Err(e) if e.kind()==std::io::ErrorKind::NotFound) {
-            return Err(Error::Conflict);
-        }
-    }
-    fs::File::create_new(backup).map_err(storage)?;
-    let mut dest =
-        Connection::open_with_flags(backup, OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(storage)?;
-    // This file is a staging copy. After any failure it is thrown away, and
-    // publication syncs and verifies it. So it needs no journal.
-    dest.execute_batch(
-        "PRAGMA foreign_keys=ON; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA cache_size=-262144",
-    )
-    .map_err(storage)?;
-    let tx = dest.transaction().map_err(storage)?;
-    layout::create(&tx).map_err(storage)?;
-    let indexes = drop_indexes(&tx)?;
-    // The reference inserts in path and extraction order, and row order breaks
-    // search ties. It also keeps the nodes of one file on neighbouring pages.
-    phase("write nodes");
-    let rowids = without_words(&tx, || write_nodes(&tx, &graph, cancel))?;
+    check(cancel)?;
+    let tx = &dest;
     phase("write links");
-    write_edges(&tx, &graph, &rowids, cancel)?;
+    write_edges(tx, &graph, &rowids, cancel)?;
     phase("index nodes and links");
     create_indexes(
-        &tx,
+        tx,
         &indexes,
         |table| matches!(table, "nodes" | "links"),
         cancel,
     )?;
     phase("write references");
-    let mut references = layout::References::new(&tx);
+    let mut references = layout::References::new(tx);
     for (path, digest) in &inventory {
         check(cancel)?;
         // Templates can have component roots, and file-only formats have no nodes.
@@ -356,13 +368,13 @@ pub(super) fn build(
     }
     phase("index references");
     create_indexes(
-        &tx,
+        tx,
         &indexes,
         |table| !matches!(table, "nodes" | "links"),
         cancel,
     )?;
     if let Some(overlay) = evidence {
-        compiler::persist(&tx, &overlay, cancel)?;
+        compiler::persist(tx, &overlay, cancel)?;
     }
     let scope = match extractor {
         Extractor::Native => freecg_contracts::NATIVE_SCOPE,
@@ -371,17 +383,20 @@ pub(super) fn build(
     };
     tx.execute("INSERT INTO project_metadata(key,value,updated_at) VALUES ('freecg_commit',?,0),('freecg_scope',?,0)",params![git.head,scope]).map_err(storage)?;
     check(cancel)?;
-    tx.commit().map_err(storage)?;
+    tx.execute_batch("COMMIT").map_err(storage)?;
     // Freeing a large parsed graph takes long. Nothing below needs it.
     graph.discard();
     std::thread::spawn(move || drop(files));
     phase("check");
     // The full check also compares every index with its table. Those indexes
     // were built from the finished tables a moment ago.
-    let ok: String = dest
-        .query_row("PRAGMA quick_check", [], |r| r.get(0))
-        .map_err(storage)?;
-    if ok != "ok" {
+    let (ok, digest) = std::thread::scope(|scope| {
+        // Both read all of the file, which nobody changes any more.
+        let digest = scope.spawn(|| cache::digest_of(backup));
+        let ok = dest.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0));
+        (ok, parallel::join(digest))
+    });
+    if ok.map_err(storage)? != "ok" {
         return Err(Error::Corrupt);
     }
     dest.close().map_err(|(_, e)| storage(e))?;
@@ -391,5 +406,5 @@ pub(super) fn build(
     }
     check(cancel)?;
     phase("publish");
-    Ok((publish(root, git, &inventory, backup)?, parsed))
+    Ok((publish(root, git, &inventory, backup, &digest?)?, parsed))
 }

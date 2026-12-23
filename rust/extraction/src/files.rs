@@ -164,6 +164,36 @@ impl Doc {
         })
     }
 
+    /// A Lean file without what the linker does not ask it for, which is half of it.
+    /// Its nodes can no longer be stored.
+    pub fn slim(&self) -> Option<Self> {
+        const KEEP: [&str; 9] = [
+            "id",
+            "kind",
+            "name",
+            "qualifiedName",
+            "filePath",
+            "language",
+            "visibility",
+            "startLine",
+            "endLine",
+        ];
+        if !self.value["lean"].is_object() {
+            return None;
+        }
+        let mut value = self.value.clone();
+        for node in value["nodes"].as_array_mut().into_iter().flatten() {
+            if let Some(node) = node.as_object_mut() {
+                node.retain(|key, _| KEEP.contains(&key));
+            }
+        }
+        // Its texts are in one piece with those that went.
+        Some(Self {
+            apart: self.apart.clone(),
+            ..Value::decode(&value.encode())?.into()
+        })
+    }
+
     /// The facts, to change them.
     pub fn value_mut(&mut self) -> &mut Value {
         self.outline = OnceLock::new();
@@ -297,6 +327,14 @@ impl Files {
         self.change([(path.to_owned(), None)]);
     }
 
+    /// Fill the lookup by address.
+    fn find(&mut self) {
+        self.values.clear();
+        let places = self.list.iter().enumerate();
+        self.values
+            .extend(places.map(|(i, (_, doc))| (address(&doc.value), i)));
+    }
+
     /// Replace, add or remove files.
     pub fn change(&mut self, changes: impl IntoIterator<Item = (String, Option<Arc<Doc>>)>) {
         let mut moved = false;
@@ -329,10 +367,7 @@ impl Files {
             self.by.clear();
             let places = self.list.iter().enumerate();
             self.by.extend(places.map(|(i, (p, _))| (p.clone(), i)));
-            self.values.clear();
-            let places = self.list.iter().enumerate();
-            self.values
-                .extend(places.map(|(i, (_, doc))| (address(&doc.value), i)));
+            self.find();
         }
     }
 }

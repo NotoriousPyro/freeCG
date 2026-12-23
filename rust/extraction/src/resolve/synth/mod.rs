@@ -154,6 +154,17 @@ type LinkedNames<'a> = FastMap<(&'a str, &'a str), (&'a Value, bool)>;
 /// Nodes with their file and their place in it.
 type Placed<'a> = Vec<((usize, usize), &'a Value)>;
 
+/// The kinds that a pass asks for in all files.
+const KINDS: &[&str] = &[
+    "struct",
+    "class",
+    "interface",
+    "enum",
+    "type_alias",
+    "method",
+    "component",
+];
+
 struct Model<'a> {
     files: &'a Files,
     ids: &'a Ids<'a>,
@@ -164,7 +175,7 @@ struct Model<'a> {
     members: OnceLock<Names<'a>>,
     /// Type ids with their direct supertypes.
     supers: OnceLock<Vec<(&'a str, &'a Value)>>,
-    /// Nodes by kind, with their places.
+    /// Nodes of `KINDS`, with their places.
     kinds: OnceLock<Table<'a, Placed<'a>>>,
 }
 
@@ -193,14 +204,18 @@ impl<'a> Model<'a> {
         self.files.values().flat_map(super::nodes)
     }
 
-    /// Nodes of some kinds, in path order.
+    /// Nodes of some of `KINDS`, in path order, without those of Lean. No pass links these.
     fn of(&self, kinds: &[&str]) -> impl Iterator<Item = &'a Value> + use<'a> {
+        debug_assert!(kinds.iter().all(|kind| KINDS.contains(kind)), "{kinds:?}");
         let known = self.kinds.get_or_init(|| {
             Table::gather(
                 self.files,
                 |file, content, emit| {
                     for (i, node) in super::nodes(content).enumerate() {
-                        emit(get(node, "kind"), ((file, i), node));
+                        let kind = get(node, "kind");
+                        if KINDS.contains(&kind) && !content["lean"].is_object() {
+                            emit(kind, ((file, i), node));
+                        }
                     }
                 },
                 |list: &mut Vec<_>, node| list.push(node),
@@ -291,7 +306,11 @@ impl<'a> Model<'a> {
         self.members.get_or_init(|| {
             Names::gather(
                 self.files,
-                |i, _, emit| {
+                |i, content, emit| {
+                    // Lean has no methods.
+                    if content["lean"].is_object() {
+                        return;
+                    }
                     let edges = self.files.edges(i);
                     for edge in list(&edges).filter(|e| e["kind"] == "contains") {
                         let target = self.node(get(edge, "target"));

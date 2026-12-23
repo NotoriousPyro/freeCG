@@ -1419,15 +1419,26 @@ pub fn resolve(files: &Files) -> Resolution {
 }
 
 pub fn links(files: &Files) -> Links<'_> {
-    links_of(files, None).0
+    links_of(files, None, &Hooks::default()).0
+}
+
+/// What a caller wants to have before all links are done.
+#[derive(Default)]
+pub struct Hooks<'h> {
+    /// Gets the links of a Lean file by its position. No later step asks for them, and as
+    /// `Link`s they take more memory than the file.
+    pub lean: Option<&'h (dyn Fn(usize, Vec<Link>) + Sync)>,
+    /// Gets the new names of nodes before any link.
+    pub renames: Option<&'h dyn Fn(&BTreeMap<String, String>)>,
 }
 
 /// The links of all files, or those of a part of only Lean files. Then also what has to
 /// be known of other files, or `None` if there are links that this cannot find.
-pub fn links_of(
-    files: &Files,
+pub fn links_of<'a>(
+    files: &'a Files,
     part: Option<lean::part::Part>,
-) -> (Links<'_>, Option<lean::part::Asked>) {
+    hooks: &Hooks<'_>,
+) -> (Links<'a>, Option<lean::part::Asked>) {
     let (only, imports) = part.map(|part| (part.only, part.imports)).unzip();
     phase("resolver tables");
     let snapshot = Snapshot {
@@ -1444,6 +1455,9 @@ pub fn links_of(
         renames: web.renames(),
         ..Links::default()
     };
+    if let Some(give) = hooks.renames {
+        give(&result.renames);
+    }
     let copybooks = cobol::Copybooks::new(snapshot.of("cobol"));
     let nix = indexes.contains_key("nix").then(|| nix::Index::new(files));
     let lean = indexes
@@ -1470,6 +1484,7 @@ pub fn links_of(
         .map(|(engine, list)| Task::Engine(engine, list))
         .collect();
     tasks.extend(plain.chunks(8).map(|list| Task::Files(list.to_vec())));
+    let give_lean = hooks.lean;
     let done = parallel::map_with(
         &tasks,
         || Shapes::new(names, &modules, &ambient),
@@ -1479,7 +1494,7 @@ pub fn links_of(
                 .iter()
                 .map(|position| {
                     let mut known = None;
-                    snapshot.file(&web, *position, |within, site| {
+                    let (edges, open) = snapshot.file(&web, *position, |within, site| {
                         let Within { path, file, .. } = within;
                         let lang = within.language?;
                         let local = snapshot.of(lang);
@@ -1520,7 +1535,15 @@ pub fn links_of(
                             }
                             _ => None,
                         }
-                    })
+                    });
+                    let own = files.at(*position).1;
+                    match give_lean.filter(|_| own["lean"].is_object()) {
+                        Some(give) => {
+                            give(*position, edges);
+                            (Vec::new(), open)
+                        }
+                        None => (edges, open),
+                    }
                 })
                 .collect(),
         },
@@ -1548,13 +1571,17 @@ pub fn links_of(
             .push(extra.into_iter().map(Link::from).collect());
     }
     phase("synthesize");
+    let asked = lean.filter(|_| only.is_some()).map(|lean| lean.asked());
+    // These take more than what comes next.
+    drop(web);
+    drop((modules, sql, terraform, copybooks, nix, ambient));
+    drop(snapshot);
     let ids = Ids::new(files);
     server::apply(files, &ids, &mut result);
     let extra = synth::edges(files, &ids, &result.edges);
-    let asked = lean
-        .filter(|_| only.is_some() && extra.is_empty() && result.renames.is_empty())
-        .filter(|_| result.edges[files.len()..].iter().all(Vec::is_empty))
-        .map(|lean| lean.asked());
+    let asked = asked
+        .filter(|_| extra.is_empty() && result.renames.is_empty())
+        .filter(|_| result.edges[files.len()..].iter().all(Vec::is_empty));
     result.edges.push(extra);
     (result, asked)
 }

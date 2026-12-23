@@ -133,11 +133,12 @@ impl<'a> Names<'a> {
 pub(super) type Ids<'a> = Table<'a, Option<&'a Value>>;
 
 impl<'a> Ids<'a> {
+    /// Without those of Lean files, which only their own links name.
     pub fn new(files: &'a Files) -> Self {
         Self::gather(
             files,
             |_, file, emit| {
-                for node in nodes(file) {
+                for node in nodes(file).filter(|_| !file["lean"].is_object()) {
                     emit(node["id"].as_str().unwrap_or_default(), node);
                 }
             },
