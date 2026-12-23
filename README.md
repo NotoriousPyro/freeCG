@@ -104,7 +104,7 @@ We fixed mistakes in freeCG on many of these projects, so other code can score l
 
 The same test with each tool. Tectum knows the language of two of the projects:
 
-| Against no tool | freeCG | SpannerCG | CodeGraph | Tectum (2 projects) |
+| Change against no tool | freeCG | SpannerCG | CodeGraph | Tectum (2 projects) |
 | --- | ---: | ---: | ---: | ---: |
 | Time | **-28%** | +6% | -8% | -2% |
 | Cost | **-40%** | -14% | -12% | -6% |
@@ -117,13 +117,13 @@ Over all seven projects the answers named 86% to 89% of the expected parts, with
 
 | | freeCG | SpannerCG | CodeGraph |
 | --- | ---: | ---: | ---: |
-| Index VS Code, 21,743 files | **46 s** | 143 s | 262 s |
-| Peak memory for that | **3.0 GB** | 10.2 GB | 12.7 GB |
-| Answer a question there (`explore`) | **14 ms** | 8,524 ms | 452 ms |
-| See an edit there | **2.5 s** | 10.7 s | 44.7 s |
-| Index TypeORM, 3,620 files | **2.6 s** | 5.9 s | 7.6 s |
-| Answer a question there | **9 ms** | 172 ms | 24 ms |
-| See an edit there | **0.25 s** | 0.63 s | 0.93 s |
+| Index VS Code (21,743 files) | **46 s** | 143 s | 262 s |
+| Memory to index VS Code | **3.0 GB** | 10.2 GB | 12.7 GB |
+| Answer a question about VS Code | **14 ms** | 8,524 ms | 452 ms |
+| See an edit in VS Code | **2.5 s** | 10.7 s | 44.7 s |
+| Index TypeORM (3,620 files) | **2.6 s** | 5.9 s | 7.6 s |
+| Answer a question about TypeORM | **9 ms** | 172 ms | 24 ms |
+| See an edit in TypeORM | **0.25 s** | 0.63 s | 0.93 s |
 
 freeCG 1.0 was measured here. Other tools win in places: `impact` on TypeORM takes 9 ms in freeCG and 2 to 3 ms in the others. [All figures](docs/release-candidate.md#speed-and-size).
 
