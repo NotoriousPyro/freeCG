@@ -1553,11 +1553,11 @@ pub fn links_of<'a>(
     parts.extend(files_of(&plain));
     tasks.splice(0..0, parts);
     let give_lean = hooks.lean;
-    let work = |scripts: &Scripts, tasks| {
+    let work = |scripts: &Scripts, tasks, taken: &(dyn Fn() + Sync)| {
         let part = Modules::with(files, scripts);
         // The checker does not ask for them.
         let none = factories::Overrides::default();
-        parallel::map_with(
+        parallel::map_until(
             tasks,
             || {
                 (
@@ -1625,14 +1625,17 @@ pub fn links_of<'a>(
                     })
                     .collect(),
             },
+            taken,
         )
     };
     let mut done = Vec::with_capacity(tasks.len());
     // Each part makes its own tables, so files without such types stay in one.
     let (typed, rest) = tasks.split_at(first);
-    for part in typed.chunks(PART).chain([rest]) {
-        done.extend(work(&Scripts::new(files), part));
-    }
+    let parts: Vec<_> = typed.chunks(PART).chain([rest]).collect();
+    let found = parallel::overlap(&parts, |part, taken| {
+        work(&Scripts::new(files), *part, taken)
+    });
+    done.extend(found.into_iter().flatten());
     result.edges.resize_with(files.len(), Vec::new);
     for (task, done) in tasks.iter().zip(done) {
         let (Task::Engine(_, list) | Task::Files(list)) = task;
