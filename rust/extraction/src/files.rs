@@ -56,12 +56,14 @@ impl Hasher for Fast {
 pub type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<Fast>>;
 pub type FastSet<K> = std::collections::HashSet<K, BuildHasherDefault<Fast>>;
 
+/// Facts that few steps read, though they would take as much memory as the nodes.
+const APART: [&str; 2] = ["uses", "edges"];
+
 /// One decoded file, with lookups that are made when they are first needed.
 pub struct Doc {
     value: Value,
-    /// `uses` of the file in the stored form, unless the value has it. Only the
-    /// resolution of this file reads them, and there are more of them than nodes.
-    uses: Box<[u8]>,
+    /// The stored form of each of `APART`, unless the value has it.
+    apart: [Box<[u8]>; 2],
     outline: OnceLock<Outline>,
 }
 
@@ -69,7 +71,7 @@ impl From<Value> for Doc {
     fn from(value: Value) -> Self {
         Self {
             value,
-            uses: Box::default(),
+            apart: Default::default(),
             outline: OnceLock::new(),
         }
     }
@@ -80,9 +82,9 @@ impl Doc {
         &self.value
     }
 
-    fn uses(&self) -> Cow<'_, Value> {
-        match &*self.uses {
-            [] => Cow::Borrowed(&self.value["uses"]),
+    fn apart(&self, i: usize) -> Cow<'_, Value> {
+        match &*self.apart[i] {
+            [] => Cow::Borrowed(&self.value[APART[i]]),
             // Whoever stored them checks that they came back as they were.
             stored => Cow::Owned(Value::decode(stored).unwrap_or_default()),
         }
@@ -90,31 +92,44 @@ impl Doc {
 
     /// The stored form of the facts of a file.
     pub fn encode(mut value: Value) -> Vec<u8> {
-        let uses = value.as_object_mut().and_then(|file| file.remove("uses"));
-        let main = value.encode();
-        let mut out = (main.len() as u64).to_le_bytes().to_vec();
-        out.extend(main);
-        out.extend(uses.map(|uses| uses.encode()).unwrap_or_default());
+        let apart = APART.map(|key| {
+            let part = value.as_object_mut().and_then(|file| file.remove(key));
+            part.map(|part| part.encode()).unwrap_or_default()
+        });
+        let mut out = Vec::new();
+        for part in &apart {
+            out.extend((part.len() as u64).to_le_bytes());
+            out.extend(part);
+        }
+        out.extend(value.encode());
         out
     }
 
     /// Read what `encode` made. `None` if it is damaged.
     pub fn decode(stored: &[u8]) -> Option<Self> {
-        let (len, rest) = stored.split_first_chunk()?;
-        let len = usize::try_from(u64::from_le_bytes(*len)).ok()?;
-        let (main, uses) = rest.split_at_checked(len)?;
+        let mut rest = stored;
+        let mut apart: [Box<[u8]>; 2] = Default::default();
+        for slot in &mut apart {
+            let (len, after) = rest.split_first_chunk()?;
+            let len = usize::try_from(u64::from_le_bytes(*len)).ok()?;
+            let part;
+            (part, rest) = after.split_at_checked(len)?;
+            *slot = part.into();
+        }
         Some(Self {
-            uses: uses.into(),
-            ..Value::decode(main)?.into()
+            apart,
+            ..Value::decode(rest)?.into()
         })
     }
 
     /// The facts, to change them.
     pub fn value_mut(&mut self) -> &mut Value {
         self.outline = OnceLock::new();
-        if !self.uses.is_empty() {
-            self.value["uses"] = self.uses().into_owned();
-            self.uses = Box::default();
+        for (i, key) in APART.into_iter().enumerate() {
+            if !self.apart[i].is_empty() {
+                self.value[key] = self.apart(i).into_owned();
+                self.apart[i] = Box::default();
+            }
         }
         &mut self.value
     }
@@ -182,7 +197,7 @@ impl Files {
         self.values.remove(&address(&old.value));
         if Arc::get_mut(old).is_none() {
             *old = Arc::new(Doc {
-                uses: old.uses.clone(),
+                apart: old.apart.clone(),
                 ..old.value.clone().into()
             });
         }
@@ -193,7 +208,12 @@ impl Files {
 
     /// `uses` of the file at a position. They are read again for each call.
     pub(crate) fn uses(&self, position: usize) -> Cow<'_, Value> {
-        self.doc(position).uses()
+        self.doc(position).apart(0)
+    }
+
+    /// `edges` of the file at a position. They are read again for each call.
+    pub fn edges(&self, position: usize) -> Cow<'_, Value> {
+        self.doc(position).apart(1)
     }
 
     pub fn contains_key(&self, path: &str) -> bool {

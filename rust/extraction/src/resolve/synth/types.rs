@@ -182,8 +182,10 @@ fn supers<'m, 'a>(model: &'m Model<'a>) -> &'m [(&'a str, &'a Value)] {
         let above = |kind: &Value| matches!(kind.as_str(), Some("implements" | "extends"));
         let positions: Vec<_> = (0..model.files.len()).collect();
         let extracted = parallel::map(&positions, |i| {
-            let edges = list(&model.files.at(*i).1["edges"]).filter(|e| above(&e["kind"]));
-            let ends = edges.map(|e| (get(e, "source"), get(e, "target")));
+            let edges = model.files.edges(*i);
+            let edges = list(&edges).filter(|e| above(&e["kind"]));
+            let id = |end: &Value| Some(get(model.node(string(end))?, "id"));
+            let ends = edges.filter_map(|e| Some((id(&e["source"])?, id(&e["target"])?)));
             ends.collect::<Vec<_>>()
         });
         let resolved = parallel::map(model.resolved, |edges| {

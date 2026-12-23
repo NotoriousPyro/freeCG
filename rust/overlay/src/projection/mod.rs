@@ -228,7 +228,8 @@ impl Router<'_, '_> {
         let nodes = content["nodes"].as_array().ok_or(Error::Corrupt)?;
         let local: FastSet<&str> = nodes.iter().filter_map(complete).collect();
         let is_local = |id: &Value| id.as_str().is_some_and(|id| local.contains(id));
-        let edges = content["edges"].as_array().ok_or(Error::Corrupt)?;
+        let edges = self.files.edges(file);
+        let edges = edges.as_array().ok_or(Error::Corrupt)?;
         let edges = edges
             .iter()
             .filter(|e| is_local(&e["source"]) && is_local(&e["target"]));
