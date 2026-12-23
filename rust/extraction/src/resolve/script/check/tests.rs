@@ -172,6 +172,10 @@ fn generics_guards_and_inferred_results_keep_their_types() {
             "3 Other::text:8",
         ),
         (
+            "type Less = Omit<Context, 'text'> & { text(s: string): string };\nfunction f(x: Less) { x.text('x'); x.req; } function g(y: Context) { y.text('x'); }",
+            "3 Context::text:4",
+        ),
+        (
             "function open() { return { c: new Context() }; }\nfunction f() { const { c } = open(); c.text('x'); }",
             "3 Context::text:4",
         ),
@@ -228,6 +232,46 @@ fn namespaces_pass_through_export_lists() {
         ("lib.ts", LIB),
     ];
     assert!(links(&files).contains(&"2 Context::text:4".to_owned()));
+}
+
+#[test]
+fn modules_pass_through_export_lists() {
+    for index in [
+        "import * as tools from './lib';\nexport { tools };\n",
+        "export * as tools from './lib';\n",
+    ] {
+        let main = "import { tools } from './index';\nconst c: tools.Context = tools.box.start;\ntools.make(null);\n";
+        let files = [("main.ts", main), ("index.ts", index), ("lib.ts", LIB)];
+        let found = links(&files);
+        for link in ["2 Context:2", "3 make:24"] {
+            assert!(found.contains(&link.to_owned()), "{index} {link} {found:?}");
+        }
+    }
+}
+
+#[test]
+fn defaults_pass_through_export_lists() {
+    let one = "export default class One { static build(): One { return new One(); } add() {} }\n";
+    let two = "const Two = (p: { a: string }) => null;\nexport default Two;\n";
+    let index = "export { default as First } from './one';\nexport { default } from './two';\n";
+    let main = "import { First, default as Two } from './index';\nFirst.build().add();\nexport const a = <Two a=\"\" />;\n";
+    let files = [
+        ("main.tsx", main),
+        ("index.ts", index),
+        ("one.ts", one),
+        ("two.tsx", two),
+    ];
+    let found = links(&files);
+    for link in [
+        "1 One:1",
+        "1 Two:1",
+        "2 One:1",
+        "2 One::build:1",
+        "2 One::add:1",
+        "3 Two:1",
+    ] {
+        assert!(found.contains(&link.to_owned()), "{link} {found:?}");
+    }
 }
 
 #[test]

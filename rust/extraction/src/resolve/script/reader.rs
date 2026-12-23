@@ -109,6 +109,8 @@ struct Reader<'a> {
     tops: Vec<HashMap<&'a str, Vec<String>>>,
     values: HashMap<usize, usize>,
     sites: Vec<Site>,
+    spaces: Map,
+    defaults: Vec<Value>,
     depth: usize,
     script: bool,
     vars_used: bool,
@@ -1601,6 +1603,22 @@ impl<'a> Reader<'a> {
                 for child in children(node) {
                     if child.kind() == "export_clause" {
                         for item in children(child) {
+                            let name = field(item, "name").map_or("", |n| self.text(n));
+                            if let Some(spec) = spec.filter(|_| name == "default") {
+                                let alias = field(item, "alias").map_or(name, |n| self.text(n));
+                                let end = child.end_position().row + 1;
+                                self.defaults.push(json!({"name":name,"alias":alias,"module":spec,"line":line(child),"end":end}));
+                                let (line, column) = self.place(item);
+                                let row = self.row(json!(["xp", name, spec]));
+                                self.sites.push((
+                                    line,
+                                    column,
+                                    alias.to_owned(),
+                                    "references",
+                                    row,
+                                ));
+                                continue;
+                            }
                             if let Some(name) =
                                 field(item, "name").filter(|n| n.kind() == "identifier")
                             {
@@ -1611,6 +1629,16 @@ impl<'a> Reader<'a> {
                                     .push((line, column, name.to_owned(), "references", row));
                             }
                         }
+                    }
+                    if child.kind() == "namespace_export" {
+                        if let (Some(name), Some(spec)) = (child.named_child(0), spec) {
+                            let name = self.text(name);
+                            self.spaces.insert(name.to_owned(), spec.into());
+                            let key = self.key(node, name);
+                            self.tops[0].entry(name).or_default().push(key.clone());
+                            self.decls.insert(key, json!(["im", spec]));
+                        }
+                        continue;
                     }
                     if !matches!(child.kind(), "export_clause" | "string") {
                         self.visit(child);
@@ -2148,6 +2176,10 @@ const EXPECTED: usize = 1;
 
 pub struct Facts {
     pub facts: Value,
+    /// Modules by the name of `export * as name from 'module'`.
+    pub spaces: Map,
+    /// `export { default as name } from 'module'` as in `forward`.
+    pub defaults: Vec<Value>,
     pub sites: Vec<Site>,
 }
 
@@ -2388,6 +2420,8 @@ impl Reader<'_> {
             site.4 = change[&site.4];
         }
         Facts {
+            spaces: self.spaces,
+            defaults: self.defaults,
             facts: json!({"cells": cells, "decls": out, "top": names}),
             sites: self.sites,
         }
@@ -2506,6 +2540,8 @@ pub fn read(language: &str, source: &str, keep: &dyn Fn(&Site) -> bool) -> Optio
         tops: vec![HashMap::new()],
         values: HashMap::new(),
         sites: Vec::new(),
+        spaces: Map::new(),
+        defaults: Vec::new(),
         depth: 0,
         script: false,
         vars_used: source.contains("var "),

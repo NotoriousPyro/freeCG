@@ -319,6 +319,12 @@ impl<'n, 'a> Shapes<'n, 'a> {
         let language = self.lang(module)?;
         let Some((_, node)) = forward::find(self.files, module, name, language, want) else {
             let (file, name) = forward::space(self.files, module, name, language)?;
+            if file["spaces"][name].is_null() {
+                // A module under a name, by an import or by the export itself.
+                let import = self.files.outline(file).bound(file, name).next();
+                let spec = import.map_or(&file["starSpaces"][name], |(import, ..)| &import["name"]);
+                return self.module(file, spec.as_str()?).map(Val::Module);
+            }
             return Some(Val::Space(file, name.to_owned()));
         };
         self.node(node)

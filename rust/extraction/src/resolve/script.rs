@@ -57,7 +57,14 @@ pub(crate) fn annotate(
                 .and_modify(|known| *known = known.filter(|k| *k == row))
                 .or_insert(Some(row));
         }
-        if !rows.is_empty() || list(&read.facts["cells"]).nth(2).is_some() {
+        if !read.defaults.is_empty() {
+            file["defaults"] = read.defaults.into();
+        }
+        let spaces = !read.spaces.is_empty();
+        if spaces {
+            file["starSpaces"] = read.spaces.into();
+        }
+        if spaces || !rows.is_empty() || list(&read.facts["cells"]).nth(2).is_some() {
             file["script"] = read.facts;
         }
     }

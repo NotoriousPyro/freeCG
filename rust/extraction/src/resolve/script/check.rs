@@ -520,11 +520,12 @@ impl<'a> Shapes<'_, 'a> {
         if !functions.is_empty() {
             return Some(Ty::Functions(file, Rc::new(functions)));
         }
-        let (key, decl) = find(&["c", "v", "e", "s"])?;
+        let (key, decl) = find(&["c", "v", "e", "s", "im"])?;
         match kind(decl) {
             "c" => Some(Ty::Class(of(key, decl))),
             "v" => self.ty(file, number(&decl[1]), &None, depth + 1),
             "e" => Some(Ty::Enum(decl)),
+            "im" => Some(Ty::Module(self.module(file, decl[1].as_str()?)?)),
             _ => Some(Ty::Space(file, decl)),
         }
     }
@@ -633,12 +634,13 @@ impl<'a> Shapes<'_, 'a> {
             let keys = self.top(module, name);
             return self.of_keys(module, &keys, ty, depth);
         }
-        let (owner, name) = match forward::space(files, module, name, language) {
-            Some(found) => found,
-            // The index can lack a declaration next to code that its parser cannot read.
-            None => (module, name),
-        };
+        let space = forward::space(files, module, name, language);
+        // The index can lack a declaration next to code that its parser cannot read.
+        let (owner, name) = space.unwrap_or((module, name));
         let keys = self.top(owner, name);
+        if keys.is_empty() && space.is_some() && !ty {
+            return self.global(owner, name, false, depth);
+        }
         self.of_keys(owner, &keys, ty, depth)
     }
 
@@ -666,6 +668,8 @@ impl<'a> Shapes<'_, 'a> {
                         if let Some(found) = spaces(self, owner, keys) {
                             return Some(found);
                         }
+                        let found = self.global(owner, name, false, depth);
+                        return found.filter(|f| matches!(f, Ty::Module(_) | Ty::Space(..)));
                     }
                     return None;
                 }
@@ -820,6 +824,14 @@ impl<'a> Shapes<'_, 'a> {
                 if arms.iter().all(Option::is_none) {
                     return None;
                 }
+                // `Omit<A, 'b'> & { b: B }`: another part has the member that is left out.
+                let omits = |at: &Value| {
+                    let row = self.row(file, number(at));
+                    row.at(0) == "n" && row.at(1) == "Omit"
+                };
+                let mut arms: Vec<_> = list(row.at(1)).iter().map(omits).zip(arms).collect();
+                arms.sort_by_key(|(omits, _)| *omits);
+                let arms = arms.into_iter().map(|(_, arm)| arm).collect();
                 Some(Ty::Both(Rc::new(arms)))
             }
             "a" => {

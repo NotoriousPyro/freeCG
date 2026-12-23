@@ -124,6 +124,8 @@ pub fn annotate_exports(file: &mut Value, source: &str) {
             }
         }
     }
+    // `script` finds `export { default }`, which has no reference.
+    exports.extend(list(&file["defaults"]).cloned());
     if !exports.is_empty() {
         file["forwarded"] = exports.into();
     }
@@ -198,7 +200,7 @@ pub(super) fn space<'a>(
         if !visited.insert((std::ptr::from_ref(file), name)) || visited.len() > LIMIT {
             continue;
         }
-        if !file["spaces"][name].is_null() {
+        if !file["spaces"][name].is_null() || !file["starSpaces"][name].is_null() {
             if found.replace((file, name)).is_some() {
                 return None;
             }
@@ -216,9 +218,18 @@ pub(super) fn space<'a>(
             .into_iter()
             .flat_map(|n| files.outline(file).bound(file, n));
         if let Some((import, original, mode)) = bound.next() {
-            if let Imported::Named(original) = Imported::new(original, mode) {
-                let next = files.find(path, import["name"].as_str()?, language)?;
-                pending.push((next, original));
+            match Imported::new(original, mode) {
+                Imported::Named(original) => {
+                    let next = files.find(path, import["name"].as_str()?, language)?;
+                    pending.push((next, original));
+                }
+                // `import * as a from 'a'; export { a };`
+                Imported::Namespace => {
+                    if found.replace((file, listed?)).is_some() {
+                        return None;
+                    }
+                }
+                Imported::Default => (),
             }
             continue;
         }
