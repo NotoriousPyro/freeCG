@@ -85,6 +85,8 @@ impl From<Value> for Doc {
     }
 }
 
+static NONE: Value = Value::Null;
+
 impl Doc {
     pub fn value(&self) -> &Value {
         &self.value
@@ -95,10 +97,18 @@ impl Doc {
         // Whoever stored them checks that they came back as they were.
         let read = || Value::decode(stored).unwrap_or_default();
         match stored.len() {
-            0 => Cow::Borrowed(&self.value[APART[i]]),
+            0 => {
+                let map = self.value.as_object();
+                Cow::Borrowed(map.map_or(&NONE, |map| &map[APART[i]]))
+            }
             size if keep && size <= SMALL.1 => Cow::Borrowed(self.read[i].get_or_init(read)),
             _ => Cow::Owned(read()),
         }
+    }
+
+    /// The `uses`, which `value` does not have.
+    pub fn uses(&self) -> Cow<'_, Value> {
+        self.apart(0, false)
     }
 
     /// Whether a text of the file is one of these names or has it as a word. Written

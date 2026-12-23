@@ -291,7 +291,7 @@ fn extracts(git: &GitIdentity, version: u32) -> String {
 fn cache_db(root: &Path, git: &GitIdentity) -> Result<Connection> {
     let (db, _) = writable(&root.join(extracts(git, 2)))?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS extracts(k TEXT PRIMARY KEY, data BLOB NOT NULL, checksum TEXT NOT NULL) WITHOUT ROWID;
-        CREATE TABLE IF NOT EXISTS briefs(k TEXT PRIMARY KEY, data BLOB NOT NULL) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS briefs(k TEXT PRIMARY KEY, data BLOB NOT NULL, words BLOB NOT NULL);
         CREATE TABLE IF NOT EXISTS degraded(k TEXT PRIMARY KEY, path TEXT NOT NULL, content TEXT NOT NULL, reason TEXT NOT NULL) WITHOUT ROWID").map_err(storage)?;
     Ok(db)
 }

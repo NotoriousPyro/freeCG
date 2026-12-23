@@ -13,7 +13,7 @@
 //! left to the full way.
 
 use super::{full, linked_imports, outer, Header, Import};
-use crate::files::{Fast, FastMap, FastSet, Files};
+use crate::files::{Doc, Fast, FastMap, FastSet, Files};
 use crate::resolve::{list, nodes};
 use crate::value::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -161,6 +161,14 @@ pub struct Project {
     imports: Arc<Vec<Vec<Option<Import>>>>,
 }
 
+/// Files that see an edit, by position.
+pub struct Reach {
+    /// Those that see other files than before.
+    pub all: Vec<bool>,
+    /// Those that see a changed declaration, if they look for its name.
+    pub some: Vec<bool>,
+}
+
 /// Files that an edit asks for.
 pub struct Plan {
     /// Those whose links can differ.
@@ -225,18 +233,13 @@ impl Project {
         Self::new(files)
     }
 
-    /// What to link after an edit, from the project `before` it. `seen` holds the edited
-    /// files of which others can see a difference, also those that came or went. `None` if
-    /// the edit reaches further than imports.
-    pub fn plan(
-        &self,
-        before: &Self,
-        edited: &BTreeSet<Arc<str>>,
-        seen: &BTreeSet<Arc<str>>,
-    ) -> Option<Plan> {
+    /// Who sees an edit of the project `before` it. `seen` holds the edited files of which
+    /// others can see a difference, also those that came or went, and whether that is more
+    /// than declarations. `None` if the edit reaches further than imports.
+    pub fn reach(&self, before: &Self, seen: &BTreeMap<Arc<str>, bool>) -> Option<Reach> {
         // The fields of a structure are known by its name alone.
         let mut owners = FastSet::default();
-        for path in seen {
+        for path in seen.keys() {
             let brief = |project: &Self| Some(project.files[project.position(path)?].1.clone());
             let briefs = [brief(before), brief(self)].map(Option::unwrap_or_default);
             if briefs.iter().any(|own| own.global) {
@@ -251,10 +254,12 @@ impl Project {
                 );
             }
         }
-        // Files that see something else than before, with all that see those.
-        let mut open: Vec<usize> = seen.iter().filter_map(|path| self.position(path)).collect();
+        let place_of = |path: &Arc<str>| self.position(path);
+        let whole = seen.iter().filter(|(_, whole)| **whole);
+        let mut open: Vec<usize> = whole.filter_map(|(path, _)| place_of(path)).collect();
+        let mut some: Vec<usize> = seen.keys().filter_map(place_of).collect();
         if !owners.is_empty() {
-            open.extend((0..self.files.len()).filter(|at| self.files[*at].1.any(&owners)));
+            some.extend((0..self.files.len()).filter(|at| self.files[*at].1.any(&owners)));
         }
         let place = |project: &Self, own: &Option<Import>| {
             own.as_ref()
@@ -275,23 +280,29 @@ impl Project {
                 }
             }
         }
-        let mut only = vec![false; self.files.len()];
-        if !open.is_empty() {
-            let mut users: Vec<Vec<u32>> = vec![Vec::new(); self.files.len()];
-            for (at, imports) in self.imports.iter().enumerate() {
-                for import in imports.iter().flatten() {
-                    users[import.file].push(at as u32);
-                }
+        let mut users: Vec<Vec<u32>> = vec![Vec::new(); self.files.len()];
+        for (at, imports) in self.imports.iter().enumerate() {
+            for import in imports.iter().flatten() {
+                users[import.file].push(at as u32);
             }
+        }
+        let with_users = |mut open: Vec<usize>| {
+            let mut found = vec![false; self.files.len()];
             while let Some(at) = open.pop() {
-                if !std::mem::replace(&mut only[at], true) {
+                if !std::mem::replace(&mut found[at], true) {
                     open.extend(users[at].iter().map(|user| *user as usize));
                 }
             }
-        }
-        for at in edited.iter().filter_map(|path| self.position(path)) {
-            only[at] = true;
-        }
+            found
+        };
+        Some(Reach {
+            all: with_users(open),
+            some: with_users(some),
+        })
+    }
+
+    /// What to read to link these files.
+    pub fn plan(&self, only: Vec<bool>) -> Plan {
         let mut read = vec![false; self.files.len()];
         let mut open: Vec<usize> = (0..only.len()).filter(|at| only[*at]).collect();
         while let Some(at) = open.pop() {
@@ -306,10 +317,10 @@ impl Project {
             let all = self.files.iter().zip(of).filter(|(_, own)| *own);
             all.map(|((path, _), _)| path.clone()).collect()
         };
-        Some(Plan {
+        Plan {
             only: paths(only),
             read: paths(read),
-        })
+        }
     }
 
     /// Add the files that declare one of the names asked for. False if there are none.
@@ -369,4 +380,388 @@ pub struct Asked {
 pub struct Part {
     pub only: Vec<usize>,
     pub(in crate::resolve) imports: Vec<Vec<Option<Import>>>,
+}
+
+/// A word as it stands in a table of words. Two with one number only cause more work.
+fn number(kind: &str, word: &str) -> u32 {
+    let mut hash = Fast::default();
+    hash.write(kind.as_bytes());
+    hash.write(word.as_bytes());
+    hash.write_usize(word.len());
+    (hash.finish() >> 40) as u32
+}
+
+const OPEN: &str = "open ";
+
+fn runs(text: &str) -> impl Iterator<Item = &str> {
+    let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '\'' | '!' | '?');
+    text.split(move |c| !word(c)).filter(|run| !run.is_empty())
+}
+
+/// The words of a text, and their starts up to each `_`, as an attribute can make `f_x`.
+fn add_words(kind: &str, text: &str, out: &mut BTreeSet<u32>) {
+    for run in runs(text) {
+        out.insert(number(kind, run));
+        let ends = run.match_indices('_').filter(|(at, _)| *at > 0);
+        out.extend(ends.map(|(at, _)| number(kind, &run[..at])));
+    }
+}
+
+fn add_all(value: &Value, out: &mut BTreeSet<u32>) {
+    if let Some(text) = value.as_str() {
+        add_words("", text, out);
+    } else if let Some(all) = value.as_array() {
+        all.iter().for_each(|value| add_all(value, out));
+    } else if let Some(map) = value.as_object() {
+        let own = |key: &str| matches!(key, "fromNodeId" | "filePath" | "language");
+        let all = map.iter().filter(|(key, _)| !own(key));
+        all.for_each(|(_, value)| add_all(value, out));
+    }
+}
+
+fn add_context(context: &Value, out: &mut BTreeSet<u32>) {
+    for clause in list(&context[1]) {
+        add_words(OPEN, clause[1].as_str().unwrap_or_default(), out);
+        add_all(&clause[3], out);
+    }
+}
+
+/// All words that links of a file can depend on. The last part of each name that is looked
+/// up is one of them, or one of a declaration of another file that it goes through.
+pub fn words(doc: &Doc) -> Vec<u8> {
+    let mut all = BTreeSet::new();
+    let file = doc.value();
+    add_all(&doc.uses(), &mut all);
+    add_all(&file["unresolvedReferences"], &mut all);
+    let lean = &file["lean"];
+    for key in ["types", "notations", "exports", "made", "longer", "hints"] {
+        add_all(&lean[key], &mut all);
+    }
+    list(&lean["contexts"]).for_each(|context| add_context(context, &mut all));
+    let mut out = Vec::with_capacity(all.len() * 2);
+    let mut last = 0;
+    for word in all {
+        let mut step = word - last;
+        last = word;
+        while step > 0x7f {
+            out.push(step as u8 | 0x80);
+            step >>= 7;
+        }
+        out.push(step as u8);
+    }
+    out
+}
+
+/// Names that an edit gave another meaning.
+#[derive(Default)]
+pub struct Changed {
+    words: BTreeSet<u32>,
+}
+
+/// What others can see of a declaration.
+struct Shown {
+    name: String,
+    /// Also names that the compiler gives it.
+    names: Vec<String>,
+    facts: Value,
+    words: BTreeSet<u32>,
+}
+
+/// By node.
+fn shown(file: &Value) -> Vec<Shown> {
+    let lean = &file["lean"];
+    let context = |at: &Value| &lean["contexts"][at.as_u64().unwrap_or(u64::MAX) as usize];
+    let mut out: Vec<_> = nodes(file)
+        .map(|node| {
+            let keys = ["kind", "name", "qualifiedName", "visibility", "language"];
+            Shown {
+                name: full(node).unwrap_or_default(),
+                names: Vec::new(),
+                facts: json!([keys.map(|key| node[key].clone()).to_vec()]),
+                words: BTreeSet::new(),
+            }
+        })
+        .collect();
+    let mut add = |at: Option<usize>, own: &Value, place: &Value| {
+        let Some(shown) = at.and_then(|at| out.get_mut(at)) else {
+            return;
+        };
+        let place = context(place);
+        add_all(own, &mut shown.words);
+        add_context(place, &mut shown.words);
+        if let Some(facts) = shown.facts.as_array_mut() {
+            facts.push(json!([own, place]));
+        }
+    };
+    for of in list(&lean["types"]) {
+        let own = json!([of[1], of[2], of[3], of[5]]);
+        add(of[0].as_u64().map(|at| at as usize), &own, &of[4]);
+    }
+    let places: FastMap<&str, usize> = nodes(file)
+        .enumerate()
+        .filter_map(|(i, n)| Some((n["id"].as_str()?, i)))
+        .collect();
+    let sites = list(&file["unresolvedReferences"]);
+    for site in sites.filter(|site| site["referenceKind"] == "extends") {
+        let of = site["fromNodeId"].as_str().and_then(|id| places.get(id));
+        add(of.copied(), &json!([site["head"]]), &site["context"]);
+    }
+    for other in list(&lean["others"]) {
+        let of = other[1].as_u64().and_then(|at| out.get_mut(at as usize));
+        if let Some((shown, name)) = of.zip(other[0].as_str()) {
+            shown.names.push(name.to_owned());
+        }
+    }
+    for shown in &mut out {
+        if let Some(facts) = shown.facts.as_array_mut() {
+            facts.push(json!(shown.names));
+        }
+    }
+    out
+}
+
+fn is_space(shown: &Shown) -> bool {
+    shown.facts[0][0] == "namespace"
+}
+
+/// Namespaces that a file adds to.
+fn spaces(file: &Value, all: &[Shown]) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    let mut add = |name: &str| {
+        let mut around = Some(name);
+        while let Some(name) = around.filter(|name| !name.is_empty()) {
+            if !out.insert(name.to_owned()) {
+                return;
+            }
+            around = outer(name);
+        }
+    };
+    for shown in all {
+        if is_space(shown) {
+            add(&shown.name);
+        }
+        for name in shown.names.iter().chain([&shown.name]) {
+            add(outer(name).unwrap_or_default());
+        }
+    }
+    let exports = list(&file["lean"]["exports"]);
+    exports.for_each(|export| add(export[0].as_str().unwrap_or_default()));
+    out
+}
+
+/// Notations with the text of their contexts.
+fn notations(file: &Value) -> Vec<Value> {
+    let lean = &file["lean"];
+    let own = |notation: &Value| {
+        let at = notation[6].as_u64().unwrap_or(u64::MAX) as usize;
+        let all: Vec<_> = (0..6).map(|i| notation[i].clone()).collect();
+        json!([all, lean["contexts"][at]])
+    };
+    list(&lean["notations"]).map(own).collect()
+}
+
+impl Changed {
+    /// `None` for a name without a word.
+    fn add(&mut self, kind: &str, name: &str) -> Option<()> {
+        let last = name.rsplit('.').next().unwrap_or(name);
+        self.words.insert(number(kind, runs(last).next()?));
+        Some(())
+    }
+
+    /// Add the names that differ in an edited file. Returns the positions of the nodes that
+    /// look the same before and after, or `None` if more than names differs.
+    pub fn compare(&mut self, old: &Value, new: &Value) -> Option<Vec<(usize, usize)>> {
+        const KNOWN: [&str; 11] = [
+            "contexts",
+            "exports",
+            "hints",
+            "imports",
+            "longer",
+            "made",
+            "module",
+            "notations",
+            "others",
+            "prelude",
+            "types",
+        ];
+        for file in [old, new] {
+            let mut keys = file["lean"].as_object()?.keys();
+            keys.all(|key| KNOWN.contains(&key)).then_some(())?;
+        }
+        let flags = |file: &Value| ["module", "prelude"].map(|key| file["lean"][key] == true);
+        if flags(old) != flags(new) || notations(old) != notations(new) {
+            return None;
+        }
+        let sides = [shown(old), shown(new)];
+        let by_name = |side: &'_ [Shown]| {
+            let mut all: BTreeMap<(bool, String), Vec<usize>> = BTreeMap::new();
+            for (at, shown) in side.iter().enumerate() {
+                let key = (is_space(shown), shown.name.clone());
+                all.entry(key).or_default().push(at);
+            }
+            all
+        };
+        let [before, after] = [by_name(&sides[0]), by_name(&sides[1])];
+        let mut same = Vec::new();
+        let names: BTreeSet<_> = before.keys().chain(after.keys()).collect();
+        for key in names {
+            let own = |all: &BTreeMap<_, Vec<usize>>| all.get(key).cloned().unwrap_or_default();
+            let (a, b) = (own(&before), own(&after));
+            let facts = |side: usize, at: &usize| &sides[side][*at].facts;
+            if a.len() == b.len() && a.iter().zip(&b).all(|(a, b)| facts(0, a) == facts(1, b)) {
+                same.extend(a.into_iter().zip(b));
+                continue;
+            }
+            // Those are not looked up by name.
+            let own = a.iter().map(|at| &sides[0][*at]);
+            for shown in own.chain(b.iter().map(|at| &sides[1][*at])) {
+                let kind = shown.facts[0][0].as_str().unwrap_or_default();
+                if matches!(kind, "file" | "import" | "namespace") {
+                    continue;
+                }
+                self.add("", &shown.name)?;
+                shown.names.iter().try_for_each(|name| self.add("", name))?;
+                if kind == "field" {
+                    self.add("", outer(&shown.name)?)?;
+                }
+            }
+        }
+        let [was, is] = [spaces(old, &sides[0]), spaces(new, &sides[1])];
+        for name in was.symmetric_difference(&is) {
+            self.add("", name)?;
+            self.add(OPEN, name)?;
+        }
+        let exports =
+            |file: &Value| -> Vec<Value> { list(&file["lean"]["exports"]).cloned().collect() };
+        let [was, is] = [exports(old), exports(new)];
+        if was != is {
+            for export in was.iter().chain(&is) {
+                self.add("", export[2].as_str()?)?;
+            }
+        }
+        Some(same)
+    }
+
+    pub fn join(&mut self, other: Self) {
+        self.words.extend(other.words);
+    }
+
+    /// Whether a file has one of the words, by its table.
+    pub fn is_in(&self, table: &[u8]) -> bool {
+        let (mut word, mut step, mut shift) = (0, 0, 0);
+        for byte in table {
+            step |= u32::from(byte & 0x7f) << shift;
+            shift += 7;
+            if byte & 0x80 == 0 {
+                word += step;
+                if self.words.contains(&word) {
+                    return true;
+                }
+                (step, shift) = (0, 0);
+            }
+        }
+        false
+    }
+
+    pub fn len(&self) -> usize {
+        self.words.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.words.is_empty()
+    }
+
+    /// Add the declarations of a file whose types name one of the words. `None` if a
+    /// notation does.
+    pub fn follow(&mut self, file: &Value) -> Option<()> {
+        let all = shown(file);
+        for notation in notations(file) {
+            let mut words = BTreeSet::new();
+            add_all(&notation[0], &mut words);
+            add_context(&notation[1], &mut words);
+            words.is_disjoint(&self.words).then_some(())?;
+        }
+        loop {
+            let before = self.words.len();
+            for shown in &all {
+                if !shown.words.is_disjoint(&self.words) {
+                    self.add("", &shown.name)?;
+                    shown.names.iter().try_for_each(|name| self.add("", name))?;
+                }
+            }
+            if self.words.len() == before {
+                return Some(());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn doc(source: &str) -> Doc {
+        let file = crate::lean::extract("A.lean", source, true).unwrap();
+        Doc::decode(&Doc::encode(file)).unwrap()
+    }
+
+    /// Whether a user has to be linked again after an edit of what it uses.
+    fn affects(old: &str, new: &str, user: &str) -> Option<bool> {
+        let mut changed = Changed::default();
+        changed.compare(doc(old).value(), doc(new).value())?;
+        changed.follow(doc(new).value())?;
+        Some(changed.is_in(&words(&doc(user))))
+    }
+
+    #[test]
+    fn a_brief_comes_back_as_it_was() {
+        let source = "import Lib.A\npublic import B\nstructure P where\n  x : Nat\n  y : Nat\n";
+        let file = doc(source);
+        let brief = Brief::of(file.value()).unwrap();
+        assert_eq!((brief.imports.len(), brief.owners.len()), (2, 1));
+        let stored = brief.encode();
+        assert_eq!(Brief::decode(&stored), Some(brief));
+        assert_eq!(Brief::decode(&stored[..stored.len() - 1]), None);
+    }
+
+    #[test]
+    fn only_users_of_a_changed_name_see_it() {
+        let old = "def f := 1\ndef g := 2\n";
+        let user = "theorem u : f = f := by\n  simp [g]\n";
+        let other = "theorem u : h = h := by\n  simp [k]\n";
+        // Lines and values are not seen.
+        assert_eq!(
+            affects(old, "\ndef f := 1\ndef g := 3\n", user),
+            Some(false)
+        );
+        for new in [
+            "def f : Nat := 1\ndef g := 2\n",
+            "def f := 1\n",
+            "def f := 1\ndef g := 2\ndef g := 2\n",
+            "private def f := 1\ndef g := 2\n",
+        ] {
+            assert_eq!(affects(old, new, user), Some(true), "{new}");
+            assert_eq!(affects(old, new, other), Some(false), "{new}");
+        }
+        // `simps` can make `g_x`, and `open` finds a namespace.
+        let new = "def f := 1\ndef g := 2\ndef N.g := 2\n";
+        assert_eq!(
+            affects(old, new, "theorem u : h := by simp [g_x]\n"),
+            Some(true)
+        );
+        assert_eq!(
+            affects(old, new, "open N\ntheorem u : h := t\n"),
+            Some(true)
+        );
+        assert_eq!(
+            affects(old, new, "open M\ntheorem u : h := t\n"),
+            Some(false)
+        );
+        // Through a type.
+        let old = "def A := Nat\ndef a : A := 1\n";
+        let new = "def A := Int\ndef a : A := 1\n";
+        assert_eq!(affects(old, new, "def u := a.succ\n"), Some(true));
+        // A notation can be anywhere.
+        assert_eq!(affects("", "infixl:65 \" +++ \" => f\n", user), None);
+    }
 }

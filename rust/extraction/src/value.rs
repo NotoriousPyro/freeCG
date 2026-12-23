@@ -421,7 +421,16 @@ pub trait Key {
 
 impl Key for str {
     fn of<'v>(&self, value: &'v Value) -> Option<&'v Value> {
-        value.as_object()?.get(self)
+        let map = value.as_object()?;
+        let found = map.get(self);
+        // `Doc` keeps these apart, and a reader has to ask it for them.
+        debug_assert!(
+            found.is_some()
+                || !matches!(self, "uses" | "edges")
+                || !map.contains_key("unresolvedReferences"),
+            "{self} is read from where it is not kept"
+        );
+        found
     }
     fn slot<'v>(&self, value: &'v mut Value) -> &'v mut Value {
         if value.is_null() {

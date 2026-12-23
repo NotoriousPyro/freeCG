@@ -31,6 +31,18 @@ const FILES: &[(&str, &str)] = &[
     ("c/list.c", "#include \"list.h\"\nstatic int check(struct list *l) { return l != 0; }\nint list_size(struct list *l) {\n  return check(l) ? l->size : 0;\n}\n"),
 ];
 
+/// Lean, whose edits are linked in part, next to a little of other languages.
+const LEAN: &[(&str, &str)] = &[
+    ("Lib/Basic.lean", "namespace Lib\nstructure Base where\n  size : Nat\n  other : Nat\ndef Base.twice (b : Base) : Nat := b.size + b.size\ndef start : Base := ⟨1, 2⟩\ntheorem start_size : start.size = 1 := rfl\nend Lib\n"),
+    ("Lib/More.lean", "import Lib.Basic\nnamespace Lib\nstructure More extends Base where\n  extra : Nat\ndef more : More := { start with extra := 3 }\nabbrev Short := More\ntheorem more_size (m : More) : m.twice = m.toBase.twice := rfl\nend Lib\n"),
+    ("Lib/Use.lean", "import Lib.More\nopen Lib\ndef used (s : Short) : Nat := s.size + s.extra + more.twice\ntheorem use_start : start.twice = 2 := by\n  simp [Base.twice, start_size]\nexport Lib (start)\n"),
+    ("Lib/Marks.lean", "import Lib.Basic\nnamespace Lib\ninfixl:65 \" +++ \" => Base.twice\n@[to_additive]\ntheorem mul_start (b : Base) : b.size = b.size := rfl\n@[simps]\ndef made : Base := ⟨3, 4⟩\nend Lib\n"),
+    ("Lib/Last.lean", "import Lib.Use\nimport Lib.Marks\nopen Lib in\ntheorem last (b : Base) : b.twice = b.twice := by\n  rw [add_start, made_size]\n  exact use_start\ndef own : Nat := used Lib.more\n"),
+    ("Lib.lean", "import Lib.Last\n"),
+    ("Apart/Own.lean", "def start := 5\ndef alone := start\n"),
+    ("py/tool.py", "def start():\n    return check()\n\ndef check():\n    return 1\n"),
+];
+
 struct Scratch(PathBuf);
 
 impl Drop for Scratch {
@@ -39,12 +51,13 @@ impl Drop for Scratch {
     }
 }
 
-#[test]
-fn an_edit_gives_the_graph_of_a_fresh_index() {
+/// What the runs tell about themselves.
+fn runs(kind: &str, files: &'static [(&str, &str)], large: Option<usize>) -> Vec<String> {
     let threads: Vec<_> = (1..=3)
         .map(|seed| {
+            let kind = kind.to_owned();
             std::thread::spawn(move || {
-                let name = format!("freecg-incremental-{}-{seed}", std::process::id());
+                let name = format!("freecg-{kind}-{}-{seed}", std::process::id());
                 let temp = std::env::temp_dir();
                 // On macOS this folder is behind a link, which the cache refuses.
                 let temp = match cfg!(windows) {
@@ -53,7 +66,7 @@ fn an_edit_gives_the_graph_of_a_fresh_index() {
                 };
                 let scratch = Scratch(temp.join(name));
                 let repo = scratch.0.join("repo");
-                for (path, text) in FILES {
+                for (path, text) in files {
                     let path = repo.join(path);
                     fs::create_dir_all(path.parent().unwrap()).unwrap();
                     fs::write(path, text).unwrap();
@@ -61,13 +74,26 @@ fn an_edit_gives_the_graph_of_a_fresh_index() {
                 differential::git(&repo, &["init", "-q"], None);
                 differential::git(&repo, &["add", "-A"], None);
                 differential::git(&repo, &["commit", "-qm", "start"], None);
-                differential::run(&repo, &scratch.0.join("work"), seed, 25, None)
+                differential::run(&repo, &scratch.0.join("work"), seed, 25, large)
             })
         })
         .collect();
-    for thread in threads {
-        if let Err(error) = thread.join().unwrap() {
-            panic!("{error}");
-        }
-    }
+    let runs = threads
+        .into_iter()
+        .map(|thread| thread.join().unwrap().unwrap_or_else(|e| panic!("{e}")));
+    runs.collect()
+}
+
+#[test]
+fn an_edit_gives_the_graph_of_a_fresh_index() {
+    runs("incremental", FILES, None);
+}
+
+#[test]
+fn an_edit_linked_in_part_gives_the_graph_of_a_fresh_index() {
+    let runs = runs("part", LEAN, Some(0));
+    assert!(
+        runs.iter().any(|run| !run.contains("partial 0,")),
+        "{runs:?}"
+    );
 }

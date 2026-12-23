@@ -15,7 +15,7 @@ use crate::{edge_text, node_text};
 use freecg_contracts::Edge;
 use freecg_extraction::{
     parallel,
-    resolve::lean::part::{face, Brief, Project as Lean},
+    resolve::lean::part::{face, words, Brief, Changed, Project as Lean, Reach},
 };
 use std::collections::HashMap;
 
@@ -29,6 +29,8 @@ const BATCH: usize = 4096;
 /// What stays in memory of a large project.
 pub(super) struct Known {
     lean: Lean,
+    /// Lean files that could not be read. Nothing finds them by an import.
+    lost: BTreeSet<String>,
     /// Unresolved references of the baseline by file, and all of them.
     open: HashMap<String, usize>,
     unlinked: usize,
@@ -48,17 +50,19 @@ impl Checkout {
         self
     }
 
-    /// Briefs of Lean files. Those that the cache lacks come from the parsed files.
+    /// Briefs of Lean files, and the files that have none. Those that the cache lacks come
+    /// from the parsed files.
     fn briefs(
         &self,
         files: &[(String, String)],
         cancel: &AtomicBool,
-    ) -> Result<Option<Vec<(Arc<str>, Arc<Brief>)>>> {
+    ) -> Result<(Vec<(Arc<str>, Arc<Brief>)>, BTreeSet<String>)> {
         let mut db = cache_db(&self.root, &self.git)?;
         let key = &self.git.key.extraction;
         let keys = parallel::map(files, |(path, digest)| extract_key(key, path, digest));
         let mut out: Vec<(Arc<str>, Arc<Brief>)> = Vec::with_capacity(files.len());
         let mut missing = Vec::new();
+        let mut lost = BTreeSet::new();
         {
             let mut stmt = db
                 .prepare("SELECT data FROM briefs WHERE k=?")
@@ -81,9 +85,10 @@ impl Checkout {
             let tx = db.transaction().map_err(storage)?;
             for ((path, doc), (_, key)) in docs.iter().zip(batch) {
                 let Some(brief) = Brief::of(doc.value()) else {
-                    return Ok(None);
+                    lost.insert(path.clone());
+                    continue;
                 };
-                store_brief(&tx, key, &brief)?;
+                store_brief(&tx, key, &brief, &words(doc))?;
                 out.push((Arc::from(path.as_str()), Arc::new(brief)));
             }
             tx.commit().map_err(storage)?;
@@ -91,7 +96,7 @@ impl Checkout {
         if !missing.is_empty() {
             out.sort_unstable_by(|a, b| a.0.cmp(&b.0));
         }
-        Ok(Some(out))
+        Ok((out, lost))
     }
 
     fn known(&self, cancel: &AtomicBool) -> Result<Option<Known>> {
@@ -103,12 +108,11 @@ impl Checkout {
         if files.len() * 2 < self.inventory.len() {
             return Ok(None);
         }
-        let Some(briefs) = self.briefs(&files, cancel)? else {
-            return Ok(None);
-        };
+        let (briefs, lost) = self.briefs(&files, cancel)?;
         let open = open_sites(&self.base)?;
         Ok(Some(Known {
             lean: Lean::new(briefs),
+            lost,
             unlinked: open.values().sum(),
             open,
         }))
@@ -157,6 +161,9 @@ impl Checkout {
         let Some(Some(known)) = known.as_ref() else {
             return Ok(None);
         };
+        if changed.iter().any(|path| known.lost.contains(path)) {
+            return Ok(None);
+        }
         phase("view: plan");
         let (covered, links) = self.base.compiler_partition(changed, cancel)?;
         if !covered.is_empty() || !links.is_empty() {
@@ -178,25 +185,43 @@ impl Checkout {
 
         // Edited files that look the same from outside only gave their nodes other IDs.
         let mut renamed: HashMap<&str, &str> = HashMap::new();
-        let mut seen: BTreeSet<Arc<str>> = BTreeSet::new();
+        let mut seen: BTreeMap<Arc<str>, bool> = BTreeMap::new();
+        let mut words = Some(Changed::default());
         let mut names: BTreeSet<&str> = BTreeSet::new();
         for path in changed {
             let sides = (before.get(path), after.get(path));
             if let (Some(old), Some(new)) = sides {
                 let (old, new) = (old.value(), new.value());
-                if face(old) == face(new) {
-                    let ids = |file| nodes(file).map(|n| n["id"].as_str().unwrap_or_default());
-                    let mut back = HashMap::new();
-                    for (old, new) in ids(old).zip(ids(new)) {
-                        let known = *renamed.entry(old).or_insert(new);
-                        if known != new || *back.entry(new).or_insert(old) != old {
-                            return Ok(None);
-                        }
+                let hidden = face(old) == face(new);
+                let same = if hidden {
+                    Some((0..nodes(old).count()).map(|at| (at, at)).collect())
+                } else {
+                    let mut more = Changed::default();
+                    let same = more.compare(old, new);
+                    words = words.filter(|_| same.is_some());
+                    if let Some(words) = &mut words {
+                        words.join(more);
                     }
+                    seen.insert(path.as_str().into(), same.is_none());
+                    same
+                };
+                let mut back = HashMap::new();
+                for (a, b) in same.into_iter().flatten() {
+                    let ids = node_id(old, a).zip(node_id(new, b));
+                    let (old, new) = ids.ok_or(Error::Corrupt)?;
+                    let known = *renamed.entry(old).or_insert(new);
+                    if known != new || *back.entry(new).or_insert(old) != old {
+                        return Ok(None);
+                    }
+                }
+                if hidden {
                     continue;
                 }
+            } else {
+                // Its importers find another file than before.
+                words = None;
+                seen.insert(path.as_str().into(), true);
             }
-            seen.insert(path.as_str().into());
             let own = |file: Option<&'_ Arc<Doc>>| -> BTreeMap<String, usize> {
                 let mut count = BTreeMap::new();
                 for node in file.into_iter().flat_map(|file| nodes(file.value())) {
@@ -217,7 +242,7 @@ impl Checkout {
         // Another language can take a name for ambiguous that Lean has as well.
         if !names.is_empty() {
             let others: Vec<_> = (files.iter())
-                .filter(|(path, _)| !is_lean(&self.project, path))
+                .filter(|(path, _)| !is_lean(&self.project, path) || known.lost.contains(*path))
                 .map(|(path, digest)| (path.clone(), digest.clone()))
                 .collect();
             for batch in others.chunks(BATCH) {
@@ -241,10 +266,14 @@ impl Checkout {
             briefs.push((path.as_str().into(), brief));
         }
         let lean = known.lean.with(briefs);
-        let edited = changed.iter().map(|path| path.as_str().into()).collect();
-        let Some(mut plan) = lean.plan(&known.lean, &edited, &seen) else {
+        let Some(reach) = lean.reach(&known.lean, &seen) else {
             return Ok(None);
         };
+        let mut only = self.narrow(&lean, &reach, files, words, cancel)?;
+        for at in changed.iter().filter_map(|path| lean.position(path)) {
+            only[at] = true;
+        }
+        let mut plan = lean.plan(only);
         phase("view: read part");
         let mut read = Files::new();
         loop {
@@ -267,7 +296,7 @@ impl Checkout {
             let Some(asked) = asked else {
                 return Ok(None);
             };
-            let mut seen = seen.iter();
+            let mut seen = seen.keys();
             if seen.any(|p| known.lean.declares(p, &asked) || lean.declares(p, &asked)) {
                 return Ok(None);
             }
@@ -284,6 +313,84 @@ impl Checkout {
             let unlinked = (known.unlinked + open.count()).checked_sub(old);
             let unlinked = unlinked.ok_or(Error::Corrupt)?;
             return Ok(rows.map(|rows| (rows, unlinked, parsed)));
+        }
+    }
+
+    /// Which files that see an edit can find something else than before.
+    fn narrow(
+        &self,
+        lean: &Lean,
+        reach: &Reach,
+        files: &Inventory,
+        words: Option<Changed>,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<bool>> {
+        let both = |(all, some): (&bool, &bool)| *all || *some;
+        let every = || reach.all.iter().zip(&reach.some).map(both).collect();
+        let Some(mut words) = words else {
+            return Ok(every());
+        };
+        if words.is_empty() {
+            return Ok(reach.all.clone());
+        }
+        phase("view: read words");
+        let key = &self.git.key.extraction;
+        let mut found = reach.all.clone();
+        let mut open: Vec<usize> = (0..found.len()).filter(|at| reach.some[*at]).collect();
+        let most = open.len() / 4 + 64;
+        let mut docs = Vec::new();
+        loop {
+            check(cancel)?;
+            // Each part has its own connection.
+            let parts: Vec<_> = open.chunks(open.len().div_ceil(64).max(256)).collect();
+            let has = parallel::map(&parts, |part| -> Result<Vec<usize>> {
+                let db = cache_db(&self.root, &self.git)?;
+                let mut stmt = db
+                    .prepare("SELECT words FROM briefs WHERE k=?")
+                    .map_err(storage)?;
+                let mut out = Vec::new();
+                for at in *part {
+                    let path = &*lean.files[*at].0;
+                    let digest = files.get(path).ok_or(Error::Corrupt)?;
+                    let table: Option<Vec<u8>> = stmt
+                        .query_row([extract_key(key, path, digest)], |r| r.get(0))
+                        .optional()
+                        .map_err(storage)?;
+                    if table.is_none_or(|table| words.is_in(&table)) {
+                        out.push(*at);
+                    }
+                }
+                Ok(out)
+            });
+            let has = has.into_iter().collect::<Result<Vec<_>>>()?.concat();
+            if docs.len() + has.len() > most {
+                return Ok(every());
+            }
+            let list: Vec<_> = (has.iter())
+                .filter_map(|at| files.get_key_value(&*lean.files[*at].0))
+                .map(|(path, digest)| (path.clone(), digest.clone()))
+                .collect();
+            docs.extend(self.decoded(&list, cancel)?.0);
+            for at in has {
+                found[at] = true;
+            }
+            open.retain(|at| !found[*at]);
+            // A file can name what a later one gave another meaning.
+            let before = words.len();
+            loop {
+                let before = words.len();
+                for (_, doc) in &docs {
+                    if words.follow(doc.value()).is_none() {
+                        return Ok(every());
+                    }
+                }
+                if words.len() == before {
+                    break;
+                }
+            }
+            if words.len() == before {
+                return Ok(found);
+            }
         }
     }
 
@@ -417,13 +524,17 @@ impl Checkout {
     }
 }
 
+fn node_id(file: &Facts, at: usize) -> Option<&str> {
+    file["nodes"][at]["id"].as_str()
+}
+
 fn nodes(file: &Facts) -> impl Iterator<Item = &Facts> {
     file["nodes"].as_array().into_iter().flatten()
 }
 
-pub(super) fn store_brief(db: &Connection, key: &str, brief: &Brief) -> Result<()> {
-    db.prepare_cached("INSERT OR REPLACE INTO briefs VALUES(?,?)")
-        .and_then(|mut stmt| stmt.execute(params![key, brief.encode()]))
+pub(super) fn store_brief(db: &Connection, key: &str, brief: &Brief, words: &[u8]) -> Result<()> {
+    db.prepare_cached("INSERT OR REPLACE INTO briefs VALUES(?,?,?)")
+        .and_then(|mut stmt| stmt.execute(params![key, brief.encode(), words]))
         .map_err(storage)?;
     Ok(())
 }

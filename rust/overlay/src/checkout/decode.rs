@@ -9,7 +9,7 @@
 //! wait between two steps, so the text of a file and its stored form are gone
 //! before the next ones arrive.
 use super::*;
-use freecg_extraction::resolve::lean::part::Brief;
+use freecg_extraction::resolve::lean::part::{words, Brief};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 
 /// Files in one transaction. They are read again if it is lost.
@@ -82,7 +82,8 @@ struct Fresh {
     data: Vec<u8>,
     checksum: String,
     degraded: Option<String>,
-    brief: Option<Brief>,
+    /// With its words.
+    brief: Option<(Brief, Vec<u8>)>,
 }
 
 type Done = Result<(Decoded, Option<Fresh>)>;
@@ -186,7 +187,7 @@ fn file((extractor, project): Source<'_>, key: &str, job: Job, db: &Db, read: Re
     // The decoded form takes far less memory than what the extractor made.
     let mut doc = Doc::decode(&encoded).ok_or(Error::Corrupt)?;
     let fresh = Fresh {
-        brief: Brief::of(doc.value()),
+        brief: Brief::of(doc.value()).map(|brief| (brief, words(&doc))),
         checksum: checksum(&key, &encoded),
         data: encoded,
         key,
@@ -233,8 +234,8 @@ fn store(db: &mut Connection, done: Receiver<(usize, Done)>) -> Result<(Vec<Deco
                     .map_err(storage)?
                     .execute(params![key, data, fresh.checksum])
                     .map_err(storage)?;
-                if let Some(brief) = &fresh.brief {
-                    part::store_brief(&tx, key, brief)?;
+                if let Some((brief, words)) = &fresh.brief {
+                    part::store_brief(&tx, key, brief, words)?;
                 }
                 if let Some(reason) = &fresh.degraded {
                     tx.prepare_cached("INSERT OR REPLACE INTO degraded VALUES(?,?,?,?)")
