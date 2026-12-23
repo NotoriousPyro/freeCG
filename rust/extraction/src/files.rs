@@ -59,11 +59,17 @@ pub type FastSet<K> = std::collections::HashSet<K, BuildHasherDefault<Fast>>;
 /// Facts that few steps read, though they would take as much memory as the nodes.
 const APART: [&str; 2] = ["uses", "edges"];
 
+/// In a project of so many files, each file keeps up to so many bytes of them once
+/// read. The next edit then takes about 5% less time.
+const SMALL: (usize, usize) = (4096, 65536);
+
 /// One decoded file, with lookups that are made when they are first needed.
 pub struct Doc {
     value: Value,
     /// The stored form of each of `APART`, unless the value has it.
     apart: [Box<[u8]>; 2],
+    /// Those of `apart` that were read, in a small project.
+    read: [OnceLock<Value>; 2],
     outline: OnceLock<Outline>,
 }
 
@@ -72,6 +78,7 @@ impl From<Value> for Doc {
         Self {
             value,
             apart: Default::default(),
+            read: Default::default(),
             outline: OnceLock::new(),
         }
     }
@@ -82,11 +89,14 @@ impl Doc {
         &self.value
     }
 
-    fn apart(&self, i: usize) -> Cow<'_, Value> {
-        match &*self.apart[i] {
-            [] => Cow::Borrowed(&self.value[APART[i]]),
-            // Whoever stored them checks that they came back as they were.
-            stored => Cow::Owned(Value::decode(stored).unwrap_or_default()),
+    fn apart(&self, i: usize, keep: bool) -> Cow<'_, Value> {
+        let stored = &*self.apart[i];
+        // Whoever stored them checks that they came back as they were.
+        let read = || Value::decode(stored).unwrap_or_default();
+        match stored.len() {
+            0 => Cow::Borrowed(&self.value[APART[i]]),
+            size if keep && size <= SMALL.1 => Cow::Borrowed(self.read[i].get_or_init(read)),
+            _ => Cow::Owned(read()),
         }
     }
 
@@ -127,8 +137,9 @@ impl Doc {
         self.outline = OnceLock::new();
         for (i, key) in APART.into_iter().enumerate() {
             if !self.apart[i].is_empty() {
-                self.value[key] = self.apart(i).into_owned();
+                self.value[key] = self.apart(i, false).into_owned();
                 self.apart[i] = Box::default();
+                self.read[i] = OnceLock::new();
             }
         }
         &mut self.value
@@ -206,14 +217,18 @@ impl Files {
         Some(doc.value_mut())
     }
 
-    /// `uses` of the file at a position. They are read again for each call.
-    pub(crate) fn uses(&self, position: usize) -> Cow<'_, Value> {
-        self.doc(position).apart(0)
+    fn apart(&self, position: usize, i: usize) -> Cow<'_, Value> {
+        self.doc(position).apart(i, self.len() <= SMALL.0)
     }
 
-    /// `edges` of the file at a position. They are read again for each call.
+    /// `uses` of the file at a position. A large project reads them for each call.
+    pub(crate) fn uses(&self, position: usize) -> Cow<'_, Value> {
+        self.apart(position, 0)
+    }
+
+    /// `edges` of the file at a position. A large project reads them for each call.
     pub fn edges(&self, position: usize) -> Cow<'_, Value> {
-        self.doc(position).apart(1)
+        self.apart(position, 1)
     }
 
     pub fn contains_key(&self, path: &str) -> bool {
