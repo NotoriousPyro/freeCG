@@ -10,6 +10,7 @@
 //! before the next ones arrive.
 use super::{nodes::Give, *};
 use freecg_extraction::resolve::lean::part::{words, Brief};
+use freecg_extraction::spill::Spill;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 
 /// Files in one transaction. They are read again if it is lost.
@@ -18,6 +19,16 @@ const COMMIT: usize = 512;
 const STACK: usize = 64 * 1024 * 1024;
 
 pub(super) type Batch = Vec<(String, Arc<Doc>)>;
+
+/// For a build: where each file goes whole. What is returned has only what links need.
+#[derive(Clone, Copy)]
+pub(super) struct Split<'s> {
+    pub nodes: &'s Give,
+    pub spill: &'s Arc<Spill>,
+}
+
+/// From so many files on, facts of the others are read back from the disk for links.
+const SPILL: usize = 4096;
 
 /// The stored form of a file and its checksum.
 type Stored = (Vec<u8>, String);
@@ -123,7 +134,7 @@ fn file(
     job: Job,
     db: &Db,
     read: Read<'_>,
-    split: bool,
+    split: Option<Option<&Arc<Spill>>>,
 ) -> Done {
     let Job {
         path,
@@ -145,11 +156,11 @@ fn file(
     };
     let done = |doc: Doc, digest, path| {
         let doc = Arc::new(doc);
-        let part = split.then(|| doc.slim().map(Arc::new)).flatten();
+        let part = split.and_then(|spill| doc.slim(spill)).map(Arc::new);
         Decoded {
             path,
             digest,
-            whole: split.then(|| doc.clone()),
+            whole: split.map(|_| doc.clone()),
             doc: part.unwrap_or(doc),
             size,
         }
@@ -278,15 +289,15 @@ fn store(
 }
 
 /// Decode what `feed` sends, and store what the cache `db` does not have.
-/// `read` finds the content of a file that is only known by its digest. `nodes` gets
-/// every file whole.
+/// `read` finds the content of a file that is only known by its digest. With
+/// `split` the files that come back are not whole.
 pub(super) fn decode(
     source: Source<'_>,
     db: &mut Connection,
     (extraction_key, files): (&str, usize),
     read: Read<'_>,
     cancel: &AtomicBool,
-    nodes: Option<&Give>,
+    split: Option<Split<'_>>,
     feed: impl FnOnce(&mut dyn FnMut(Job) -> Result<()>) -> Result<()>,
 ) -> Result<(Vec<Decoded>, usize)> {
     // The reference adapter starts a process per file. Keep those sequential.
@@ -307,8 +318,16 @@ pub(super) fn decode(
         while !stop.load(Ordering::Relaxed) {
             let next = jobs.lock().map(|jobs| jobs.recv());
             let Ok(Ok((at, job))) = next else { break };
-            let result = check(cancel)
-                .and_then(|()| file(source, extraction_key, job, &own, read, nodes.is_some()));
+            let result = check(cancel).and_then(|()| {
+                file(
+                    source,
+                    extraction_key,
+                    job,
+                    &own,
+                    read,
+                    split.map(|split| Some(split.spill).filter(|_| at >= SPILL)),
+                )
+            });
             let failed = result.is_err();
             if give.send((at, result)).is_err() || failed {
                 stop.store(true, Ordering::Relaxed);
@@ -316,7 +335,7 @@ pub(super) fn decode(
         }
     };
     std::thread::scope(|scope| {
-        let store = scope.spawn(move || store(db, done, nodes));
+        let store = scope.spawn(move || store(db, done, split.map(|split| split.nodes)));
         let work = &work;
         let workers: Vec<_> = (0..threads)
             .map(|_| {

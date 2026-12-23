@@ -6,7 +6,8 @@
 
 use super::*;
 use crate::projection::{Number, Numbering, Steps};
-use freecg_extraction::{parallel, value::Text};
+use decode::Split;
+use freecg_extraction::{parallel, spill::Spill, value::Text};
 use freecg_sqlite::layout;
 
 /// Build the experimental source slice from committed Git objects. The caller
@@ -235,6 +236,9 @@ pub(super) fn build(
     dest.execute_batch("BEGIN").map_err(storage)?;
     layout::create(&dest).map_err(storage)?;
     let indexes = drop_indexes(&dest)?;
+    let mut name = backup.as_os_str().to_owned();
+    name.push("-facts");
+    let spill = Arc::new(Spill::new(name.into()));
     let mut writer = nodes::Writer::start(dest);
     phase("parse");
     let mut db = cache_db(root, git)?;
@@ -249,7 +253,10 @@ pub(super) fn build(
         (&extraction_key, usize::MAX),
         &|_| Err(Error::Corrupt),
         cancel,
-        writer.files().filter(|_| scip.is_none()),
+        (writer.files().filter(|_| scip.is_none())).map(|nodes| Split {
+            nodes,
+            spill: &spill,
+        }),
         |send| {
             inventory::committed(git, project, cancel, |path, bytes| {
                 send(Job::new(path, bytes))
@@ -297,6 +304,10 @@ pub(super) fn build(
         generation: 1,
     };
     let mut graph = NativeGraph::in_steps(view, &files, steps)?;
+    if spill.failed() {
+        return Err(Error::Storage("cannot read a temporary file".into()));
+    }
+    spill.close();
     phase("index words");
     let (dest, count) = writer.finish()?;
     if Some(count) != rowids.iter().max().copied().or(Some(0)) {

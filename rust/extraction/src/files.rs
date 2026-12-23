@@ -6,7 +6,7 @@
 
 //! The decoded files of one snapshot, in path order. Snapshots share the files
 //! that are equal in both, so an edit costs one new file and a list of pointers.
-use crate::{resolve::Outline, value::Value};
+use crate::{resolve::Outline, spill::Spill, value::Value};
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::collections::HashMap;
@@ -64,11 +64,43 @@ const APART: [&str; 2] = ["uses", "edges"];
 /// read. The next edit then takes about 5% less time.
 const SMALL: (usize, usize) = (4096, 65536);
 
+/// The stored form of facts.
+#[derive(Clone)]
+enum Stored {
+    Here(Box<[u8]>),
+    /// The place and the length there.
+    There(Arc<Spill>, u64, usize),
+}
+
+impl Default for Stored {
+    fn default() -> Self {
+        Self::Here(Box::default())
+    }
+}
+
+impl Stored {
+    fn len(&self) -> usize {
+        match self {
+            Self::Here(bytes) => bytes.len(),
+            Self::There(_, _, len) => *len,
+        }
+    }
+
+    fn read(&self) -> Value {
+        // Whoever stored them checks that they came back as they were.
+        let value = match self {
+            Self::Here(bytes) => Value::decode(bytes),
+            Self::There(spill, at, len) => Value::decode(&spill.get(*at, *len)),
+        };
+        value.unwrap_or_default()
+    }
+}
+
 /// One decoded file, with lookups that are made when they are first needed.
 pub struct Doc {
     value: Value,
     /// The stored form of each of `APART`, unless the value has it.
-    apart: [Box<[u8]>; 2],
+    apart: [Stored; 2],
     /// Those of `apart` that were read, in a small project.
     read: [OnceLock<Value>; 2],
     outline: OnceLock<Outline>,
@@ -93,10 +125,8 @@ impl Doc {
     }
 
     fn apart(&self, i: usize, keep: bool) -> Cow<'_, Value> {
-        let stored = &*self.apart[i];
-        // Whoever stored them checks that they came back as they were.
-        let read = || Value::decode(stored).unwrap_or_default();
-        match stored.len() {
+        let read = || self.apart[i].read();
+        match self.apart[i].len() {
             0 => {
                 let map = self.value.as_object();
                 Cow::Borrowed(map.map_or(&NONE, |map| &map[APART[i]]))
@@ -150,13 +180,13 @@ impl Doc {
     /// Read what `encode` made. `None` if it is damaged.
     pub fn decode(stored: &[u8]) -> Option<Self> {
         let mut rest = stored;
-        let mut apart: [Box<[u8]>; 2] = Default::default();
+        let mut apart: [Stored; 2] = Default::default();
         for slot in &mut apart {
             let (len, after) = rest.split_first_chunk()?;
             let len = usize::try_from(u64::from_le_bytes(*len)).ok()?;
             let part;
             (part, rest) = after.split_at_checked(len)?;
-            *slot = part.into();
+            *slot = Stored::Here(part.into());
         }
         Some(Self {
             apart,
@@ -165,8 +195,8 @@ impl Doc {
     }
 
     /// A Lean file without what the linker does not ask it for, which is half of it.
-    /// Its nodes can no longer be stored.
-    pub fn slim(&self) -> Option<Self> {
+    /// Its nodes can no longer be stored. The facts of `APART` go to `spill`.
+    pub fn slim(&self, spill: Option<&Arc<Spill>>) -> Option<Self> {
         const KEEP: [&str; 9] = [
             "id",
             "kind",
@@ -187,9 +217,18 @@ impl Doc {
                 node.retain(|key, _| KEEP.contains(&key));
             }
         }
+        let mut apart = self.apart.clone();
+        for slot in &mut apart {
+            if let (Some(spill), Stored::Here(bytes)) = (spill, &*slot) {
+                // On a full disk they stay in memory.
+                if let Some(at) = (!bytes.is_empty()).then(|| spill.put(bytes).ok()).flatten() {
+                    *slot = Stored::There(spill.clone(), at, bytes.len());
+                }
+            }
+        }
         // Its texts are in one piece with those that went.
         Some(Self {
-            apart: self.apart.clone(),
+            apart,
             ..Value::decode(&value.encode())?.into()
         })
     }
@@ -198,9 +237,9 @@ impl Doc {
     pub fn value_mut(&mut self) -> &mut Value {
         self.outline = OnceLock::new();
         for (i, key) in APART.into_iter().enumerate() {
-            if !self.apart[i].is_empty() {
+            if self.apart[i].len() > 0 {
                 self.value[key] = self.apart(i, false).into_owned();
-                self.apart[i] = Box::default();
+                self.apart[i] = Stored::default();
                 self.read[i] = OnceLock::new();
             }
         }
