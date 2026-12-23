@@ -21,7 +21,7 @@ What happens next:
 
 - If the new version links code differently, the first use of each checkout parses every file again. For the 1,256 files of this repository that took about 5 to 12 seconds.
 - Answers include uncommitted edits as before.
-- Old indexes stay in the cache. Here it grew from 137 MB to 272 MB.
+- The index of the old version stays until the next commit, so that both programs work. From 1.1 on, parsed files take less space: here the cache shrank from 96 MB to 71 MB.
 - Two builds can print the same version between releases. Compare their SHA-256 if you must tell them apart.
 
 ## Roll back
