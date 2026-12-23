@@ -100,3 +100,34 @@ fn a_later_scan_agrees_with_a_first_one() {
     );
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn a_script_is_known_by_its_first_line_and_a_submodule_is_left_out() {
+    use freecg_worktrees::inventory::{scan, Project, Tree};
+    use std::{fs, sync::atomic::AtomicBool};
+    let root = std::env::temp_dir().join(format!("freecg-scripts-{}", std::process::id()));
+    fs::create_dir_all(root.join("bin")).unwrap();
+    git(&root, &["init", "-q", "-b", "main"]);
+    git(&root, &["config", "user.name", "Test"]);
+    git(&root, &["config", "user.email", "test@example.com"]);
+    git(&root, &["config", "core.autocrlf", "false"]);
+    let write = |name: &str, text: &str| fs::write(root.join(name), text).unwrap();
+    write("bin/tool", "#!/usr/bin/env bash\nrun\n");
+    write("bin/other", "#!/usr/bin/env python\n");
+    write("bin/notes", "bash\n");
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "-q", "-m", "one"]);
+    // The name of a submodule has no extension, and Git lists its folder like a file.
+    let identity = discover(&root, &json!({"version":1})).unwrap();
+    let link = format!("160000,{},module", identity.head);
+    git(&root, &["update-index", "--add", "--cacheinfo", &link]);
+    git(&root, &["commit", "-q", "-m", "two"]);
+    fs::create_dir(root.join("module")).unwrap();
+    let identity = discover(&root, &json!({"version":1})).unwrap();
+    let go = AtomicBool::new(false);
+    let tree = Tree::read(&identity, &Project::default(), &go).unwrap();
+    assert_eq!(tree.paths().collect::<Vec<_>>(), ["bin/tool"]);
+    let found = scan(&identity, &go).unwrap();
+    assert_eq!(found.keys().collect::<Vec<_>>(), ["bin/tool"]);
+    fs::remove_dir_all(root).unwrap();
+}

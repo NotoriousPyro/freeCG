@@ -464,6 +464,7 @@ mod sql;
 mod vbnet;
 pub(crate) use vbnet::annotate as annotate_vbnet;
 mod arkts;
+mod bash;
 mod cobol;
 pub(crate) use arkts::annotate as annotate_arkts;
 mod objc;
@@ -1565,6 +1566,7 @@ pub fn links_of<'a>(
     let elixir = elixir::Index::new(files);
     let hcl = hcl::Index::new(files);
     let powershell = powershell::Index::new(files);
+    let bash = bash::Index::new(files);
     let terraform = terraform::Index::new(files);
     let ambient = methods::ambient(files);
     let overrides = factories::Overrides::default();
@@ -1620,6 +1622,7 @@ pub fn links_of<'a>(
                             "elixir" => elixir.resolve(path, site),
                             "hcl" => hcl.resolve(path, site),
                             "powershell" => powershell.resolve(path, site),
+                            "bash" => bash.resolve(path, site),
                             "lean" => lean.as_ref()?.resolve(path, site),
                             "nix" => nix.as_ref()?.resolve(files, path, site),
                             "erlang" => erlang::resolve(files, local, path, file, site),
@@ -1681,7 +1684,7 @@ pub fn links_of<'a>(
     // These take more than what comes next.
     drop(web);
     drop((
-        overrides, modules, sql, elixir, hcl, powershell, terraform, copybooks, nix, ambient,
+        overrides, modules, sql, elixir, hcl, powershell, bash, terraform, copybooks, nix, ambient,
     ));
     drop(snapshot);
     let ids = Ids::new(files);

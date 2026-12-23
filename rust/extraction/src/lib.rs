@@ -6,6 +6,7 @@
 // https://opensource.org/licenses/MIT.
 
 //! Native extraction only. A deferred file must use the TypeScript oracle.
+mod bash;
 mod cfml;
 mod cfscript;
 mod cobol;
@@ -242,6 +243,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
                 _ => terraform::extract(path, content, root),
             };
         }
+        "bash" => return bash::extract(path, content, hints),
         "powershell" => return powershell::extract(path, content, hints),
         "lua" | "luau" if hints => return lua::extract(path, content, language),
         "xml" => return mybatis::extract(path, content),
