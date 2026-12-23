@@ -142,7 +142,7 @@ Both rounds were on the build of commit 39fe8245, before freeCG recorded uses ou
 
 ## Lean
 
-Only freeCG indexes Lean 4. The file table of SpannerCG has no `.lean`, and CodeGraph 1.6.7 left out every Lean file of a test repository. So there is one column, and Lean is not in the tables above. [lean.json](lean.json) has the counts.
+Only freeCG indexes Lean 4. The file table of SpannerCG has no `.lean`, and CodeGraph 1.6.7 left out every Lean file of a test repository. So there is one column, and Lean is not in the tables above. All ten measurements of the nine projects together give 99.3% correct and 88.7% found, which the main README shows. Lean itself has 64% of the links in that. [lean.json](lean.json) has the counts.
 
 The judge is the compiler: the `.ilean` file that it writes for each module names every constant that it resolved, with its place. "First result" is what a project gave before anyone had looked at it. Its mistakes were then used to improve freeCG, so "now" is not blind for these projects. Lean's own library and compiler were measured last, and one mistake was corrected after that.
 

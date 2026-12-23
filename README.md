@@ -72,12 +72,13 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 | Objective-C (2) | clang | **99.7%** | 86.5% | 94.6% | **96.3%** | 61.6% | 63.2% |
 | PHP (5) | PHPStan | **99.9%** | 94.9% | 99.2% | **99.5%** | 79.6% | 85.8% |
 | Ruby (5) | calls seen while its tests run | **99.9%** | 85.3% | 96.6% | **90.2%** | 26.3% | 25.1% |
+| Lean 4 (9, not in the 137) | Lean compiler | **99.3%** | not indexed | not indexed | **88.7%** | not indexed | not indexed |
 
-"Correct" is the share of a tool's links that the judge confirms. "Found" is the share of the judge's links between a project's functions, types and files that the tool has. freeCG leads on both in every language, and finds at least 90% in each. On the projects that we never tuned for, Ruby, C++ and Kotlin are just below that, at 88% to 90%.
+"Correct" is the share of a tool's links that the judge confirms. "Found" is the share of the judge's links between a project's functions, types and files that the tool has. freeCG leads on both in every language, and finds at least 90% in each except Lean. On the projects that we never tuned for, Ruby, C++ and Kotlin are just below that, at 88% to 90%.
 
 Some code picks what to call only while it runs, for example by a name from a file. No index can link that, so freeCG adds a short note to the answer instead of staying silent.
 
-Lean 4 is indexed as well, which the other two do not do. On projects that we had not looked at before, [99.2% of its links were correct and 88% were found](baseline/accuracy/README.md#lean), from 67% to 92% per project. All of Mathlib (9,428 files) is indexed in about 30 seconds.
+Only freeCG indexes Lean 4. How much it finds depends on the project, [from 68% to 98%](baseline/accuracy/README.md#lean): it leaves out names that only Lean itself can work out while it checks a proof. All of Mathlib (9,428 files) is indexed in about 30 seconds.
 
 We fixed mistakes in freeCG on many of these projects, so other code can score lower. In TypeScript and C++ about 40% of freeCG's links are in code that the compiler did not build, and they are not scored. [Rule, limits and every project](baseline/accuracy/README.md).
 
