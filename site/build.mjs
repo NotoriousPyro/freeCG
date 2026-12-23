@@ -20,7 +20,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(here);
 const out = resolve(process.argv[2] ?? join(here, 'out'));
 const GITHUB = 'https://github.com/NotoriousPyro/freeCG';
-const HOME = 'https://notoriouspyro.github.io/freeCG/';
+const HOME = 'https://getfreecg.github.io/';
 
 // Address, title in the menu, source, and one sentence for search engines.
 const GROUPS = [
@@ -283,10 +283,10 @@ function home() {
     .replace('{{saved}}', saved.join(''))
     .replace('{{index}}', escape(row(newer, '', 'Index')['freeCG 1.1']))
     .replace('{{demo}}', () => readFileSync(join(here, 'demo.json'), 'utf8').trim().replaceAll('<', '\\u003c'))
-    .replace('{{speed}}', bars('Medians on an idle Windows PC, freeCG 1.0. Shorter is better.', [
-      ['Index VS Code, 21,743 files', row(speed, '', 'Index VS Code')],
-      ['Memory for that', row(speed, '', 'Peak memory')],
-      ['See an edit there', row(speed, '', 'See an edit there')],
+    .replace('{{speed}}', bars('VS Code, 21,743 files. Medians on an idle Windows PC, freeCG 1.0. Shorter is better.', [
+      ['Time to index', row(speed, '', 'Index VS Code')],
+      ['Memory to index', row(speed, '', 'Memory to index VS Code')],
+      ['See an edit', row(speed, '', 'See an edit in VS Code')],
     ], ['freeCG', 'SpannerCG', 'CodeGraph']));
   const left = page.match(/\{\{.*?\}\}/);
   if (left) throw new Error(`home.html: ${left[0]} has no value`);
@@ -306,8 +306,8 @@ PAGES.forEach((page, i) => documentPage(page, i, search));
 home();
 save('search.json', JSON.stringify(search));
 save('404.html', frame({
-  title: 'Page not found - freeCG', about: 'This page does not exist.', path: '404.html', up: '/freeCG/', kind: 'lost',
-  body: '<main id="main" class="band"><h1>This page does not exist</h1><p>It may have moved. Search the docs, or go to the <a href="/freeCG/">start page</a>.</p></main>',
+  title: 'Page not found - freeCG', about: 'This page does not exist.', path: '404.html', up: new URL(HOME).pathname, kind: 'lost',
+  body: `<main id="main"><h1>This page does not exist</h1><p>It may have moved. Search the docs, or go to the <a href="${new URL(HOME).pathname}">start page</a>.</p></main>`,
 }));
 save('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${['', ...PAGES.map((p) => `${p.slug}/`)].map((p) => `<url><loc>${HOME}${p}</loc></url>`).join('')}</urlset>\n`);
 save('.nojekyll', '');

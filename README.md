@@ -6,7 +6,7 @@
 <a href="https://github.com/NotoriousPyro/freeCG/releases"><img src="https://img.shields.io/github/v/release/NotoriousPyro/freeCG?include_prereleases" alt="Latest release"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue" alt="MIT licence"></a>
 </p>
-<p align="center"><a href="https://notoriouspyro.github.io/freeCG/"><b>Website and documentation</b></a></p>
+<p align="center"><a href="https://getfreecg.github.io/"><b>Website and documentation</b></a></p>
 
 freeCG indexes a Git checkout into a graph of functions, types, files and the links between them. Your agent then asks who calls a function, what a change affects or how a feature works, and gets the source back in one answer.
 
@@ -57,7 +57,7 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 
 | Language (projects) | Judge | freeCG correct | SpannerCG correct | CodeGraph correct | freeCG found | SpannerCG found | CodeGraph found |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| TypeScript, JavaScript (4) | TypeScript compiler | **99.9%** | 71.4% | 97.5% | **98.0%** | 65.6% | 72.7% |
+| TS/JS (4) | TypeScript compiler | **99.9%** | 71.4% | 97.5% | **98.0%** | 65.6% | 72.7% |
 | Rust (38) | rust-analyzer | **99.6%** | 65.7% | 95.0% | **95.1%** | 41.6% | 70.1% |
 | Go (12) | go/types | **100%** | 88.4% | 99.5% | **97.5%** | 62.8% | 78.7% |
 | Python (12) | pyright | **99.9%** | 80.6% | 98.7% | **99.3%** | 54.9% | 74.5% |
@@ -104,7 +104,7 @@ We fixed mistakes in freeCG on many of these projects, so other code can score l
 
 The same test with each tool. Tectum knows the language of two of the projects:
 
-| Against no tool | freeCG | SpannerCG | CodeGraph | Tectum (2 projects) |
+| Change against no tool | freeCG | SpannerCG | CodeGraph | Tectum (2 projects) |
 | --- | ---: | ---: | ---: | ---: |
 | Time | **-28%** | +6% | -8% | -2% |
 | Cost | **-40%** | -14% | -12% | -6% |
@@ -117,13 +117,13 @@ Over all seven projects the answers named 86% to 89% of the expected parts, with
 
 | | freeCG | SpannerCG | CodeGraph |
 | --- | ---: | ---: | ---: |
-| Index VS Code, 21,743 files | **46 s** | 143 s | 262 s |
-| Peak memory for that | **3.0 GB** | 10.2 GB | 12.7 GB |
-| Answer a question there (`explore`) | **14 ms** | 8,524 ms | 452 ms |
-| See an edit there | **2.5 s** | 10.7 s | 44.7 s |
-| Index TypeORM, 3,620 files | **2.6 s** | 5.9 s | 7.6 s |
-| Answer a question there | **9 ms** | 172 ms | 24 ms |
-| See an edit there | **0.25 s** | 0.63 s | 0.93 s |
+| Index VS Code (21,743 files) | **46 s** | 143 s | 262 s |
+| Memory to index VS Code | **3.0 GB** | 10.2 GB | 12.7 GB |
+| Answer a question about VS Code | **14 ms** | 8,524 ms | 452 ms |
+| See an edit in VS Code | **2.5 s** | 10.7 s | 44.7 s |
+| Index TypeORM (3,620 files) | **2.6 s** | 5.9 s | 7.6 s |
+| Answer a question about TypeORM | **9 ms** | 172 ms | 24 ms |
+| See an edit in TypeORM | **0.25 s** | 0.63 s | 0.93 s |
 
 freeCG 1.0 was measured here. Other tools win in places: `impact` on TypeORM takes 9 ms in freeCG and 2 to 3 ms in the others. [All figures](docs/release-candidate.md#speed-and-size).
 

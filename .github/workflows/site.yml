@@ -4,8 +4,8 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
-# Build https://notoriouspyro.github.io/freeCG/ from the Markdown files. Every
-# change is built, which finds dead links. Only main is published.
+# Build the website from the Markdown files, which finds dead links. The
+# repository getfreecg/getfreecg.github.io publishes main.
 name: Site
 
 on:
@@ -34,23 +34,3 @@ jobs:
           node-version: 24
       - run: npm ci --prefix site --ignore-scripts
       - run: node site/build.mjs site/out
-      - if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        with:
-          path: site/out
-          include-hidden-files: true
-
-  publish:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - id: deploy
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
