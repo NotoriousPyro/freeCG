@@ -56,7 +56,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
   | First question | 2.1 to 1.2 s | 5.0 to 2.3 s | - |
 
   Times of an index are medians of five alternating rounds for Mathlib and three for the four copies. The rest are single runs. TypeORM indexes in 1.64 s, before 1.77 s, but takes 242 MB, before 223 MB. Projects in other languages still link everything after an edit.
-- **Large projects in other languages.** A call of a method name that thousands of classes share visited all of them, and TypeScript also made one table again for each thread and part. Long lists now have indexes by scope, owner and type, and the threads share the table. Parts of scripts overlap, so that a few large files at the end of one do not hold up the next. The graphs of 127 projects, VS Code and 17 kinds of invented projects are unchanged, row by row. 42 runs of random edits on Hono, tokio-util and six invented projects gave the graph of a fresh index. So did 8 on TypeORM, before a last change that only touches Rust. Medians of alternating rounds on a Windows PC in use, before and after (`python baseline/shared_names.py DIR LANGUAGE FILES` makes the invented projects):
+- **Large projects in other languages.** A call of a method name that thousands of classes share visited all of them, and TypeScript also made one table again for each thread and part. Long lists now have indexes by scope, owner and type, and the threads share the table. Scripts were linked in parts, which overlapped. That is [no longer needed](#edits-in-typescript). The graphs of 127 projects, VS Code and 17 kinds of invented projects are unchanged, row by row. 42 runs of random edits on Hono, tokio-util and six invented projects gave the graph of a fresh index. So did 8 on TypeORM, before a last change that only touches Rust. Medians of alternating rounds on a Windows PC in use, before and after (`python baseline/shared_names.py DIR LANGUAGE FILES` makes the invented projects):
 
   | | Link the calls | Whole index | Peak memory of an index |
   | --- | --- | --- | --- |
@@ -78,7 +78,19 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
   | TypeScript, 8,000 files | 13.6 to 0.9 s | 13.3 to 0.8 s | 0.66 to 0.49 GB |
   | TypeORM | 0.46 to 0.42 s | 0.39 to 0.33 s | 0.26 to 0.27 GB |
 
-  Worse: the invented Rust project takes 9% more memory, though real Rust projects take the same, and Java was linear before and gains nothing. Ruby takes six times as long for four times the files. An edit still links the whole project. In VS Code that is 2.4 s of 4.0 s. What it takes to [keep links](rust/overlay/README.md#keep-links-between-edits) is not built.
+  Worse: the invented Rust project takes 9% more memory, though real Rust projects take the same, and Java was linear before and gains nothing. Ruby takes six times as long for four times the files. An edit still links the whole project. What it takes to [keep links](rust/overlay/README.md#keep-links-between-edits) is not built.
+- <a id="edits-in-typescript"></a>**Edits in large TypeScript projects.** During the work on 1.1 later edits of VS Code became nearly three times as slow as in 1.0: 8.5 to 9.0 s, where 1.0 took about 3.0 s. The cause was one commit, 3c8ba92, which gives callback parameters their type. The work to save memory did not slow them. Each part of the scripts decoded the facts of the checker again, about ten times their stored size, and freed them afterwards. Now they stay in memory in a compact form that is read in place. A name that a file uses often is looked up once, links of a file share their description, and scans of all files that ran on one thread use all of them. What a thread knows of types no longer goes from one file to the next, so it cannot decide a link there. The graphs of 127 projects and VS Code are unchanged, row by row. In 40 runs of 40 random edits on TypeORM, Hono, Vue and Gin each step gave the graph of a fresh index. AFNetworking (Objective-C) does not in some runs, with or without this change: `baseline/differential.py` with `--steps 40 --seed 339`. Medians of three alternating rounds with five edits each in one server, on a Windows PC in use:
+
+  | VS Code | 1.0 | Before this change | Now |
+  | --- | --- | --- | --- |
+  | First edit | 6.6 s | 5.0 s | 4.2 s |
+  | Later edits | 2.9 s | 3.9 s | 2.7 s |
+  | Peak memory of the server | 3.12 GB | 3.47 GB | 3.53 GB |
+  | Memory of the server after the edits | 3.02 GB | 2.66 GB | 2.33 GB |
+  | Peak memory of an index | not compared | 2.86 GB | 2.61 GB |
+  | Link the calls in an index | not compared | 2.7 s | 1.3 s |
+
+  "Before" already has the faster linking of the item above. A whole index of VS Code took 31.7 s before and 29.9 s now, which is within the noise. Worse: the peak of an edit is still 13% above 1.0. TypeORM gains less: later edits take 0.33 s, before 0.39 s and in 1.0 0.29 s.
 - **Lean projects that were built.** freeCG reads the `.ilean` files that the compiler left in `.lake/build` and adds the links that only elaboration finds ([how](rust/extraction/README.md#lean)). A file that was edited since does without until the next build. The published accuracy is without a build. With one the same files are source and judge, so a score says nothing. With 86 of 295 modules of two projects edited after the build, none of the 16,121 links from the old build was missing from the graph of a new one. In 120 random edits of those projects the short way for large projects gave the graph of the full one. Without a build the graphs of 136 projects are the same as before, row by row. Single runs on a Windows PC in use:
 
   | | Mathlib, before | Mathlib, built | 113,136 files (12 Mathlibs), before | The same, built |
