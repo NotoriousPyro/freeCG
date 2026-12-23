@@ -173,6 +173,15 @@ pub struct Walker<'t> {
 }
 
 pub fn extract(file_path: &str, source: &str) -> Result<EmitOut, String> {
+    extract_mended(file_path, source, source)
+}
+
+/// Parses `code`, which is `source` with places that the grammar cannot read
+/// rewritten at the same places. All texts come from `source`.
+pub fn extract_mended(file_path: &str, source: &str, code: &str) -> Result<EmitOut, String> {
+    if code.len() != source.len() {
+        return Err("mended source has another length".to_string());
+    }
     let grammar = crate::langs::grammar_for("scala").ok_or("no scala grammar")?;
     let t0 = std::time::Instant::now();
     let mut parser = Parser::new();
@@ -180,7 +189,7 @@ pub fn extract(file_path: &str, source: &str) -> Result<EmitOut, String> {
         .set_language(&grammar)
         .map_err(|e| format!("set_language(scala) failed: {e}"))?;
     let tree = parser
-        .parse(source, None)
+        .parse(code, None)
         .ok_or_else(|| "parser returned null tree".to_string())?;
     if crate::rejects(tree.root_node()) {
         // Includes scala-3 PHANTOMS (flag-true, zero ERROR nodes) — the flag

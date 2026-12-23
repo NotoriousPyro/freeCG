@@ -14,7 +14,7 @@ use super::java::facts::{child, children, has, Builder, Import, Member, Op, Para
 use tree_sitter::Node;
 
 mod mend;
-pub(super) use mend::mend;
+pub(crate) use mend::mend;
 
 #[cfg(test)]
 mod tests;
@@ -140,6 +140,7 @@ impl<'s> Reader<'_, 's> {
                     }
                 }
                 "import_header" => self.import(node),
+                "file_annotation" => self.annotation(node),
                 _ => {}
             }
         }
@@ -957,7 +958,15 @@ impl<'s> Reader<'_, 's> {
 
     fn expression(&mut self, node: Node<'_>, expected: usize) -> usize {
         match node.kind() {
-            "simple_identifier" => self.b.value(plain(self.b.text(node))),
+            "simple_identifier" => {
+                let text = self.b.text(node);
+                let row = self.b.value(plain(text));
+                // An object is also a value.
+                if text.starts_with(char::is_uppercase) {
+                    self.b.site(node, "type", text, row);
+                }
+                row
+            }
             "integer_literal" | "hex_literal" | "bin_literal" => self.primitive("int"),
             "long_literal" => self.primitive("long"),
             "unsigned_literal" => self.known("kotlin.UInt"),
@@ -1268,12 +1277,17 @@ impl<'s> Reader<'_, 's> {
                     let parts = children(entry).into_iter();
                     let (tests, body): (Vec<_>, Vec<_>) =
                         parts.partition(|n| n.kind() == "when_condition");
+                    // `is A if condition`, which `mend` writes as two conditions.
+                    let whole = r.b.text(entry);
+                    let guard = matches!(tests[..], [_, ref guard]
+                        if whole[..guard.start_byte() - entry.start_byte()].trim_end().ends_with(" if"));
+                    let single = tests.len() == 1 || guard;
                     for test in &tests {
                         for part in children(*test) {
                             match part.kind() {
                                 "type_test" => {
                                     let ty = children(part).last().copied();
-                                    let is = tests.len() == 1 && has(part, "is");
+                                    let is = single && has(part, "is");
                                     if let (true, Some(name), Some(ty)) = (is, subject, ty) {
                                         r.cast(name, ty);
                                     }
@@ -1283,7 +1297,7 @@ impl<'s> Reader<'_, 's> {
                                 }
                                 _ => {
                                     r.expression(part, 0);
-                                    if subject.is_none() && tests.len() == 1 {
+                                    if guard || subject.is_none() && single {
                                         r.narrow(part, true);
                                     }
                                 }
@@ -1346,8 +1360,9 @@ impl<'s> Reader<'_, 's> {
     /// Value of the part before a dot.
     fn receiver(&mut self, node: Node<'_>) -> usize {
         let row = self.expression(node, 0);
-        if node.kind() == "simple_identifier" {
-            self.b.site(node, "type", self.b.text(node), row);
+        let text = self.b.text(node);
+        if node.kind() == "simple_identifier" && !text.starts_with(char::is_uppercase) {
+            self.b.site(node, "type", text, row);
         }
         row
     }

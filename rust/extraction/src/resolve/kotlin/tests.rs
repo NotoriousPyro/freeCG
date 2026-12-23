@@ -4,7 +4,9 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
+use crate::local::Extractor;
 use crate::resolve::java::tests::{calls, resolved};
+use crate::resolve::uses::tests::all;
 
 #[test]
 fn receivers_lambdas_and_extensions() {
@@ -166,7 +168,7 @@ enum class Color { RED; fun mix() = RED }
         [
             "2 imports lib > -",
             "3 extends Shape > lib.kt:2",
-            "3 calls other > -",
+            "3 implements Named > lib.kt:5",
             "5 decorates Mark > lib.kt:6"
         ]
     );
@@ -200,6 +202,256 @@ class Box { fun go() {}
             "8 box.go > a.kt:15",
             "11 box.go > a.kt:15",
             "12 data.go > a.kt:15"
+        ]
+    );
+}
+
+#[test]
+fn nodes_come_from_mended_source() {
+    let main = "package app
+fun use(d: Dns, r: Reader) {
+    d.lookup(\"\")
+    r.next()
+    val value = r.size
+}
+";
+    let lib = "package app
+fun interface Dns { fun lookup(name: String): Int }
+class Reader @Inject constructor(data: Data) {
+    val size = data.size
+    val range = 0..<size
+    fun next(): Reader = this }
+class Data { val size = 1 }
+annotation class Inject
+";
+    let found = resolved(&[("app/Main.kt", main), ("app/Lib.kt", lib)]);
+    for line in [
+        "3 calls d.lookup > app/Lib.kt:2",
+        "4 calls r.next > app/Lib.kt:6",
+    ] {
+        assert!(found.iter().any(|f| f == line), "{line}: {found:?}");
+    }
+    let nodes = Extractor::Native
+        .extract_for_resolution("app/Lib.kt", "kotlin", lib)
+        .unwrap();
+    let nodes = nodes["nodes"].as_array().unwrap().iter();
+    let shown = nodes.filter(|n| !matches!(n["kind"].as_str(), Some("file" | "namespace")));
+    let shown: Vec<_> = shown
+        .map(|n| {
+            let text = |key: &str| n[key].as_str().unwrap_or_default().to_owned();
+            let place = format!("{}-{}", n["startLine"], n["endLine"]);
+            format!("{} {} {place}", text("kind"), text("name"))
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            "interface Dns 2-2",
+            "method lookup 2-2",
+            "class Reader 3-6",
+            "field size 4-4",
+            "field range 5-5",
+            "method next 6-6",
+            "class Data 7-7",
+            "field size 7-7",
+            "class Inject 8-8"
+        ]
+    );
+}
+
+#[test]
+fn an_import_names_all_overloads() {
+    let main = "package app
+import lib.open
+import lib.Tool.of
+import lib.Shape
+import lib.shared
+";
+    let lib = "package lib
+fun open(a: Int) {}
+fun open(a: String) {}
+val open = 1
+object Tool {
+    fun of(a: Int) {}
+    fun of(a: String) {}
+}
+class Shape(val a: Int)
+fun Shape(a: String): Shape = Shape(1)
+";
+    let near = "package lib\nfun shared(a: Int) {}\n";
+    let files = [
+        ("one/src/Main.kt", main),
+        ("one/src/Lib.kt", lib),
+        ("one/src/Near.kt", near),
+        ("two/src/Near.kt", near),
+    ];
+    let found = resolved(&files);
+    let shown: Vec<_> = found.iter().map(|l| l.replace("one/src/", "")).collect();
+    assert_eq!(
+        shown,
+        [
+            "2 imports lib.open > Lib.kt:2",
+            "2 imports lib.open > Lib.kt:3",
+            "2 imports lib.open > Lib.kt:4",
+            "3 imports lib.Tool.of > Lib.kt:6",
+            "3 imports lib.Tool.of > Lib.kt:7",
+            "4 imports lib.Shape > Lib.kt:10",
+            "4 imports lib.Shape > Lib.kt:9",
+            "5 imports lib.shared > Near.kt:2",
+        ]
+    );
+    let main = "package app;
+import static lib.Tools.make;
+class Main {}
+";
+    let tools = "package lib;
+public class Tools {
+  public static void make(int a) {}
+  public static void make(String a) {}
+  public void make() {}
+}
+";
+    assert_eq!(
+        resolved(&[("app/Main.java", main), ("lib/Tools.java", tools)]),
+        [
+            "2 imports lib.Tools.make > lib/Tools.java:3",
+            "2 imports lib.Tools.make > lib/Tools.java:4",
+        ]
+    );
+}
+
+#[test]
+fn more_code_the_grammar_cannot_read() {
+    let main = "class Main {
+    context(_: Box)
+    private fun a(box: Box, any: Any, on: Boolean) {
+        val text = $$\"\"\"$a ${b} $$$box\"\"\"
+        listOf(box).forEach { annotation -> annotation.go() }
+        box.next().size = box.two()
+        box.next().size += box.two()
+        when (any) {
+            is Box if box.isOn() -> any.go()
+            else -> box.go()
+        }
+        when {
+            !isOff(1) || (on && isOff(2)) -> box.go()
+            (on) -> box.two()
+        }
+    }
+    val late: Box
+        by lazy { Box() }
+    fun isOff(i: Int) = true
+    fun z() = open(Box()).go()
+    fun open(box: Box) = box
+}
+class Box { fun go() {}
+    fun next() = this
+    fun two() = 2
+    fun isOn() = true
+    var size = 1 }
+";
+    let found = all(&[("a.kt", main)], "a.kt");
+    assert_eq!(
+        found,
+        [
+            "10 a > a.kt:Box::go",
+            "13 a > a.kt:Box::go",
+            "13 a > a.kt:Main::isOff",
+            "14 a > a.kt:Box::two",
+            "17 late > a.kt:Box",
+            "18 late > a.kt:Box",
+            "20 z > a.kt:Box",
+            "20 z > a.kt:Box::go",
+            "20 z > a.kt:Main::open",
+            "21 open > a.kt:Box",
+            "3 a > a.kt:Box",
+            "5 a > a.kt:Box::go",
+            "6 a > a.kt:Box::next",
+            "6 a > a.kt:Box::two",
+            "7 a > a.kt:Box::next",
+            "7 a > a.kt:Box::two",
+            "9 a > a.kt:Box",
+            "9 a > a.kt:Box::go",
+            "9 a > a.kt:Box::isOn"
+        ]
+    );
+}
+
+#[test]
+fn objects_are_values() {
+    let main = "@file:Mark(Other::class)
+package app
+fun use(a: Any, Local: Int) {
+    use(Empty, 1)
+    val same = a == Empty
+    val item = if (same) Empty else Color.RED
+    use(Local, 1); use(LIMIT, 1); use(Outside, 1)
+    when (a) { Empty -> Unit }
+}
+object Empty
+object Local
+class Other
+const val LIMIT = 1
+enum class Color { RED }
+annotation class Mark(val of: Any)
+";
+    let found = all(&[("a.kt", main)], "a.kt");
+    assert_eq!(
+        found,
+        [
+            "1 a.kt > a.kt:app::Mark",
+            "1 a.kt > a.kt:app::Other",
+            "4 use > a.kt:app::Empty",
+            "4 use > a.kt:app::use",
+            "5 use > a.kt:app::Empty",
+            "6 use > a.kt:app::Color",
+            "6 use > a.kt:app::Empty",
+            "7 use > a.kt:app::use",
+            "8 use > a.kt:app::Empty"
+        ]
+    );
+}
+
+#[test]
+fn an_extension_can_be_meant_instead_of_a_member() {
+    let main = "package app
+import other.Buffer
+class Box : Base() {
+    fun put(b: Buffer) {}
+    fun add(b: Buffer) {}
+    fun set(b: String) {}
+    fun get(b: Buffer) {}
+}
+fun Box.put(s: String) {}
+fun Box.set(s: String) {}
+fun use(box: Box, b: Buffer) {
+    box.put(\"\")
+    box.put(b)
+    box.put(b.text())
+    box.add(b.text())
+    box.set(\"\")
+    box.get(b.text())
+    Tool.run(b.text())
+}
+open class Base
+fun Base.get(s: String) {}
+object Tool { fun run(s: String) {} }
+";
+    let found = calls(&[("a.kt", main)]);
+    assert_eq!(
+        found,
+        [
+            "12 box.put > a.kt:9",
+            "13 box.put > a.kt:4",
+            "14 box.put > -",
+            "14 b.text > -",
+            "15 box.add > a.kt:5",
+            "15 b.text > -",
+            "16 box.set > a.kt:6",
+            "17 box.get > a.kt:7",
+            "17 b.text > -",
+            "18 Tool.run > a.kt:22",
+            "18 b.text > -"
         ]
     );
 }

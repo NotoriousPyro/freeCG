@@ -416,7 +416,9 @@ impl<'a> Index<'a> {
         let name = name.rsplit('.').next().unwrap_or(name);
         let mut class = self.around(scope);
         while let Some(ty) = class {
-            if self.class(ty).name == name {
+            // An object in Scala has a `$` behind its name.
+            let own = &self.class(ty).name;
+            if own == name || own.strip_suffix('$') == Some(name) {
                 return self.itself(ty);
             }
             class = self.outer(ty);
@@ -1088,6 +1090,27 @@ impl<'a> Index<'a> {
             owner: None,
             binding: vec![],
         })
+    }
+
+    /// All functions and properties of a package with this name that a file can see.
+    /// Of equal ones that several build modules declare, only the closest.
+    pub(super) fn globals(&self, file: usize, package: &str, name: &str) -> Vec<Found> {
+        let known = self.top.get(package).and_then(|p| p.get(name));
+        let known = known.into_iter().flatten().map(|&member| Found {
+            member,
+            owner: None,
+            binding: vec![],
+        });
+        let own = known.filter(|f| !self.files[f.member.0].library);
+        let all: Vec<_> = own.filter(|f| self.accessible(f, (file, 0))).collect();
+        let sole = |f: &&Found| {
+            let same = all
+                .iter()
+                .filter(|o| self.overrides(o.member, f.member, &vec![], &vec![]));
+            let same: Vec<_> = same.map(|o| o.member).collect();
+            self.closest(file, &same) == Some(f.member)
+        };
+        all.iter().filter(sole).cloned().collect()
     }
 
     /// Members that imports and packages make visible, in the order of priority.
@@ -2201,7 +2224,7 @@ impl<'a> Index<'a> {
         }
     }
 
-    fn visible(&self, mut found: Vec<Found>, scope: Id) -> Vec<Found> {
+    pub(super) fn visible(&self, mut found: Vec<Found>, scope: Id) -> Vec<Found> {
         found.retain(|f| self.accessible(f, scope));
         let mut kept: Vec<Found> = Vec::new();
         for item in found {
@@ -2355,16 +2378,56 @@ impl<'a> Index<'a> {
                     return Rc::new(vec![found]);
                 }
             }
-            for level in self.levels(&call) {
+            let mut levels = self.levels(&call).into_iter();
+            while let Some(level) = levels.next() {
                 if level.is_empty() {
                     continue;
                 }
                 let found = self.pick(&call, level);
                 if java || !found.is_empty() {
+                    let kotlin = self.language(id.0) == "kotlin" && call.receiver != 0;
+                    let member = match &found[..] {
+                        [only] if kotlin && !self.certain(&call, only) => Some(only),
+                        _ => None,
+                    };
+                    if let Some(member) = member {
+                        // Nobody declares an extension that a member always hides.
+                        let mut later = levels.map(|mut level| {
+                            level.retain(|f| self.rivals(f, member));
+                            self.pick(&call, level)
+                        });
+                        if let Some(other) = later.find(|found| !found.is_empty()) {
+                            let certain = matches!(&other[..], [only] if self.certain(&call, only));
+                            return Rc::new(if certain {
+                                other
+                            } else {
+                                [found, other].concat()
+                            });
+                        }
+                    }
                     return Rc::new(found);
                 }
             }
             Rc::default()
+        })
+    }
+
+    /// Whether an extension is made for the class that declares a member, and not for
+    /// a supertype, whose other subtypes can need it.
+    fn rivals(&self, extension: &Found, member: &Found) -> bool {
+        let row = self.member(extension.member).receiver;
+        let Some(owner) = member.owner.filter(|_| row != 0) else {
+            return false;
+        };
+        self.above(&self.ty((extension.member.0, row)), owner)
+            .is_some()
+    }
+
+    /// Whether the arguments of a call are known to have the types of the parameters.
+    fn certain(&self, call: &Call<'_>, found: &Found) -> bool {
+        [false, true].iter().any(|&spread| {
+            let places = self.assign(found, call, spread);
+            places.is_some_and(|p| self.suits(call, found, &p, true, spread) == Fit::Yes)
         })
     }
 

@@ -398,9 +398,11 @@ mod factories;
 mod go;
 mod java;
 mod kotlin;
+pub(crate) use kotlin::mend as mend_kotlin;
 mod scala;
 pub(crate) use java::annotate as annotate_jvm;
 mod lean;
+pub(crate) use scala::mend as mend_scala;
 mod lexical;
 mod nix;
 mod vbnet;
@@ -1245,7 +1247,24 @@ impl<'a> Snapshot<'a> {
             }
             Engine::Jvm => {
                 let index = java::Index::new(files);
-                run(&|local, path, site| index.resolve(local, path, site))
+                let mut found = run(&|local, path, site| index.resolve(local, path, site));
+                for (position, (edges, _)) in list.iter().zip(&mut found) {
+                    let (path, file) = files.at(*position);
+                    for site in self::list(&file["unresolvedReferences"]) {
+                        let more = index.overloads(path, site).into_iter();
+                        edges.extend(more.filter_map(|hit| hit.edge(file, site)));
+                    }
+                    let sites = ["unresolvedReferences", "uses"].map(|key| &file[key]);
+                    for site in sites.into_iter().flat_map(self::list) {
+                        let Some(hit) = index.applied_object(path, site) else {
+                            continue;
+                        };
+                        let mut site = site.clone();
+                        site["referenceKind"] = "references".into();
+                        edges.extend(hit.edge(file, &site));
+                    }
+                }
+                found
             }
             Engine::Rust => self.rust(web, list),
             Engine::Python => {
