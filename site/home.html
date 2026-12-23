@@ -1,0 +1,58 @@
+<main id="main">
+<div class="intro">
+<div class="pitch">
+<h1>A map of your code for coding agents</h1>
+<p>freeCG indexes a Git checkout into functions, types, files and the links between them. Your agent asks who calls a function, what a change affects or how a feature works, and gets the source back in one answer.</p>
+<p class="actions"><a class="button" href="{{github}}/releases/latest">Download freeCG</a><a class="button quiet" href="agents/">Connect your agent</a></p>
+<p class="small">For Windows, Linux and macOS. It needs Git and nothing else, and your code stays on your machine.</p>
+<p class="small">The panel shows freeCG's own code as its dashboard does. Follow an orange name.</p>
+</div>
+<section class="card" id="demo" aria-label="An example from the dashboard"><noscript><img src="freecg-dashboard.png" alt="The dashboard with the source of a function"></noscript></section>
+<script type="application/json" id="symbols">{{demo}}</script>
+</div>
+
+<div class="heading"><h2>Agents spend less for the same answer</h2>
+<p>Claude answered seven "how does this work" questions about seven open-source projects, four times with each tool. The answers named as many of the expected parts with freeCG as with only search and read. <a href="report/#agent-benchmark">Every project and the limits</a></p></div>
+<div class="cards">{{saved}}</div>
+
+<div class="heading"><h2>The links are checked by real compilers</h2>
+<p>We compared the links of three tools with the compiler or type checker of each language, by the same rule for each.</p></div>
+<section class="card">
+<div class="key"><span class="own">freeCG found</span><span>CodeGraph found</span><span class="third">SpannerCG found</span></div>
+<div class="wide" tabindex="0"><table class="languages"><thead><tr><th>Language</th><th class="n">freeCG correct</th><th><span class="hidden">Found, as a bar</span></th><th class="n">freeCG found</th><th class="n">CodeGraph found</th><th class="n">SpannerCG found</th></tr></thead><tbody>
+{{languages}}
+</tbody></table></div>
+<p class="small">"Correct" is the share of freeCG's links that the judge confirms. "Found" is the share of the judge's links that a tool has. We fixed mistakes in freeCG on many of these projects, so other code can score lower. <a href="accuracy/">Rule, limits and every project</a></p>
+</section>
+
+<div class="heading"><h2>Fast on large code</h2>
+<p>Version 1.1 needs {{index}} for the first index of VS Code on the same PC, and half the disk space of 1.0. Other tools win in places: <a href="report/#speed-and-size">all figures</a>, also where freeCG is slower.</p></div>
+{{speed}}
+
+<div class="heading"><h2>How it works</h2></div>
+<ol class="cards works">
+<li><h3>Parse</h3><p>Each file becomes symbols and references. Results are kept by content, so an unchanged file is parsed once.</p></li>
+<li><h3>Link</h3><p>A resolver for each language decides what every reference means. If several targets remain possible, freeCG does not guess.</p></li>
+<li><h3>Share</h3><p>The graph of a commit is written once. Ten agents in ten worktrees use the same one, and each adds only its own edits.</p></li>
+<li><h3>Answer</h3><p>freeCG looks for changes before every answer, so an edit is in the next one. There is nothing to sync.</p></li>
+</ol>
+
+<div class="heading"><h2>Get started</h2></div>
+<div class="start">
+<section class="card"><h3>Install it and add it to your agent</h3>
+<p>Put <code>freecg</code> on your PATH. <a href="install/">Install and upgrade</a>. Most agents take this setting. <a href="agents/">Settings for each agent</a></p>
+<div class="code"><button type="button" class="copy">Copy</button><pre tabindex="0"><code>{
+  "mcpServers": {
+    "freecg": {"command": "freecg", "args": ["mcp"]}
+  }
+}</code></pre></div></section>
+<section class="card"><h3>Use it yourself</h3>
+<p>The dashboard lists all your repositories. Pick a branch or tag, search it and follow names to their uses. <a href="commands/">All commands</a></p>
+<div class="code"><button type="button" class="copy">Copy</button><pre tabindex="0"><code>freecg index                 # build or update the index
+freecg search parseConfig    # find a symbol
+freecg report report.html    # one page about it
+freecg dashboard             # look around in a browser</code></pre></div></section>
+<section class="card team"><h3>Share it with a team</h3>
+<p>A small server gives everyone the graphs of committed code, so a large repository is indexed once. It keeps them in files, or in PostgreSQL if you want several machines. <a href="team-server/">Run a team server</a></p></section>
+</div>
+</main>
