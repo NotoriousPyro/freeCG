@@ -463,6 +463,7 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 - [Names](src/resolve/lean/mod.rs) are looked up as the compiler does it: outwards through the namespaces, `open` in all its forms, `export`, what the imports make visible, and local names first. Where two declarations fit there is no link.
 - `x.f` is linked where the type of `x` is written: in a binder, in the result of a declared function, in a field, or through notation that the program declares. Lean infers most other types, and those uses have no link.
 - `@[to_additive]`, `@[to_dual]`, `@[simps]`, `@[reassoc]`, `@[elementwise]` and `@[ext]` make declarations that no file shows. A use of one leads to the declaration with the attribute. The [words that Mathlib translates](src/resolve/lean/translate.rs) come from its source.
+- From v58 on, a Lean declaration does not make the same name in another language ambiguous.
 - In a Verso document only the Lean blocks are read after `#doc`.
 
 ### SQL

@@ -242,6 +242,29 @@ end
 }
 
 #[test]
+fn lean_does_not_make_a_rails_model_ambiguous() {
+    let rails = [
+        (
+            "config/routes.rb",
+            "Rails.application.routes.draw do\nend\n",
+        ),
+        ("app/models/user.rb", "class User\nend\n"),
+        ("lib/make.rb", "def make\n  User\n  User.new\nend\n"),
+    ];
+    let found = |more: &[(&str, &str)]| {
+        let edges = resolve(&load(&[&rails, more].concat())).edges;
+        let own = edges.into_iter().filter(|e| e["kind"] != "contains");
+        own.collect::<Vec<_>>()
+    };
+    let alone = found(&[]);
+    assert!(!alone.is_empty());
+    assert_eq!(
+        found(&[("A.lean", "structure User where\n  x : Nat\n")]),
+        alone
+    );
+}
+
+#[test]
 fn laravel_controllers_follow_use_statements() {
     let class = |space: &str| {
         format!("<?php\nnamespace {space};\nclass C\n{{\n    public function a() {{}}\n}}\n")

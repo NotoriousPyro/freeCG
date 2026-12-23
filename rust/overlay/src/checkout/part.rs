@@ -249,15 +249,24 @@ impl Checkout {
                 }
             }
         }
-        // Another language can take a name for ambiguous that Lean has as well.
-        if !names.is_empty() {
+        // Other languages do not see the names of Lean, but one can name a file that came or
+        // went. A Lean file without facts can have any of the names.
+        let paths = changed
+            .iter()
+            .filter(|path| files.contains_key(*path) != self.inventory.contains_key(*path));
+        let paths: BTreeSet<&str> = paths.filter_map(|path| path.rsplit('/').next()).collect();
+        if !paths.is_empty() || !names.is_empty() && !known.lost.is_empty() {
             let others: Vec<_> = (files.iter())
-                .filter(|(path, _)| !is_lean(&self.project, path) || known.lost.contains(*path))
+                .filter(|(path, _)| {
+                    known.lost.contains(*path) || !paths.is_empty() && !is_lean(&self.project, path)
+                })
                 .map(|(path, digest)| (path.clone(), digest.clone()))
                 .collect();
             for batch in others.chunks(BATCH) {
                 let docs = self.decoded(batch, cancel)?.0;
-                let named = parallel::map(&docs, |(_, doc)| doc.names_any(&names));
+                let named = parallel::map(&docs, |(path, doc)| {
+                    doc.names_file(&paths) || known.lost.contains(path) && doc.names_any(&names)
+                });
                 if named.contains(&true) {
                     return Ok(None);
                 }

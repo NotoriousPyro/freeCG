@@ -44,7 +44,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
   | Rich | 0.45 s | 0.35 s | 97 MB | 78 MB |
   | Mathlib | 21.4 s | 9.2 s | not compared | not compared |
 
-  A Lean project with over 100,000 files, single run on Linux: the index takes 4 minutes and 14 GB, where 1.0 was stopped at 42 GB. The first question takes 9 s, the next 2 s. An edit takes 1.6 s, then 0.7 s, with 1.2 GB.
+  A Lean project with over 100,000 files, single run on Linux: the index takes 4 minutes and 14 GB, where 1.0 was stopped at 42 GB. The first question takes 9 s, the next 2 s. An edit takes 1.6 s, then 0.7 s, with 1.2 GB. The first of these builds linked everything again for a new file that declares a common name such as `main`, if a file of another language had that word. An index with three such files took 55 s and 23.7 GB. From v58 on it takes 7 s and 1.2 GB.
 - **Very large Lean projects.** From 4,096 files on, an edit reads and links only the files that its names or types can reach. It falls back to all files when a changed name comes from an attribute or a notation, or can be asked for without an import. Nodes are written while files are parsed, the linker keeps only what it reads of a Lean file, and `uses` wait in a temporary file. From 65,536 nodes on, eight readers share the scans of a question. The graphs of 137 projects are unchanged, row by row, 660 random edits on 18 projects gave the graph of a fresh index, and 635 answers on three projects are the same. On a busy Windows machine, before and after:
 
   | | 9,428 files (Mathlib) | 30,000 files (invented) | 35,680 files (4 Mathlibs) |

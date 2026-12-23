@@ -248,10 +248,13 @@ impl<'a> Model<'a> {
         self.ids.node(id)
     }
 
-    /// Declarations with a name, in path order.
+    /// Declarations with a name, in path order, without those of Lean.
     fn named(&self, name: &str) -> &[&'a Value] {
         self.names
-            .get_or_init(|| Names::of(self.files, |n| !is(n, &["import", "file"])))
+            .get_or_init(|| {
+                let own = |n: &Value| !is(n, &["import", "file"]) && n["language"] != "lean";
+                Names::of(self.files, own)
+            })
             .get(name)
             .map_or(&[], Vec::as_slice)
     }

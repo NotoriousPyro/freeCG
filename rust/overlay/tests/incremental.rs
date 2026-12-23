@@ -40,6 +40,11 @@ const LEAN: &[(&str, &str)] = &[
     ("Lib/Last.lean", "import Lib.Use\nimport Lib.Marks\nopen Lib in\ntheorem last (b : Base) : b.twice = b.twice := by\n  rw [add_start, made_size]\n  exact use_start\ndef own : Nat := used Lib.more\n"),
     ("Lib.lean", "import Lib.Last\n"),
     ("Apart/Own.lean", "def start := 5\ndef alone := start\n"),
+    ("Apart/Names.lean", "structure User where\n  x : Nat\ndef ready (u : User) := u.x\ndef listen := 1\ntheorem main : listen = listen := rfl\n"),
+    ("web/events.js", "function ready() {}\nfunction listen(bus) {\n  bus.on('paid', ready);\n}\nfunction main(bus) {\n  listen(bus);\n  bus.emit('paid');\n}\n"),
+    ("config/routes.rb", "Rails.application.routes.draw do\nend\n"),
+    ("app/models/user.rb", "class User\nend\n"),
+    ("lib/make.rb", "def main\n  User\n  User.new\nend\n"),
     ("py/tool.py", "def start():\n    return check()\n\ndef check():\n    return 1\n"),
 ];
 

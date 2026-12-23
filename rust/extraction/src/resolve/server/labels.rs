@@ -381,7 +381,8 @@ impl<'a> Labels<'a> {
         if files.keys().any(|p| p.ends_with(".go")) {
             active.insert("go");
         }
-        let mut names = Names::of(files, |n| n["kind"] != "import");
+        // No framework is in Lean, so its names make no other name ambiguous.
+        let mut names = Names::of(files, |n| n["kind"] != "import" && n["language"] != "lean");
         names.sort_by_key(|n| {
             (
                 text(n, "filePath"),
