@@ -1125,7 +1125,9 @@ impl<'a> Reader<'a> {
                 "minvfunc",
                 "mfinalfunc",
             ];
-            if unit.is(at + 1, "=") && names.iter().any(|n| unit.says(at, n)) {
+            if unit.is(at + 1, "=") && (unit.says(at, "stype") || unit.says(at, "mstype")) {
+                walker.typed(at + 2);
+            } else if unit.is(at + 1, "=") && names.iter().any(|n| unit.says(at, n)) {
                 if let Some(name) = unit.name(at + 2) {
                     walker.add(&name, Want::Call, None, false);
                 }
@@ -1350,11 +1352,16 @@ impl<'a> Reader<'a> {
         while let Some(name) = unit.name(next) {
             self.uses(&name, want, 0);
             let end = unit.close(name.next);
-            let args = end.map(|end| unit.items(name.next + 1, end).len() as u32);
+            let list = end.map(|end| unit.items(name.next + 1, end));
+            let args = list.as_ref().map(|list| list.len() as u32);
+            let types = list
+                .filter(|_| what == "call")
+                .map(|list| self.arguments(unit, list, &mut Found::default(), None).2);
             let place = unit.tokens[name.next - 1].end;
             let event = self.event("drop", what, &name);
             event.at = place;
             event.args = args.map(|n| (n, n));
+            event.types = types;
             next = end.map_or(name.next, |end| end + 1);
             if !unit.is(next, ",") {
                 break;

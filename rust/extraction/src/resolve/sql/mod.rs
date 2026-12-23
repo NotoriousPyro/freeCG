@@ -60,6 +60,21 @@ fn gone(event: &Event) -> bool {
     matches!(event.what, "drop" | "rename")
 }
 
+impl Event<'_> {
+    /// Whether this declaration takes the place of another one.
+    fn replaces(&self, other: &Event) -> bool {
+        other.types.is_none() || self.types.is_none() || other.types == self.types
+    }
+
+    /// Whether this removal can mean a declaration.
+    fn removes(&self, other: &Event) -> bool {
+        match (self.args, other.args) {
+            (Some((n, _)), Some((_, most))) => self.types == other.types || n == most,
+            _ => true,
+        }
+    }
+}
+
 fn everybody(schema: &str) -> bool {
     matches!(schema, "public" | "dbo" | "main")
 }
@@ -202,6 +217,24 @@ impl<'a> Index<'a> {
         turn: Option<u64>,
         depth: usize,
     ) -> Option<&'a Value> {
+        let mut found = self.nearest(path, name, wanted, turn, depth, false);
+        if found.is_none() {
+            // What undoes a migration counts only if nothing else declares the name.
+            found = self.nearest(path, name, wanted, turn, depth, true);
+        }
+        found?
+    }
+
+    /// The outer value is None if no file declares the name.
+    fn nearest(
+        &self,
+        path: &str,
+        name: &str,
+        wanted: Wanted,
+        turn: Option<u64>,
+        depth: usize,
+        undone: bool,
+    ) -> Option<Option<&'a Value>> {
         let all = self.events.get(name)?;
         let file = self.paths.partition_point(|p| *p < path);
         let own = self.paths.get(file) == Some(&path);
@@ -209,9 +242,12 @@ impl<'a> Index<'a> {
         if own {
             let to = all.partition_point(|e| e.file <= file);
             if to - from > MANY {
-                return None;
+                return Some(None);
             }
-            if let Some(found) = self.pick(path, &all[from..to], wanted, turn, depth) {
+            let above = |e: &Event| !gone(e) && turn.is_some_and(|t| (e.turn as u64) < t);
+            let undone = undone || all[from..to].iter().any(above);
+            let found = self.pick(path, &all[from..to], wanted, turn, depth, undone);
+            if found.is_some() {
                 return found;
             }
         }
@@ -232,9 +268,10 @@ impl<'a> Index<'a> {
             let rest = &all[start..];
             let count = rest.partition_point(|e| self.paths[e.file].starts_with(&prefix));
             if count > MANY {
-                return None;
+                return Some(None);
             }
-            if let Some(found) = self.pick(path, &rest[..count], wanted, None, depth) {
+            let found = self.pick(path, &rest[..count], wanted, None, depth, undone);
+            if found.is_some() {
                 return found;
             }
             if folder.is_empty() {
@@ -252,6 +289,7 @@ impl<'a> Index<'a> {
         wanted: Wanted,
         turn: Option<u64>,
         depth: usize,
+        undone: bool,
     ) -> Option<Option<&'a Value>> {
         let known = |e: &&Event<'a>| wanted.kind(e) && wanted.schema(e);
         let declares = |e: &Event| matches!(e.what, "new" | "renamed") && wanted.fits(e);
@@ -259,15 +297,21 @@ impl<'a> Index<'a> {
         if !own.iter().any(|e| declares(e)) {
             return None;
         }
-        // What undoes a migration counts only if nothing else declares the name.
         if own.iter().any(|e| declares(e) && !e.undoes) {
             own.retain(|e| !e.undoes);
+        } else if !undone {
+            return None;
         }
         if wanted.schema.is_none() {
             self.schemas(&mut own, wanted)?;
         }
         let several = own.windows(2).any(|w| w[0].file != w[1].file);
-        if several && !self.order(path, &mut own) {
+        let order = several.then(|| self.order(path, &mut own));
+        if let Some(Some(before)) = order {
+            let force = self.force(&own, before, wanted);
+            return Some(force.and_then(|e| self.only(path, &[e], wanted, depth)));
+        }
+        if order == Some(None) {
             let mut files = own.iter().filter(|e| declares(e)).map(|e| e.file);
             let first = files.next()?;
             if files.any(|f| f != first) {
@@ -286,14 +330,54 @@ impl<'a> Index<'a> {
                 return Some(self.only(path, &[next], wanted, depth));
             }
         }
-        let mut left = self.left(&own, wanted);
-        if left.is_empty() {
-            // Removed at the end, but it was there.
-            let new = own.iter().copied();
-            let new: Vec<_> = new.filter(|e| !gone(e)).collect();
-            left = self.left(&new, wanted);
-        }
+        let left = self.last(&own, wanted);
         Some(self.only(path, &left, wanted, depth))
+    }
+
+    /// What a migration sees: the declaration that was in force when it ran, with what
+    /// replaced it later. After a removal the name means something else.
+    fn force<'e>(
+        &self,
+        own: &[&'e Event<'a>],
+        before: usize,
+        wanted: Wanted,
+    ) -> Option<&'e Event<'a>> {
+        let (done, later) = own.split_at(before);
+        let mut now = self.left(done, wanted);
+        let mut from = 0;
+        if now.is_empty() && !later.is_empty() {
+            // It comes later, so the use waits for it.
+            if let Some(at) = later.iter().position(|e| !gone(e) && wanted.fits(e)) {
+                now.push(later[at]);
+                from = at + 1;
+            }
+        }
+        if now.is_empty() {
+            now = self.last(done, wanted);
+        }
+        let [mut found] = now[..] else { return None };
+        for event in &later[from..] {
+            if gone(event) {
+                if event.removes(found) {
+                    break;
+                }
+            } else if event.replaces(found) && !event.soft {
+                found = event;
+            }
+        }
+        Some(found)
+    }
+
+    /// Declarations at the end. If all were removed, those before the last removal.
+    fn last<'e>(&self, own: &[&'e Event<'a>], wanted: Wanted) -> Vec<&'e Event<'a>> {
+        let mut to = own.len();
+        loop {
+            let left = self.left(&own[..to], wanted);
+            match own[..to].iter().rposition(|e| gone(e)) {
+                Some(at) if left.is_empty() => to = at,
+                _ => return left,
+            }
+        }
     }
 
     /// Keep one schema for a name without one.
@@ -325,8 +409,9 @@ impl<'a> Index<'a> {
         Some(())
     }
 
-    /// Put events of several files in the order of their numbers, if they have some.
-    fn order(&self, path: &str, own: &mut Vec<&Event<'a>>) -> bool {
+    /// Put events of several files in the order of their numbers, if they have some. The
+    /// result is how many of them come before the file, or all if it is no migration.
+    fn order(&self, path: &str, own: &mut Vec<&Event<'a>>) -> Option<usize> {
         let first = self.paths[own[0].file];
         let last = self.paths[own[own.len() - 1].file];
         // Paths are in order, so what the ends share all of them share.
@@ -343,14 +428,12 @@ impl<'a> Index<'a> {
             let rest = &self.paths[file][shared..];
             rest.split('/').next().unwrap_or(rest)
         };
+        let rest = path.strip_prefix(&first[..shared]);
+        let rest = rest.filter(|p| p.split('/').next().is_some_and(numbered));
         if !own.iter().all(|e| numbered(part(e.file))) {
             // A migration does not mean the schema file beside it.
-            let own_part = path
-                .get(shared..)
-                .filter(|_| path.starts_with(&first[..shared]));
-            let own_part = own_part.and_then(|p| p.split('/').next());
-            if !own_part.is_some_and(numbered) || !own.iter().any(|e| numbered(part(e.file))) {
-                return false;
+            if rest.is_none() || !own.iter().any(|e| numbered(part(e.file))) {
+                return None;
             }
             own.retain(|e| numbered(part(e.file)));
         }
@@ -359,7 +442,12 @@ impl<'a> Index<'a> {
                 .then(a.file.cmp(&b.file))
                 .then(a.turn.cmp(&b.turn))
         });
-        true
+        Some(match rest {
+            Some(rest) => {
+                own.partition_point(|e| compare(&self.paths[e.file][shared..], rest).is_lt())
+            }
+            None => own.len(),
+        })
     }
 
     /// Declarations that are left after all events, one per list of argument types.
@@ -368,9 +456,7 @@ impl<'a> Index<'a> {
         for event in own {
             match event.what {
                 "new" | "renamed" => {
-                    let same = left.iter().position(|e| {
-                        e.types.is_none() || event.types.is_none() || e.types == event.types
-                    });
+                    let same = left.iter().position(|e| event.replaces(e));
                     match same {
                         // `IF NOT EXISTS` changes nothing then.
                         Some(_) if event.soft => {}
@@ -379,11 +465,12 @@ impl<'a> Index<'a> {
                         None => {}
                     }
                 }
-                "drop" => left.retain(|e| match (event.args, e.args) {
-                    (Some((n, _)), Some((_, most))) => n != most,
-                    _ => false,
-                }),
-                "rename" => left.clear(),
+                "drop" | "rename" => {
+                    let exact = left
+                        .iter()
+                        .any(|e| event.types.is_some() && e.types == event.types);
+                    left.retain(|e| !event.removes(e) || exact && e.types != event.types);
+                }
                 _ => {}
             }
         }

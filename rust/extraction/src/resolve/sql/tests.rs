@@ -516,6 +516,58 @@ CREATE VIEW v AS SELECT * FROM late;
 }
 
 #[test]
+fn migrations_that_undo_and_replace() {
+    let links = |from: &str| {
+        all(
+            &[
+                ("m/01_a/up.sql", "CREATE TABLE user_ (id int); CREATE TABLE liked (id int); CREATE FUNCTION f(a int, b text) RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;"),
+                ("m/02_b/up.sql", "CREATE VIEW early AS SELECT f(1, 'x') FROM liked;"),
+                ("m/03_c/up.sql", "CREATE OR REPLACE FUNCTION f(x int, y text) RETURNS int LANGUAGE sql AS $$ SELECT 2 $$;"),
+                ("m/04_d/up.sql", "ALTER TABLE user_ RENAME TO person; DROP FUNCTION f(int, b text); CREATE FUNCTION f(a text, b text) RETURNS int LANGUAGE sql AS $$ SELECT 3 $$;"),
+                ("m/04_d/down.sql", "ALTER TABLE person RENAME TO user_;"),
+                ("m/05_e/up.sql", "CREATE TABLE son (id int REFERENCES person); CREATE VIEW late AS SELECT f('a', 'b') FROM liked; DROP VIEW late; DROP TABLE liked; DROP FUNCTION f;"),
+                ("m/05_e/down.sql", "CREATE TABLE liked (old int);"),
+            ],
+            from,
+        )
+    };
+    assert_eq!(
+        links("m/02_b/up.sql"),
+        ["1 early > m/01_a/up.sql:liked", "1 early > m/03_c/up.sql:f"]
+    );
+    let late = links("m/05_e/up.sql");
+    for link in [
+        "1 son > m/01_a/up.sql:user_",
+        "1 late > m/01_a/up.sql:liked",
+        "1 late > m/04_d/up.sql:f",
+    ] {
+        assert!(late.iter().any(|l| l == link), "{late:?}");
+    }
+}
+
+#[test]
+fn table_as_a_query_and_states_of_aggregates() {
+    let found = one("CREATE TABLE a (id int);
+CREATE DOMAIN \"text/plain\" AS text;
+CREATE FUNCTION step(x text, y a) RETURNS text LANGUAGE sql AS $$ SELECT 'x' $$;
+CREATE VIEW v AS TABLE a;
+CREATE VIEW w AS WITH c AS (TABLE a) TABLE c;
+CREATE AGGREGATE agg (a) (SFUNC = step, STYPE = \"text/plain\");
+");
+    assert_eq!(
+        found,
+        [
+            "3 step > a",
+            "4 v > a",
+            "5 w > a",
+            "6 agg > a",
+            "6 agg > step",
+            "6 agg > text/plain"
+        ]
+    );
+}
+
+#[test]
 fn schemas_tell_tables_apart() {
     let found = one("CREATE TABLE a.t (id int);
 CREATE TABLE b.t (id int);

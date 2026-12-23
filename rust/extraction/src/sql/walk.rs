@@ -943,6 +943,23 @@ impl<'u, 'a> Walker<'u, 'a> {
         }
     }
 
+    /// Whether `TABLE` is a query of its own here.
+    fn shows(&self, at: usize) -> bool {
+        let unit = self.unit;
+        let starts = at == 0
+            || matches!(
+                unit.before(at),
+                "as" | "union" | "all" | "except" | "intersect"
+            )
+            || unit.is(at - 1, "(")
+            || unit.kind(at - 1) == Some(Kind::Semi);
+        starts && !unit.is(at + 1, "(") && !self.frame_waits()
+    }
+
+    fn frame_waits(&self) -> bool {
+        self.frames.last().is_some_and(|f| f.expect.is_some())
+    }
+
     /// A word with a meaning. None if it is a name here.
     fn word(&mut self, at: usize) -> Option<usize> {
         let unit = self.unit;
@@ -1032,6 +1049,8 @@ impl<'u, 'a> Walker<'u, 'a> {
             "references" => {
                 self.expect(Want::Table, false, false);
             }
+            // `VIEW v AS TABLE t`, `WITH a AS (TABLE t)`
+            "table" if self.shows(at) => self.expect(Want::Table, false, false),
             "with" => {
                 let recursive = next == "recursive";
                 let list = recursive || self.unit.style == Style::Batch;

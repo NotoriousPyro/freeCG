@@ -77,7 +77,11 @@ class Judge:
         self.known = set()
         self.unread = set()
         self.made = {}
+        self.later = {}
         self.errors = []
+
+    def close(self):
+        pass
 
     def pair(self, source, target):
         self.pairs[source, target].add(self.made.get(target))
@@ -88,10 +92,10 @@ class Postgres(Judge):
         super().__init__()
         import psycopg
         self.psycopg = psycopg
+        self.server, self.name = dsn, f"judged_{os.getpid()}"
         with psycopg.connect(dsn, autocommit=True) as db:
-            db.execute("DROP DATABASE IF EXISTS judged")
-            db.execute("CREATE DATABASE judged")
-        self.dsn = dsn + " dbname=judged"
+            db.execute(f"CREATE DATABASE {self.name}")
+        self.dsn = f"{dsn} dbname={self.name}"
         self.db = psycopg.connect(self.dsn, autocommit=True)
         self.db.execute("CREATE SCHEMA judge")
         self.db.execute("CREATE EXTENSION plpgsql_check SCHEMA judge")
@@ -102,11 +106,17 @@ class Postgres(Judge):
         if before:
             self.db.execute(before)
         self.read = {}
+        self.first = {}
+
+    def close(self):
+        self.db.close()
+        with self.psycopg.connect(self.server, autocommit=True) as db:
+            db.execute(f"DROP DATABASE {self.name} WITH (FORCE)")
 
     def run(self, path, text):
         import subprocess
         # psql knows \i, COPY and variables.
-        done = subprocess.run(PSQL + ["-d", "judged"], input=text.encode(), capture_output=True)
+        done = subprocess.run(PSQL + ["-d", self.name], input=text.encode(), capture_output=True)
         for line in done.stderr.decode(errors="replace").splitlines():
             if "ERROR" in line or "FATAL" in line:
                 self.errors.append(f"{path}: {line}")
@@ -117,7 +127,10 @@ class Postgres(Judge):
         names = {}
         for cls, oid, kind, schema, name in db.execute(OBJECTS):
             if schema != "judge":
-                names[cls, oid] = (kind, schema.lower(), name.lower())
+                # A later file can rename an object. Its declaration keeps the first name.
+                now = (kind, schema.lower(), name.lower())
+                names[cls, oid] = self.first.setdefault((cls, oid), now)
+                self.later[now] = names[cls, oid]
         for cls, oid in db.execute("SELECT class, id FROM judge.log"):
             if (cls, oid) in names:
                 self.made[names[cls, oid]] = path
@@ -142,10 +155,25 @@ class Postgres(Judge):
                 note((classes["pg_class"], child), (classes["pg_class"], parent))
         self.bodies(names, classes, note)
 
+    def uses(self, oid, table, views):
+        """plpgsql_check names the tables below a view, not the view. So the views become tables while it looks."""
+        ask = "SELECT type, oid FROM judge.plpgsql_show_dependency_tb(%s::oid::regprocedure, %s::oid::regclass)"
+        if not views or any(view == table for view, *_ in views):
+            return self.db.execute(ask, (oid, table)).fetchall()
+        with self.db.transaction(force_rollback=True):
+            stands = {}
+            for view, schema, name in views:
+                self.db.execute(f"ALTER VIEW {schema}.{name} RENAME TO judge_view_{view}")
+                self.db.execute(f"CREATE TABLE {schema}.{name} (LIKE {schema}.judge_view_{view})")
+                stands[self.db.execute("SELECT %s::regclass::oid", (f"{schema}.{name}",)).fetchone()[0]] = view
+            return [(kind, stands.get(other, other)) for kind, other in self.db.execute(ask, (oid, table)).fetchall()]
+
     def bodies(self, names, classes, note):
         rows = self.db.execute("SELECT p.oid, l.lanname, md5(pg_get_functiondef(p.oid)), p.prorettype='trigger'::regtype, p.prorettype='event_trigger'::regtype, pg_get_functiondef(p.oid)"
                                " FROM pg_proc p JOIN pg_language l ON l.oid=p.prolang WHERE p.prokind IN ('f','p') AND p.pronamespace NOT IN ('pg_catalog'::regnamespace,'information_schema'::regnamespace,'judge'::regnamespace)").fetchall()
         proc = classes["pg_proc"]
+        views = self.db.execute("SELECT c.oid, quote_ident(n.nspname), quote_ident(c.relname) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace"
+                                " WHERE c.relkind='v' AND n.nspname NOT IN ('pg_catalog','information_schema','judge')").fetchall()
         # The result depends on the tables too, but only what is new since the last file matters.
         state = hash(frozenset(names.values()))
         for oid, language, text, trigger, event, source in rows:
@@ -161,8 +189,7 @@ class Postgres(Judge):
                         if not tables:
                             self.unread.add(own)
                     for table in tables:
-                        found = self.db.execute("SELECT type, oid FROM judge.plpgsql_show_dependency_tb(%s::oid::regprocedure, %s::oid::regclass)", (oid, table)).fetchall()
-                        for kind, other in found:
+                        for kind, other in self.uses(oid, table, views):
                             cls = {"RELATION": "pg_class", "FUNCTION": "pg_proc", "PROCEDURE": "pg_proc"}.get(kind)
                             if cls:
                                 note((proc, oid), (classes[cls], other))
@@ -270,6 +297,7 @@ def judged(config, name):
             for old, new in project.get("replace", []):
                 text = re.sub(old, new, text)
             judge.run(path, text)
+    judge.close()
     return judge, done
 
 
@@ -315,6 +343,11 @@ def score(config, name, show, limit):
             kinds = {"struct": ["table", "type"], "variable": ["sequence"]}.get(kind, ["type"])
         for want in kinds:
             schemas = by_name.get((want, parts[-1]), set())
+            if not schemas:
+                # `ALTER TABLE t ADD c`, where another file gave the table the name t.
+                before = {old for new, old in judge.later.items() if new[0] == want and new[2] == parts[-1]}
+                if len(before) == 1:
+                    return before.pop()
             if len(parts) > 1 and project["engine"] != "sqlite":
                 schemas = schemas & {parts[-2]}
             elif "public" in schemas:
@@ -332,13 +365,16 @@ def score(config, name, show, limit):
         return texts[path]
 
     def unseen(source, target, line):
-        """What plpgsql_check leaves out: the table of `x users%ROWTYPE` and texts of EXECUTE that are not constant."""
+        """What the database does not tell: `CREATE TABLE a AS SELECT`, `x users%ROWTYPE` and texts of EXECUTE that are not constant."""
+        if source[1] == "struct":
+            head = "\n".join(lines(source[4])[source[5] - 1:source[5] + 3])
+            return bool(re.match(r"\s*create\b[^(;]*\btable\b[^(;]*\bas\b", head, re.I))
         if source[1] != "function":
             return False
         text = lines(source[4])
         if re.search(rf"\b{re.escape(target[2])}\b[\w.\"]*\s*%\s*(row)?type", text[line - 1], re.I):
             return True
-        statement = "\n".join(text[max(0, line - 60):line]).rsplit(";", 1)[-1]
+        statement = "\n".join(text[max(0, line - 60):line]).rstrip("; ").rsplit(";", 1)[-1]
         return bool(re.search(r"\bexecute\b\s*(format\s*\(|'|\$)", statement, re.I))
 
     counts = collections.Counter()
@@ -364,7 +400,7 @@ def score(config, name, show, limit):
                 text += f" declared in {sorted(known)}"
             else:
                 found.add((a, b))
-        elif a in judge.unread or unseen(source, target, line):
+        elif a in judge.unread or a == b or unseen(source, target, line):
             state = "unjudged"
         else:
             state = "wrong"
