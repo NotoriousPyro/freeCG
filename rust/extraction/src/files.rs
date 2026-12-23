@@ -7,6 +7,7 @@
 //! The decoded files of one snapshot, in path order. Snapshots share the files
 //! that are equal in both, so an edit costs one new file and a list of pointers.
 use crate::{resolve::Outline, value::Value};
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::{Arc, OnceLock};
@@ -58,6 +59,9 @@ pub type FastSet<K> = std::collections::HashSet<K, BuildHasherDefault<Fast>>;
 /// One decoded file, with lookups that are made when they are first needed.
 pub struct Doc {
     value: Value,
+    /// `uses` of the file in the stored form, unless the value has it. Only the
+    /// resolution of this file reads them, and there are more of them than nodes.
+    uses: Box<[u8]>,
     outline: OnceLock<Outline>,
 }
 
@@ -65,6 +69,7 @@ impl From<Value> for Doc {
     fn from(value: Value) -> Self {
         Self {
             value,
+            uses: Box::default(),
             outline: OnceLock::new(),
         }
     }
@@ -73,6 +78,45 @@ impl From<Value> for Doc {
 impl Doc {
     pub fn value(&self) -> &Value {
         &self.value
+    }
+
+    fn uses(&self) -> Cow<'_, Value> {
+        match &*self.uses {
+            [] => Cow::Borrowed(&self.value["uses"]),
+            // Whoever stored them checks that they came back as they were.
+            stored => Cow::Owned(Value::decode(stored).unwrap_or_default()),
+        }
+    }
+
+    /// The stored form of the facts of a file.
+    pub fn encode(mut value: Value) -> Vec<u8> {
+        let uses = value.as_object_mut().and_then(|file| file.remove("uses"));
+        let main = value.encode();
+        let mut out = (main.len() as u64).to_le_bytes().to_vec();
+        out.extend(main);
+        out.extend(uses.map(|uses| uses.encode()).unwrap_or_default());
+        out
+    }
+
+    /// Read what `encode` made. `None` if it is damaged.
+    pub fn decode(stored: &[u8]) -> Option<Self> {
+        let (len, rest) = stored.split_first_chunk()?;
+        let len = usize::try_from(u64::from_le_bytes(*len)).ok()?;
+        let (main, uses) = rest.split_at_checked(len)?;
+        Some(Self {
+            uses: uses.into(),
+            ..Value::decode(main)?.into()
+        })
+    }
+
+    /// The facts, to change them.
+    pub fn value_mut(&mut self) -> &mut Value {
+        self.outline = OnceLock::new();
+        if !self.uses.is_empty() {
+            self.value["uses"] = self.uses().into_owned();
+            self.uses = Box::default();
+        }
+        &mut self.value
     }
 
     pub(crate) fn outline(&self) -> &Outline {
@@ -137,12 +181,19 @@ impl Files {
         let old = &mut self.list[at].1;
         self.values.remove(&address(&old.value));
         if Arc::get_mut(old).is_none() {
-            *old = Arc::new(old.value.clone().into());
+            *old = Arc::new(Doc {
+                uses: old.uses.clone(),
+                ..old.value.clone().into()
+            });
         }
         let doc = Arc::get_mut(old)?;
-        doc.outline = OnceLock::new();
         self.values.insert(address(&doc.value), at);
-        Some(&mut doc.value)
+        Some(doc.value_mut())
+    }
+
+    /// `uses` of the file at a position. They are read again for each call.
+    pub(crate) fn uses(&self, position: usize) -> Cow<'_, Value> {
+        self.doc(position).uses()
     }
 
     pub fn contains_key(&self, path: &str) -> bool {

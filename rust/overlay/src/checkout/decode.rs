@@ -127,25 +127,25 @@ fn file((extractor, project): Source<'_>, key: &str, job: Job, db: &Db, read: Re
         Some(bytes) => Ok(bytes),
         None => inventory::matching(read(&path)?, &digest).ok_or(Error::Conflict),
     };
-    let done = |data: Facts, digest, path| Decoded {
+    let done = |doc, digest, path| Decoded {
         path,
         digest,
-        doc: Arc::new(data.into()),
+        doc: Arc::new(doc),
         size,
     };
     // A cache that cannot be read only costs time.
     let look = || db.as_ref().and_then(|db| stored(db, &key).ok().flatten());
     if let Some((data, sum)) = found.unwrap_or_else(look) {
         if checksum(&key, &data) == sum {
-            if let Some(mut data) = Facts::decode(&data) {
+            if let Some(mut doc) = Doc::decode(&data) {
                 // Terraform defaults are input data. Rebuild transient hints
                 // from verified bytes instead of storing them in extracts.
                 if project.language(&path) == Some("terraform") {
                     let bytes = source()?;
                     let source = utf8(extractor, &bytes)?;
-                    freecg_extraction::resolve::annotate_terraform(&mut data, &source);
+                    freecg_extraction::resolve::annotate_terraform(doc.value_mut(), &source);
                 }
-                return Ok((done(data, digest, path), None));
+                return Ok((done(doc, digest, path), None));
             }
         }
     }
@@ -169,11 +169,16 @@ fn file((extractor, project): Source<'_>, key: &str, job: Job, db: &Db, read: Re
     if lossy {
         data["degraded"] = "not valid UTF-8".into();
     }
-    freecg_extraction::resolve::compact(&mut data);
+    // The time of the extraction. Nothing reads it.
+    for node in data["nodes"].as_array_mut().into_iter().flatten() {
+        if let Some(node) = node.as_object_mut() {
+            node.remove("updatedAt");
+        }
+    }
     let degraded = data["degraded"].as_str().map(str::to_owned);
-    let encoded = data.encode();
+    let encoded = Doc::encode(data);
     // The decoded form takes far less memory than what the extractor made.
-    data = Facts::decode(&encoded).ok_or(Error::Corrupt)?;
+    let mut doc = Doc::decode(&encoded).ok_or(Error::Corrupt)?;
     let fresh = Fresh {
         checksum: checksum(&key, &encoded),
         data: encoded,
@@ -181,9 +186,9 @@ fn file((extractor, project): Source<'_>, key: &str, job: Job, db: &Db, read: Re
         degraded,
     };
     if lang == "terraform" {
-        freecg_extraction::resolve::annotate_terraform(&mut data, source);
+        freecg_extraction::resolve::annotate_terraform(doc.value_mut(), source);
     }
-    Ok((done(data, digest, path), Some(fresh)))
+    Ok((done(doc, digest, path), Some(fresh)))
 }
 
 type Db = Option<Connection>;

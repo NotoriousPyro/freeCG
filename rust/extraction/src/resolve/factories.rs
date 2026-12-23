@@ -133,7 +133,7 @@ pub(super) fn class<'a>(
 fn exported_class<'a>(
     files: &Modules<'a>,
     module: &'a Value,
-    name: &'a str,
+    name: &str,
     lang: &str,
 ) -> Option<(&'a Value, &'a str)> {
     let (target, symbol) = forward::lookup(files, module, name, lang)?;
@@ -286,7 +286,7 @@ fn receiver_class<'a>(
     path: &str,
     lang: &'a str,
     site: &Value,
-    evidence: &'a Value,
+    evidence: &Value,
 ) -> Option<(&'a Value, &'a str)> {
     let callee = evidence["callee"].as_str()?;
     let module = match evidence["module"].as_str() {
@@ -383,7 +383,7 @@ pub(super) fn resolve<'a>(
     file: &'a Value,
     path: &str,
     lang: &'a str,
-    site: &'a Value,
+    site: &Value,
 ) -> Option<Hit<'a>> {
     let (receiver, method) = site["referenceName"].as_str()?.split_once('.')?;
     let evidence = &site["factory"];
