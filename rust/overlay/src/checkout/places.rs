@@ -48,6 +48,8 @@ impl Checkout {
         let files = &snapshot.files;
         let edited = changed.into_iter();
         let edited: Vec<_> = edited
+            // Lean has no such places, and a checkout can have very many of its files.
+            .filter(|path| self.project.language(path) != Some("lean"))
             .filter_map(|path| Some((path.clone(), files.get(path)?.clone())))
             .collect();
         for (path, file) in self.decoded(&edited, cancel)?.0 {

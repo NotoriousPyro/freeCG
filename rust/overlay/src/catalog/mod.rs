@@ -10,8 +10,8 @@
 //! `searchNodes` in src/db/queries.ts. With no private changes the results
 //! come from one full-text index, as in the reference. Otherwise private rows
 //! are scored with the baseline's corpus statistics.
-use crate::{checkout::Snapshot, storage, OverlayReader};
-use freecg_contracts::{Edge, Error, Node, Reader, Result};
+use crate::{check, checkout::Snapshot, node_of, storage, OverlayReader};
+use freecg_contracts::{phase, Edge, Error, Node, Reader, Result};
 use freecg_worktrees::inventory::Aside;
 use rusqlite::{params_from_iter, types::Value as Sql, Connection, Row};
 use serde::Deserialize;
@@ -168,9 +168,10 @@ pub struct Catalog {
 
 impl Catalog {
     pub fn new(snapshot: Snapshot, root: &Path, cancel: &AtomicBool) -> Result<Self> {
+        phase("catalog: changed nodes");
         let private = match &snapshot.overlay {
             None => None,
-            Some(overlay) => Some(private(overlay, cancel)?),
+            Some(overlay) => Some(private(&snapshot, overlay, cancel)?),
         };
         let mut catalog = Self {
             projects: rank::project_names(root),
@@ -182,6 +183,7 @@ impl Catalog {
             own_words: OnceLock::new(),
             aside: Aside::default(),
         };
+        phase("catalog: files");
         catalog.files = catalog.list_files()?;
         Ok(catalog)
     }
@@ -234,14 +236,12 @@ impl Catalog {
             .into_iter()
             .map(|f| (f.path.clone(), f))
             .collect();
+        let mut own = self.replaced_files()?;
         for path in &self.snapshot.replaced {
             files.remove(path);
             if self.snapshot.files.contains_key(path) {
-                let nodes = self.in_file(path)?;
-                let language = nodes
-                    .iter()
-                    .find(|n| n.kind == "file")
-                    .map(|n| n.detail.language.clone())
+                let (nodes, language) = own.remove(path).unwrap_or_default();
+                let language = language
                     .or_else(|| freecg_worktrees::inventory::language(path).map(str::to_owned))
                     .unwrap_or_else(|| "unknown".into());
                 files.insert(
@@ -249,12 +249,45 @@ impl Catalog {
                     FileInfo {
                         path: path.clone(),
                         language,
-                        nodes: nodes.len(),
+                        nodes,
                     },
                 );
             }
         }
         Ok(files.into_values().collect())
+    }
+
+    /// Nodes and language of the files that differ from the baseline. One query per
+    /// side, as a checkout can have tens of thousands of them.
+    fn replaced_files(&self) -> Result<HashMap<String, (usize, Option<String>)>> {
+        let mut found = HashMap::new();
+        let Some(private) = &self.private else {
+            return Ok(found);
+        };
+        let mut add = |rows: Vec<(String, usize, Option<String>)>| {
+            for (path, count, language) in rows {
+                let (nodes, known) = found.entry(path).or_insert((0, None));
+                *nodes += count;
+                *known = known.take().or(language);
+            }
+        };
+        const FIELDS: &str =
+            "SELECT file_path,count(*),max(CASE WHEN kind='file' THEN language END) FROM nodes";
+        let read = |db: &Connection, rest: &str, params: &[&str]| {
+            db.prepare(&format!("{FIELDS} {rest} GROUP BY file_path"))?
+                .query_map(params_from_iter(params), |r| {
+                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()
+        };
+        let paths = serde_json::to_string(&self.snapshot.replaced).map_err(storage)?;
+        add(self.snapshot.base.query(|db| {
+            let rest = "WHERE file_path IN (SELECT value FROM json_each(?1))
+                AND id NOT IN (SELECT value FROM json_each(?2))";
+            read(db, rest, &[&paths, &private.masked])
+        })?);
+        add(read(&*private.db.lock().map_err(storage)?, "", &[]).map_err(storage)?);
+        Ok(found)
     }
 
     /// Uses that lead to no symbol of this repository. Most of them belong to
@@ -714,18 +747,26 @@ fn operator(word: &str) -> bool {
         .any(|o| word.eq_ignore_ascii_case(o))
 }
 
-fn private(overlay: &OverlayReader<'_>, cancel: &AtomicBool) -> Result<Private> {
-    let ids: Vec<String> = {
+fn private(
+    snapshot: &Snapshot,
+    overlay: &OverlayReader<'_>,
+    cancel: &AtomicBool,
+) -> Result<Private> {
+    let mut ids: Vec<String> = Vec::new();
+    let mut nodes = Vec::new();
+    {
         let db = overlay.db.lock().map_err(storage)?;
         let mut stmt = db
-            .prepare("SELECT id FROM delta WHERE slot=0 ORDER BY id")
+            .prepare("SELECT id,value FROM delta WHERE slot=0 ORDER BY id")
             .map_err(storage)?;
-        let rows = stmt.query_map([], |r| r.get(0)).map_err(storage)?;
-        rows.collect::<rusqlite::Result<_>>().map_err(storage)?
-    };
-    let mut nodes = Vec::new();
-    for batch in ids.chunks(512) {
-        nodes.extend(overlay.nodes(batch, cancel)?.into_iter().flatten());
+        let mut rows = stmt.query([]).map_err(storage)?;
+        while let Some(row) = rows.next().map_err(storage)? {
+            check(cancel)?;
+            let id: String = row.get(0).map_err(storage)?;
+            let text = row.get_ref(1).map_err(storage)?.as_str().map_err(storage)?;
+            nodes.extend(node_of(&id, text)?);
+            ids.push(id);
+        }
     }
     let place = |n: &Node| (n.file.clone(), n.line, n.kind != "file", n.column);
     nodes.sort_by_cached_key(place);
@@ -733,13 +774,42 @@ fn private(overlay: &OverlayReader<'_>, cancel: &AtomicBool) -> Result<Private> 
     let tx = db.transaction().map_err(storage)?;
     tx.execute_batch(include_str!("../../../../src/db/schema.sql"))
         .map_err(storage)?;
+    // With many nodes, the indexes are much faster to build at the end.
+    let indexes: Vec<(String, String, String)> = tx
+        .prepare(
+            "SELECT type,name,sql FROM sqlite_master
+            WHERE tbl_name='nodes' AND type IN ('index','trigger') AND sql IS NOT NULL",
+        )
+        .and_then(|mut stmt| {
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+            rows.collect()
+        })
+        .map_err(storage)?;
+    for (kind, name, _) in &indexes {
+        tx.execute_batch(&format!("DROP {kind} {name}"))
+            .map_err(storage)?;
+    }
     for node in &nodes {
+        check(cancel)?;
         insert(&tx, node).map_err(storage)?;
     }
+    for (.., sql) in &indexes {
+        check(cancel)?;
+        tx.execute_batch(sql).map_err(storage)?;
+    }
+    tx.execute_batch("INSERT INTO nodes_fts(nodes_fts) VALUES('rebuild')")
+        .map_err(storage)?;
     tx.commit().map_err(storage)?;
+    // New nodes hide nothing. Every query carries this list, so it has to be short.
+    let ids = serde_json::to_string(&ids).map_err(storage)?;
+    let masked = snapshot.base.query(|db| {
+        let known = "SELECT json_group_array(id) FROM nodes
+            WHERE id IN (SELECT value FROM json_each(?))";
+        db.query_row(known, [&ids], |r| r.get(0))
+    })?;
     Ok(Private {
         db: Mutex::new(db),
-        masked: serde_json::to_string(&ids).map_err(storage)?,
+        masked,
         count: nodes.len(),
     })
 }

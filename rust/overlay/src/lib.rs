@@ -114,6 +114,22 @@ fn write_delta(
 
 type Digest128 = [u8; 16];
 
+/// The node that `node_text` wrote, or `None` for a removed one.
+fn node_of(id: &str, text: &str) -> Result<Option<Node>> {
+    let node: Option<NodeData> = serde_json::from_str(text).map_err(|_| Error::Corrupt)?;
+    Ok(
+        node.map(|(kind, name, file, line, column, attributes)| Node {
+            id: id.into(),
+            kind,
+            name,
+            file,
+            line,
+            column,
+            attributes,
+        }),
+    )
+}
+
 /// Digests of a graph's nodes and of its incoming and outgoing edge lists.
 #[derive(Default)]
 struct Digests(HashMap<Id, [Digest128; 3]>);
@@ -394,21 +410,7 @@ impl Reader for OverlayReader<'_> {
             ids,
             0,
             cancel,
-            |id, data| {
-                let node: Option<NodeData> =
-                    serde_json::from_str(data).map_err(|_| Error::Corrupt)?;
-                Ok(
-                    node.map(|(kind, name, file, line, column, attributes)| Node {
-                        id: id.clone(),
-                        kind,
-                        name,
-                        file,
-                        line,
-                        column,
-                        attributes,
-                    }),
-                )
-            },
+            |id, data| node_of(id, data),
             |rest| self.base.nodes(rest, cancel),
         )
     }
