@@ -42,14 +42,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         freecg_extraction::local::Extractor::Native
     };
+    // What an index reads, with the facts that the resolver needs.
+    let resolving = std::env::args().nth(1).as_deref() == Some("--resolution");
     let results: Vec<Value> = cases
         .iter()
-        .map(
-            |(file, lang, body)| match extractor.extract(file, lang, body) {
-                Ok(result) => result,
-                Err(reason) => json!({"failure":reason}),
-            },
-        )
+        .map(|(file, lang, body)| {
+            let result = if resolving {
+                extractor.extract_for_resolution(file, lang, body)
+            } else {
+                extractor.extract(file, lang, body)
+            };
+            result.unwrap_or_else(|reason| json!({"failure":reason}))
+        })
         .collect();
     serde_json::to_writer(std::io::stdout().lock(), &results)?;
     Ok(())

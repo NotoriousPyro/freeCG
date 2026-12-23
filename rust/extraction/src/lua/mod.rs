@@ -303,7 +303,8 @@ impl<'s> Reader<'s> {
             start,
         } = naming;
         let (line, column) = self.place(*start);
-        let mut text = format!("{}:{kind}:{qualified}:{line}", self.path);
+        // The id of the reference. A second one on the line gets another below.
+        let mut text = format!("{}:{kind}:{name}:{line}", self.path);
         let id = loop {
             let digest = Sha256::digest(&text);
             let hex: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
