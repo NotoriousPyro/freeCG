@@ -8,7 +8,7 @@
 //! The view borrows the files. Nodes have numbers, and an edge names its two
 //! ends by number, because a large repository has millions of them.
 use crate::check;
-use freecg_contracts::{Direction, Edge, Error, Id, Node, Reader, Result, View};
+use freecg_contracts::{phase, Direction, Edge, Error, Id, Node, Reader, Result, View};
 use freecg_extraction::{
     files::{FastMap, FastSet, Files},
     parallel,
@@ -225,6 +225,7 @@ impl<'a> NativeGraph<'a> {
     }
 
     pub fn with_compiler_edges(view: View, files: &'a Files, compiled: Vec<Edge>) -> Result<Self> {
+        phase("number nodes");
         let mut starts = vec![0];
         for file in files.values() {
             let count = file["nodes"].as_array().ok_or(Error::Corrupt)?.len();
@@ -270,6 +271,7 @@ impl<'a> NativeGraph<'a> {
             starts: &starts,
             numbers: &numbers,
         };
+        phase("route links");
         let places: Vec<_> = (0..files.len()).collect();
         let extracted = parallel::map(&places, |file| router.extracted(*file));
         let resolved = parallel::map_owned(std::mem::take(&mut resolution.edges), |i, part| {
@@ -307,6 +309,7 @@ impl<'a> NativeGraph<'a> {
             };
             parts[file_of(&starts, source)].push((usize::MAX, vec![row]));
         }
+        phase("order links");
         // idx_edges_identity and INSERT OR IGNORE keep the first row per site,
         // including sites where both coordinates are absent.
         let edges = parallel::map_owned(parts, |_, parts| {

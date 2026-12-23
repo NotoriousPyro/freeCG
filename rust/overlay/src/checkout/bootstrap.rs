@@ -199,50 +199,35 @@ pub(super) fn build(
     if let Some(pin) = cache::pin(root, git)? {
         return Ok((pin, 0));
     }
+    phase("parse");
     let mut db = cache_db(root, git)?;
-    let mut files = Vec::new();
-    let mut inventory = Inventory::new();
-    let mut sizes = BTreeMap::new();
-    let mut parsed = 0;
     let extraction_key = if scip.is_some() {
         freecg_worktrees::extraction_key(&extractor.config())
     } else {
         git.key.extraction.clone()
     };
-    // Bound the source text held while a batch is waiting.
-    let mut batch = Vec::new();
-    let mut blobs: Vec<Vec<u8>> = Vec::new();
-    let mut held = 0;
-    let mut decode = |batch: &mut Vec<(String, String)>, blobs: &mut Vec<Vec<u8>>| {
-        let (data, count) = decode_batch(
-            extractor,
-            project,
-            &mut db,
-            &extraction_key,
-            std::mem::take(batch),
-            &|i, _| Ok(blobs[i].clone()),
-            cancel,
-        )?;
-        blobs.clear();
-        parsed += count;
-        files.extend(data);
-        Ok(())
-    };
-    inventory::committed(git, project, cancel, |path, bytes| {
-        let digest = hash(bytes);
-        sizes.insert(path.to_owned(), bytes.len());
-        inventory.insert(path.to_owned(), digest.clone());
-        batch.push((path.to_owned(), digest));
-        blobs.push(bytes.to_vec());
-        held += bytes.len();
-        if batch.len() == 512 || held > 32 * 1024 * 1024 {
-            held = 0;
-            decode(&mut batch, &mut blobs)?;
-        }
-        Ok(())
-    })?;
-    decode(&mut batch, &mut blobs)?;
-    let mut files: Files = files.into_iter().collect();
+    let (decoded, parsed) = decode(
+        (extractor, project),
+        &mut db,
+        (&extraction_key, usize::MAX),
+        &|_| Err(Error::Corrupt),
+        cancel,
+        |send| {
+            inventory::committed(git, project, cancel, |path, bytes| {
+                send(Job::new(path, bytes))
+            })
+        },
+    )?;
+    let mut inventory = Inventory::new();
+    let mut sizes = BTreeMap::new();
+    let mut files: Files = decoded
+        .into_iter()
+        .map(|file| {
+            sizes.insert(file.path.clone(), file.size);
+            inventory.insert(file.path.clone(), file.digest);
+            (file.path, file.doc)
+        })
+        .collect();
     // A local checkout may hold nothing but uncommitted files.
     if files.is_empty() && !matches!(extractor, Extractor::Recovering) {
         return Err(Error::Unsupported);
@@ -289,14 +274,18 @@ pub(super) fn build(
     let indexes = drop_indexes(&tx)?;
     // The reference inserts in path and extraction order, and row order breaks
     // search ties. It also keeps the nodes of one file on neighbouring pages.
+    phase("write nodes");
     let rowids = write_nodes(&tx, &graph, cancel)?;
+    phase("write links");
     write_edges(&tx, &graph, &rowids, cancel)?;
+    phase("index nodes and links");
     create_indexes(
         &tx,
         &indexes,
         |table| matches!(table, "nodes" | "links"),
         cancel,
     )?;
+    phase("write references");
     let mut references = layout::References::new(&tx);
     for (path, digest) in &inventory {
         check(cancel)?;
@@ -349,6 +338,7 @@ pub(super) fn build(
                 .map_err(storage)?;
         }
     }
+    phase("index references");
     create_indexes(
         &tx,
         &indexes,
@@ -369,6 +359,7 @@ pub(super) fn build(
     // Freeing a large parsed graph takes long. Nothing below needs it.
     graph.discard();
     std::thread::spawn(move || drop(files));
+    phase("check");
     // The full check also compares every index with its table. Those indexes
     // were built from the finished tables a moment ago.
     let ok: String = dest
@@ -383,5 +374,6 @@ pub(super) fn build(
         return Err(Error::WrongView);
     }
     check(cancel)?;
+    phase("publish");
     Ok((publish(root, git, &inventory, backup)?, parsed))
 }

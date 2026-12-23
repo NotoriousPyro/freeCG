@@ -8,7 +8,7 @@
 //!
 //! The interface follows `serde_json::Value`. A value takes 16 bytes, strings of
 //! up to 14 bytes need no allocation, and a packed file shares its long strings
-//! and the key lists of equal objects. Object keys are always sorted, so the
+//! and the key lists of equal objects. A decoded file has one text for them all. Object keys are always sorted, so the
 //! text form is the same as before.
 use serde::de::{DeserializeSeed, Deserializer, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::ser::{SerializeMap, SerializeSeq};
@@ -18,6 +18,8 @@ use std::fmt;
 use std::ops::{Index, IndexMut};
 use std::sync::{Arc, LazyLock, Mutex};
 
+mod codec;
+
 const INLINE: usize = 14;
 
 /// A string without its own allocation if it is short.
@@ -25,6 +27,13 @@ const INLINE: usize = 14;
 pub enum Text {
     Short(u8, [u8; INLINE]),
     Long(Arc<Box<str>>),
+    /// Length and start of a part of a text that many strings share.
+    Part([u8; 3], u32, Arc<Box<str>>),
+}
+
+fn part(len: [u8; 3], at: u32, of: &str) -> &str {
+    let len = u32::from_le_bytes([len[0], len[1], len[2], 0]);
+    &of[at as usize..at as usize + len as usize]
 }
 
 impl Text {
@@ -35,6 +44,18 @@ impl Text {
                 std::str::from_utf8_unchecked(&bytes[..usize::from(*len)])
             },
             Text::Long(text) => text,
+            Text::Part(len, at, of) => part(*len, *at, of),
+        }
+    }
+
+    /// The string `text`. If it is long, `all` has it at a place too.
+    fn part(all: &Arc<Box<str>>, at: usize, text: &str) -> Self {
+        let place = (u32::try_from(text.len()).ok()).zip(u32::try_from(at).ok());
+        match place.map(|(len, at)| (len.to_le_bytes(), at)) {
+            Some(([a, b, c, 0], at)) if text.len() > INLINE => {
+                Text::Part([a, b, c], at, all.clone())
+            }
+            _ => text.into(),
         }
     }
 
@@ -42,6 +63,7 @@ impl Text {
         match self {
             Text::Short(len, bytes) => &bytes[..usize::from(*len)],
             Text::Long(text) => text.as_bytes(),
+            Text::Part(len, at, of) => part(*len, *at, of).as_bytes(),
         }
     }
 }
@@ -62,6 +84,11 @@ impl PartialEq for Text {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Text::Long(a), Text::Long(b)) => Arc::ptr_eq(a, b) || a == b,
+            (Text::Part(len, at, of), Text::Part(other, start, all))
+                if len == other && at == start && Arc::ptr_eq(of, all) =>
+            {
+                true
+            }
             _ => self.as_bytes() == other.as_bytes(),
         }
     }
@@ -636,16 +663,18 @@ impl Packer {
         }
     }
 
-    fn shape(&mut self, items: &[(Text, Value)]) -> Option<&'static Shape> {
-        let equal = |s: &Shape| {
-            s.keys.len() == items.len() && s.keys.iter().zip(items).all(|(a, (b, _))| a == b)
-        };
+    fn shape<'k>(
+        &mut self,
+        wanted: impl ExactSizeIterator<Item = &'k Text> + Clone,
+    ) -> Option<&'static Shape> {
+        let equal = |s: &Shape| s.keys.len() == wanted.len() && s.keys.iter().eq(wanted.clone());
         if let Some(at) = self.shapes.iter().position(|s| equal(s)) {
             // Neighbouring elements are mostly alike.
             self.shapes.swap(0, at);
             return Some(self.shapes[0]);
         }
-        let keys: Box<[Text]> = items.iter().map(|(k, _)| k.clone()).collect();
+        // The pool lives on, so it takes no part of the text of a file.
+        let keys: Box<[Text]> = wanted.map(|k| k.as_str().into()).collect();
         let mut pool = SHAPES.lock().ok()?;
         let shape = match pool.get(&*keys) {
             Some(shape) => *shape,
@@ -663,12 +692,20 @@ impl Packer {
     /// `items` are sorted by key.
     fn map(&mut self, mut items: Vec<(Text, Value)>, element: bool) -> Map {
         if element && !items.is_empty() {
-            if let Some(shape) = self.shape(&items) {
+            if let Some(shape) = self.shape(items.iter().map(|(k, _)| k)) {
                 return Map::Packed(shape, items.into_iter().map(|(_, v)| v).collect());
             }
         }
         items.shrink_to_fit();
         Map::Open(items)
+    }
+
+    /// An element of an array from its sorted keys and their values.
+    fn element(&mut self, keys: &[Text], values: Vec<Value>) -> Map {
+        match self.shape(keys.iter()).filter(|_| !keys.is_empty()) {
+            Some(shape) => Map::Packed(shape, values.into()),
+            None => Map::Open(keys.iter().cloned().zip(values).collect()),
+        }
     }
 }
 

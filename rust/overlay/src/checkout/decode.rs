@@ -1,0 +1,314 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
+//! Parse files, or read them from the cache of parsed files. One thread hands
+//! them out, several decode them and one stores what is new. Only a few files
+//! wait between two steps, so the text of a file and its stored form are gone
+//! before the next ones arrive.
+use super::*;
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
+
+/// Files in one transaction. They are read again if it is lost.
+const COMMIT: usize = 512;
+/// Deeply nested sources recurse far beyond the default stack of a thread.
+const STACK: usize = 64 * 1024 * 1024;
+
+pub(super) type Batch = Vec<(String, Arc<Doc>)>;
+
+/// The stored form of a file and its checksum.
+type Stored = (Vec<u8>, String);
+
+/// A file to decode, by its content or by the digest of it.
+pub(super) struct Job {
+    path: String,
+    content: Content,
+    /// From the cache. `None` means that nobody looked.
+    stored: Option<Option<Stored>>,
+}
+
+enum Content {
+    Bytes(Vec<u8>),
+    /// The digest and the key in the cache.
+    Known(String, String),
+}
+
+impl Job {
+    pub fn new(path: &str, bytes: &[u8]) -> Self {
+        Self {
+            path: path.into(),
+            content: Content::Bytes(bytes.into()),
+            stored: None,
+        }
+    }
+
+    pub fn known(extraction_key: &str, path: &str, digest: &str) -> Self {
+        let key = extract_key(extraction_key, path, digest);
+        Self {
+            path: path.into(),
+            content: Content::Known(digest.into(), key),
+            stored: None,
+        }
+    }
+
+    /// Look into the cache now instead of on the thread that decodes.
+    pub fn find(&mut self, db: &Connection) -> Result<()> {
+        if let Content::Known(_, key) = &self.content {
+            self.stored = Some(stored(db, key)?);
+        }
+        Ok(())
+    }
+}
+
+/// A decoded file.
+pub(super) struct Decoded {
+    pub path: String,
+    pub digest: String,
+    pub doc: Arc<Doc>,
+    /// Bytes of the source, if the job had them.
+    pub size: usize,
+}
+
+/// What the cache does not have yet.
+struct Fresh {
+    key: String,
+    data: Vec<u8>,
+    checksum: String,
+    degraded: Option<String>,
+}
+
+type Done = Result<(Decoded, Option<Fresh>)>;
+type Source<'s> = (&'s Extractor, &'s Project);
+type Read<'r> = &'r (dyn Fn(&str) -> Result<Vec<u8>> + Sync);
+
+fn checksum(key: &str, data: &[u8]) -> String {
+    let digest = Sha256::new().chain_update(key).chain_update(data);
+    format!("{:x}", digest.finalize())
+}
+
+fn stored(db: &Connection, key: &str) -> Result<Option<Stored>> {
+    db.prepare_cached("SELECT data,checksum FROM extracts WHERE k=?")
+        .and_then(|mut stmt| {
+            stmt.query_row([key], |r| Ok((r.get(0)?, r.get(1)?)))
+                .optional()
+        })
+        .map_err(storage)
+}
+
+/// Another connection to the cache. One alone reads far slower than several
+/// threads decode.
+fn connect(path: &Path) -> Option<Connection> {
+    let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    // A row spans many pages, and each would be one call.
+    db.pragma_update(None, "mmap_size", i64::from(i32::MAX))
+        .ok()?;
+    Some(db)
+}
+
+/// Everything except the cache database, so that files can run in parallel.
+fn file((extractor, project): Source<'_>, key: &str, job: Job, db: &Db, read: Read<'_>) -> Done {
+    let Job {
+        path,
+        content,
+        stored: found,
+    } = job;
+    let (digest, key, bytes) = match content {
+        Content::Bytes(bytes) => {
+            let digest = hash(&bytes);
+            let key = extract_key(key, &path, &digest);
+            (digest, key, Some(bytes))
+        }
+        Content::Known(digest, key) => (digest, key, None),
+    };
+    let size = bytes.as_ref().map_or(0, Vec::len);
+    let source = || match bytes {
+        Some(bytes) => Ok(bytes),
+        None => inventory::matching(read(&path)?, &digest).ok_or(Error::Conflict),
+    };
+    let done = |data: Facts, digest, path| Decoded {
+        path,
+        digest,
+        doc: Arc::new(data.into()),
+        size,
+    };
+    // A cache that cannot be read only costs time.
+    let look = || db.as_ref().and_then(|db| stored(db, &key).ok().flatten());
+    if let Some((data, sum)) = found.unwrap_or_else(look) {
+        if checksum(&key, &data) == sum {
+            if let Some(mut data) = Facts::decode(&data) {
+                // Terraform defaults are input data. Rebuild transient hints
+                // from verified bytes instead of storing them in extracts.
+                if project.language(&path) == Some("terraform") {
+                    let bytes = source()?;
+                    let source = utf8(extractor, &bytes)?;
+                    freecg_extraction::resolve::annotate_terraform(&mut data, &source);
+                }
+                return Ok((done(data, digest, path), None));
+            }
+        }
+    }
+    let bytes = source()?;
+    let lang = project.language(&path).ok_or(Error::Unsupported)?;
+    let source = utf8(extractor, &bytes)?;
+    let lossy = matches!(source, Cow::Owned(_));
+    let source = source.as_ref();
+    let lang = if lang == "c" && path.to_lowercase().ends_with(".h") {
+        freecg_extraction::header::language(source)
+    } else {
+        lang
+    };
+    let mut data = extractor
+        .extract_for_resolution(&path, lang, source)
+        .map_err(|_| Error::Unsupported)?;
+    if matches!(lang, "typescript" | "tsx" | "javascript" | "jsx") {
+        freecg_extraction::resolve::annotate_exports(&mut data, source);
+        freecg_extraction::resolve::annotate_receivers(&mut data, source);
+    }
+    if lossy {
+        data["degraded"] = "not valid UTF-8".into();
+    }
+    freecg_extraction::resolve::compact(&mut data);
+    let degraded = data["degraded"].as_str().map(str::to_owned);
+    let encoded = data.encode();
+    // The decoded form takes far less memory than what the extractor made.
+    data = Facts::decode(&encoded).ok_or(Error::Corrupt)?;
+    let fresh = Fresh {
+        checksum: checksum(&key, &encoded),
+        data: encoded,
+        key,
+        degraded,
+    };
+    if lang == "terraform" {
+        freecg_extraction::resolve::annotate_terraform(&mut data, source);
+    }
+    Ok((done(data, digest, path), Some(fresh)))
+}
+
+type Db = Option<Connection>;
+
+/// Store new results as they come. Returns all files in their first order and
+/// the number of files parsed.
+fn store(db: &mut Connection, done: Receiver<(usize, Done)>) -> Result<(Vec<Decoded>, usize)> {
+    let mut out = Vec::new();
+    let mut parsed = 0;
+    let mut failed: Option<(usize, Error)> = None;
+    let mut open = true;
+    while open {
+        let tx = db.transaction().map_err(storage)?;
+        let mut count = 0;
+        while count < COMMIT {
+            let Ok((at, result)) = done.recv() else {
+                open = false;
+                break;
+            };
+            let (file, fresh) = match result {
+                Ok(done) => done,
+                // Report the first failure. Later ones can follow from it.
+                Err(e) => {
+                    if failed.as_ref().is_none_or(|(first, _)| at < *first) {
+                        failed = Some((at, e));
+                    }
+                    continue;
+                }
+            };
+            if let Some(fresh) = fresh {
+                parsed += 1;
+                count += 1;
+                let Fresh { key, data, .. } = &fresh;
+                tx.prepare_cached("INSERT OR REPLACE INTO extracts VALUES(?,?,?)")
+                    .map_err(storage)?
+                    .execute(params![key, data, fresh.checksum])
+                    .map_err(storage)?;
+                if let Some(reason) = &fresh.degraded {
+                    tx.prepare_cached("INSERT OR REPLACE INTO degraded VALUES(?,?,?,?)")
+                        .map_err(storage)?
+                        .execute(params![key, file.path, file.digest, reason])
+                        .map_err(storage)?;
+                }
+            }
+            out.push((at, file));
+        }
+        tx.commit().map_err(storage)?;
+    }
+    if let Some((_, e)) = failed {
+        return Err(e);
+    }
+    out.sort_unstable_by_key(|(at, _)| *at);
+    Ok((out.into_iter().map(|(_, file)| file).collect(), parsed))
+}
+
+/// Decode what `feed` sends, and store what the cache `db` does not have.
+/// `read` finds the content of a file that is only known by its digest.
+pub(super) fn decode(
+    source: Source<'_>,
+    db: &mut Connection,
+    (extraction_key, files): (&str, usize),
+    read: Read<'_>,
+    cancel: &AtomicBool,
+    feed: impl FnOnce(&mut dyn FnMut(Job) -> Result<()>) -> Result<()>,
+) -> Result<(Vec<Decoded>, usize)> {
+    // The reference adapter starts a process per file. Keep those sequential.
+    let threads = match source.0 {
+        Extractor::Local { .. } => 1,
+        _ => std::thread::available_parallelism()
+            .map_or(1, |n| n.get())
+            .min(16)
+            .min(files.max(1)),
+    };
+    let cache = db.path().map(PathBuf::from).filter(|_| files > 16);
+    let stop = AtomicBool::new(false);
+    let (send, jobs) = sync_channel::<(usize, Job)>(threads);
+    let jobs = Arc::new(Mutex::new(jobs));
+    let (give, done) = sync_channel(threads);
+    let work = |jobs: Arc<Mutex<Receiver<(usize, Job)>>>, give: SyncSender<(usize, Done)>| {
+        let own = cache.as_deref().and_then(connect);
+        while !stop.load(Ordering::Relaxed) {
+            let next = jobs.lock().map(|jobs| jobs.recv());
+            let Ok(Ok((at, job))) = next else { break };
+            let result = check(cancel).and_then(|()| file(source, extraction_key, job, &own, read));
+            let failed = result.is_err();
+            if give.send((at, result)).is_err() || failed {
+                stop.store(true, Ordering::Relaxed);
+            }
+        }
+    };
+    std::thread::scope(|scope| {
+        let store = scope.spawn(move || store(db, done));
+        let work = &work;
+        let workers: Vec<_> = (0..threads)
+            .map(|_| {
+                let (jobs, give) = (jobs.clone(), give.clone());
+                std::thread::Builder::new()
+                    .stack_size(STACK)
+                    .spawn_scoped(scope, move || work(jobs, give))
+            })
+            .collect();
+        // Without these the threads would wait for more forever.
+        drop((jobs, give));
+        let mut next = 0..;
+        // It fails only when all threads have stopped. They know the reason.
+        let fed = feed(&mut |job| {
+            let at = next.next().unwrap_or_default();
+            send.send((at, job)).map_err(|_| Error::Cancelled)
+        });
+        drop(send);
+        let mut lost = None;
+        for worker in workers {
+            match worker {
+                Ok(worker) => {
+                    if worker.join().is_err() {
+                        lost = Some(Error::Unsupported);
+                    }
+                }
+                Err(e) => lost = Some(storage(e)),
+            }
+        }
+        let stored = store.join().map_err(|_| Error::Corrupt)??;
+        match lost {
+            Some(e) => Err(e),
+            None => fed.map(|()| stored),
+        }
+    })
+}

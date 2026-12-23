@@ -8,7 +8,7 @@
 use crate::cache;
 #[cfg(windows)]
 use crate::watch::Watch;
-use freecg_contracts::Error;
+use freecg_contracts::{phase, Error};
 use freecg_overlay::{
     catalog::{Catalog, Symbol},
     checkout::{committed, config, Checkout, Extractor, RunTimeName, Snapshot},
@@ -245,7 +245,9 @@ impl Workspace {
             Traversal::Csr => checkout.with_csr(false),
             Traversal::CsrWait => checkout.with_csr(true),
         };
+        phase("view");
         let catalog = current(cache, &checkout, &git.checkout_root, &project, cancel)?;
+        phase("summary");
         let run_time = checkout.run_time_names(catalog.snapshot(), cancel);
         let run_time = run_time.map_or(0, |places| places.len());
         cache::summarize(cache, &git, &git.head, &catalog, run_time);

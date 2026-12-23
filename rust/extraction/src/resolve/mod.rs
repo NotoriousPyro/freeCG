@@ -11,6 +11,7 @@
 
 use crate::files::FastSet;
 use crate::value::{json, Text, Value};
+use freecg_contracts::phase;
 use std::{
     borrow::Cow,
     collections::{BTreeMap, BTreeSet},
@@ -431,6 +432,7 @@ mod terraform;
 mod uses;
 pub(crate) use modules::annotate as annotate_manifest;
 use modules::Modules;
+pub use uses::compact;
 pub(crate) use uses::Uses;
 mod script;
 pub use factories::annotate_factories;
@@ -1206,7 +1208,7 @@ impl<'a> Snapshot<'a> {
                 seen.extend(edges[start..].iter().filter_map(uses::place));
             }
             if let Some(hit) = find(path, file, language, site) {
-                uses::edges(site, hit, &mut seen, &mut edges);
+                uses::edges(file, site, hit, &mut seen, &mut edges);
             }
         }
         (edges, open)
@@ -1365,6 +1367,7 @@ pub fn resolve(files: &Files) -> Resolution {
 }
 
 pub fn links(files: &Files) -> Links<'_> {
+    phase("resolver tables");
     let snapshot = Snapshot {
         files,
         names: Names::of(files, indexed),
@@ -1387,6 +1390,7 @@ pub fn links(files: &Files) -> Links<'_> {
     let terraform = terraform::Index::new(files);
     let ambient = methods::ambient(files);
 
+    phase("resolve");
     let mut engines: BTreeMap<Engine, Vec<usize>> = BTreeMap::new();
     let mut plain = Vec::new();
     for (position, (_, file)) in files.iter().enumerate() {
@@ -1476,6 +1480,7 @@ pub fn links(files: &Files) -> Links<'_> {
             .edges
             .push(extra.into_iter().map(Link::from).collect());
     }
+    phase("synthesize");
     let ids = Ids::new(files);
     server::apply(files, &ids, &mut result);
     let extra = synth::edges(files, &ids, &result.edges);
