@@ -107,6 +107,7 @@ fn a_script_is_known_by_its_first_line_and_a_submodule_is_left_out() {
     use std::{fs, sync::atomic::AtomicBool};
     let root = std::env::temp_dir().join(format!("freecg-scripts-{}", std::process::id()));
     fs::create_dir_all(root.join("bin")).unwrap();
+    fs::create_dir_all(root.join("conf")).unwrap();
     git(&root, &["init", "-q", "-b", "main"]);
     git(&root, &["config", "user.name", "Test"]);
     git(&root, &["config", "user.email", "test@example.com"]);
