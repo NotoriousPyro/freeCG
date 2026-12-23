@@ -15,11 +15,9 @@ use super::{bootstrap, *};
 const SHARE: usize = 20;
 const FEW: usize = 20;
 
-fn near(distance: usize, files: usize) -> bool {
+pub(super) fn near(distance: usize, files: usize) -> bool {
     distance <= (files / SHARE).max(FEW)
 }
-
-type Source<'a> = (&'a Extractor, &'a Project);
 
 /// A pinned baseline with the content of the commit that was asked for.
 struct Found {
@@ -30,6 +28,57 @@ struct Found {
     parsed: usize,
 }
 
+/// The identity of a baseline of this commit with what the compiler wrote, and the
+/// committed files if they had to be read for that.
+fn with_build(
+    root: &Path,
+    git: &GitIdentity,
+    source: decode::Source<'_>,
+    cancel: &AtomicBool,
+) -> Result<(GitIdentity, Option<Tree>)> {
+    let mut git = git.clone();
+    let Some(builds) = source.2 else {
+        return Ok((git, None));
+    };
+    let mut tree = None;
+    if !builds.expected() {
+        // Only a new baseline is worth a look for packages below the root.
+        if cache::has(root, &git)? {
+            return Ok((git, None));
+        }
+        let read = Tree::read(&git, source.1, cancel)?;
+        if !builds.below(read.packages()) {
+            return Ok((git, Some(read)));
+        }
+        tree = Some(read);
+    }
+    let tree = match tree {
+        Some(tree) => tree,
+        None => Tree::read(&git, source.1, cancel)?,
+    };
+    builds.update(tree.paths(), tree.packages(), true)?;
+    git.key.build = builds.key(tree.paths())?;
+    Ok((git, Some(tree)))
+}
+
+/// Files of the same content in two trees for which a baseline has other compiler output.
+fn unlike(
+    root: &Path,
+    other: &GitIdentity,
+    (tree, known): (&Tree, &Tree),
+    builds: Option<&Builds>,
+) -> Result<usize> {
+    let Some(files) = cache::stated(root, other)? else {
+        return Ok(tree.len());
+    };
+    let differs = |path: &&str| {
+        let its = files.get(*path).and_then(|d| d.split_once(['+', '~']));
+        let own = builds.and_then(|builds| builds.hash_of(path));
+        tree.agrees(known, path) && its.map(|its| its.1) != own.as_deref()
+    };
+    Ok(tree.paths().filter(differs).count())
+}
+
 /// The baseline of this commit, else the nearest one, else a new one.
 fn find(
     root: &Path,
@@ -37,23 +86,28 @@ fn find(
     backup: &Path,
     config: &Value,
     cancel: &AtomicBool,
-    source: Source<'_>,
+    source: decode::Source<'_>,
 ) -> Result<Found> {
     if config.get("scip_v1").is_some() || !config_matches(config, source.0) {
         return Err(Error::WrongView);
     }
     let whole = |(pin, parsed): (Pin, usize)| Found {
-        head: pin.files.clone(),
+        head: plain(&pin.files),
         pin,
         blobs: BTreeMap::new(),
         parsed,
     };
+    let (git, own) = with_build(root, git, source, cancel)?;
+    let git = &git;
     if let Some(pin) = cache::pin(root, git)? {
         return Ok(whole((pin, 0)));
     }
     let candidates = cache::candidates(root, git)?;
     if !candidates.is_empty() {
-        let tree = Tree::read(git, source.1, cancel)?;
+        let tree = match own {
+            Some(tree) => tree,
+            None => Tree::read(git, source.1, cancel)?,
+        };
         let mut ranked = Vec::new();
         for other in candidates {
             // Git can have dropped the commit of an old baseline.
@@ -61,7 +115,10 @@ fn find(
                 check(cancel)?;
                 continue;
             };
-            let distance = tree.distance(&known);
+            let mut distance = tree.distance(&known);
+            if near(distance, tree.len()) && other.key.build != git.key.build {
+                distance += unlike(root, &other, (&tree, &known), source.2)?;
+            }
             if near(distance, tree.len()) {
                 ranked.push((distance, other, known));
             }
@@ -145,20 +202,27 @@ impl Checkout {
         project: Project,
     ) -> Result<(Self, usize)> {
         let git = discover(checkout, config)?;
-        let found = find(root, &git, backup, config, cancel, (&extractor, &project))?;
+        let builds = Builds::of(root, &git)?;
+        let source = (&extractor, &project, Some(&builds));
+        let found = find(root, &git, backup, config, cancel, source)?;
         bootstrap::unmoved(checkout, config, &git)?;
         // Without a note another worktree could remove this baseline once it is closed,
         // which only costs a new one. A full disk must not prevent answers.
         if cache::record(root, &git, &found.pin.key).is_ok() {
             let _ = tidy(root, &git);
         }
-        let own = Self::over(root, git, found.pin, found.head, config)?;
+        let mut own = Self::over(root, git, found.pin, found.head, config)?;
+        own.builds = Some(builds);
         Ok((own.with_project(extractor, project)?, found.parsed))
     }
 
     /// Go on after HEAD moved, with the baseline that is already open. Returns
     /// false if this needs `attach`.
     pub fn follow(&mut self, cancel: &AtomicBool) -> Result<bool> {
+        // The scan that asks for this can have seen a large build.
+        if self.builds.as_ref().is_some_and(Builds::moved) {
+            return Ok(false);
+        }
         let Some(pin) = self.pin.as_ref().filter(|_| self.blobs.is_none()) else {
             return Ok(false);
         };
@@ -205,7 +269,9 @@ pub fn committed(
     if git.key.extraction != freecg_worktrees::extraction_key(config) {
         return Err(Error::WrongView);
     }
-    let found = find(root, git, backup, config, cancel, (&extractor, &project))?;
+    // Without compiler output, so that a commit has the same graph everywhere.
+    let source = (&extractor, &project, None);
+    let found = find(root, git, backup, config, cancel, source)?;
     let private = format!(
         "commit-{}-{}.sqlite",
         found.pin.key.fingerprint(),

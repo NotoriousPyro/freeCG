@@ -13,6 +13,7 @@
 //! `file["lean"]` keeps what the resolver needs: imports, and the namespace and `open`
 //! commands around each use, as numbered contexts.
 
+pub mod compiled;
 mod lexer;
 mod terms;
 

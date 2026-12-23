@@ -28,6 +28,9 @@ pub(in crate::resolve) fn index(sources: &[(&str, &str)]) -> Files {
         other => Box::leak(other.to_owned().into_boxed_str()),
     };
     let extract = |path: &str, source: &str| {
+        if path.ends_with(".lean") {
+            return lean(path, source);
+        }
         if path.ends_with("go.mod") {
             return crate::value::json!({"nodes":[], "module":"x"});
         }
@@ -43,11 +46,20 @@ pub(in crate::resolve) fn index(sources: &[(&str, &str)]) -> Files {
         .collect()
 }
 
+/// A file as the extractor gives it, before it is stored.
+pub(in crate::resolve) fn lean(path: &str, source: &str) -> crate::value::Value {
+    let file = Extractor::Recovering.extract_for_resolution(path, "lean", source);
+    file.unwrap()
+}
+
 /// Links as `line source > target`, with those of the kernel's own sites.
 pub(in crate::resolve) fn all(sources: &[(&str, &str)], from: &str) -> Vec<String> {
-    let files = index(sources);
+    links(&index(sources), from)
+}
+
+pub(in crate::resolve) fn links(files: &Files, from: &str) -> Vec<String> {
     let node = |id: &crate::value::Value| files.values().flat_map(nodes).find(|n| n["id"] == *id);
-    let mut found: Vec<_> = resolve(&files)
+    let mut found: Vec<_> = resolve(files)
         .edges
         .iter()
         .filter_map(|edge| {

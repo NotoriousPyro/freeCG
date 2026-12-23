@@ -41,7 +41,7 @@ const SYMBOLS: [&str; 33] = [
     "$[", "^^", "∃!",
 ];
 
-fn letter(c: char) -> bool {
+pub fn letter(c: char) -> bool {
     matches!(c, 'a'..='z' | 'A'..='Z' | '_')
         || !c.is_ascii()
             && matches!(u32::from(c),
@@ -50,7 +50,7 @@ fn letter(c: char) -> bool {
                 | 0x1f00..=0x1ffe | 0x2100..=0x214f | 0x1d49c..=0x1d59f)
 }
 
-fn rest(c: char) -> bool {
+pub fn rest(c: char) -> bool {
     letter(c)
         || matches!(c, '0'..='9' | '\'' | '!' | '?')
         || matches!(u32::from(c), 0x2080..=0x2089 | 0x2090..=0x209c | 0x1d62..=0x1d6a | 0x2c7c)

@@ -77,6 +77,8 @@ fn relevant(root: &Path, project: &Project, event: &Event) -> bool {
             return false;
         }
         name == ".gitignore"
+            // The Lean compiler has built a module.
+            || name.ends_with(".trace") && name.contains(".lake/build/lib/")
             || project.language(&name).is_some()
             // A directory can bring or take source files. A write inside one
             // also touches it, which its own event reports.
@@ -207,6 +209,12 @@ mod tests {
         assert!(sees(write, "a.ts") && sees(write, ".gitignore"));
         assert!(!sees(write, "notes.md") && !sees(write, "dir"));
         assert!(!sees(write, ".git/x.ts") && !sees(write, "dir/node_modules/a.ts"));
+        assert!(sees(write, ".lake/build/lib/lean/A/B.trace"));
+        fs::write(root.join("B.trace"), "").unwrap();
+        assert!(!sees(write, "B.trace"));
+        fs::create_dir_all(root.join(".lake/build/lib")).unwrap();
+        fs::write(root.join(".lake/build/lib/B.olean"), "").unwrap();
+        assert!(!sees(write, ".lake/build/lib/B.olean"));
         assert!(sees(EventKind::Create(CreateKind::Any), "dir"));
         assert!(sees(
             EventKind::Modify(ModifyKind::Name(RenameMode::To)),

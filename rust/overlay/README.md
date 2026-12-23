@@ -54,11 +54,30 @@ nothing. Another view rewrites only the rows that differ.
 Each worktree notes its baseline (`worktree-*.uses`). Opening a checkout removes the
 baselines of the clone that no existing worktree uses. Every reader holds a shared lock
 (`.use`), and a locked baseline stays. A baseline of a live worktree's HEAD also stays,
-because older versions leave no note.
+because older versions leave no note. That does not hold for one with facts of a Lean build.
 
 Nodes, links, file lists, counts and run-time names equal those of a full build, see
 `tests/commits.rs`. Full-text scores of replaced symbols use the word statistics of the
 baseline, so the order of nearly equal search results can differ, as after an edit.
+
+### Lean builds
+
+The Lean compiler writes an `.ilean` for each module, in a directory that Git ignores. So one
+commit has several graphs: with no build, or with different ones. The inventory tells them
+apart. The entry of a file that has fitting facts is its digest with a mark, `+` or `~` and
+the hash of the `.ilean` that Lake recorded. Parsed files, views and baselines use the entry
+as their key, and a baseline with facts also has a digest of all of them in its identity
+(`IdentityKey.build`). Without a build all keys are the ones of before. Worktrees with
+different builds share a cache and never each other's facts, and equal ones share a baseline.
+
+A scan looks at the size and time of the `.trace` of each Lean file and reads only those that
+changed. What they said is kept in `builds-*.json` next to the overlays, so a new process does
+not read them all. The `.ilean` itself is read when its file is parsed, and must have the
+recorded hash. A few new facts are a difference to the baseline, as an edit is. If more than
+one in 20 files got others, the checkout is opened again with a new baseline, but not while
+Lake still writes: only after a minute without a new trace. The view of a commit
+(`committed`) uses no facts, so it is the same everywhere. In a built project it needs a
+baseline of its own.
 
 | TypeORM, 3,660 files | Before | After |
 |---|---:|---:|

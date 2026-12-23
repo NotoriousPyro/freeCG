@@ -82,18 +82,22 @@ pub struct IdentityKey {
     pub commit: CommitKey,
     pub schema: u32,
     pub extraction: ExtractionKey,
+    /// Digest of the compiler output that a baseline used as well, else empty.
+    pub build: String,
 }
 
 impl IdentityKey {
-    /// Stable fingerprint over all four components, for logs and manifests.
+    /// Stable fingerprint over all components, for logs and manifests.
     pub fn fingerprint(&self) -> String {
-        sha256_hex(
-            format!(
-                "{}\n{}\n{}\n{}",
-                self.clone, self.commit, self.schema, self.extraction
-            )
-            .as_bytes(),
-        )
+        let mut text = format!(
+            "{}\n{}\n{}\n{}",
+            self.clone, self.commit, self.schema, self.extraction
+        );
+        if !self.build.is_empty() {
+            text.push('\n');
+            text.push_str(&self.build);
+        }
+        sha256_hex(text.as_bytes())
     }
 }
 
@@ -358,6 +362,7 @@ pub fn discover(
         commit: head.clone(),
         schema: VERSION,
         extraction: extraction_key(extraction_config),
+        build: String::new(),
     };
     Ok(GitIdentity {
         common_dir,

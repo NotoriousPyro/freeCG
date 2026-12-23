@@ -78,7 +78,7 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 
 Some code picks what to call only while it runs, for example by a name from a file. No index can link that, so freeCG adds a short note to the answer instead of staying silent.
 
-Only freeCG indexes Lean 4. How much it finds depends on the project, [from 68% to 98%](baseline/accuracy/README.md#lean): it leaves out names that only Lean itself can work out while it checks a proof. All of Mathlib (9,428 files) is indexed in about 30 seconds.
+Only freeCG indexes Lean 4. How much it finds depends on the project, [from 68% to 98%](baseline/accuracy/README.md#lean): it leaves out names that only Lean itself can work out while it checks a proof. If you have built the project with Lake, freeCG takes those from the files that the compiler left, for every file that has not changed since. The table is without a build. All of Mathlib (9,428 files) is indexed in about 30 seconds.
 
 SQL files are indexed as well: tables, views, functions, triggers and the links between them, for PostgreSQL, SQLite, MySQL, SQL Server, Spanner and BigQuery. Judged by PostgreSQL and SQLite on four projects that we had not looked at before, 98.54% of the links were correct and 92.23% were found by the first build. The judge was corrected after that. [Results](baseline/accuracy/README.md#sql). SQL in strings of other languages is not linked.
 

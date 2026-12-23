@@ -464,6 +464,12 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 - `x.f` is linked where the type of `x` is written: in a binder, in the result of a declared function, in a field, or through notation that the program declares. Lean infers most other types, and those uses have no link.
 - `@[to_additive]`, `@[to_dual]`, `@[simps]`, `@[reassoc]`, `@[elementwise]` and `@[ext]` make declarations that no file shows. A use of one leads to the declaration with the attribute. The [words that Mathlib translates](src/resolve/lean/translate.rs) come from its source.
 - In a Verso document only the Lean blocks are read after `#doc`.
+- If Lake has built the project, the [`.ilean` files](src/lean/compiled.rs) in `.lake/build/lib` add the links that only elaboration finds. The strategy of these links is `compiler`, with confidence 1. They need no setting, and without a build nothing changes.
+  - The target is looked up by its full name in the current files, so it is found after it moved, and one that is gone has no link. Where the compiler named something, our own way does not guess as well.
+  - The facts of a file are used only while they fit it. Lake's `.trace` has the hash of the source that the compiler read. After an edit the file is read in our own way until it is built again, and the others keep their facts. Modules from `lake exe cache get` do not record that hash. Those are used if the file is not newer than its trace and each recorded place still holds a whole name.
+  - A damaged file, one that is not the one of its trace, and an unknown version count as missing. Known are the traces and versions 5 and 6 of Lean 4.31 to 4.38.
+  - An unchanged file keeps its facts when something that it imports changes, until Lake builds it again. A name that would mean something else by then can keep its old link if the old target still exists.
+  - Not used: builds in another directory than `.lake/build`, and Lean's own repository, which has no such traces. A constant that a macro or an attribute made has no link if its name does not lead to a written declaration.
 
 ### SQL
 

@@ -9,6 +9,7 @@
 //! wait between two steps, so the text of a file and its stored form are gone
 //! before the next ones arrive.
 use super::{nodes::Give, *};
+use freecg_extraction::lean::compiled;
 use freecg_extraction::resolve::lean::part::{words, Brief};
 use freecg_extraction::spill::Spill;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
@@ -97,10 +98,12 @@ struct Fresh {
     degraded: Option<String>,
     /// With its words.
     brief: Option<(Brief, Vec<u8>)>,
+    /// Whether it has a mark for facts that do not hold.
+    unfit: bool,
 }
 
 type Done = Result<(Decoded, Option<Fresh>)>;
-type Source<'s> = (&'s Extractor, &'s Project);
+pub(super) type Source<'s> = (&'s Extractor, &'s Project, Option<&'s Builds>);
 pub(super) type Read<'r> = &'r (dyn Fn(&str) -> Result<Vec<u8>> + Sync);
 
 fn checksum(key: &str, data: &[u8]) -> String {
@@ -129,8 +132,8 @@ fn connect(path: &Path) -> Option<Connection> {
 
 /// Everything except the cache database, so that files can run in parallel.
 fn file(
-    (extractor, project): Source<'_>,
-    key: &str,
+    (extractor, project, builds): Source<'_>,
+    extraction_key: &str,
     job: Job,
     db: &Db,
     read: Read<'_>,
@@ -141,18 +144,22 @@ fn file(
         content,
         stored: found,
     } = job;
-    let (digest, key, bytes) = match content {
+    let committed = matches!(content, Content::Bytes(_));
+    let (mut digest, mut key, bytes) = match content {
         Content::Bytes(bytes) => {
-            let digest = hash(&bytes);
-            let key = extract_key(key, &path, &digest);
+            let mut digest = hash(&bytes);
+            if let Some(builds) = builds {
+                digest = builds.marked(&path, digest, &bytes);
+            }
+            let key = extract_key(extraction_key, &path, &digest);
             (digest, key, Some(bytes))
         }
         Content::Known(digest, key) => (digest, key, None),
     };
     let size = bytes.as_ref().map_or(0, Vec::len);
-    let source = || match bytes {
+    let source = |digest: &str| match bytes {
         Some(bytes) => Ok(bytes),
-        None => inventory::matching(read(&path)?, &digest).ok_or(Error::Conflict),
+        None => inventory::matching(read(&path)?, digest).ok_or(Error::Conflict),
     };
     let done = |doc: Doc, digest, path| {
         let doc = Arc::new(doc);
@@ -173,7 +180,7 @@ fn file(
                 // Terraform defaults are input data. Rebuild transient hints
                 // from verified bytes instead of storing them in extracts.
                 if project.language(&path) == Some("terraform") {
-                    let bytes = source()?;
+                    let bytes = source(&digest)?;
                     let source = utf8(extractor, &bytes)?;
                     freecg_extraction::resolve::annotate_terraform(doc.value_mut(), &source);
                 }
@@ -181,7 +188,7 @@ fn file(
             }
         }
     }
-    let bytes = source()?;
+    let bytes = source(&digest)?;
     let lang = project.language(&path).ok_or(Error::Unsupported)?;
     let source = utf8(extractor, &bytes)?;
     let lossy = matches!(source, Cow::Owned(_));
@@ -197,6 +204,20 @@ fn file(
     if matches!(lang, "typescript" | "tsx" | "javascript" | "jsx") {
         freecg_extraction::resolve::annotate_exports(&mut data, source);
         freecg_extraction::resolve::annotate_receivers(&mut data, source);
+    }
+    let (mut unfit, mut lost) = (false, false);
+    if let Some((plain, hash)) = digest.split_once(['+', '~']) {
+        match builds.and_then(|builds| builds.ilean(&path, hash)) {
+            Some(ilean) => {
+                unfit = !compiled::add(&mut data, source, &ilean, digest.contains('~'));
+            }
+            // The baseline takes the file without them. A view is made again.
+            None if committed => {
+                digest = plain.into();
+                key = extract_key(extraction_key, &path, &digest);
+            }
+            None => lost = true,
+        }
     }
     if lossy {
         data["degraded"] = "not valid UTF-8".into();
@@ -217,11 +238,12 @@ fn file(
         data: encoded,
         key,
         degraded,
+        unfit,
     };
     if lang == "terraform" {
         freecg_extraction::resolve::annotate_terraform(doc.value_mut(), source);
     }
-    Ok((done(doc, digest, path), Some(fresh)))
+    Ok((done(doc, digest, path), (!lost).then_some(fresh)))
 }
 
 type Db = Option<Connection>;
@@ -265,6 +287,12 @@ fn store(
                     .map_err(storage)?;
                 if let Some((brief, words)) = &fresh.brief {
                     part::store_brief(&tx, key, brief, words)?;
+                }
+                if fresh.unfit {
+                    tx.prepare_cached("INSERT OR REPLACE INTO unfit VALUES(?)")
+                        .map_err(storage)?
+                        .execute([key])
+                        .map_err(storage)?;
                 }
                 if let Some(reason) = &fresh.degraded {
                     tx.prepare_cached("INSERT OR REPLACE INTO degraded VALUES(?,?,?,?)")

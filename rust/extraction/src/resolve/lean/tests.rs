@@ -9,6 +9,8 @@
 
 use super::super::uses::tests::all;
 
+mod compiled;
+
 fn one(source: &str) -> Vec<String> {
     let found = all(&[("A.lean", source)], "A.lean");
     found.iter().map(|l| l.replace("A.lean:", "")).collect()

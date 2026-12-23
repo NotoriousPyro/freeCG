@@ -9,7 +9,7 @@
 use super::{http::Reply, open_disk, team::Team};
 use crate::workspace::{Committed, Workspace};
 use freecg_overlay::catalog::Catalog;
-use freecg_worktrees::extraction_key;
+use freecg_worktrees::{extraction_key, inventory};
 use serde_json::json;
 use std::{
     collections::HashMap,
@@ -80,8 +80,13 @@ impl View {
         match self {
             Self::Disk(work) => {
                 let snapshot = work.catalog.snapshot();
+                // A build of Lean changes links without an edit. Its files have a mark.
+                let built = (snapshot.files.iter())
+                    .filter(|(_, digest)| inventory::content(digest) != digest.as_str())
+                    .map(|(path, digest)| (path, Some(digest)));
                 let edits: Vec<_> = (snapshot.changed.iter())
                     .map(|path| (path, snapshot.files.get(path)))
+                    .chain(built)
                     .collect();
                 extraction_key(&json!([work.head, work.project.settings(), edits]))
             }
