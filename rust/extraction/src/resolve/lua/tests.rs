@@ -428,3 +428,72 @@ fn broken_source_is_refused_or_marked() {
     let found = links(&Files::from([("a.lua".to_owned(), file)]));
     assert_eq!(found, ["3 calls f:1"]);
 }
+
+#[test]
+fn a_file_that_wraps_require_changes_no_other_file() {
+    check(
+        &[
+            (
+                "trace.lua",
+                "local old = require\nfunction require(name) return old(name) end\n",
+            ),
+            (
+                "shapes.lua",
+                "local M = {}\nfunction M.area() end\nreturn M\n",
+            ),
+            (
+                "main.lua",
+                "local shapes = require('shapes')\nshapes.area()\n",
+            ),
+        ],
+        &["1 imports shapes.lua", "2 calls shapes.lua M::area:2"],
+    );
+}
+
+#[test]
+fn an_unknown_key_of_a_record_is_no_link() {
+    let source = "local t = { label = 'a', press = function() end }
+local function go(key)
+  local v = t[key]
+  v()
+end
+return go
+";
+    check(&[("a.lua", source)], &["6 references go:2"]);
+}
+
+#[test]
+fn a_type_can_name_its_metatable() {
+    let source = "local stack = {}
+stack.__index = stack
+export type Stack<T> = setmetatable<{ items: { T } }, typeof(stack)>
+function stack.push<T>(self: Stack<T>, item: T) end
+local function make(): Stack<number>
+	return setmetatable({ items = {} }, stack)
+end
+make():push(1)
+";
+    let found = links(&files(&[("a.luau", source)]));
+    assert!(
+        found.contains(&"8 calls stack::push:4".to_owned()),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn an_ancestor_can_be_the_project_itself() {
+    let project = r#"{"name": "Kite", "tree": {"$className": "Folder",
+        "Plugin": {"$path": "src"}, "Parts": {"Log": {"$path": "log"}}}}"#;
+    let main = "local Kite = script:FindFirstAncestor('Kite')
+local Log = require(Kite.Parts.Log)
+Log.warn()
+";
+    check(
+        &[
+            ("default.project.json", project),
+            ("log/init.lua", "return { warn = function() end }\n"),
+            ("src/App/init.lua", main),
+        ],
+        &["2 imports log/init.lua", "3 calls log/init.lua warn:1"],
+    );
+}

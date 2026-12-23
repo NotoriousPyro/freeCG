@@ -433,7 +433,7 @@ impl<'a> Index<'a> {
             }
             "g" => {
                 let name = text(&own[1]);
-                if self.globals.contains_key(name) {
+                if !self.standard(name) {
                     let slot = self.slot(Key {
                         root: Root::Global(name),
                         path: String::new(),
@@ -1047,9 +1047,10 @@ impl<'a> Index<'a> {
                             add(&mut out, self.instance(file, alias, &own[2], file, env));
                         } else if let Some(class) = self.class_names.get(text(&own[1])) {
                             out.push(Val::Class(*class, 0));
-                        } else if let ("setmetatable", [value, meta]) =
-                            (text(&own[1]), own[2].as_array().map_or(&[][..], Vec::as_slice))
-                        {
+                        } else if let ("setmetatable", [value, meta]) = (
+                            text(&own[1]),
+                            own[2].as_array().map_or(&[][..], Vec::as_slice),
+                        ) {
                             let value = Val::Type(file, int(value), env);
                             out.push(self.with(value, Val::Type(file, int(meta), env)));
                         }
@@ -1553,7 +1554,8 @@ impl<'a> Index<'a> {
                 }
             }
             "g" => {
-                let all = self.globals.get(own[1].as_str()?)?;
+                let name = own[1].as_str().filter(|n| !self.standard(n))?;
+                let all = self.globals.get(name)?;
                 let nodes = all.iter().filter_map(|(file, global)| {
                     Some(self.node(*file, global[2].as_u64()? as u32))
                 });
