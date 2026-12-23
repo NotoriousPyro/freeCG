@@ -33,6 +33,14 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - **Extraction** matched [218/218 pinned files](baseline/source-parity.json) natively. Restart parsed zero files.
 - **Coverage** includes 44 languages in the [inventory](rust/extraction/coverage/coverage.json). All inventory samples ran natively. Elixir, Lean and SQL are not in the reference. Across the full suite 206 matched natively and 15 matched through fallback.
 - **Lean 4** has its own scanner, because its syntax is not fixed. On projects not looked at before, 99.2% of its links were correct and 88% were found, from 67% to 92% per project ([accuracy](baseline/accuracy/README.md#lean)). It is below the 90% of the other languages.
+- **Lua and Luau** have a parser and resolver of their own from v60 on. Language servers judge them. On nine projects 99.8% of the links are correct and 95.9% are found for Lua, 99.6% and 99.1% for Luau. The four projects that were not used for fixes have 99.6% and 96.9% for Lua, 99.0% and 98.3% for Luau. Three other held-out projects missed the goal at first, showed three causes and no longer count as held out ([accuracy](baseline/accuracy/README.md#lua-and-luau)). In 148 projects of other languages all links are the same as before. In two C projects with Lua files, 61 links have a higher confidence, because names in Lua no longer compete with them. The random edits of `python baseline/differential.py EXE SCRATCH --steps 40 --jobs 3 lazy.nvim lute` gave the same graphs as a new index. What got worse: the program is 0.4 MB larger (103.2 to 103.5 MB), and Lua projects need more memory. Medians of 5 alternating rounds of `freecg index` on 6 threads of a Windows PC in use:
+
+  | | Before | After |
+  | --- | --- | --- |
+  | KOReader, Lua, 230,000 lines | 1.26 s, 152 MiB | 1.32 s, 281 MiB |
+  | Lute, Luau | 0.87 s, 119 MiB | 0.77 s, 147 MiB |
+  | TypeORM, no Lua | 3.00 s, 267 MiB | 2.94 s, 269 MiB |
+
 - **Elixir** is in from v59 on, with the grammar of the Elixir team. The compiler judges it. On three projects not looked at before, the first build had 99.96% of the links correct and 98.5% found. On the two it was built with, it has 99.88% and 99.6% ([accuracy](baseline/accuracy/README.md#elixir)). The graphs of 148 projects in other languages are the same as before, row by row. What got worse: the program is 1.6 MB larger (101.5 to 103.2 MB, all features), and a repository with Elixir now takes the time to read it. Medians of 9 alternating rounds of `freecg index` on 6 threads of a Windows PC in use:
 
   | | Before | After |

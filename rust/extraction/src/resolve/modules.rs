@@ -61,7 +61,7 @@ fn above(folder: &str) -> impl Iterator<Item = &str> {
 }
 
 /// JSON without comments and trailing commas, which `tsconfig.json` may have.
-fn relaxed(text: &str) -> Option<Value> {
+pub(super) fn relaxed(text: &str) -> Option<Value> {
     let bytes = text.as_bytes();
     let mut plain = Vec::with_capacity(bytes.len());
     let (mut at, mut quoted) = (0, false);

@@ -453,8 +453,10 @@ pub(crate) use kotlin::mend as mend_kotlin;
 mod scala;
 pub(crate) use java::annotate as annotate_jvm;
 pub mod lean;
+pub(crate) use lua::annotate as annotate_lua;
 pub(crate) use scala::mend as mend_scala;
 mod lexical;
+mod lua;
 mod nix;
 mod sql;
 mod vbnet;
@@ -1094,107 +1096,6 @@ fn quoted(text: &str) -> Option<&str> {
     (!inner.contains(quote) && !inner.contains('\\')).then_some(inner)
 }
 
-// The kernel can extract just the first string of a concatenation. Check the
-// entire argument before trusting the extracted module name.
-fn static_require(import: &Value) -> Option<&str> {
-    let name = import["name"].as_str()?;
-    let arg = import["signature"]
-        .as_str()?
-        .strip_prefix("require")?
-        .trim()
-        .strip_prefix('(')?
-        .strip_suffix(')')?
-        .trim();
-    if let Some(literal) = quoted(arg) {
-        return (literal == name && !name.is_empty()).then_some(name);
-    }
-    let path = arg.strip_prefix("script.")?;
-    (path.split('.').all(identifier) && path.rsplit('.').next()? == name).then_some(name)
-}
-
-fn lua_module<'a>(
-    files: &'a Files,
-    path: &str,
-    import: &Value,
-    for_call: bool,
-) -> Option<&'a Value> {
-    let base = static_require(import)?.replace('.', "/");
-    let suffixes = [".lua", ".luau", "/init.lua", "/init.luau"].map(|s| format!("{base}{s}"));
-    let mut call_target = None;
-    for suffix in suffixes {
-        let mut candidates = files.iter().filter(|(candidate, _)| {
-            candidate
-                .strip_suffix(&suffix)
-                .is_some_and(|dir| dir.is_empty() || dir.ends_with('/'))
-        });
-        let Some((candidate, module)) = candidates.next() else {
-            continue;
-        };
-        // Preserve uncertainty when more than one path has the same suffix.
-        if candidates.next().is_some() {
-            return None;
-        }
-        if candidate == path {
-            continue;
-        }
-        // The import resolver prefers a direct file to an init file. A
-        // receiver call still requires a unique module across all suffixes.
-        if !for_call {
-            return Some(module);
-        }
-        if call_target.replace(module).is_some() {
-            return None;
-        }
-    }
-    call_target
-}
-
-fn luau<'a>(files: &'a Files, path: &str, file: &Value, site: &Value) -> Option<Hit<'a>> {
-    let name = site["referenceName"].as_str()?;
-    let imports = nodes(file).filter(|n| n["kind"] == "import");
-    match site["referenceKind"].as_str()? {
-        "imports" => {
-            let import = unique(imports.filter(|n| {
-                n["name"] == name
-                    && n["startLine"] == site["line"]
-                    && n["startColumn"] == site["column"]
-            }))?;
-            let module = lua_module(files, path, import, false)?;
-            Some(Hit::imported(unique(
-                nodes(module).filter(|n| n["kind"] == "file"),
-            )?))
-        }
-        "calls" => {
-            let (receiver, method) = name.split_once(['.', ':'])?;
-            if !identifier(receiver) || !identifier(method) {
-                return None;
-            }
-            let var =
-                unique(nodes(file).filter(|n| n["kind"] == "variable" && n["name"] == receiver))?;
-            let signature = var["signature"].as_str()?.strip_prefix('=')?.trim();
-            let import =
-                unique(imports.filter(|n| {
-                    n["signature"] == signature && n["startLine"] == var["startLine"]
-                }))?;
-            let position = |n: &Value| Some((n["startLine"].as_u64()?, n["startColumn"].as_u64()?));
-            if position(var)? >= position(import)?
-                || position(import)? >= (site["line"].as_u64()?, site["column"].as_u64()?)
-            {
-                return None;
-            }
-            let module = lua_module(files, path, import, true)?;
-            let node =
-                unique(nodes(module).filter(|n| n["kind"] == "method" && n["name"] == method))?;
-            Some(Hit {
-                node,
-                strategy: "instance-method",
-                confidence: 0.7,
-            })
-        }
-        _ => None,
-    }
-}
-
 // Keep the script family and Go package index separate. Lean, SQL and Elixir have
 // indexes of their own, and no other language can mean one of their names. All other
 // language slices share the same per-language declaration lookup.
@@ -1218,6 +1119,7 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
                     | "tsx"
                     | "jsx"
                     | "go"
+                    | "lua"
                     | "luau"
                     | "terraform"
                     | "sql"
@@ -1272,6 +1174,7 @@ enum Engine {
     Php,
     Ruby,
     Basic,
+    Lua,
 }
 
 impl Engine {
@@ -1289,6 +1192,7 @@ impl Engine {
             "php" => Self::Php,
             "ruby" => Self::Ruby,
             "vbnet" => Self::Basic,
+            "lua" | "luau" => Self::Lua,
             _ => return None,
         })
     }
@@ -1485,6 +1389,10 @@ impl<'a> Snapshot<'a> {
             Engine::Basic => {
                 let index = vbnet::index(files);
                 run(&|local, path, site| vbnet::resolve(&index, files, local, path, site))
+            }
+            Engine::Lua => {
+                let index = lua::Index::new(files);
+                run(&|_, path, site| index.resolve(path, site))
             }
             Engine::Ruby => {
                 let index = ruby::Index::new(files);
@@ -1704,9 +1612,6 @@ pub fn links_of<'a>(
                             "pascal" => pascal::resolve(files, local, path, file, site),
                             "solidity" => solidity::resolve(files, local, path, file, site),
                             "terraform" => terraform.resolve(path, site),
-                            "luau" => luau(files, path, file, site),
-                            "lua" => luau(files, path, file, site)
-                                .or_else(|| lexical::resolve(local, path, file, site)),
                             "r" | "astro" | "vue" | "svelte" => {
                                 lexical::resolve(local, path, file, site)
                             }
@@ -2069,57 +1974,5 @@ mod tests {
         assert_eq!(lookup("../lib/index.ts"), files.get("lib/index.ts"));
         assert_eq!(lookup("../../lib"), None);
         assert_eq!(lookup("lib"), None);
-    }
-
-    #[test]
-    fn luau_receiver_must_bind_to_a_unique_static_module() {
-        let source = json!({
-            "nodes":[{"kind":"file","language":"luau"},
-                {"kind":"variable","name":"m","startLine":1,"startColumn":6,
-                 "signature":"= require(script.Parent.math)"},
-                {"kind":"import","name":"math","startLine":1,"startColumn":10,
-                 "signature":"require(script.Parent.math)"},
-                {"kind":"import","name":"math","startLine":2,"startColumn":0,
-                 "signature":"require(\"math\" .. suffix)"}],
-            "unresolvedReferences":[site("imports","math",1,10),site("imports","math",2,0),
-                                    site("calls","m.double",3,0),site("calls","x.double",3,12)]
-        });
-        let module = json!({"nodes":[{"kind":"file","id":"math"},
-            {"kind":"method","name":"double","id":"M::double"}]});
-        let mut files = Files::from([
-            ("use.luau".into(), source),
-            ("math.luau".into(), module.clone()),
-        ]);
-        let result = resolve(&files);
-        assert_eq!(result.edges.len(), 2);
-        assert_eq!(result.edges[0]["target"], "math");
-        assert_eq!(result.edges[1]["target"], "M::double");
-        assert_eq!(result.unresolved["use.luau"].len(), 2);
-        files.insert("other/math/init.lua".into(), module.clone());
-        let ambiguous = resolve(&files);
-        assert_eq!(ambiguous.edges.len(), 1);
-        assert_eq!(ambiguous.edges[0]["kind"], "imports");
-        files.insert("other/math.luau".into(), module);
-        assert!(resolve(&files).edges.is_empty());
-    }
-
-    #[test]
-    fn dotted_string_require_resolves_init_file() {
-        let files = Files::from([
-            (
-                "use.luau".into(),
-                json!({
-                    "nodes":[{"kind":"file","language":"luau"},
-                        {"kind":"import","name":"pkg.math","startLine":1,"startColumn":0,
-                         "signature":"require('pkg.math')"}],
-                    "unresolvedReferences":[site("imports","pkg.math",1,0)]
-                }),
-            ),
-            (
-                "src/pkg/math/init.luau".into(),
-                json!({"nodes":[{"kind":"file","id":"math"}]}),
-            ),
-        ]);
-        assert_eq!(resolve(&files).edges[0]["target"], "math");
     }
 }

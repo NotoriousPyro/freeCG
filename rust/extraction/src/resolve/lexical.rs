@@ -5,7 +5,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Same-file lexical calls in component scripts, R and Lua.
+//! Same-file lexical calls in component scripts and R.
 use super::{identifier, nodes, unique, Hit, Names};
 use crate::value::Value;
 
@@ -80,9 +80,6 @@ fn resolve_scoped<'a>(
             if !matches!(node["kind"].as_str(), Some("function" | "method")) {
                 return None;
             }
-            if node["language"] == "lua" && node["startLine"].as_u64()? > site["line"].as_u64()? {
-                return None;
-            }
             return Some(Hit {
                 node,
                 strategy: "exact-match",
@@ -140,20 +137,5 @@ mod tests {
         );
         file["nodes"][0]["signature"] = json!("run(paint)");
         assert_eq!(resolve(&other, &file), None);
-    }
-
-    #[test]
-    fn lua_requires_an_earlier_unshadowed_local() {
-        let target = json!({"filePath":"a.lua","qualifiedName":"f","language":"lua","kind":"function","startLine":3});
-        let mut file = json!({"nodes":[{"id":"a","qualifiedName":"run","signature":"run(x)"}]});
-        let mut site =
-            json!({"fromNodeId":"a","referenceName":"f","referenceKind":"calls","line":2});
-        let names = Names::from_iter([("f", vec![&target])]);
-        assert!(resolve(&names, "a.lua", &file, &site).is_none());
-        site["line"] = json!(4);
-        assert!(resolve(&names, "a.lua", &file, &site).is_some());
-        assert!(resolve(&names, "b.lua", &file, &site).is_none());
-        file["nodes"][0]["signature"] = json!("run(f)");
-        assert!(resolve(&names, "a.lua", &file, &site).is_none());
     }
 }
