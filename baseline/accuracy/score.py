@@ -22,7 +22,7 @@ import argparse, bisect, collections, json, os, random, re, sqlite3, sys
 
 EXTENSIONS = {"java": ".java", "kotlin": ".kt .kts", "scala": ".scala .sc", "c": ".c .h", "cpp": ".c .h .cc .cpp .cxx .hh .hpp .hxx .inl .ipp",
               "objc": ".m .mm .h .c", "php": ".php", "ruby": ".rb", "go": ".go", "python": ".py .pyw", "csharp": ".cs", "vbnet": ".vb", "dart": ".dart",
-              "swift": ".swift", "rust": ".rs", "lean": ".lean", "elixir": ".ex .exs", "lua": ".lua .luau", "typescript": ".ts .tsx .js .jsx .mts .cts .mjs .cjs"}
+              "swift": ".swift", "rust": ".rs", "lean": ".lean", "elixir": ".ex .exs", "haskell": ".hs .lhs", "lua": ".lua .luau", "typescript": ".ts .tsx .js .jsx .mts .cts .mjs .cjs"}
 TYPES = {"class", "struct", "interface", "enum", "trait", "type_alias", "protocol", "union", "component", "module"}
 CALLS = {"function", "method"}
 WHOLE = {"file", "module", "namespace"}
@@ -33,10 +33,13 @@ CONSTRUCTORS = {"init", "__init__", "__construct", "constructor", "initialize", 
 
 LANGUAGE = ""
 ANY_CASE = ("php", "vbnet")
+HASKELL = r"(?<![!#$%%&*+./<=>?@\\^|~:-])%s(?![!#$%%&*+./<=>?@\\^|~:-])", r"(?<!\w)(?<!\w')%s(?![\w'])"  # operators and words
 
 
 def bare(name):
     """The last part of a name without type arguments, quotes or selector parts."""
+    if LANGUAGE == "haskell":  # operators and modules have dots
+        return name
     if LANGUAGE == "elixir":  # `get` and `get!` are two functions
         return name.split(".")[-1] if name[:1].isupper() else name
     if LANGUAGE in ANY_CASE:
@@ -63,6 +66,8 @@ def blank(rows, annotations=False):
     if LANGUAGE in ("php", "python", "ruby", "typescript", "dart"):
         # PHP calls functions by quoted names, so 'name' stays there.
         pattern = (r"'(?!\w+')" if LANGUAGE == "php" else "'") + r"(?:\\.|[^'\\\n{$])*'|" + pattern
+    if LANGUAGE == "haskell":
+        pattern = r'''"(?:\\.|[^"\\\n])*"|'"'|\{-.*?-\}|(?<![!#$%&*+./<=>?@\\^|~:-])--+(?![!#$%&*+./<=>?@\\^|~:-])[^\n]*'''
     if LANGUAGE == "elixir":
         pattern = r'"(?:\\.|[^"\\\n{])*"|(?<![\w"])#(?!\{)[^\n]*'
     if LANGUAGE == "lua":  # names in annotations count
@@ -173,6 +178,8 @@ class Graph:
     def declares(self, file, row, line, column, name):
         """Not if the name is a parameter or variable inside a node of the same name."""
         first, _, kind, _, start = row
+        if self.language == "haskell":
+            return True
         if kind not in CALLS | TYPES or first == line and column is None:
             return True
         lines = self.text(file)[first - 1:line]
@@ -345,7 +352,7 @@ def main():
         spots = {(u[2], u[6]) for u in here if u[3] == name}
         if any(c is None for _, c in spots):
             return False
-        around = r"(?<![\w$@])(?<!(?<!:):)%s(?![\w$?!]|:(?!:))" if args.language == "elixir" else r"(?<![\w$])%s(?![\w$])"
+        around = r"(?<![\w$@])(?<!(?<!:):)%s(?![\w$?!]|:(?!:))" if args.language == "elixir" else HASKELL[bool(re.match(r"\w", name))] if args.language == "haskell" else r"(?<![\w$])%s(?![\w$])"
         for number, row in enumerate(blank(text(file)[first - 1:last]), first):
             for m in re.finditer(around % re.escape(name), row, re.I if args.language in ANY_CASE else 0):
                 if (number, m.start()) not in spots:
@@ -391,7 +398,7 @@ def main():
             if any(target in nodes(u) for u in here):
                 state = "confirmed"
                 counts["exact_line"] += any(target in nodes(u) for u in exact)
-            elif node[0] in WHOLE and args.language != "elixir" and not any(u[5] == "include" for u in here):
+            elif node[0] in WHOLE and args.language not in ("elixir", "haskell") and not any(u[5] == "include" for u in here):
                 state = "unjudged_module"
             elif any(u[5] == "macro" and u[3] == name for u in here):
                 row = text(node[2])[node[3] - 1:node[3]]

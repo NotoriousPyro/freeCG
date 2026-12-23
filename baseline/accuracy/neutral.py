@@ -10,7 +10,8 @@ python baseline/accuracy/neutral.py FORMAT REPO OUT.jsonl ORACLE...
 
 FORMAT names the audit whose oracle wrote ORACLE: jvm, clang, php, ruby, lsp (Go and
 Python), dotnet (C#, VB.NET, Dart and Swift), lean (directories with .ilean files), elixir (rows of
-elixir/trace.exs), lua (rows of lua/ask.py) or rust
+elixir/trace.exs), haskell (rows of haskell/Dump.hs), lua (rows of
+lua/ask.py) or rust
 (PREFIX=INDEX.scip). REPO is the checkout that
 the oracle read. TypeScript rows come from `ts-audit/audit.cjs --dump OUT.jsonl`.
 
@@ -609,6 +610,106 @@ def lean(rows, oracles):
     for token, path, line, column in silent:
         if token not in spoken:
             rows.use(path, line, line, column, notations[token], [], "silent")
+
+
+def haskell(rows, oracles):
+    """Rows of haskell/Dump.hs. A name counts only if it is written at the place that GHC gives, so
+    that what `deriving`, `C{..}` or Template Haskell made does not count."""
+    folders, modules, named, uses = {}, {}, collections.defaultdict(set), []
+    for base, inner, files in os.walk(rows.repo):
+        inner[:] = [d for d in inner if not d.startswith(".")]
+        folders.update((f[:-6], os.path.relpath(base, rows.repo).replace("\\", "/")) for f in files if f.endswith(".cabal"))
+    for oracle in oracles:
+        with open(oracle, encoding="utf-8", newline="\n") as f:
+            for row in f:
+                kind, *row = row.rstrip("\n").split("\t")
+                if kind == "F":
+                    package = re.search(r"/ghc-[\d.]+/(.+?)-[\d.]+/", row[0])[1]
+                    path = os.path.normpath(os.path.join(folders.get(package, "."), row[1])).replace("\\", "/")
+                    own = rows.exists(path) and path or None
+                    if own:
+                        rows.files.add(own)
+                        modules[row[2], row[3]] = own
+                        named[row[3]].add(own)
+                    unit = row[2]
+                elif own:
+                    uses.append((own, unit, tuple(row[:4]), set(row[4].split(",")), row[5], row[6:]))
+
+    word = lambda name: re.compile((r"(?<![\w'])%s(?![\w'])" if re.match(r"\w", name) else r"(?<![!#$%%&*+./<=>?@\\^|~:-])%s(?![!#$%%&*+./<=>?@\\^|~:-])") % re.escape(name))
+    real = {"Use", "Import", "Hiding", "Export", "Record"}
+    known = {}
+
+    def written(path, name, span):
+        """Offset of a name inside of a place."""
+        key = path, name, span
+        if key not in known:
+            source = rows.source(path)
+            line, column, last, end = map(int, span)
+            known[key] = None
+            if 0 < last <= len(source.starts):
+                start, stop = source.starts[line - 1] + column - 1, source.starts[last - 1] + end - 1
+                # The place of a data family ends before its name.
+                stop = source.starts[min(last, len(source.starts) - 1)] if source.text[start:stop] == "data family" else stop
+                found = word(name).search(source.text, start, stop)
+                known[key] = found and found.start()
+        return known[key]
+
+    def declared(path, name, span):
+        at = written(path, name, span)
+        return [] if at is None else [(path, *rows.source(path).place(at), name)]
+
+    # The fields that `C{..}` binds, by its place.
+    spread, functions, places = collections.defaultdict(set), set(), collections.defaultdict(set)
+    for path, unit, span, contexts, kind, more in uses:
+        # GHC gives no place for a name of another package, so it comes from the module that has it.
+        if kind == "E" and more[4] != "-":
+            places[tuple(more[:4])].add(tuple(more[5:]))
+    for path, unit, span, contexts, kind, more in uses:
+        if kind == "M":
+            continue
+        _, name, *home = more
+        all_places = places[tuple(more[:4])]
+        if kind == "E" and "Record" in contexts and tuple(home[:2]) in modules:
+            spread[path, span, name].update(declared(modules[tuple(home[:2])], name, tuple(home[3:]) if home[2] != "-" or len(all_places) != 1 else [*all_places][0]))
+        if kind == "I" and "Bind" in contexts:
+            functions.add((path, name, tuple(home[3:])))
+    for path, unit, span, contexts, kind, more in uses:
+        if kind == "M":
+            space = more[0]
+            if contexts & {"Import", "Export"}:
+                at = written(path, space, span)
+                there = modules.get((unit, space)) or len(named[space]) == 1 and [*named[space]][0]
+                if at is None or not there and "Export" in contexts:
+                    continue
+                place = re.search(r"^module\s+%s(?![\w.'])" % re.escape(space), rows.source(there).text, re.M) if there else None
+                rows.use(path, int(span[0]), *rows.source(path).place(at), space, [(there, *rows.source(there).place(place.start()), space)] if place else [])
+            continue
+        _, name, unit_of, module, _, *home = more
+        home = tuple(home)
+        contexts = contexts - {"Evidence", "TyVar", "-"}
+        at = contexts and written(path, name, span)
+        text = rows.source(path).text
+        if at is None or not contexts or text.rfind("{-#", 0, at) > text.rfind("#-}", 0, at):
+            continue
+        place, note = rows.source(path).place(at), ""
+        if kind == "E":
+            there = modules.get((unit_of, module))
+            if more[4] == "-" and there:
+                # Records of a module can share the name of a field.
+                known_places = places[tuple(more[:4])]
+                home = [*known_places][0] if len(known_places) == 1 else home
+                contexts = contexts if len(known_places) < 2 else set()
+            targets = declared(there, name, home) if there else []
+            if not contexts & real or re.match(r"infix[lr]?\b", rows.source(path).row(int(span[0])).strip()):
+                note = "implements" if targets and there + home[0] != path + span[0] and "Instance" in contexts else "silent"
+        elif text[slice(*(rows.source(path).starts[int(home[i]) - 1] + int(home[i + 1]) - 1 for i in (0, 2)))] == "..":
+            targets = [*spread[path, home, name]]
+        elif (path, name, home) in functions:
+            targets = declared(path, name, home)
+            note = "" if contexts & real else "silent"
+        else:
+            targets, note = [], "local"
+        rows.use(path, int(span[0]), *place, name, [] if note == "silent" else targets, note)
 
 
 def elixir(rows, oracles):

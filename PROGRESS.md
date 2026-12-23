@@ -31,7 +31,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 ### Current results
 
 - **Extraction** matched [218/218 pinned files](baseline/source-parity.json) natively. Restart parsed zero files.
-- **Coverage** includes 44 languages in the [inventory](rust/extraction/coverage/coverage.json). All inventory samples ran natively. Elixir, Lean and SQL are not in the reference. Across the full suite 206 matched natively and 15 matched through fallback.
+- **Coverage** includes 45 languages in the [inventory](rust/extraction/coverage/coverage.json). All inventory samples ran natively. Elixir, Haskell, Lean and SQL are not in the reference. Across the full suite 206 matched natively and 15 matched through fallback.
 - **Lean 4** has its own scanner, because its syntax is not fixed. On projects not looked at before, 99.2% of its links were correct and 88% were found, from 67% to 92% per project ([accuracy](baseline/accuracy/README.md#lean)). It is below the 90% of the other languages.
 - **Lua and Luau** have a parser and resolver of their own from v60 on. Language servers judge them. On nine projects 99.8% of the links are correct and 95.9% are found for Lua, 99.6% and 99.1% for Luau. The four projects that were not used for fixes have 99.6% and 96.9% for Lua, 99.0% and 98.3% for Luau. Three other held-out projects missed the goal at first, showed three causes and no longer count as held out ([accuracy](baseline/accuracy/README.md#lua-and-luau)). In 148 projects of other languages all links are the same as before. In two C projects with Lua files, 61 links have a higher confidence, because names in Lua no longer compete with them. The random edits of `python baseline/differential.py EXE SCRATCH --steps 40 --jobs 3 lazy.nvim lute` gave the same graphs as a new index. What got worse: the program is 0.4 MB larger (103.2 to 103.5 MB), and Lua projects need more memory. Medians of 5 alternating rounds of `freecg index` on 6 threads of a Windows PC in use:
 
@@ -47,6 +47,16 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
   | --- | --- | --- |
   | TypeORM, no Elixir | 2.66 s, 259 MiB | 2.63 s, 260 MiB |
   | Hexpm, 1,122 Elixir files | 0.32 s, 39 MiB, none of them read | 1.00 s, 121 MiB |
+
+- **Haskell** is in from v61 on, with tree-sitter-haskell v0.23.1. GHC judges it. On three projects not looked at before, the first build had 99.18% of the links correct and 98.6% found. One of them, megaparsec, has 98.47% correct, mostly because the rule takes a constructor for the type of the same name. On the two it was built with, one link of 28,300 is wrong and 98.7% are found ([accuracy and commands](baseline/accuracy/README.md#haskell)). The graphs of 148 projects in other languages are the same as before, row by row. What got worse: the program is 4.2 MB larger (103.2 to 107.4 MB), and a repository with Haskell now takes the time to read it. Medians of 9 alternating rounds of `freecg index` on 6 threads of a Windows PC in use:
+
+  | | Before | After |
+  | --- | --- | --- |
+  | TypeORM, no Haskell | 2.86 s, 260 MiB | 2.85 s, 260 MiB |
+  | aeson, 130 Haskell files | 0.22 s, 17 MiB, none of them read | 0.43 s, 58 MiB |
+  | Shake, 135 Haskell files | 0.40 s, 48 MiB, none of them read | 0.52 s, 70 MiB |
+
+  `python baseline/differential.py EXE SCRATCH --steps 40 --jobs 2 REPO...` gave the graph of a fresh index on Shake, ShellCheck and click. aeson passes only without its two symlinked `.hs` files. Git for Windows writes such links as text, and then an updated index has them and a fresh one does not. A Python project with a symlink fails in the same way, so this is not from Haskell. It is not fixed yet.
 
 - **SQL** has its own scanner too, for the dialects of six databases. PostgreSQL and SQLite judge it. On four projects not looked at before, the first build had 98.54% of the links correct and 92.23% found, now it is 99.36% and 98.22% ([accuracy](baseline/accuracy/README.md#sql)).
 - **Typed map cost** split [12 paired runs](baseline/syntax-v34-scoped.json) evenly against 139acaa. Median extraction was 570.5 ms versus 569.4 ms.

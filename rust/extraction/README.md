@@ -473,6 +473,17 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 - Code in `~H` templates is read, with components such as `<.button>`. Files with `.heex` and `.eex` are not indexed.
 - **Left out:** `apply` and `module.f()` with a variable, functions that a macro or a loop makes, calls without a module inside of `quote`, routes of Phoenix, and names that two declarations fit, such as a function in both branches of an `if`. Module attributes have no links.
 
+### Haskell
+
+- v61 adds `.hs` and `.lhs`, read with [tree-sitter-haskell](vendor/haskell/README.md). The reference has no Haskell, so GHC is the judge. See the [accuracy](../../baseline/accuracy/README.md#haskell).
+- **Declarations.** Modules, functions, values and operators, data types, newtypes, constructors, fields, synonyms, type and data families, classes with their methods, instances with theirs, pattern synonyms and foreign imports. All equations of a name are one symbol, with the signature above them. A type is a struct, or an enum if it has several constructors. A class is a trait, and an instance is a class named after its head, such as `Show (Tree a)`.
+- **Local functions** in `let` and `where` have a node if they take arguments. A local value has none, and its code belongs to the function around it.
+- **[Names](src/resolve/haskell/mod.rs)** are looked up through the import and export lists: `qualified`, `as`, `hiding`, `T(..)`, `module X` and re-exports. Names bound by patterns, `do`, guards and comprehensions hide the others.
+- **Records.** Construction, update, patterns, puns and `C{..}` link to the field. The constructor says which one, if several records share a name.
+- **Modules** are searched in the `hs-source-dirs` of the part of the package that has the file, then in its library, then in the packages of the repository that it depends on. [Both `.cabal` and `package.yaml`](src/haskell/cabal.rs) are read.
+- A method leads to its class, because the instance depends on types. The method of an instance has an `implements` link to the method of the class.
+- **Left out:** what Template Haskell makes, declarations in `[d| |]`, `r.field` with `OverloadedRecordDot`, and names in pragmas. After `#if`, the grammar reads the first branch only. A name that the other branch declares or imports too has no link. A name that two open imports could give has none either. `.hsc` and `.hs-boot` files are not indexed.
+
 ### Lean
 
 - v54 adds Lean 4. The reference has no Lean, so there is nothing to compare the graph with but the compiler. See the [accuracy](../../baseline/accuracy/README.md#lean).

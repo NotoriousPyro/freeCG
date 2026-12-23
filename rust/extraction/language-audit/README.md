@@ -14,6 +14,7 @@
 - v56 adds SQL, which the reference does not have either. [Why it has no grammar](../README.md#sql).
 - v57 and v58 change no grammar.
 - v59 adds Elixir with the [ABI 14 parser](../vendor/elixir/README.md) of its own team. The reference does not have it.
+- v60 adds Haskell with an [ABI 14 parser](../vendor/haskell/README.md). The reference does not have it.
 - The original grammar inventory below was collected at 742a3ef.
 
 ## Evidence

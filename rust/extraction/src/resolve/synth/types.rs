@@ -188,7 +188,7 @@ fn supers<'m, 'a>(model: &'m Model<'a>) -> &'m [(&'a str, &'a Value)] {
         // Those of Lean lead to no override.
         let other = |i: &usize| {
             let file = model.files.at(*i).1;
-            !file["lean"].is_object() && !file["elixir"].is_object()
+            !file["lean"].is_object() && !file["elixir"].is_object() && !file["haskell"].is_object()
         };
         let positions: Vec<_> = (0..model.files.len()).filter(other).collect();
         let extracted = parallel::map(&positions, |i| {
