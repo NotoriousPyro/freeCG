@@ -56,6 +56,18 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
   | First question | 2.1 to 1.2 s | 5.0 to 2.3 s | - |
 
   Times of an index are medians of five alternating rounds for Mathlib and three for the four copies. The rest are single runs. TypeORM indexes in 1.64 s, before 1.77 s, but takes 242 MB, before 223 MB. Projects in other languages still link everything after an edit. Calls of a method name that thousands of classes share are slow to link in TypeScript: twice the files take four times as long.
+- **Lean projects that were built.** freeCG reads the `.ilean` files that the compiler left in `.lake/build` and adds the links that only elaboration finds ([how](rust/extraction/README.md#lean)). A file that was edited since does without until the next build. The published accuracy is without a build. With one the same files are source and judge, so a score says nothing. With 86 of 295 modules of two projects edited after the build, none of the 16,121 links from the old build was missing from the graph of a new one. In 120 random edits of those projects the short way for large projects gave the graph of the full one. Without a build the graphs of 136 projects are the same as before, row by row. Single runs on a Windows PC in use:
+
+  | | Mathlib, before | Mathlib, built | 113,136 files (12 Mathlibs), before | The same, built |
+  | --- | --- | --- | --- | --- |
+  | Index | 9.5 s | 10.6 s | 130 s | 140 s |
+  | Peak memory of an index | 0.76 GB | 0.78 GB | 4.5 GB | 4.6 GB |
+  | First question of a server | 1.2 s | 1.3 s | 7.1 s | 9.3 s |
+  | First edit in a server | 3.1 s | 2.0 s | 18.8 s | 19.9 s |
+  | Peak memory of that edit | 0.72 GB | 0.74 GB | 6.4 GB | 6.5 GB |
+  | Links | 2.17 million | 2.36 million | 25.2 million | 27.4 million |
+
+  The first index after a build is a new baseline. The view of a commit has no compiler links, so in a built project it needs another one.
 - **Early graph comparison.** All 5,395 nodes matched, and Rust left out 1,586 [reference edges](baseline/source-graph.json). Their breakdown is under [verified differences](#verified-differences). Later work compares with compilers, see below.
 
 ### After 1.0

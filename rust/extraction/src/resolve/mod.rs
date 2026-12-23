@@ -124,6 +124,15 @@ impl<'a> Hit<'a> {
         }
     }
 
+    /// The compiler of the project named it.
+    fn compiled(node: &'a Value) -> Self {
+        Self {
+            node,
+            strategy: "compiler",
+            confidence: 1.0,
+        }
+    }
+
     fn edge(self, file: &Value, site: &Value) -> Option<Link> {
         let source = site["fromNodeId"].as_str()?;
         let original = site["referenceKind"].as_str()?;

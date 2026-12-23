@@ -252,6 +252,34 @@ fn generated(name: &str) -> bool {
     )
 }
 
+/// More of them, which only the compiler names in full.
+fn derived(name: &str) -> bool {
+    let numbered = ["eq_", "match_", "proof_"].iter().any(|start| {
+        let rest = name.strip_prefix(start).unwrap_or_default();
+        !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit())
+    });
+    numbered
+        || matches!(
+            name,
+            "mk" | "inj"
+                | "injEq"
+                | "eq_def"
+                | "eq_unfold"
+                | "induct"
+                | "induct_unfolding"
+                | "fun_cases"
+                | "fun_cases_unfolding"
+                | "mutual_induct"
+                | "partial_fixpoint_induct"
+                | "sizeOf_spec"
+        )
+}
+
+/// Whether this is a directory, with its slash, or nothing.
+fn whole_root(root: &str) -> bool {
+    root.is_empty() || root.ends_with('/')
+}
+
 /// Files by the last part of their path. An import names the end of a path.
 #[derive(Default)]
 struct Modules<'a> {
@@ -1273,6 +1301,56 @@ impl<'a> Index<'a> {
         }
     }
 
+    /// The declaration of a full name that the compiler found in a module. `None` if it is
+    /// not there any more, or not in this project.
+    fn compiled(&self, from: usize, name: &str, module: &str) -> Option<&'a Value> {
+        let path = module_path(module);
+        let find = |name: &str| {
+            let mut found = self.declared(from, name, true, See::default());
+            if found.len() > 1 {
+                found.retain(|d| {
+                    let own = d.node["filePath"].as_str().unwrap_or_default();
+                    own.strip_suffix(&*path).is_some_and(whole_root)
+                });
+            }
+            let [only] = found[..] else { return None };
+            Some(only)
+        };
+        if let Some(only) = find(name) {
+            return Some(only.node);
+        }
+        let (of, last) = name.rsplit_once('.').unwrap_or(("", name));
+        // What the compiler makes for a declaration is not written anywhere.
+        if generated(last) || derived(last) {
+            return Some(find(of)?.node);
+        }
+        // `x.toParent`
+        if last
+            .strip_prefix("to")
+            .is_some_and(|parent| !parent.is_empty())
+        {
+            let owner =
+                find(of).filter(|d| matches!(d.node["kind"].as_str(), Some("struct" | "trait")));
+            if let Some(owner) = owner {
+                return Some(owner.node);
+            }
+        }
+        // `f_x` that an attribute of `f` makes
+        let start = name.len() - last.len();
+        for (at, _) in last.rmatch_indices('_').filter(|(at, _)| *at > 0) {
+            let Some(only) = find(&name[..start + at]) else {
+                continue;
+            };
+            let ends = self.longer.get(&address(only.node)).copied();
+            let ends = ends.or_else(|| self.longer_names.get(&self.name(only)?).copied());
+            let end = &last[at + 1..];
+            if list(ends.unwrap_or(&Value::Null)).any(|e| e == "" || e == end) {
+                return Some(only.node);
+            }
+        }
+        None
+    }
+
     pub fn resolve(&self, path: &str, site: &'a Value) -> Option<Hit<'a>> {
         let from = *self.places.get(path)?;
         let name = site["referenceName"].as_str()?;
@@ -1282,6 +1360,9 @@ impl<'a> Index<'a> {
             return nodes(self.files[file])
                 .find(|n| n["kind"] == "file")
                 .map(Hit::imported);
+        }
+        if let Some(module) = site["module"].as_str() {
+            return self.compiled(from, name, module).map(Hit::compiled);
         }
         let place = Place(from, site["context"].as_u64()? as usize);
         let context = self.contexts[from].get(place.1)?;

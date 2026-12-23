@@ -92,8 +92,21 @@ pub fn committed(
     blobs(git, tree.0.iter(), cancel, consume)
 }
 
+/// A digest of an inventory without the mark of compiler output that belongs to it:
+/// `+` or `~` with the hash of that output.
+pub fn content(digest: &str) -> &str {
+    digest.split(['+', '~']).next().unwrap_or(digest)
+}
+
+/// Whether a file with this name says that Lake builds its directory.
+fn package(path: &[u8]) -> Option<String> {
+    let path = std::str::from_utf8(path).ok()?;
+    let (directory, name) = path.rsplit_once('/').unwrap_or(("", path));
+    matches!(name, "lakefile.toml" | "lakefile.lean").then(|| directory.to_owned())
+}
+
 /// Blob IDs of the committed source files by path.
-pub struct Tree(BTreeMap<String, String>);
+pub struct Tree(BTreeMap<String, String>, BTreeSet<String>);
 
 impl Tree {
     pub fn len(&self) -> usize {
@@ -102,6 +115,22 @@ impl Tree {
 
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
+    }
+
+    pub fn paths(&self) -> impl Iterator<Item = &str> {
+        self.0.keys().map(String::as_str)
+    }
+
+    /// Whether both trees have the same content at a path.
+    pub fn agrees(&self, other: &Self, path: &str) -> bool {
+        self.0
+            .get(path)
+            .is_some_and(|id| other.0.get(path) == Some(id))
+    }
+
+    /// Directories that Lake builds.
+    pub fn packages(&self) -> &BTreeSet<String> {
+        &self.1
     }
 
     /// Number of paths that only one of the trees has or whose content differs.
@@ -127,15 +156,15 @@ impl Tree {
         cancel: &AtomicBool,
         mut consume: impl FnMut(&str, &[u8]) -> Result<()>,
     ) -> Result<Inventory> {
-        let digests: HashMap<&str, &String> = (known.0.iter())
-            .filter_map(|(path, id)| Some((id.as_str(), files.get(path)?)))
+        let digests: HashMap<&str, &str> = (known.0.iter())
+            .filter_map(|(path, id)| Some((id.as_str(), content(files.get(path)?))))
             .collect();
         let mut out = Inventory::new();
         let mut open = Vec::new();
         for (path, id) in &self.0 {
             match digests.get(id.as_str()) {
                 Some(digest) => {
-                    out.insert(path.clone(), (*digest).clone());
+                    out.insert(path.clone(), (*digest).into());
                 }
                 None => open.push((path, id)),
             }
@@ -160,7 +189,7 @@ impl Tree {
             return Err(Error::Cancelled);
         }
         if git.status == crate::Status::Unborn {
-            return Ok(Self(BTreeMap::new()));
+            return Ok(Self(BTreeMap::new(), BTreeSet::new()));
         }
         let output = command(&git.checkout_root)
             .args(["ls-tree", "-r", "-l", "-z", &git.head])
@@ -183,6 +212,7 @@ impl Tree {
             project,
         )?;
         let mut tree = BTreeMap::new();
+        let mut packages = BTreeSet::new();
         for entry in output.stdout.split(|&c| c == 0).filter(|e| !e.is_empty()) {
             if cancel.load(Ordering::Relaxed) {
                 return Err(Error::Cancelled);
@@ -191,6 +221,7 @@ impl Tree {
                 .iter()
                 .position(|b| *b == b'\t')
                 .ok_or(Error::Corrupt)?;
+            packages.extend(package(&entry[split + 1..]));
             let Some(path) = classify_entry(&entry[split + 1..], project)? else {
                 continue;
             };
@@ -218,7 +249,7 @@ impl Tree {
             }
             tree.insert(path, id.into());
         }
-        Ok(Self(tree))
+        Ok(Self(tree, packages))
     }
 }
 
@@ -497,6 +528,7 @@ fn locate(
 /// CRLF line endings. Git for Windows checks text out with CRLF by default,
 /// which must not make every file differ from its committed blob.
 pub fn matching(raw: Vec<u8>, expected: &str) -> Option<Vec<u8>> {
+    let expected = content(expected);
     let digest = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes));
     if digest(&raw) == expected {
         return Some(raw);
@@ -555,12 +587,16 @@ fn included(root: &Path, scope: &Scope, out: &mut Vec<u8>, cancel: &AtomicBool) 
 /// modification time stay the same. A rewrite that keeps both goes unseen, so
 /// a new process always starts from an empty map and reads every file.
 #[derive(Default)]
-pub struct Seen(HashMap<String, (u64, SystemTime, String)>);
+pub struct Seen {
+    files: HashMap<String, (u64, SystemTime, String)>,
+    /// Directories that Lake builds, from the last scan.
+    pub packages: BTreeSet<String>,
+}
 
 impl Seen {
     /// Go on with another base. A digest depends on the file and its base digest.
     pub fn rebase(&mut self, old: &Inventory, new: &Inventory) {
-        self.0.retain(|path, _| old.get(path) == new.get(path));
+        self.files.retain(|path, _| old.get(path) == new.get(path));
     }
 }
 
@@ -673,7 +709,9 @@ pub fn scan_against(
         included(root, &scope, &mut stdout, cancel)?;
     }
     let mut names = BTreeSet::new();
+    seen.packages.clear();
     for raw in stdout.split(|b| *b == 0).filter(|raw| !raw.is_empty()) {
+        seen.packages.extend(package(raw));
         // Git lists a path with merge conflicts once per stage, and
         // `included` can repeat a tracked path.
         if let Some(name) = classify_entry(raw, project)?.filter(|n| !scope.excludes(n)) {
@@ -684,7 +722,7 @@ pub fn scan_against(
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
     // Neighbours share directories, which each thread checks once.
     let size = names.len().div_ceil(threads).max(64);
-    let known = &seen.0;
+    let known = &seen.files;
     let found: Vec<_> = std::thread::scope(|scope| {
         let work = |names| examine(root, names, base, known, cancel);
         let mut parts = names.chunks(size);
@@ -702,10 +740,11 @@ pub fn scan_against(
             match stamp {
                 Stamp::Same => {}
                 Stamp::Settled(size, time) => {
-                    seen.0.insert(name.clone(), (size, time, digest.clone()));
+                    seen.files
+                        .insert(name.clone(), (size, time, digest.clone()));
                 }
                 Stamp::Recent => {
-                    seen.0.remove(&name);
+                    seen.files.remove(&name);
                 }
             }
             inventory.insert(name, digest);
@@ -882,6 +921,7 @@ mod tests {
             commit: "b4f30132ff1c80596efc96154861bfd3c344b17d".into(),
             schema: freecg_contracts::VERSION,
             extraction: String::new(),
+            build: String::new(),
         };
         let git = GitIdentity {
             common_dir: PathBuf::from("repo/.git"),

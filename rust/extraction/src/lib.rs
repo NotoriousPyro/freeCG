@@ -14,7 +14,7 @@ mod erlang;
 pub mod files;
 mod forms;
 pub mod header;
-mod lean;
+pub mod lean;
 mod liquid;
 pub mod local;
 mod mybatis;

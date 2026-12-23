@@ -229,24 +229,32 @@ impl Workspace {
         let watch = Watch::start(&git, &project);
         cache::remember(cache, &git);
         let root = cache::child(cache, LOCAL, true)?;
-        let (checkout, base_parsed) = staged(cache, |backup| {
-            Checkout::attach(
-                &root,
-                &git.checkout_root,
-                backup,
-                &config,
-                cancel,
-                extractor,
-                project.clone(),
-            )
-        })?;
-        let checkout = match traversal {
-            Traversal::Direct => checkout,
-            Traversal::Csr => checkout.with_csr(false),
-            Traversal::CsrWait => checkout.with_csr(true),
+        let mut again = true;
+        let (checkout, base_parsed, catalog) = loop {
+            let (checkout, base_parsed) = staged(cache, |backup| {
+                Checkout::attach(
+                    &root,
+                    &git.checkout_root,
+                    backup,
+                    &config,
+                    cancel,
+                    Extractor::Recovering,
+                    project.clone(),
+                )
+            })?;
+            let checkout = match traversal {
+                Traversal::Direct => checkout,
+                Traversal::Csr => checkout.with_csr(false),
+                Traversal::CsrWait => checkout.with_csr(true),
+            };
+            phase("view");
+            let view = (cache, &*git.checkout_root, &project);
+            // The first scan can find a build that the baseline does not know.
+            match current(&checkout, view, again, cancel)? {
+                Some(catalog) => break (checkout, base_parsed, catalog),
+                None => again = false,
+            }
         };
-        phase("view");
-        let catalog = current(cache, &checkout, &git.checkout_root, &project, cancel)?;
         phase("summary");
         let run_time = checkout.run_time_names(catalog.snapshot(), cancel);
         let run_time = run_time.map_or(0, |places| places.len());
@@ -308,39 +316,42 @@ impl Workspace {
         };
         match changed {
             Ok(snapshot) => {
-                self.catalog = match snapshot {
+                let catalog = match snapshot {
                     Some(snapshot) => catalog(snapshot, &self.root, &self.project, cancel)
+                        .map(Some)
                         .map_err(|e| explain(&self.cache, "catalog", e))?,
-                    None => current(
-                        &self.cache,
-                        &self.checkout,
-                        &self.root,
-                        &self.project,
-                        cancel,
-                    )?,
+                    None => self.current(cancel)?,
                 };
-                self.summarize(cancel);
-                Ok(())
+                self.show(catalog, cancel)
             }
             // HEAD moved. Usually the open baseline still serves.
             Err(Error::WrongView) => {
                 if self.checkout.follow(cancel).unwrap_or(false) {
                     self.head = self.checkout.head().into();
-                    self.catalog = current(
-                        &self.cache,
-                        &self.checkout,
-                        &self.root,
-                        &self.project,
-                        cancel,
-                    )?;
-                    self.summarize(cancel);
-                    return Ok(());
+                    let catalog = self.current(cancel)?;
+                    return self.show(catalog, cancel);
                 }
-                *self = Self::open(&self.cache, &self.root, self.traversal, cancel)?;
-                Ok(())
+                self.show(None, cancel)
             }
             Err(e) => Err(explain(&self.cache, "sync", e)),
         }
+    }
+
+    fn current(&self, cancel: &AtomicBool) -> Result<Option<Catalog>, String> {
+        let view = (&*self.cache, &*self.root, &self.project);
+        current(&self.checkout, view, true, cancel)
+    }
+
+    /// Take over a view. Without one the checkout is opened again.
+    fn show(&mut self, catalog: Option<Catalog>, cancel: &AtomicBool) -> Result<(), String> {
+        match catalog {
+            Some(catalog) => {
+                self.catalog = catalog;
+                self.summarize(cancel);
+            }
+            None => *self = Self::open(&self.cache, &self.root, self.traversal, cancel)?,
+        }
+        Ok(())
     }
 
     fn run_time_names(&self, cancel: &AtomicBool) -> Vec<RunTimeName> {
@@ -423,22 +434,28 @@ fn catalog(
     Ok(Catalog::new(snapshot, root, cancel)?.with_aside(project.aside()?))
 }
 
-/// An editor can save a file during the scan. Try again before giving up.
+/// An editor can save a file during the scan. Try again before giving up. With `near`
+/// there is no view if another baseline would serve better.
 fn current(
-    cache: &Path,
     checkout: &Checkout,
-    root: &Path,
-    project: &Project,
+    (cache, root, project): (&Path, &Path, &Project),
+    near: bool,
     cancel: &AtomicBool,
-) -> Result<Catalog, String> {
+) -> Result<Option<Catalog>, String> {
     let mut attempts = 0;
     loop {
         attempts += 1;
-        match checkout.sync(cancel) {
+        let found = match near {
+            true => checkout.sync_near(cancel),
+            false => checkout.sync(cancel).map(Some),
+        };
+        match found {
             Err(Error::Conflict) if attempts < 4 => {}
             Err(e) => return Err(explain(cache, "sync", e)),
-            Ok(snapshot) => {
+            Ok(None) => return Ok(None),
+            Ok(Some(snapshot)) => {
                 return catalog(snapshot, root, project, cancel)
+                    .map(Some)
                     .map_err(|e| explain(cache, "catalog", e))
             }
         }
