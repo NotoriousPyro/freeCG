@@ -119,9 +119,11 @@ impl<'s> Reader<'s> {
 
     /// The type of `local a = b ---@type T`.
     pub(super) fn trailing(&mut self) -> usize {
-        let Some(comment) = self.comments.get(self.comment..).and_then(|rest| {
-            rest.iter().find(|c| c.next >= self.at)
-        }) else {
+        let Some(comment) = self
+            .comments
+            .get(self.comment..)
+            .and_then(|rest| rest.iter().find(|c| c.next >= self.at))
+        else {
             return 0;
         };
         let text = &self.source[comment.start..comment.end];
@@ -131,7 +133,10 @@ impl<'s> Reader<'s> {
         let Some(rest) = text.strip_prefix("---") else {
             return 0;
         };
-        let Some(at) = rest.find("@type").filter(|at| rest[..*at].trim().is_empty()) else {
+        let Some(at) = rest
+            .find("@type")
+            .filter(|at| rest[..*at].trim().is_empty())
+        else {
             return 0;
         };
         let mut line = Line {
@@ -312,7 +317,11 @@ impl<'s> Reader<'s> {
     fn doc_simple(&mut self, line: &mut Line<'s>) -> usize {
         let rest = line.rest();
         let mut ty = 0;
-        if let Some(quote) = rest.chars().next().filter(|c| matches!(c, '"' | '\'' | '`')) {
+        if let Some(quote) = rest
+            .chars()
+            .next()
+            .filter(|c| matches!(c, '"' | '\'' | '`'))
+        {
             let end = rest[1..].find(quote).map_or(rest.len(), |n| n + 2);
             // A name in back quotes is the type that a text names.
             line.at += end;

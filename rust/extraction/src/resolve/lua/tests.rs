@@ -38,12 +38,22 @@ fn links(files: &Files) -> Vec<String> {
             let place = match target["kind"].as_str().unwrap() {
                 "file" => text("filePath"),
                 _ if own => format!("{}:{}", text("qualifiedName"), target["startLine"]),
-                _ => format!("{} {}:{}", text("filePath"), text("qualifiedName"), target["startLine"]),
+                _ => format!(
+                    "{} {}:{}",
+                    text("filePath"),
+                    text("qualifiedName"),
+                    target["startLine"]
+                ),
             };
             format!("{} {} {place}", e["line"], e["kind"].as_str().unwrap())
         })
         .collect();
-    found.sort_by_key(|l| (l.split(' ').next().unwrap().parse::<u32>().unwrap(), l.clone()));
+    found.sort_by_key(|l| {
+        (
+            l.split(' ').next().unwrap().parse::<u32>().unwrap(),
+            l.clone(),
+        )
+    });
     found.dedup();
     found
 }
@@ -65,10 +75,7 @@ repeat local g = 2 until g()
 for f in f() do f() end
 h()
 ";
-    check(
-        &[("a.lua", source)],
-        &["7 calls f:1", "9 calls f:1"],
-    );
+    check(&[("a.lua", source)], &["7 calls f:1", "9 calls f:1"]);
 }
 
 #[test]
@@ -311,8 +318,14 @@ Net.send(Near(), Up.pack())
             ("default.project.json", project),
             ("src/server/main.server.luau", main),
             ("src/server/Near.lua", "return function() end"),
-            ("src/shared/Net/init.luau", "return { send = function() end }"),
-            ("src/shared/Net/Codec.luau", "local C = {}\nfunction C.pack() end\nreturn C"),
+            (
+                "src/shared/Net/init.luau",
+                "return { send = function() end }",
+            ),
+            (
+                "src/shared/Net/Codec.luau",
+                "local C = {}\nfunction C.pack() end\nreturn C",
+            ),
         ],
         &[
             "3 imports src/shared/Net/init.luau",
@@ -334,8 +347,14 @@ require('@std/fs')
     let empty = "return {}";
     check(
         &[
-            (".luaurc", "{ // a comment\n \"aliases\": { \"Pkg\": \"./packages\" } }"),
-            (".config.luau", "return { luau = { aliases = { std = './lib/std' } } }"),
+            (
+                ".luaurc",
+                "{ // a comment\n \"aliases\": { \"Pkg\": \"./packages\" } }",
+            ),
+            (
+                ".config.luau",
+                "return { luau = { aliases = { std = './lib/std' } } }",
+            ),
             ("app/main/init.luau", init),
             ("app/near.luau", empty),
             ("app/main/near.luau", empty),
@@ -355,7 +374,10 @@ require('@std/fs')
 #[test]
 fn a_global_needs_one_declaration() {
     let use_ = ("use.lua", "one()\ntwo()\nThing.go()\nprint()\n");
-    let a = ("a.lua", "function one() end\nfunction two() end\nThing = {}\nfunction Thing.go() end\n");
+    let a = (
+        "a.lua",
+        "function one() end\nfunction two() end\nThing = {}\nfunction Thing.go() end\n",
+    );
     check(
         &[use_, a, ("b.lua", "function two() end\n")],
         &["1 calls a.lua one:1", "3 calls a.lua Thing::go:4"],
@@ -375,13 +397,19 @@ local function f(x) x.go(); unknown.go(); f(x):go() end
 #[test]
 fn an_edit_gives_the_links_of_a_new_index() {
     let main = ("main.lua", "local lib = require('lib')\nlib.go()\n");
-    let old = files(&[main, ("lib.lua", "local M = {}\nfunction M.go() end\nreturn M\n")]);
+    let old = files(&[
+        main,
+        ("lib.lua", "local M = {}\nfunction M.go() end\nreturn M\n"),
+    ]);
     let new = files(&[main, ("lib.lua", "\nreturn { go = function() end }\n")]);
     let first = links(&old);
     assert_eq!(first, ["1 imports lib.lua", "2 calls lib.lua M::go:2"]);
     let mut edited = old.clone();
     edited.insert("lib.lua".into(), new.get("lib.lua").unwrap().clone());
-    assert_eq!(links(&edited), ["1 imports lib.lua", "2 calls lib.lua go:2"]);
+    assert_eq!(
+        links(&edited),
+        ["1 imports lib.lua", "2 calls lib.lua go:2"]
+    );
     assert_eq!(links(&edited), links(&new));
     edited.remove("lib.lua");
     assert!(links(&edited).is_empty());

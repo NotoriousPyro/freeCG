@@ -129,10 +129,13 @@ pub(super) fn lex(source: &str) -> (Vec<Token>, Vec<Comment>, bool) {
         }
         if bytes[at..].starts_with(b"--") {
             let block = bytes.get(at + 2) == Some(&b'[');
-            at = block.then(|| long(bytes, at + 2)).flatten().unwrap_or_else(|| {
-                let line = source[start..].find('\n');
-                line.map_or(bytes.len(), |n| start + n)
-            });
+            at = block
+                .then(|| long(bytes, at + 2))
+                .flatten()
+                .unwrap_or_else(|| {
+                    let line = source[start..].find('\n');
+                    line.map_or(bytes.len(), |n| start + n)
+                });
             comments.push(Comment {
                 start,
                 end: at,

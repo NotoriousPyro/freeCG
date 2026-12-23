@@ -249,10 +249,6 @@ impl<'s> Reader<'s> {
 
     /// The source is broken at this token.
     fn fail(&mut self) {
-        if self.clean && std::env::var_os("LUADEBUG").is_some() {
-            let line = self.line(self.token().start);
-            eprintln!("BAD {}:{line} {:?}", self.path, self.text(self.at));
-        }
         self.clean = false;
     }
 
@@ -628,10 +624,7 @@ impl<'s> Reader<'s> {
     fn local_statement(&mut self, start: usize) {
         let docs = std::mem::take(&mut self.docs);
         let mut names = Vec::new();
-        loop {
-            let Some((name, at)) = self.name() else {
-                break;
-            };
+        while let Some((name, at)) = self.name() {
             if self.is("<") && self.is_name(1) && self.ahead(2, ">") {
                 self.at += 3;
             }
@@ -694,7 +687,9 @@ impl<'s> Reader<'s> {
                         format!("= {}", Self::short(text.trim())).into();
                 }
             }
-            let class = docs.class.filter(|class| at == 0 && self.classes[*class].binds);
+            let class = docs
+                .class
+                .filter(|class| at == 0 && self.classes[*class].binds);
             if let Some(class) = class {
                 self.bind(class, Row::Local(local));
                 self.locals[local].ty = self.class_type(class);
@@ -979,9 +974,7 @@ impl<'s> Reader<'s> {
         if !matches!(token.kind, Kind::Sign | Kind::Name) {
             return None;
         }
-        let twice = |s: &str| {
-            self.ahead(1, s) && self.tokens[self.at + 1].start == token.end
-        };
+        let twice = |s: &str| self.ahead(1, s) && self.tokens[self.at + 1].start == token.end;
         Some(match self.text(self.at) {
             "or" | "||" => (1, 1),
             "and" | "&&" => (2, 1),
@@ -1104,8 +1097,8 @@ impl<'s> Reader<'s> {
     fn string(&mut self) -> &'s str {
         let text = self.text(self.at);
         self.next();
-        if text.starts_with('[') {
-            let level = 2 + text[1..].find('[').unwrap_or_default();
+        if let Some(inner) = text.strip_prefix('[') {
+            let level = 2 + inner.find('[').unwrap_or_default();
             let end = text.len().saturating_sub(level);
             return text.get(level..end).unwrap_or_default();
         }
@@ -1268,7 +1261,8 @@ impl<'s> Reader<'s> {
         let name = match self.rows[function] {
             Row::Global(name) => name,
             // A function that loads modules in another way, under the usual name.
-            Row::Local(local) if matches!(args[..], [one] if matches!(self.rows[one], Row::Text(_))) => {
+            Row::Local(local) if matches!(args[..], [one] if matches!(self.rows[one], Row::Text(_))) =>
+            {
                 let named = self.visible.iter().rfind(|(_, l)| *l == local);
                 if named.is_none_or(|(name, _)| *name != "require") {
                     return self.row(Row::Call(function, args));
@@ -1496,9 +1490,9 @@ impl<'s> Reader<'s> {
                     let local = &self.locals[*local];
                     let typed = local.ty > 0 || !local.init.is_empty() || local.node.is_some();
                     // The call around can say what a parameter is.
-                    let given = local.parameter.is_some_and(|(function, _)| {
-                        !self.functions[function].expected.is_null()
-                    });
+                    let given = local
+                        .parameter
+                        .is_some_and(|(function, _)| !self.functions[function].expected.is_null());
                     !typed && !given
                 }
                 _ => false,
@@ -1509,8 +1503,7 @@ impl<'s> Reader<'s> {
         let mut out: Vec<(Value, Vec<Value>, usize)> = Vec::new();
         for site in &self.sites {
             // `self` alone declares nothing.
-            if site.ty == 0
-                && (site.row == 0 || site.kind != "imports" && standard[site.row]) {
+            if site.ty == 0 && (site.row == 0 || site.kind != "imports" && standard[site.row]) {
                 continue;
             }
             let next = out.len();
@@ -1565,9 +1558,10 @@ impl<'s> Reader<'s> {
                 f.expected
             ])
         });
-        let classes = self.classes.into_iter().map(|c| {
-            json!([c.name, c.node, c.parents, c.fields, c.alias, c.rows, c.generics])
-        });
+        let classes = self
+            .classes
+            .into_iter()
+            .map(|c| json!([c.name, c.node, c.parents, c.fields, c.alias, c.rows, c.generics]));
         json!({
             "rows": rows, "locals": locals.collect::<Vec<_>>(),
             "functions": functions.collect::<Vec<_>>(), "tables": self.tables,

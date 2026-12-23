@@ -9,7 +9,7 @@
 python baseline/accuracy/lua/ask.py [--settings FILE.json] REPO OUT.jsonl SERVER ARG...
 
 SERVER is lua-language-server, or `luau-lsp lsp`. Only files that Git knows are
-read. Each row is [kind, file, line, column, name, targets], with lines from 1 and columns in
+read, and none with a line of more than 5000 characters, which holds generated data. Each row is [kind, file, line, column, name, targets], with lines from 1 and columns in
 UTF-16 units. A target is [file, line, column, name], one outside of the project is null.
 `kind` is `module` for the text of a `require`, `doc` for a name in a `---@` comment, or `id`.
 """
@@ -128,6 +128,9 @@ def main():
                     out.write(json.dumps(row + [[place(t) for t in (result if isinstance(result, list) else [result])]]) + "\n")
 
         for path in files:
+            if max(map(len, text(path))) > 5000:
+                print("generated, left out:", path)
+                continue
             whole = "\n".join(text(path))
             name = uri(os.path.join(root, path))
             if args.open:

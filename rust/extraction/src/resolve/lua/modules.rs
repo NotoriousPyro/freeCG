@@ -127,11 +127,7 @@ impl<'a> Modules<'a> {
             if file["luaurc"].is_array() {
                 let all = list(&file["luaurc"]);
                 let all = all.map(|a| (text(&a[0]).to_lowercase(), text(&a[1])));
-                modules
-                    .aliases
-                    .entry(folder(path))
-                    .or_default()
-                    .extend(all);
+                modules.aliases.entry(folder(path)).or_default().extend(all);
             }
             let facts = &file["lua"];
             if !facts.is_object() {
@@ -242,7 +238,13 @@ impl<'a> Modules<'a> {
     }
 
     /// The path of the file for the argument of `require`.
-    pub fn required(&self, from: &str, rows: &'a Value, locals: &'a Value, row: u32) -> Option<&'a str> {
+    pub fn required(
+        &self,
+        from: &str,
+        rows: &'a Value,
+        locals: &'a Value,
+        row: u32,
+    ) -> Option<&'a str> {
         let own = &rows[row as usize];
         if own[0] == "s" {
             return self.named(from, own[1].as_str()?);
@@ -284,11 +286,9 @@ impl<'a> Modules<'a> {
             return self.paths.get(&join(own, rest)?).copied();
         }
         if alias == "game" {
-            let mut at = *self.roots.first()?;
+            let root = Instance::Place(*self.roots.first()?);
             let mut parts = rest.split('/');
-            let instance = parts.try_fold(Instance::Place(at), |at, name| self.child(&at, name));
-            at = 0;
-            let _ = at;
+            let instance = parts.try_fold(root, |at, name| self.child(&at, name));
             return self.file(&instance?);
         }
         let alias = alias.to_lowercase();
@@ -323,7 +323,7 @@ impl<'a> Modules<'a> {
             let parts = folder(file).split('/').zip(folder(from).split('/'));
             parts.take_while(|(a, b)| a == b).count()
         };
-        let mut best: Option<((usize, std::cmp::Reverse<usize>, bool), &'a str)> = None;
+        let mut best = None;
         let mut several = false;
         for file in self.names.get(last)? {
             let own = module(file);
@@ -333,18 +333,16 @@ impl<'a> Modules<'a> {
             if !before.is_empty() && !before.ends_with('/') || *file == from {
                 continue;
             }
-            let near = if folder(before.trim_end_matches('/')).is_empty() {
-                // Roots of modules, such as `src/`, are no nearer than others.
-                shared(file)
-            } else {
-                shared(file)
-            };
-            let rank = (near, std::cmp::Reverse(before.len()), !is_init(file));
+            let rank = (
+                shared(file),
+                std::cmp::Reverse(before.len()),
+                !is_init(file),
+            );
             match &best {
                 Some((known, _)) if *known > rank => {}
                 Some((known, _)) if *known == rank => several = true,
                 _ => {
-                    best = Some((rank, file));
+                    best = Some((rank, *file));
                     several = false;
                 }
             }

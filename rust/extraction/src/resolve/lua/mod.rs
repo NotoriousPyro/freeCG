@@ -66,6 +66,9 @@ enum Val {
 }
 
 type Vals = Rc<Vec<Val>>;
+type Members<'a> = FastMap<(Val, &'a str), Rc<Vec<Found>>>;
+/// Items that are meant by their position.
+type Numbered<T> = (FastMap<T, u32>, Vec<T>);
 
 /// What the parameters and type parameters of a call stand for.
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -104,8 +107,8 @@ pub(super) struct Index<'a> {
     class_names: FastMap<&'a str, u32>,
     keys: RefCell<FastMap<Key<'a>, u32>>,
     slots: RefCell<Vec<(Key<'a>, Slot<'a>)>>,
-    envs: RefCell<(FastMap<Rc<Env<'a>>, u32>, Vec<Rc<Env<'a>>>)>,
-    withs: RefCell<(FastMap<(Val, Val), u32>, Vec<(Val, Val)>)>,
+    envs: RefCell<Numbered<Rc<Env<'a>>>>,
+    withs: RefCell<Numbered<(Val, Val)>>,
     memo: RefCell<FastMap<(u32, u32, u32), Vals>>,
     /// Results that a cycle has cut, for one question.
     partial: RefCell<FastMap<(u32, u32, u32), Vals>>,
@@ -115,8 +118,8 @@ pub(super) struct Index<'a> {
     /// Steps that are left for one question.
     steps: Cell<usize>,
     seeking: RefCell<FastSet<(Val, &'a str)>>,
-    fields: RefCell<FastMap<(Val, &'a str), Rc<Vec<Found>>>>,
-    partial_fields: RefCell<FastMap<(Val, &'a str), Rc<Vec<Found>>>>,
+    fields: RefCell<Members<'a>>,
+    partial_fields: RefCell<Members<'a>>,
     depends: RefCell<FastMap<(u32, u32), bool>>,
     none: Vals,
 }
@@ -258,7 +261,10 @@ impl<'a> Index<'a> {
                         path: String::new(),
                     });
                     if own != class {
-                        self.slots.borrow_mut()[class as usize].1.instances.push(own);
+                        self.slots.borrow_mut()[class as usize]
+                            .1
+                            .instances
+                            .push(own);
                     }
                 }
             }
@@ -671,7 +677,10 @@ impl<'a> Index<'a> {
         let args: Vec<u32> = list(args).map(int).collect();
         let mut out = Vec::new();
         for val in self.eval(file, int(&own[1]), env).iter() {
-            add(&mut out, self.apply(*val, file, &args, env, &self.none, nth));
+            add(
+                &mut out,
+                self.apply(*val, file, &args, env, &self.none, nth),
+            );
         }
         out
     }
@@ -690,7 +699,15 @@ impl<'a> Index<'a> {
     }
 
     /// The results of a function that a file calls with the given rows.
-    fn apply(&self, val: Val, file: u32, args: &[u32], env: u32, this: &Vals, nth: u32) -> Vec<Val> {
+    fn apply(
+        &self,
+        val: Val,
+        file: u32,
+        args: &[u32],
+        env: u32,
+        this: &Vals,
+        nth: u32,
+    ) -> Vec<Val> {
         self.deeper(|| self.applied(val, file, args, env, this, nth))
     }
 
@@ -1082,7 +1099,14 @@ impl<'a> Index<'a> {
         }
     }
 
-    fn instance(&self, at: u32, alias: &'a Value, args: &'a Value, file: u32, env: u32) -> Option<Val> {
+    fn instance(
+        &self,
+        at: u32,
+        alias: &'a Value,
+        args: &'a Value,
+        file: u32,
+        env: u32,
+    ) -> Option<Val> {
         let ty = int(&alias[2]);
         let names = self.arguments(&alias[3], args, file, env);
         (ty > 0).then_some(Val::Type(at, ty, names))
