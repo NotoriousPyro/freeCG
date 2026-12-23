@@ -6,7 +6,7 @@
 <a href="https://github.com/NotoriousPyro/freeCG/releases"><img src="https://img.shields.io/github/v/release/NotoriousPyro/freeCG?include_prereleases" alt="Latest release"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue" alt="MIT licence"></a>
 </p>
-<p align="center"><a href="https://notoriouspyro.github.io/freeCG/"><b>Website and documentation</b></a></p>
+<p align="center"><a href="https://getfreecg.github.io/"><b>Website and documentation</b></a></p>
 
 freeCG indexes a Git checkout into a graph of functions, types, files and the links between them. Your agent then asks who calls a function, what a change affects or how a feature works, and gets the source back in one answer.
 

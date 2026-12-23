@@ -20,7 +20,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = dirname(here);
 const out = resolve(process.argv[2] ?? join(here, 'out'));
 const GITHUB = 'https://github.com/NotoriousPyro/freeCG';
-const HOME = 'https://notoriouspyro.github.io/freeCG/';
+const HOME = 'https://getfreecg.github.io/';
 
 // Address, title in the menu, source, and one sentence for search engines.
 const GROUPS = [
