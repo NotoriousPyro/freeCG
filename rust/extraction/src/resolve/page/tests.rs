@@ -306,3 +306,15 @@ fn a_class_is_shown_at_the_rule_about_it() {
         ]
     );
 }
+
+/// The address of a page with only a query is that page. A part does not know its page.
+#[test]
+fn a_query_alone_is_no_other_page() {
+    let part = "<a href='?page=2'>next</a><a href=' ?'>all</a>";
+    let files = files(&[
+        ("a/index.html", "<p>"),
+        ("a/list.html", "{% include 'part.html' %}<a href='?'>x</a>"),
+        ("a/part.html", part),
+    ]);
+    assert_eq!(links(&files), ["a/list.html:1 > a/part.html:1 part.html"]);
+}

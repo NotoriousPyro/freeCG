@@ -192,6 +192,7 @@ impl<'a> Index<'a> {
         if let Some(name) = address.strip_prefix("static:") {
             return self.ending(&["static", "assets"], &path(name)?, from);
         }
+        let query = address.trim_start().starts_with('?');
         let address = path(address)?;
         let base = facts["base"].as_str().map(str::trim);
         let mut root = address.starts_with('/');
@@ -199,6 +200,10 @@ impl<'a> Index<'a> {
             None | Some("" | "." | "./") => (),
             Some("/") => root = true,
             Some(_) => return None,
+        }
+        if query && !root {
+            // Only a query: the page itself, which a part does not know.
+            return (!self.around.contains_key(&from)).then_some(from);
         }
         let here = folder(self.list[from].0);
         let find = |base: &str| {
