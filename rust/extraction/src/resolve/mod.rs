@@ -442,6 +442,7 @@ pub(crate) use csharp::{annotate as annotate_csharp, annotate_msbuild};
 pub(crate) use dart::{annotate as annotate_dart, mend as mend_dart};
 pub(crate) use swift::annotate as annotate_swift;
 mod dynamic;
+mod elisp;
 mod elixir;
 mod erlang;
 mod erlang_behaviour;
@@ -1103,13 +1104,14 @@ fn quoted(text: &str) -> Option<&str> {
 }
 
 /// Languages with an index of their own. No name of another language can mean one of theirs.
-const APART: [&str; 8] = [
+const APART: [&str; 9] = [
     "lean",
     "elixir",
     "haskell",
     "hcl",
     "powershell",
     "bash",
+    "elisp",
     "html",
     "css",
 ];
@@ -1126,7 +1128,7 @@ fn apart_file(file: &Value) -> bool {
 }
 
 // Keep the script family and Go package index separate. Lean, SQL, Elixir, Haskell, HCL,
-// PowerShell, Bash and Lua have indexes of their own, and no other language can mean one of
+// PowerShell, Bash, Emacs Lisp and Lua have indexes of their own, and no other language can mean one of
 // their names. All other language slices share the same per-language declaration lookup.
 fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
     let named = |n: &Value| n["kind"] != "import" && !web::synthetic(n) && !server::twin(n);
@@ -1160,6 +1162,7 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
                     | "hcl"
                     | "powershell"
                     | "bash"
+                    | "elisp"
                     | "html"
                     | "css"
             ) && !languages.contains(&(lang, i))
@@ -1584,6 +1587,7 @@ pub fn links_of<'a>(
     let hcl = hcl::Index::new(files);
     let powershell = powershell::Index::new(files);
     let bash = bash::Index::new(files);
+    let elisp = elisp::Index::new(files);
     let terraform = terraform::Index::new(files);
     let ambient = methods::ambient(files);
     let overrides = factories::Overrides::default();
@@ -1641,6 +1645,7 @@ pub fn links_of<'a>(
                             "hcl" => hcl.resolve(path, site),
                             "powershell" => powershell.resolve(path, site),
                             "bash" => bash.resolve(path, site),
+                            "elisp" => elisp.resolve(path, site),
                             "lean" => lean.as_ref()?.resolve(path, site),
                             "nix" => nix.as_ref()?.resolve(files, path, site),
                             "erlang" => erlang::resolve(files, local, path, file, site),
@@ -1706,8 +1711,8 @@ pub fn links_of<'a>(
     // These take more than what comes next.
     drop(web);
     drop((
-        overrides, modules, sql, elixir, haskell, hcl, powershell, bash, terraform, copybooks, nix,
-        ambient,
+        overrides, modules, sql, elixir, haskell, hcl, powershell, bash, elisp, terraform,
+        copybooks, nix, ambient,
     ));
     drop(snapshot);
     let ids = Ids::new(files);
