@@ -5,8 +5,8 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Native port of src/extraction/languages/terraform.ts, together with the
-//! parts of src/extraction/tree-sitter.ts that drive it.
+//! Native port of SpannerCG's src/extraction/languages/terraform.ts, together with the
+//! parts of SpannerCG's src/extraction/tree-sitter.ts that drive it.
 //!
 //! Output matches `decode::decode`, including `updatedAt`. Columns are UTF-16
 //! code units. Every search is breadth first, as in the reference, because

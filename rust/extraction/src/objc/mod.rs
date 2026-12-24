@@ -5,8 +5,8 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Native port of src/extraction/languages/objc.ts and function-ref.ts,
-//! together with the parts of src/extraction/tree-sitter.ts that drive them.
+//! Native port of SpannerCG's src/extraction/languages/objc.ts and function-ref.ts,
+//! together with the parts of SpannerCG's src/extraction/tree-sitter.ts that drive them.
 //!
 //! Output matches `decode::decode`, including `updatedAt`. Columns count
 //! UTF-16 code units. Walks use an explicit stack, so deeply nested

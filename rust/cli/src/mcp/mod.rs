@@ -5,7 +5,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! MCP over stdio: newline-delimited JSON-RPC 2.0, as in src/mcp/session.ts.
+//! MCP over stdio: newline-delimited JSON-RPC 2.0, as in SpannerCG's src/mcp/session.ts.
 //! One thread reads so that cancellation and pings work during a long index.
 //! One thread runs requests in order. Another one opens a project or brings it up to
 //! date. A request that is cancelled or waited long enough leaves it at that, so that

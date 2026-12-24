@@ -5,7 +5,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! The reference's default index scope (src/extraction/index.ts,
+//! The reference's default index scope (SpannerCG's src/extraction/index.ts,
 //! `buildDefaultIgnore`): built-in patterns, then the root `.gitignore`.
 //! These apply to tracked files too. Committing a dependency directory does
 //! not make it project code. A negation such as `!vendor/` opts back in.

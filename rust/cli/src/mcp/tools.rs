@@ -5,7 +5,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Tool definitions and text output, ported from src/mcp/tools.ts so that both
+//! Tool definitions and text output, ported from SpannerCG's src/mcp/tools.ts so that both
 //! servers can be compared directly. Only the tool prefix differs.
 use super::{explore, files, symbols};
 use crate::workspace::Workspace;

@@ -5,7 +5,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Native port of src/extraction/liquid-extractor.ts.
+//! Native port of SpannerCG's src/extraction/liquid-extractor.ts.
 //!
 //! Output matches `decode::decode` except that nodes carry no `updatedAt`.
 //! Columns are UTF-16 code units and lines break on `\n` only, as in the

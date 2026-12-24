@@ -5,7 +5,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! `findRelevantContext` of src/context/index.ts with the options explore
+//! `findRelevantContext` of SpannerCG's src/context/index.ts with the options explore
 //! uses: search in several ways, merge the scores, then walk the graph from
 //! the best entry points. No search kind is an import, so the reference's step
 //! that resolves imports has nothing to do here.

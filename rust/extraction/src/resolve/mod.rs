@@ -236,7 +236,7 @@ fn script_module<'a>(
     if directory && !base.is_empty() {
         base.push('/');
     }
-    // Match EXTENSION_RESOLUTION in src/resolution/import-resolver.ts.
+    // Match EXTENSION_RESOLUTION in SpannerCG's src/resolution/import-resolver.ts.
     // Select the file before checking exports, even for an explicit extension.
     let suffixes: &[&str] = match language {
         "solidity" => &[],

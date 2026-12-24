@@ -6,7 +6,7 @@
 // https://opensource.org/licenses/MIT.
 
 //! Vue, Astro and Svelte single-file components, ported from
-//! `src/extraction/{vue,astro,svelte}-extractor.ts`. Script blocks go through
+//! SpannerCG's `src/extraction/{vue,astro,svelte}-extractor.ts`. Script blocks go through
 //! `crate::extract`; markup is scanned line by line. Columns are UTF-16 units.
 
 mod astro;

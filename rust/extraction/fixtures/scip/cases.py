@@ -1,6 +1,6 @@
 """Deterministic SCIP fixture cases for optional Rust SCIP tests.
 
-Mirrors the a/b fixture in __tests__/scip-sync.test.ts: version 1 is the
+Mirrors the a/b fixture in SpannerCG's __tests__/scip-sync.test.ts: version 1 is the
 initial tree, version 2 applies the shift (leading comment in b.ts) and
 adds extra() to a.ts, version 3 keeps the version 2 sources but extends
 the SCIP index with an external-function reference inside hello plus a

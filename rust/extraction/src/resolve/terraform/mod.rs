@@ -5,7 +5,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Port of `src/resolution/frameworks/terraform.ts`: Terraform references are
+//! Port of SpannerCG's `src/resolution/frameworks/terraform.ts`: Terraform references are
 //! directory-scoped, so this is the whole rulebook. A miss must not fall back
 //! to import or name matching.
 use super::{Files, Hit};

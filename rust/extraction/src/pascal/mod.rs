@@ -5,8 +5,8 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Native port of src/extraction/languages/pascal.ts, together with the parts
-//! of src/extraction/tree-sitter.ts and function-ref.ts that drive it. DFM and
+//! Native port of SpannerCG's src/extraction/languages/pascal.ts, together with the parts
+//! of SpannerCG's src/extraction/tree-sitter.ts and function-ref.ts that drive it. DFM and
 //! FMX forms are handled by `crate::forms`.
 //!
 //! Output matches `decode::decode`, including `updatedAt`. Columns count

@@ -82,7 +82,7 @@ blocks can produce duplicate IDs. Module resolution
 remains incomplete.
 
 The markup fixture exposes a cross-language false call. The JSX heuristic
-in src/resolution/callback-synthesizer.ts selects a same-name component
+in SpannerCG's src/resolution/callback-synthesizer.ts selects a same-name component
 without checking the language. The Razor tag cannot invoke a Shopify
 snippet in this fixture. Fresh TypeScript adds that edge, incremental
 TypeScript drops it on edit and rollback, and Rust consistently omits it.
@@ -334,7 +334,7 @@ python -B baseline/source_graph.py
 Both use the 218 .ts files under src at b4f30132ff1c80596efc96154861bfd3c344b17d.
 The first compares ordered extraction outputs after dropping timings and
 node update timestamps. All 218 files matched natively under v23. The comparison
-fails on any deferral. In src/db/spanner-push.ts at line 525, tree-sitter
+fails on any deferral. In SpannerCG's src/db/spanner-push.ts at line 525, tree-sitter
 treats the array suffix of a TypeScript import type cast as an empty
 element access. TypeScript reports no syntax diagnostics. The kernel
 accepts only this missing-index shape and checks every node kind, field,
@@ -382,7 +382,7 @@ It does not compare persisted unresolved rows or exercise server fallback.
 
 - v35 recognises [same-constructor collection resets](../../baseline/collection-audit/README.md). This eliminates six false links shared with the reference.
 - v34 follows immutable module-level bindings to `new Map<K, T>()` with a single named value type. A later `const item = map.get(key)` can supply that type to an instance call. The existing resolver requires a unique class and method in the current graph.
-- The compiler confirmed `w.ingestEventForTests` at src/sync/watcher.ts line 995. Tests cover shadowed collections, custom Map constructors, union value types, deleted methods and static replacements.
+- The compiler confirmed `w.ingestEventForTests` at SpannerCG's src/sync/watcher.ts line 995. Tests cover shadowed collections, custom Map constructors, union value types, deleted methods and static replacements.
 - A module binding or import named Map disables this inference. The syntax pass cannot prove that the standard library has no ambient overrides.
 
 The [first implementation](../../baseline/syntax-v34.json) expanded the collection scan to 26 additional files. Its median was 583.4 ms against 575.2 ms for 139acaa. It lost eight of 12 pairs. The final implementation uses existing module bindings and checks import clauses.
@@ -438,7 +438,7 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 ### Nullable TypeScript constructors
 
 - A constant initialized with a conditional between a named constructor and null can supply a receiver for optional calls. Both branch orders work. Two competing constructors, shadowed classes and type-only imports are excluded.
-- The resolver checks the class and instance method against the current snapshot. The compiler confirmed the recovered `router.warm()` at `src/mcp/engine.ts:249`. The [method audit](../../baseline/method-audit.json) covers every retained target.
+- The resolver checks the class and instance method against the current snapshot. The compiler confirmed the recovered `router.warm()` at SpannerCG's `src/mcp/engine.ts:249`. The [method audit](../../baseline/method-audit.json) covers every retained target.
 - The [strict comparison](../../baseline/source-graph.json) still fails with 1,475 missing calls and 111 missing imports. The separate evidence replay checks the exact graph and audits.
 
 ### Solidity
@@ -612,7 +612,7 @@ It rejects conflicting bindings, mismatched type annotations, inconsistent
 reassignment, ordinary nested functions and repeated method names sharing
 a source position. It cannot prove runtime identity across dynamic mutation,
 subclass overrides or project-wide declaration merging. An ambiguous chain
-in src/extraction/tree-sitter.ts line 4571 remains unchanged.
+in SpannerCG's src/extraction/tree-sitter.ts line 4571 remains unchanged.
 
 The [v21 cost probe](../../baseline/syntax-v21.json) compared six rotated
 runs per mode on Windows. The median with hints increased from 574.9 ms on
@@ -649,7 +649,7 @@ shape. Dropping every such call would lose a correct edge. Run
 v19 recognizes an uninitialized `let` with an explicit
 `Awaited<ReturnType<typeof Owner.method>>` annotation. The resolver looks up
 the static method and its declared result in the current snapshot. This
-recovers three compiler-confirmed calls in src/bin/codegraph.ts across
+recovers three compiler-confirmed calls in SpannerCG's src/bin/codegraph.ts across
 branches that initialize the same variable. The syntax hint assumes the
 standard utility types and does not check definite assignment or custom
 type aliases. The loader edit fixture switches from direct initialization
@@ -812,8 +812,8 @@ signatures, 901 point to other declaration positions, 104 have no signature
 and one site is ambiguous. Different declarations can include overloads,
 callback types or implementation versus signature differences. Do not
 treat every discrepancy as a proven wrong target. One confirmed error
-is src/ui/shimmer-progress.ts line 120. Both graphs bind a Promise resolve
-callback to the unrelated Astro resolver in src/resolution/frameworks/astro.ts
+is SpannerCG's src/ui/shimmer-progress.ts line 120. Both graphs bind a Promise resolve
+callback to the unrelated Astro resolver in SpannerCG's src/resolution/frameworks/astro.ts
 line 58. The four missing import calls use library signatures, all 39 fuzzy
 misses have different compiler locations and six synthetic interface calls
 have no direct call site. The graph comparison still fails on any mismatch.
@@ -849,7 +849,7 @@ in memory. See baseline/syntax-cost.json. Median extraction time rose from
 472.2 to 589.7 ms (+24.9%). Median private bytes with results retained
 rose by 1.17 MiB and median process peak working set by 1.25 MiB.
 All twelve outputs had the same digest after removing timing, timestamps
-and internal hints. Both paths deferred src/db/spanner-push.ts.
+and internal hints. Both paths deferred SpannerCG's src/db/spanner-push.ts.
 This measures all native syntax hints together, including factories,
 exports and parameters. Timing excludes input, serialization, fallback,
 graph resolution and storage. Memory includes input and process overhead.
@@ -881,16 +881,16 @@ implementations after removing timestamps and timing. This covers the
 
 ### Investigated examples at the pinned revision
 
-- In src/context/index.ts, findRelevantContext creates nodes as a Map on
+- In SpannerCG's src/context/index.ts, findRelevantContext creates nodes as a Map on
   line 449. The reference attributes nodes.set on line 1198 to the unrelated
-  LRUCache.set in src/resolution/lru-cache.ts with confidence 0.7. Treat
+  LRUCache.set in SpannerCG's src/resolution/lru-cache.ts with confidence 0.7. Treat
   method-name-only matching as a hypothesis requiring receiver checks.
-- In src/ui/shimmer-worker.ts line 10, the module specifier fs in the
+- In SpannerCG's src/ui/shimmer-worker.ts line 10, the module specifier fs in the
   writeSync import resolves to a function-local fs binding at src/utils.ts
   line 439. The binding is not the imported Node module declaration.
-- In src/extraction/index.ts the named import on line 36 and later
+- In SpannerCG's src/extraction/index.ts the named import on line 36 and later
   re-export on line 2956 both mention isSourceFile. v6 resolves the call
-  on line 1234 to src/extraction/grammars.ts via the local import.
+  on line 1234 to SpannerCG's src/extraction/grammars.ts via the local import.
 
 ### v17 typed lazy imports
 

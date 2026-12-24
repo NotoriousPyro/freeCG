@@ -427,7 +427,7 @@ fn begins(path: &Path) -> bool {
 }
 
 /// Shared classification for committed blobs, dirty files and overlay decoding.
-/// Keep this list aligned with the supported subset of src/extraction/grammars.ts.
+/// Keep this list aligned with the supported subset of SpannerCG's src/extraction/grammars.ts.
 pub fn language(path: &str) -> Option<&'static str> {
     // Play route files; the reference tracks them as YAML.
     if routes(path) || path.ends_with(".routes") {
