@@ -220,6 +220,19 @@ class Part{i}
 end
 def init(n); Part{i}.use(n, init(n)); end
 ''')
+TEXT['ruby='] = ('rb', '''require_relative '../g{ga}/part{a}'
+require_relative '../g{gb}/part{b}'
+module App
+  LIMIT{i} = {i}
+  class Part{i} < Part{a}
+    def initialize; @other = Part{b}.new; end
+    def run(n); helper(n) + @other.run(LIMIT{i}) + Missing.size; end
+    def size; App.setup(1); end
+    def self.make; new.run(Part{b}.new.size); end
+  end
+  def self.setup(n); n; end
+end
+''')
 TEXT['kt'] = ('kt', '''package p.g{gi}
 import p.g{gb}.Part{b}
 class Part{i}(val other: Part{b}) {{ fun run(n: Int): Int = size() + other.run(n)
