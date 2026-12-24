@@ -1,0 +1,223 @@
+{
+ "note": "Commands and rule: README.md, section PowerShell and Bash. `first` is the first score of a project that was held out. The later figures of these projects are with the fixes that its mistakes led to.",
+ "judges": {
+  "powershell": "parser, Get-Command and type inference of PowerShell in mcr.microsoft.com/powershell@sha256:042240d57ec9e47e511033b92625a8d95875ee5860af3015992c248b58a8be81",
+  "bash": "xtrace of Bash 5.2 while the tests run, in debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c"
+ },
+ "projects": {
+  "scoop": {
+   "language": "powershell",
+   "revision": "fdd8f6a",
+   "role": "tuned",
+   "files": 82,
+   "links": 2259,
+   "freecg": {
+    "correct": 100.0,
+    "found": 100.0,
+    "confirmed": 2259,
+    "wrong": 0,
+    "links_found": 2259,
+    "unjudged": 13
+   }
+  },
+  "poshbot": {
+   "language": "powershell",
+   "revision": "0eb5d33",
+   "role": "tuned",
+   "files": 145,
+   "links": 1845,
+   "freecg": {
+    "correct": 100.0,
+    "found": 100.0,
+    "confirmed": 2106,
+    "wrong": 0,
+    "links_found": 1845,
+    "unjudged": 78
+   }
+  },
+  "pester": {
+   "language": "powershell",
+   "revision": "3c2bdb5",
+   "role": "held out until its first score",
+   "files": 273,
+   "links": 11355,
+   "freecg": {
+    "correct": 99.96,
+    "found": 97.98,
+    "confirmed": 11128,
+    "wrong": 5,
+    "links_found": 11126,
+    "unjudged": 4603
+   },
+   "first": {
+    "correct": 99.65,
+    "found": 96.64,
+    "confirmed": 10976,
+    "wrong": 39,
+    "links_found": 10974,
+    "unjudged": 4704
+   }
+  },
+  "dbatools": {
+   "language": "powershell",
+   "revision": "8069dac",
+   "role": "held out until its first score",
+   "files": 1838,
+   "links": 20912,
+   "freecg": {
+    "correct": 100.0,
+    "found": 99.92,
+    "confirmed": 20897,
+    "wrong": 0,
+    "links_found": 20896,
+    "unjudged": 1300
+   },
+   "first": {
+    "correct": 100.0,
+    "found": 96.79,
+    "confirmed": 20241,
+    "wrong": 1,
+    "links_found": 20240,
+    "unjudged": 5183
+   }
+  },
+  "PowerShellForGitHub": {
+   "language": "powershell",
+   "revision": "fd4fa65",
+   "role": "held out",
+   "files": 69,
+   "links": 2571,
+   "freecg": {
+    "correct": 100.0,
+    "found": 100.0,
+    "confirmed": 2571,
+    "wrong": 0,
+    "links_found": 2571,
+    "unjudged": 217
+   },
+   "first": {
+    "correct": 100.0,
+    "found": 100.0,
+    "confirmed": 2571,
+    "wrong": 0,
+    "links_found": 2571,
+    "unjudged": 217
+   }
+  },
+  "bats-core": {
+   "language": "bash",
+   "revision": "76427d9",
+   "role": "tuned",
+   "files": 314,
+   "links": 1534,
+   "freecg": {
+    "correct": 99.67,
+    "found": 97.0,
+    "confirmed": 1488,
+    "wrong": 5,
+    "links_found": 1488,
+    "unjudged": 263
+   }
+  },
+  "asdf": {
+   "language": "bash",
+   "revision": "31e8c93",
+   "role": "tuned",
+   "files": 100,
+   "links": 524,
+   "freecg": {
+    "correct": 100.0,
+    "found": 99.43,
+    "confirmed": 521,
+    "wrong": 0,
+    "links_found": 521,
+    "unjudged": 199
+   }
+  },
+  "bash-it": {
+   "language": "bash",
+   "revision": "362e802",
+   "role": "held out until its first score",
+   "files": 406,
+   "links": 358,
+   "freecg": {
+    "correct": 95.47,
+    "found": 94.13,
+    "confirmed": 337,
+    "wrong": 16,
+    "links_found": 337,
+    "unjudged": 1973
+   },
+   "first": {
+    "correct": 96.23,
+    "found": 92.74,
+    "confirmed": 332,
+    "wrong": 13,
+    "links_found": 332,
+    "unjudged": 1731
+   }
+  },
+  "nvm": {
+   "language": "bash",
+   "revision": "f31a166",
+   "role": "held out until its first score",
+   "files": 580,
+   "links": 2590,
+   "freecg": {
+    "correct": 99.68,
+    "found": 97.53,
+    "confirmed": 2526,
+    "wrong": 8,
+    "links_found": 2526,
+    "unjudged": 8968
+   },
+   "first": {
+    "correct": 99.72,
+    "found": 95.25,
+    "confirmed": 2467,
+    "wrong": 7,
+    "links_found": 2467,
+    "unjudged": 6701
+   }
+  },
+  "rbenv": {
+   "language": "bash",
+   "revision": "305403b",
+   "role": "held out",
+   "files": 58,
+   "links": 482,
+   "freecg": {
+    "correct": 100.0,
+    "found": 99.79,
+    "confirmed": 481,
+    "wrong": 0,
+    "links_found": 481,
+    "unjudged": 40
+   },
+   "first": {
+    "correct": 100.0,
+    "found": 99.79,
+    "confirmed": 481,
+    "wrong": 0,
+    "links_found": 481,
+    "unjudged": 40
+   }
+  }
+ },
+ "powershell": {
+  "correct": 99.99,
+  "found": 99.37,
+  "links": 38942,
+  "confirmed": 38961,
+  "wrong": 5,
+  "unjudged": 6211
+ },
+ "bash": {
+  "correct": 99.46,
+  "found": 97.54,
+  "links": 5488,
+  "confirmed": 5353,
+  "wrong": 29,
+  "unjudged": 11443
+ }
+}

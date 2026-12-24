@@ -22,7 +22,7 @@ import argparse, bisect, collections, json, os, random, re, sqlite3, sys
 
 EXTENSIONS = {"java": ".java", "kotlin": ".kt .kts", "scala": ".scala .sc", "c": ".c .h", "cpp": ".c .h .cc .cpp .cxx .hh .hpp .hxx .inl .ipp",
               "objc": ".m .mm .h .c", "php": ".php", "ruby": ".rb", "go": ".go", "python": ".py .pyw", "csharp": ".cs", "vbnet": ".vb", "dart": ".dart",
-              "swift": ".swift", "rust": ".rs", "lean": ".lean", "elixir": ".ex .exs", "haskell": ".hs .lhs", "lua": ".lua .luau", "typescript": ".ts .tsx .js .jsx .mts .cts .mjs .cjs"}
+              "swift": ".swift", "rust": ".rs", "lean": ".lean", "elixir": ".ex .exs", "haskell": ".hs .lhs", "lua": ".lua .luau", "powershell": ".ps1 .psm1 .psd1", "bash": ".sh .bash .bats", "typescript": ".ts .tsx .js .jsx .mts .cts .mjs .cjs"}
 TYPES = {"class", "struct", "interface", "enum", "trait", "type_alias", "protocol", "union", "component", "module"}
 CALLS = {"function", "method"}
 WHOLE = {"file", "module", "namespace"}
@@ -32,8 +32,14 @@ CONSTRUCTORS = {"init", "__init__", "__construct", "constructor", "initialize", 
 
 
 LANGUAGE = ""
-ANY_CASE = ("php", "vbnet")
+ANY_CASE = ("php", "vbnet", "powershell")
 HASKELL = r"(?<![!#$%%&*+./<=>?@\\^|~:-])%s(?![!#$%%&*+./<=>?@\\^|~:-])", r"(?<!\w)(?<!\w')%s(?![\w'])"  # operators and words
+SHELLS = ("powershell", "bash")  # a name can have a hyphen
+
+
+def covers(language, path):
+    """Whether a file can be of the language. A shell script needs no extension."""
+    return path.endswith(tuple(EXTENSIONS[language].split())) or language == "bash" and "." not in path.rsplit("/", 1)[-1]
 
 
 def bare(name):
@@ -42,6 +48,8 @@ def bare(name):
         return name
     if LANGUAGE == "elixir":  # `get` and `get!` are two functions
         return name.split(".")[-1] if name[:1].isupper() else name
+    if LANGUAGE == "bash":
+        return name
     if LANGUAGE in ANY_CASE:
         name = name.lower()  # PHP finds classes and methods in any letter case
     if LANGUAGE == "vbnet":
@@ -72,6 +80,10 @@ def blank(rows, annotations=False):
         pattern = r'"(?:\\.|[^"\\\n{])*"|(?<![\w"])#(?!\{)[^\n]*'
     if LANGUAGE == "lua":  # names in annotations count
         pattern = r"""--(?!\[\[@as)\[(=*)\[.*?\]\1\]|(?<!-)--(?!-\s*[@|]|\[\[@as)[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""
+    if LANGUAGE == "powershell":
+        pattern = r"<#.*?#>|(?<![\w`$])#[^\n]*"
+    if LANGUAGE == "bash":
+        pattern = r"(?<![\w$\\{])#[^\n]*"
     text = re.sub(pattern, lambda m: re.sub(r"[^\n]", " ", m.group()), "\n".join(rows), flags=re.S)
     return ["" if annotations and re.match(r"\s*(@|#\[|\*|/\*)", row) and not re.search(r"\b(class|def|func|fun|void)\b", row) else row
             for row in text.split("\n")]
@@ -101,7 +113,7 @@ class Graph:
             if source not in self.nodes or target not in self.nodes:
                 continue
             a, b = self.nodes[source], self.nodes[target]
-            if not a[2].endswith(extensions):
+            if not covers(language, a[2]):
                 continue
             if kind in ("extends", "implements"):
                 self.inherits.add((bare(a[1]), bare(b[1])))
@@ -258,7 +270,7 @@ def main():
         return texts[file]
 
     with open(args.rows, encoding="utf-8") as f:
-        covered = {p for p in json.loads(next(f))["files"] if p.endswith(extensions)}
+        covered = {p for p in json.loads(next(f))["files"] if covers(args.language, p)}
         uses = [row[:3] + row[4:] + row[3:4] for row in map(json.loads, f) if row[0] in covered]
     if args.language == "php":  # `namespace A\B;` uses nothing, although there may be a class A\B
         uses = [[*u[:3], u[3].lower(), *u[4:]] for u in uses if not re.match(r"\s*namespace\b", text(u[0])[u[2] - 1])]
@@ -353,6 +365,8 @@ def main():
         if any(c is None for _, c in spots):
             return False
         around = r"(?<![\w$@])(?<!(?<!:):)%s(?![\w$?!]|:(?!:))" if args.language == "elixir" else HASKELL[bool(re.match(r"\w", name))] if args.language == "haskell" else r"(?<![\w$])%s(?![\w$])"
+        if args.language in SHELLS:
+            around = r"(?<![\w$-])%s(?![\w-])"
         for number, row in enumerate(blank(text(file)[first - 1:last]), first):
             for m in re.finditer(around % re.escape(name), row, re.I if args.language in ANY_CASE else 0):
                 if (number, m.start()) not in spots:

@@ -13,6 +13,7 @@ sha2 = "0.10"
 regex = "1"
 tree-sitter = "0.25"
 tree-sitter-language = "0.1"
+tree-sitter-bash = "=0.25.1"
 
 [build-dependencies]
 cc = "1"

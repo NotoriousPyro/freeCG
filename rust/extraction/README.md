@@ -455,6 +455,30 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 - The fixture links `config.services.agent.enable` to the nested declaration. Two files declare `ports`, so the ambiguous write stays unlinked. The incremental TypeScript index loses the enable link after edit and rollback. The test checks the exact missing edge.
 - A signature clipped inside a surrogate pair at 100 UTF-16 units can differ from JavaScript. Rust substitutes U+FFFD. The fixture does not cover extreme nesting or all module systems.
 
+### PowerShell
+
+- v62 adds `.ps1`, `.psm1` and `.psd1`, read with a [parser of its own](src/powershell/mod.rs). The public grammar failed on `{}`, on one-line `switch`, on `??` and on others. See the [accuracy](../../baseline/accuracy/README.md#powershell-and-bash).
+- **Declarations.** Functions, filters, classes with methods and properties, enums and `It` tests of Pester.
+- **[Commands](src/resolve/powershell/mod.rs)** match in any letter case. A name means the function of the block or function around it, then of the file, of files that it loads, of its module, and last the only one in the project. A function in a script block, as in a Pester test, is known only there. A common command such as `Get-Item` is never linked across the project.
+- **Files.** Dot sourcing, `&`, `Import-Module`, `using module` and the manifest settings `RootModule`, `NestedModules` and `ScriptsToProcess`, with a fixed path or `$PSScriptRoot`. Names in `FunctionsToExport` link to their function. Aliases of the project are followed.
+- **Members** go by the type that is written: `[Type]::new()`, casts, typed parameters and properties, return types and base classes. An overload is chosen by the number and the types of the arguments.
+- **Left out:** `Invoke-Expression`, commands and paths in variables, and members of values whose type is not written.
+
+### Bash and other shell scripts
+
+- v62 adds `.sh`, `.bash` and `.bats`, with [tree-sitter-bash](https://github.com/tree-sitter/tree-sitter-bash) 0.25.1 (MIT). A file without an extension is read if its first line names sh, bash, dash, ksh or bats. For that the first 1,024 bytes of such files are read, except names like `Makefile` and `LICENSE`. Scripts made by Autoconf and Automake are left out.
+- **[Declarations](src/bash/mod.rs).** Functions, `readonly` constants and Bats tests.
+- **[Names](src/resolve/bash/mod.rs)** mean the function of the same file, of a file that it sources, of a file that is loaded together with it, and last the only one in the project. A function that a test or another function declares serves no other file.
+- **Files.** `source`, `.` and `load` of Bats, and scripts that run others. The path must be fixed or start at the folder of the script, as `$(dirname "$0")` and `${BASH_SOURCE[0]%/*}` do.
+- `trap`, `complete -F`, `export -f` and `run` of Bats link to the function that they name.
+- If the grammar fails, each function is read alone, so one unknown construct does not hide the rest.
+- **Left out:** `eval`, commands in variables, functions passed by name to a function of the project, and names that two declarations fit.
+
+### HCL
+
+- v62 reads `.hcl` with the grammar for Terraform: Terragrunt, Packer, Nomad and tests of Terraform. `.terraform.lock.hcl` is left out. [Links](src/resolve/hcl/mod.rs) lead from `local`, `var`, `dependency`, `include` and `source` to their block, and from `terraform.source`, `config_path` and `read_terragrunt_config` to a local file or folder.
+- No compiler has judged these links. 42 random ones from Terragrunt, bento and an example of live infrastructure were read by hand, and all were right.
+
 ### Lua and Luau
 
 - v60 reads `.lua` and `.luau` with a [parser of its own](src/lua/mod.rs), for Lua 5.1 to 5.4, LuaJIT and Luau. The Luau grammar of the reference failed on 120 files of one project. See the [accuracy](../../baseline/accuracy/README.md#lua-and-luau).

@@ -159,6 +159,11 @@ pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen<'_>, out: &mut V
     let called = matches!(kind, "function" | "method");
     let lean = hit.node["language"] == "lean";
     let sql = hit.node["language"] == "sql";
+    // A script that runs another one calls its file.
+    let script =
+        kind == "file" && matches!(hit.node["language"].as_str(), Some("powershell" | "bash"));
+    let value = matches!(hit.node["language"].as_str(), Some("hcl" | "terraform"))
+        || matches!(hit.node["language"].as_str(), Some("powershell" | "bash")) && kind != "file";
     let elixir = hit.node["language"] == "elixir";
     let haskell = hit.node["language"] == "haskell";
     // A module of Ruby is a type without instances.
@@ -170,6 +175,8 @@ pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen<'_>, out: &mut V
         // A property of Objective-C with a written accessor.
         // Fields and constructors of Lean are functions.
         Some("implements") if elixir || haskell => "implements",
+        Some("extends") if is_type => "extends",
+        Some("calls") if script => "calls",
         Some("calls") if called || lean && matches!(kind, "field" | "enum_member") => "calls",
         Some("calls") if kind == "property" && hit.node["language"] == "objc" => "calls",
         // A constructor of Haskell belongs to a type.
@@ -182,9 +189,9 @@ pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen<'_>, out: &mut V
             "instantiates"
         }
         Some("decorates") if is_type => "decorates",
-        Some("imports") if called || is_type || kind == "file" => "imports",
+        Some("imports") if called || is_type || value || kind == "file" => "imports",
         // The links to values and modules are left out to keep the graph small.
-        _ if called || is_type || lean || sql || haskell => "references",
+        _ if called || is_type || lean || sql || haskell || value => "references",
         _ => return,
     };
     let key = (hit.confidence.to_bits(), hit.strategy, kind);

@@ -429,6 +429,7 @@ impl<'a> Imported<'a> {
 }
 
 mod link;
+mod loads;
 pub use link::{How, Link};
 mod outline;
 pub mod table;
@@ -445,6 +446,7 @@ mod elixir;
 mod erlang;
 mod erlang_behaviour;
 mod haskell;
+mod hcl;
 pub(crate) use erlang_behaviour::annotate_erlang;
 mod factories;
 mod go;
@@ -463,12 +465,14 @@ mod sql;
 mod vbnet;
 pub(crate) use vbnet::annotate as annotate_vbnet;
 mod arkts;
+mod bash;
 mod cobol;
 pub(crate) use arkts::annotate as annotate_arkts;
 mod objc;
 pub(crate) use objc::{annotate as annotate_objc, prepare as prepare_objc};
 mod pascal;
 mod php;
+mod powershell;
 pub(crate) use php::annotate as annotate_php;
 mod ruby;
 pub(crate) use pascal::annotate as annotate_pascal;
@@ -1097,8 +1101,22 @@ fn quoted(text: &str) -> Option<&str> {
     (!inner.contains(quote) && !inner.contains('\\')).then_some(inner)
 }
 
-// Keep the script family and Go package index separate. Lean, SQL, Elixir,
-// Haskell and Lua have indexes of their own, and no other language can mean one of
+/// Languages with an index of their own. No name of another language can mean one of theirs.
+const APART: [&str; 6] = ["lean", "elixir", "haskell", "hcl", "powershell", "bash"];
+
+fn apart(node: &Value) -> bool {
+    node["language"]
+        .as_str()
+        .is_some_and(|l| APART.contains(&l))
+}
+
+/// Whether a file is in one of those languages.
+fn apart_file(file: &Value) -> bool {
+    APART.iter().any(|language| file[*language].is_object())
+}
+
+// Keep the script family and Go package index separate. Lean, SQL, Elixir, Haskell, HCL,
+// PowerShell, Bash and Lua have indexes of their own, and no other language can mean one of
 // their names. All other language slices share the same per-language declaration lookup.
 fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
     let named = |n: &Value| n["kind"] != "import" && !web::synthetic(n) && !server::twin(n);
@@ -1127,6 +1145,9 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
                     | "lean"
                     | "elixir"
                     | "haskell"
+                    | "hcl"
+                    | "powershell"
+                    | "bash"
             ) && !languages.contains(&(lang, i))
                 && named(node)
             {
@@ -1546,6 +1567,9 @@ pub fn links_of<'a>(
     let sql = sql::Index::new(files);
     let elixir = elixir::Index::new(files);
     let haskell = haskell::Index::new(files);
+    let hcl = hcl::Index::new(files);
+    let powershell = powershell::Index::new(files);
+    let bash = bash::Index::new(files);
     let terraform = terraform::Index::new(files);
     let ambient = methods::ambient(files);
     let overrides = factories::Overrides::default();
@@ -1600,6 +1624,9 @@ pub fn links_of<'a>(
                             "sql" => sql.resolve(path, site),
                             "elixir" => elixir.resolve(path, site),
                             "haskell" => haskell.resolve(path, file, site),
+                            "hcl" => hcl.resolve(path, site),
+                            "powershell" => powershell.resolve(path, site),
+                            "bash" => bash.resolve(path, site),
                             "lean" => lean.as_ref()?.resolve(path, site),
                             "nix" => nix.as_ref()?.resolve(files, path, site),
                             "erlang" => erlang::resolve(files, local, path, file, site),
@@ -1661,7 +1688,8 @@ pub fn links_of<'a>(
     // These take more than what comes next.
     drop(web);
     drop((
-        overrides, modules, sql, elixir, haskell, terraform, copybooks, nix, ambient,
+        overrides, modules, sql, elixir, haskell, hcl, powershell, bash, terraform, copybooks, nix,
+        ambient,
     ));
     drop(snapshot);
     let ids = Ids::new(files);
