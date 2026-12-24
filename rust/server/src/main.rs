@@ -13,7 +13,7 @@ use freecg_contracts::{Direction, Reader, Search, View};
 use freecg_postgres::PgStore;
 use freecg_server::files::FileStore;
 use freecg_server::policy::{Access, Grant, Limits, Policy, Principal};
-use freecg_server::store::{place, Place, TeamStore};
+use freecg_server::store::{database, place, Place, TeamStore};
 use serde::Deserialize;
 use serde_json::json;
 use std::io::{self, BufRead, Read, Write};
@@ -78,10 +78,11 @@ fn open_store() -> Result<TeamStore, Box<dyn std::error::Error>> {
         }
         Place::Postgres(config) => config,
     };
-    let mut config = config.parse::<postgres::Config>()?;
-    config
-        .options("-c statement_timeout=2000 -c default_transaction_read_only=on")
-        .connect_timeout(Duration::from_secs(2));
+    let mut config = database(&config)?;
+    config.limits(
+        "-c statement_timeout=2000 -c default_transaction_read_only=on",
+        Duration::from_secs(2),
+    );
     Ok(TeamStore::Postgres(
         PgStore::connect(config).map_err(|_| "storage")?,
     ))
@@ -336,6 +337,13 @@ fn main() {
         [mode, port] if mode == "--listen" => {
             if let Err(e) = network::listen(port) {
                 eprintln!("service unavailable: {}", network::reason(&*e));
+                std::process::exit(1)
+            }
+            return;
+        }
+        [mode, port] if mode == "health" => {
+            if let Err(e) = network::health(port) {
+                eprintln!("no answer: {e}");
                 std::process::exit(1)
             }
             return;

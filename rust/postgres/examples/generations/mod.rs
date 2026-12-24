@@ -294,7 +294,8 @@ pub fn run(config: postgres::Config) {
     let blank = work.join("empty.db");
     empty(&blank);
     let mut client = config.connect(postgres::NoTls).unwrap();
-    let store = PgStore::connect(config).unwrap();
+    let database = freecg_postgres::connect::Database::new(config, None).unwrap();
+    let store = PgStore::connect(database).unwrap();
     let cancel = AtomicBool::new(false);
     let mut repositories: Vec<_> = ["random a", "random b", "random c"]
         .map(|name| Repository {

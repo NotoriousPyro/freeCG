@@ -9,6 +9,7 @@
 use super::{http::Reply, open_disk, team::Team};
 use crate::workspace::{Committed, Workspace};
 use freecg_overlay::catalog::Catalog;
+use freecg_sync::client::Server;
 use freecg_worktrees::{extraction_key, inventory};
 use serde_json::json;
 use std::{
@@ -31,8 +32,8 @@ pub enum View {
 pub enum Target {
     Disk(PathBuf),
     Commit(PathBuf, String),
-    /// Port of the server, name and generation.
-    Team(u16, String, u64),
+    /// The server, name and generation.
+    Team(Server, String, u64),
 }
 
 enum State {
@@ -194,8 +195,8 @@ impl Views {
                     Committed::open(&self.cache, repo, commit, &AtomicBool::new(false))
                         .map(|commit| View::Commit(Box::new(commit)))
                 }
-                Target::Team(port, name, generation) => {
-                    Team::open(&self.cache, *port, name, *generation)
+                Target::Team(server, name, generation) => {
+                    Team::open(&self.cache, server, name, *generation)
                         .map(|team| View::Team(Box::new(team)))
                 }
             }

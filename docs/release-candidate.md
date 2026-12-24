@@ -163,7 +163,7 @@ Median time and cost of a question:
 
 - One server on 2 CPUs and 4 GB answered 8 clients with 2,230 answers per second over a minute, p95 9.4 ms and no errors. During a publication it answered 4 clients with 1,937 per second, p95 5.9 ms. Four requests were rejected at the switch to the new generation, which is intended, and the clients asked again. Server, publisher and PostgreSQL together peaked at 739 MB ([data](../baseline/drills/load.json)).
 - An answer that the server has kept takes 0.56 ms instead of 1.04 ms, and four clients get 5,272 of them per second instead of 3,223, for 4 MB more memory ([data](../baseline/final/answers-pg.json.gz), edges of this repository, Windows, 3 rounds, not an idle PC). Access and the visible generation are checked each time, so a kept answer is never out of date. It is on by default and uses at most about 64 MB. Agents rarely repeat a question: in the benchmark above no run sent the same call to freeCG twice. The gain is for several people who ask alike.
-- The server answers 8 connections at a time. Up to 32 more wait, for 3 seconds at most. Any beyond that are refused.
+- The server of 1.0 answers 8 connections at a time. Up to 32 more wait, for 3 seconds at most. Any beyond that are refused.
 - Publishing a one-file commit of TypeORM writes about 2 MB, before 482 MB. 20 generations take 108 MB, before 2.2 GB. Generations that were published before the upgrade stay full copies until they are deleted.
 - With source files stored, a commit of one file in TypeORM publishes in 2.6 s, before 11.0 s, and the first publication in 5.8 s, before 13.2 s. Six generations need 20 MB for source files, before 120 MB. Measured with `baseline/drills/commits.py` on Linux, twice each. 0.3.0-beta.1 still has the old behaviour.
 - SpannerCG's own server mode needs Google Spanner. No figures for it are published here.
@@ -177,7 +177,7 @@ Nothing at run time: indexing and queries need one program and Git, no Node, SDK
 - Links come from syntax, without a type checker. Names that only exist at run time have no link, and answers say where such calls are.
 - 42 languages are indexed and 17 are measured. Most links to VB.NET fields and constants are left out. Resolving VB.NET by type made its index up to twice as slow (staxrip 0.67 s to 1.25 s, DiskImageTool 0.61 s to 1.10 s).
 - Memory grows with the source. A repository with over 100,000 files and several gigabytes of source used 42 GB before its index was complete, and the run was stopped ([#37](https://github.com/getfreecg/freeCG/issues/37)).
-- The team server has no TLS and no user accounts beyond a token file.
+- The team server of 1.0 has no TLS. Later versions have it. It has no user accounts beyond a token file.
 - After a return to 0.2.0-beta.1, offline graphs need one `freecg refresh`.
 - No macOS drill has run outside CI.
 

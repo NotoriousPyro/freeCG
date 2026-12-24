@@ -7,7 +7,7 @@
 //! Where published graphs are: files in a directory, or PostgreSQL.
 use crate::files::{FileReader, FileStore};
 use freecg_contracts::{Direction, Edge, Id, Node, Reader, Result, Search, View};
-use freecg_postgres::{GraphFile, PgReader, PgStore};
+use freecg_postgres::{connect::Database, GraphFile, PgReader, PgStore};
 use std::{path::PathBuf, sync::atomic::AtomicBool};
 
 /// The setting that was given: a directory, or a PostgreSQL connection.
@@ -27,6 +27,13 @@ pub fn place(postgres: &str) -> std::result::Result<Place, String> {
         )),
         (Some(_), Ok(_)) => Err(format!("set FREECG_STORE or {postgres}, not both")),
     }
+}
+
+/// The database of a connection string. FREECG_DATABASE_CA can name a PEM file
+/// with the authority of its certificate.
+pub fn database(text: &str) -> std::result::Result<Database, String> {
+    let authorities = std::env::var_os("FREECG_DATABASE_CA").map(PathBuf::from);
+    Database::parse(text, authorities.as_deref())
 }
 
 #[derive(Clone)]

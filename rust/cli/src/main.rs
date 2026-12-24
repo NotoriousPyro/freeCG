@@ -24,7 +24,7 @@ use freecg_overlay::{
     catalog::Filter,
     checkout::{Checkout, Extractor},
 };
-use freecg_sync::client::{self, Offline, Update};
+use freecg_sync::client::{self, Offline, Server, Update};
 use serde_json::{json, Value};
 use std::{
     env,
@@ -41,30 +41,36 @@ const USAGE: &str = "Experimental native CLI
 freecg mcp [--cache DIR] [--repo DIR] [--traversal direct|csr|csr-wait]
 freecg index|status [--cache DIR] [--repo DIR]
 freecg report FILE [--cache DIR] [--repo DIR]
-freecg dashboard [--port PORT] [--server PORT] [--cache DIR] [--repo DIR]
+freecg dashboard [--port PORT] [--cache DIR] [--repo DIR] [SERVER [--ca FILE]]
 freecg hooks install|remove [--cache DIR] [--repo DIR]
 freecg migrate [--write] [--repo DIR]
-freecg list --port PORT
-freecg fetch|refresh --cache DIR --repository NAME --port PORT --generation N
+freecg list SERVER [--ca FILE]
+freecg fetch|refresh --cache DIR --repository NAME --generation N SERVER [--ca FILE]
 freecg rollback --cache DIR --repository NAME
 freecg search TERM|node ID|callers ID|callees ID SOURCE [--limit 1..1000]
 SOURCE is one of
   [--cache DIR] [--repo DIR]                    local checkout
-  --port PORT --repository NAME --generation N  running server, search limit 50
+  SERVER [--ca FILE] --repository NAME --generation N  team server, search limit 50
   --cache DIR --repository NAME [--repo DIR]    fetched graph, offline
+SERVER is one of
+  --server HOST:PORT                            another machine, always with TLS
+  --port PORT                                   this machine, except for dashboard
+  --server PORT                                 this machine
 mcp serves an agent over standard input and output. Its --traversal option is
 experimental: csr reads edges from a snapshot in memory, csr-wait builds it first.
 report writes one HTML page about a checkout. It works offline.
 dashboard serves a page on this machine with search across repositories, branches
-and tags. It lists clones that were indexed with this cache. --server adds the
-repositories of a running team server.
+and tags. It lists clones that were indexed with this cache. SERVER adds the
+repositories of a team server.
 hooks install lets Git start an index after a commit, switch, merge or rebase, in
 the background and only for a clone that was indexed before.
 migrate shows how to move a checkout from spannercg. --write creates freecg.json.
 Local commands index current changes. Without --cache they use the per-user cache directory.
 A cache directory must be private, exist already and lie outside the checkout.
 With a fetched graph, --repo adds that checkout's private changes.
-The server is reached on loopback. Its token is read from FREECG_TOKEN.";
+The token of a server is read from FREECG_TOKEN. Its certificate has to be valid for
+HOST and come from an authority that the system trusts, or from one in the PEM file
+of --ca.";
 
 #[derive(Default)]
 struct Options {
@@ -72,7 +78,8 @@ struct Options {
     cache: Option<PathBuf>,
     repository: Option<String>,
     port: Option<u16>,
-    server: Option<u16>,
+    server: Option<String>,
+    ca: Option<PathBuf>,
     generation: Option<u64>,
     limit: Option<usize>,
     traversal: Option<Traversal>,
@@ -100,7 +107,8 @@ fn options(mut args: impl Iterator<Item = OsString>) -> Result<Options, String> 
             Some("--cache") => set(&mut o.cache, Some(v.into()))?,
             Some("--repository") => set(&mut o.repository, parse(&v))?,
             Some("--port") => set(&mut o.port, parse(&v).filter(|n| *n > 0))?,
-            Some("--server") => set(&mut o.server, parse(&v).filter(|n| *n > 0))?,
+            Some("--server") => set(&mut o.server, parse(&v))?,
+            Some("--ca") => set(&mut o.ca, Some(v.into()))?,
             Some("--generation") => set(&mut o.generation, parse(&v))?,
             Some("--limit") => set(&mut o.limit, parse(&v).filter(|n| (1..=1000).contains(n)))?,
             Some("--traversal") => set(&mut o.traversal, parse(&v))?,
@@ -123,8 +131,8 @@ fn synced(cache: PathBuf, create: bool) -> Result<PathBuf, String> {
     child(&cache, "freecg-sync-v1", create)
 }
 
-fn send(port: u16) -> impl FnMut(Value) -> Result<Value, String> {
-    move |request| client::request(port, request, &mut 0).map_err(|e| format!("server: {e}"))
+fn send(server: Server) -> impl FnMut(Value) -> Result<Value, String> {
+    move |request| client::request(&server, request, &mut 0).map_err(|e| format!("server: {e}"))
 }
 
 fn local(
@@ -236,6 +244,7 @@ fn run() -> Result<Value, String> {
                 repository: None,
                 port: None,
                 server: None,
+                ca: None,
                 generation: None,
                 limit: None,
                 traversal: None,
@@ -261,6 +270,7 @@ fn run() -> Result<Value, String> {
         repository,
         port,
         server,
+        ca,
         generation,
         limit,
         traversal,
@@ -268,19 +278,31 @@ fn run() -> Result<Value, String> {
     if traversal.is_some() && command != "mcp" {
         return Err(USAGE.into());
     }
-    if server.is_some() && command != "dashboard" {
+    // The dashboard has a port of its own.
+    let (port, address) = match (command, port, server) {
+        ("dashboard", port, server) => (port, server),
+        (_, None, server) => (None, server),
+        (_, Some(port), None) => (None, Some(port.to_string())),
+        _ => return Err(USAGE.into()),
+    };
+    if address.is_none() && ca.is_some() {
         return Err(USAGE.into());
     }
+    let server = address
+        .map(|address| Server::parse(&address, ca.as_deref()))
+        .transpose()?;
     if limit.is_some() && (argument.is_none() || matches!(command, "node" | "report" | "hooks")) {
         return Err(USAGE.into());
     }
     let limit = limit.unwrap_or(20);
-    match (command, argument, cache, repo, repository, port, generation) {
+    match (
+        command, argument, cache, repo, repository, server, generation,
+    ) {
         ("mcp", None, cache, repo, None, None, None) => {
             mcp::serve(own(cache)?, repo, traversal.unwrap_or_default())?;
             Ok(Value::Null)
         }
-        ("dashboard", None, cache, repo, None, port, None) => {
+        ("dashboard", None, cache, repo, None, server, None) => {
             dashboard::serve(own(cache)?, repo, port.unwrap_or(0), server)?;
             Ok(Value::Null)
         }
@@ -298,18 +320,18 @@ fn run() -> Result<Value, String> {
             hooks::run(&action, cache, &repo.unwrap_or_else(|| ".".into()))
         }
         ("report" | "hooks", ..) => Err(USAGE.into()),
-        ("list", None, None, None, None, Some(port), None) => remote::list(send(port)),
+        ("list", None, None, None, None, Some(server), None) => remote::list(send(server)),
         (
             "fetch" | "refresh",
             None,
             Some(cache),
             None,
             Some(repository),
-            Some(port),
+            Some(server),
             Some(generation),
         ) => {
             let action = Update::Fetch {
-                port,
+                server,
                 generation,
                 refresh: command == "refresh",
             };
@@ -324,14 +346,14 @@ fn run() -> Result<Value, String> {
         (_, Some(argument), cache, repo, None, None, None) => {
             local(command, &argument, own(cache)?, repo, limit)
         }
-        (_, Some(argument), None, None, Some(repository), Some(port), Some(generation)) => {
+        (_, Some(argument), None, None, Some(repository), Some(server), Some(generation)) => {
             remote::run(
                 &repository,
                 generation,
                 command,
                 &argument,
                 limit,
-                send(port),
+                send(server),
             )
         }
         (_, Some(argument), Some(cache), repo, Some(repository), None, None) => offline(

@@ -7,6 +7,7 @@ publish = false
 [dependencies]
 base64 = "0.23"
 freecg-sync = {path="../sync"}
+freecg-tls = { path = "../tls" }
 freecg-contracts = { path = "../contracts" }
 freecg-csr = { path = "../csr" }
 freecg-postgres = { path = "../postgres" }
@@ -19,6 +20,9 @@ serde_json = "1"
 sha2 = "0.10"
 freecg-worktrees = {path="../worktrees",optional=true}
 freecg-overlay = {path="../overlay",features=["native"],optional=true}
+
+[dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 
 [features]
 ingest = ["dep:freecg-overlay","dep:freecg-worktrees"]

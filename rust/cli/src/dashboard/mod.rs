@@ -19,6 +19,7 @@ mod views;
 use crate::{cache, report, workspace::Workspace};
 use freecg_contracts::{Direction, Error};
 use freecg_overlay::catalog::{Catalog, Filter, Symbol};
+use freecg_sync::client::Server;
 use freecg_worktrees::{
     discover, extraction_key,
     refs::{self, Kind},
@@ -50,8 +51,8 @@ struct Dashboard {
     port: u16,
     /// Clone and checkout that the command was started in.
     start: Option<(String, PathBuf)>,
-    /// Loopback port of a team server.
-    server: Option<u16>,
+    /// A team server.
+    server: Option<Server>,
     views: Arc<Views>,
 }
 
@@ -63,10 +64,10 @@ pub fn serve(
     cache: PathBuf,
     repo: Option<PathBuf>,
     port: u16,
-    server: Option<u16>,
+    server: Option<Server>,
 ) -> Result<(), String> {
     // Report a wrong port or token here and not in the page.
-    if let Some(server) = server {
+    if let Some(server) = &server {
         team::list(server)?;
     }
     let explicit = repo.is_some();
@@ -219,7 +220,7 @@ impl Dashboard {
             running.into_iter().filter_map(|t| t.join().ok()).collect()
         });
         let mut warning = None;
-        match self.server.map(team::list) {
+        match self.server.as_ref().map(team::list) {
             Some(Ok(published)) => {
                 let mut names: BTreeMap<_, Vec<_>> = BTreeMap::new();
                 for p in &published {
@@ -252,7 +253,7 @@ impl Dashboard {
 
     /// Published versions of one repository. A new generation is a new view.
     fn published(&self, repository: &str) -> Reply {
-        let Some(server) = self.server else {
+        let Some(server) = &self.server else {
             return Reply::error(404, "this dashboard has no team server");
         };
         let published = match team::list(server) {
@@ -318,9 +319,9 @@ impl Dashboard {
                     .and_then(|v| v.split_once(':'))
                     .and_then(|(n, full)| Some((n.parse().ok()?, full)))
                     .filter(|(_, full)| team::split(full).0 == name);
-                return match (self.server, wanted) {
-                    (Some(port), Some((generation, full))) => {
-                        Ok(views::Target::Team(port, full.into(), generation))
+                return match (&self.server, wanted) {
+                    (Some(server), Some((generation, full))) => {
+                        Ok(views::Target::Team(server.clone(), full.into(), generation))
                     }
                     _ => Err(Reply::error(404, "no such published version")),
                 };

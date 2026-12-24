@@ -38,7 +38,7 @@ old readers, immediate server stop and restart, rollback, and scoped discovery.
 It compares all node slots and both edge directions including duplicates and
 absent IDs. EXPLAIN ANALYZE for file:target.ts used nodes_pkey,
 idx_edges_target_kind and idx_edges_source_kind. Larger batches may plan
-differently. Direct reads only. No production authentication or TLS tested.
+differently. Direct reads only. No production authentication tested.
 
 ## Ordered search
 

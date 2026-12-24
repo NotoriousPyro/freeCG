@@ -4,16 +4,21 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Local TCP transport. Remote deployments must use a protected tunnel.
+//! TCP transport, on loopback or with TLS.
 //! Requests carry a random bearer token. The server stores only its digest.
 use super::{open_store, serve, TeamStore, MAX_INPUT};
+use freecg_tls::{
+    rustls::{self, ServerConnection},
+    Identity, Stream, Timed,
+};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, VecDeque};
-use std::io::{self, BufRead, BufReader, Write};
-use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::{self, BufRead, BufReader, Read, Write};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -63,73 +68,130 @@ pub(super) fn reason(error: &(dyn std::error::Error + 'static)) -> String {
     }
 }
 
-fn connection(socket: TcpStream, store: TeamStore) -> Result<()> {
-    let mut store = Some(store);
-    socket.set_nodelay(true)?;
-    socket.set_write_timeout(Some(Duration::from_secs(5)))?;
-    let mut input = BufReader::new(socket);
-    for _ in 0..256 {
-        let until = Instant::now() + Duration::from_secs(10);
-        let mut line = Vec::new();
-        loop {
-            let remaining = until
-                .checked_duration_since(Instant::now())
-                .ok_or("timeout")?;
-            input.get_ref().set_read_timeout(Some(remaining))?;
-            let buf = input.fill_buf()?;
-            if buf.is_empty() {
-                return Ok(());
-            }
-            let n = buf
-                .iter()
-                .position(|b| *b == b'\n')
-                .map_or(buf.len(), |i| i + 1);
-            if line.len() + n > MAX_INPUT as usize {
-                writeln!(input.get_mut(), r#"{{"error":"request rejected"}}"#)?;
-                return Ok(());
-            }
-            line.extend_from_slice(&buf[..n]);
-            input.consume(n);
-            if line.ends_with(b"\n") {
-                break;
-            }
-        }
-        match process(&line, &mut store) {
-            Ok(reply) => writeln!(input.get_mut(), "{reply}")?,
-            Err(e) => {
-                eprintln!("rejected {}", reason(&*e));
-                writeln!(input.get_mut(), r#"{{"error":"request rejected"}}"#)?;
-                break;
-            }
-        }
-    }
-    Ok(())
+const REJECTED: &str = "{\"error\":\"request rejected\"}\n";
+/// The question of `freecg-server health`. It takes no turn and no token.
+const HEALTH: &[u8] = b"health\n";
+/// For one request to arrive, the first together with the TLS handshake.
+const ARRIVAL: Duration = Duration::from_secs(10);
+/// For one answer to be taken.
+const REPLY: Duration = Duration::from_secs(30);
+const REQUESTS: usize = 256;
+
+type Client = BufReader<Stream<ServerConnection>>;
+
+fn reply(client: &mut Client, line: &str) -> io::Result<()> {
+    let stream = client.get_mut();
+    stream.limit(REPLY);
+    stream.write_all(line.as_bytes())?;
+    stream.flush()
 }
 
-/// Connections that are served at the same time. Each uses at most one
-/// connection to PostgreSQL.
-const OPEN: usize = 8;
-/// Connections that may wait for one of those to end, and for how long.
-/// Waiting costs a thread and a socket. Nothing is read from it.
+/// The next line, or none if the client is gone, too slow or sends too much.
+fn frame(client: &mut Client) -> Option<Vec<u8>> {
+    let mut line = Vec::new();
+    client
+        .take(MAX_INPUT + 1)
+        .read_until(b'\n', &mut line)
+        .ok()?;
+    if line.len() as u64 > MAX_INPUT {
+        let _ = reply(client, REJECTED);
+        return None;
+    }
+    line.ends_with(b"\n").then_some(line)
+}
+
+/// Complete the handshake and read the first request. This happens before a
+/// connection gets a turn, so one that stays silent does not take one.
+fn greet(socket: TcpStream, identity: Option<&Identity>) -> Option<(Client, Vec<u8>)> {
+    socket.set_nodelay(true).ok()?;
+    let near = socket.peer_addr().ok()?.ip().is_loopback();
+    let socket = Timed::new(socket, ARRIVAL);
+    let stream = match identity {
+        None => Stream::Plain(socket),
+        Some(identity) => {
+            let connection = ServerConnection::new(identity.config()).ok()?;
+            match Stream::tls(connection, socket) {
+                Ok(stream) => stream,
+                Err(e) => {
+                    // Not the clients that only left, and no health check.
+                    if !near && e.get_ref().is_some_and(|e| e.is::<rustls::Error>()) {
+                        eprintln!("closed a connection: TLS: {e}");
+                    }
+                    return None;
+                }
+            }
+        }
+    };
+    let mut client = BufReader::new(stream);
+    let first = frame(&mut client)?;
+    if first == HEALTH {
+        let _ = reply(&mut client, "{\"ok\":true}\n");
+        return None;
+    }
+    Some((client, first))
+}
+
+fn connection(mut client: Client, first: Vec<u8>, store: TeamStore) {
+    let mut store = Some(store);
+    let mut line = first;
+    for left in (0..REQUESTS).rev() {
+        let answer = match process(&line, &mut store) {
+            Ok(answer) => answer + "\n",
+            Err(e) => {
+                eprintln!("rejected {}", reason(&*e));
+                let _ = reply(&mut client, REJECTED);
+                return;
+            }
+        };
+        if reply(&mut client, &answer).is_err() || left == 0 {
+            return;
+        }
+        client.get_mut().limit(ARRIVAL);
+        match frame(&mut client) {
+            Some(next) => line = next,
+            None => return,
+        }
+    }
+}
+
+/// Connections that are served at the same time, unless FREECG_CONNECTIONS
+/// says otherwise. Each has a thread. Those to PostgreSQL are shared.
+const OPEN: usize = 32;
+const MOST: usize = 256;
+/// Connections that may arrive or wait beyond those, and how long one waits.
 const WAITING: usize = 32;
 const PATIENCE: Duration = Duration::from_secs(3);
 
 #[derive(Default)]
 struct Turns {
+    /// All connections, served or not.
+    present: usize,
     open: usize,
     /// In order of arrival.
-    waiting: VecDeque<u64>,
+    waiting: BTreeSet<u64>,
     next: u64,
 }
 
 struct Gate {
     turns: Mutex<Turns>,
     changed: Condvar,
+    limit: usize,
     patience: Duration,
 }
 
-struct Slot(Arc<Gate>);
-impl Drop for Slot {
+/// A connection that was accepted. It is counted until this is dropped.
+struct Arrival {
+    gate: Arc<Gate>,
+    ticket: u64,
+}
+impl Drop for Arrival {
+    fn drop(&mut self) {
+        self.gate.turns().present -= 1;
+    }
+}
+
+struct Slot<'a>(&'a Gate);
+impl Drop for Slot<'_> {
     fn drop(&mut self) {
         self.0.turns().open -= 1;
         self.0.changed.notify_all();
@@ -141,66 +203,123 @@ impl Gate {
         self.turns.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A place in the queue, or none if that is full.
-    fn arrive(&self) -> Option<u64> {
+    /// A place for this connection, or none if there are too many.
+    fn arrive(self: &Arc<Self>) -> Option<Arrival> {
         let mut turns = self.turns();
-        // Those that will be let in at once do not count as waiting.
-        if turns.open + turns.waiting.len() >= OPEN + WAITING {
+        if turns.present >= self.limit + WAITING {
             return None;
         }
-        let ticket = turns.next;
+        turns.present += 1;
         turns.next += 1;
-        turns.waiting.push_back(ticket);
-        Some(ticket)
-    }
-
-    fn leave(&self, ticket: u64) {
-        self.turns().waiting.retain(|t| *t != ticket);
-        self.changed.notify_all();
-    }
-
-    fn enter(self: &Arc<Self>, ticket: u64) -> Option<Slot> {
-        let blocked = |t: &mut Turns| t.open >= OPEN || t.waiting.front() != Some(&ticket);
-        let (mut turns, wait) = self
-            .changed
-            .wait_timeout_while(self.turns(), self.patience, blocked)
-            .unwrap_or_else(PoisonError::into_inner);
-        if wait.timed_out() {
-            drop(turns);
-            self.leave(ticket);
-            return None;
-        }
-        turns.waiting.pop_front();
-        turns.open += 1;
-        drop(turns);
-        // The next one may find another free slot.
-        self.changed.notify_all();
-        Some(Slot(self.clone()))
+        Some(Arrival {
+            gate: self.clone(),
+            ticket: turns.next,
+        })
     }
 }
 
-pub(super) fn listen(port: &str) -> Result<()> {
+impl Arrival {
+    /// Wait for a turn. Those that arrived earlier and are ready go first.
+    fn enter(&self) -> Option<Slot<'_>> {
+        let gate = &*self.gate;
+        let mut turns = gate.turns();
+        turns.waiting.insert(self.ticket);
+        let blocked =
+            |t: &mut Turns| t.open >= gate.limit || t.waiting.first() != Some(&self.ticket);
+        let (mut turns, wait) = gate
+            .changed
+            .wait_timeout_while(turns, gate.patience, blocked)
+            .unwrap_or_else(PoisonError::into_inner);
+        turns.waiting.remove(&self.ticket);
+        let entered = !wait.timed_out();
+        turns.open += usize::from(entered);
+        drop(turns);
+        // The next one may find another free slot.
+        gate.changed.notify_all();
+        entered.then(|| Slot(gate))
+    }
+}
+
+/// `PORT` on 127.0.0.1, or `ADDRESS:PORT`.
+fn address(text: &str) -> Result<SocketAddr> {
+    match text.parse::<u16>() {
+        Ok(port) => Ok((Ipv4Addr::LOCALHOST, port).into()),
+        Err(_) => Ok(text
+            .parse()
+            .map_err(|_| "the address is PORT or IP:PORT, such as 7000 or 0.0.0.0:7000")?),
+    }
+}
+
+/// Whether this address may be opened with this certificate and key.
+fn identity(
+    address: &SocketAddr,
+    certificate: Option<PathBuf>,
+    key: Option<PathBuf>,
+) -> Result<Option<Identity>> {
+    match (certificate, key) {
+        (Some(certificate), Some(key)) => Ok(Some(Identity::load(certificate, key)?)),
+        (None, None) if address.ip().is_loopback() => Ok(None),
+        (None, None) => Err("an address that other machines can reach needs TLS. \
+             Set FREECG_TLS_CERT and FREECG_TLS_KEY to PEM files"
+            .into()),
+        _ => Err("set both FREECG_TLS_CERT and FREECG_TLS_KEY".into()),
+    }
+}
+
+fn limit(text: Option<String>) -> Result<usize> {
+    let Some(text) = text else { return Ok(OPEN) };
+    let limit = text.parse().ok().filter(|n| (1..=MOST).contains(n));
+    Ok(limit.ok_or_else(|| format!("FREECG_CONNECTIONS is a number from 1 to {MOST}"))?)
+}
+
+pub(super) fn listen(text: &str) -> Result<()> {
+    let address = address(text)?;
+    let file = |name| std::env::var_os(name).map(PathBuf::from);
+    let identity = identity(&address, file("FREECG_TLS_CERT"), file("FREECG_TLS_KEY"))?;
+    let identity = Arc::new(identity);
+    let limit = limit(std::env::var("FREECG_CONNECTIONS").ok())?;
     let store = open_store()?;
-    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port.parse::<u16>()?))?;
+    let listener = TcpListener::bind(address)?;
     println!("{}", listener.local_addr()?.port());
     io::stdout().flush()?;
-    accept(listener.incoming(), PATIENCE, move |socket| {
-        let _ = connection(socket, store.clone());
-    });
+    accept(
+        listener.incoming(),
+        limit,
+        PATIENCE,
+        move |socket| greet(socket, (*identity).as_ref()),
+        move |(client, first)| connection(client, first, store.clone()),
+    );
     Ok(())
 }
 
-/// Serve up to eight connections at a time. Some more wait for a moment, and
+/// Ask a server on this machine if it answers, for a health check. With TLS it
+/// answers with an alert, which is enough and needs no certificate.
+pub(super) fn health(text: &str) -> Result<()> {
+    let mut address = address(text)?;
+    if address.ip().is_unspecified() {
+        address.set_ip(Ipv4Addr::LOCALHOST.into());
+    }
+    let time = Duration::from_secs(3);
+    let mut socket = Timed::new(TcpStream::connect_timeout(&address, time)?, time);
+    socket.write_all(HEALTH)?;
+    socket.read_exact(&mut [0])?;
+    Ok(())
+}
+
+/// Serve a number of connections at a time. Some more wait for a moment, and
 /// the others are closed. One that cannot be accepted, for example without a
 /// free file descriptor, must not end the service for everybody.
-fn accept(
+fn accept<T>(
     incoming: impl Iterator<Item = io::Result<TcpStream>>,
+    limit: usize,
     patience: Duration,
-    handle: impl Fn(TcpStream) + Clone + Send + 'static,
+    greet: impl Fn(TcpStream) -> Option<T> + Clone + Send + 'static,
+    handle: impl Fn(T) + Clone + Send + 'static,
 ) {
     let gate = Arc::new(Gate {
         turns: Mutex::default(),
         changed: Condvar::new(),
+        limit,
         patience,
     });
     for socket in incoming {
@@ -212,19 +331,19 @@ fn accept(
                 continue;
             }
         };
-        let Some(ticket) = gate.arrive() else {
-            eprintln!("closed a connection: {OPEN} are open and {WAITING} wait");
+        let Some(arrival) = gate.arrive() else {
+            eprintln!("closed a connection: there are {}", limit + WAITING);
             continue;
         };
-        let (own, handle) = (gate.clone(), handle.clone());
-        let started = std::thread::Builder::new().spawn(move || match own.enter(ticket) {
-            Some(_slot) => handle(socket),
-            None => eprintln!("closed a connection: {OPEN} stayed open"),
-        });
+        let (greet, handle) = (greet.clone(), handle.clone());
         // Without a thread the connection is closed and its place is free again.
-        if started.is_err() {
-            gate.leave(ticket);
-        }
+        let _ = std::thread::Builder::new().spawn(move || {
+            let Some(client) = greet(socket) else { return };
+            match arrival.enter() {
+                Some(_slot) => handle(client),
+                None => eprintln!("closed a connection: {limit} stayed open"),
+            };
+        });
     }
 }
 
@@ -232,6 +351,7 @@ fn accept(
 mod tests {
     use super::*;
     use std::sync::mpsc;
+    use std::time::Instant;
 
     #[test]
     fn a_logged_reason_never_quotes_the_request() {
@@ -252,7 +372,7 @@ mod tests {
         let failed = Err(io::Error::other("too many open files"));
         let (sent, served) = mpsc::channel();
         let incoming = [failed, Ok(listener.accept().unwrap().0)].into_iter();
-        accept(incoming, PATIENCE, move |socket| {
+        accept(incoming, OPEN, PATIENCE, Some, move |socket: TcpStream| {
             sent.send(socket.peer_addr().unwrap()).unwrap()
         });
         let peer = served.recv_timeout(Duration::from_secs(5)).unwrap();
@@ -266,12 +386,18 @@ mod tests {
         let address = listener.local_addr().unwrap();
         let (sent, served) = mpsc::channel();
         std::thread::spawn(move || {
-            accept(listener.incoming(), patience, move |mut socket| {
+            let handle = move |mut socket: TcpStream| {
                 sent.send(socket.peer_addr().unwrap().port()).unwrap();
                 let _ = io::copy(&mut socket, &mut io::sink());
-            });
+            };
+            accept(listener.incoming(), OPEN, patience, Some, handle);
         });
-        let connect = |_| TcpStream::connect(address).unwrap();
+        // One after the other, so that each has taken its place.
+        let connect = |_| {
+            let client = TcpStream::connect(address).unwrap();
+            std::thread::sleep(Duration::from_millis(10));
+            client
+        };
         ((0..clients).map(connect).collect(), served)
     }
 
@@ -323,5 +449,36 @@ mod tests {
             served.recv_timeout(Duration::from_secs(5)).unwrap(),
             port(&late)
         );
+    }
+
+    #[test]
+    fn other_addresses_need_a_certificate() {
+        let check = |text: &str| identity(&address(text).unwrap(), None, None).map(|i| i.is_some());
+        assert!(!check("7000").unwrap());
+        assert!(!check("127.0.0.1:7000").unwrap());
+        assert!(!check("[::1]:7000").unwrap());
+        for open in [
+            "0.0.0.0:7000",
+            "[::]:7000",
+            "192.0.2.1:7000",
+            "[::ffff:127.0.0.1]:7000",
+        ] {
+            assert!(check(open)
+                .unwrap_err()
+                .to_string()
+                .contains("FREECG_TLS_CERT"));
+        }
+        let half = identity(&address("7000").unwrap(), Some("cert.pem".into()), None);
+        assert!(half.is_err());
+        assert!(address("example.org:7000").is_err());
+    }
+
+    #[test]
+    fn the_number_of_connections_is_bounded() {
+        assert_eq!(limit(None).unwrap(), OPEN);
+        assert_eq!(limit(Some("64".into())).unwrap(), 64);
+        for wrong in ["0", "257", "many", ""] {
+            assert!(limit(Some(wrong.into())).is_err());
+        }
     }
 }
