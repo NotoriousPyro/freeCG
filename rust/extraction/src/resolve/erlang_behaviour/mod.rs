@@ -6,7 +6,7 @@
 // https://opensource.org/licenses/MIT.
 
 //! Erlang behaviour-callback dispatch, a port of `erlangBehaviourDispatchEdges`
-//! in `src/resolution/callback-synthesizer.ts`. A call `Var:fn(..)` links to the
+//! in SpannerCG's `src/resolution/callback-synthesizer.ts`. A call `Var:fn(..)` links to the
 //! exported `fn` of every implementer of the one behaviour that declares
 //! `-callback fn` with the call's arity.
 //!

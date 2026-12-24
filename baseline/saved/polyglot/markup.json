@@ -1,0 +1,47 @@
+{
+"edits": {"input": "f95500290b0cb20a1c7cbc8ef2d1bc5a6f9605b2ec7c9627a62c2a55b960ec1e", "tables": {
+"nodes": [
+{"id":"component:7b966690e48c740fe60e21a836fcfca8","kind":"component","name":"OrderTitle","qualified_name":"card.liquid::render:OrderTitle","file_path":"card.liquid","language":"liquid","start_line":2,"end_line":2,"start_column":0,"end_column":22,"docstring":null,"signature":null,"visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"component:ed43ceb1665407cf79393ddabb111082","kind":"component","name":"Card","qualified_name":"Card.cshtml::Card","file_path":"Card.cshtml","language":"razor","start_line":1,"end_line":4,"start_column":0,"end_column":0,"docstring":null,"signature":null,"visibility":null,"is_exported":1,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"file:1cf2674ca0a267e65e9464962ced9ce7","kind":"file","name":"card.liquid","qualified_name":"card.liquid","file_path":"card.liquid","language":"liquid","start_line":1,"end_line":4,"start_column":0,"end_column":0,"docstring":null,"signature":null,"visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"import:7e9a55cbadb97d7f5e31306025d94060","kind":"import","name":"OrderTitle","qualified_name":"card.liquid::import:OrderTitle","file_path":"card.liquid","language":"liquid","start_line":2,"end_line":2,"start_column":0,"end_column":22,"docstring":null,"signature":"{% render 'OrderTitle'","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"variable:814815523895d13b24eb3f2be947e2c3","kind":"variable","name":"order","qualified_name":"card.liquid::order","file_path":"card.liquid","language":"liquid","start_line":1,"end_line":1,"start_column":0,"end_column":17,"docstring":null,"signature":null,"visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null}
+],
+"edges": [
+{"source":"component:ed43ceb1665407cf79393ddabb111082","target":"component:7b966690e48c740fe60e21a836fcfca8","kind":"calls","line":1,"column":null,"metadata":"{\"synthesizedBy\":\"jsx-render\",\"via\":\"OrderTitle\"}","provenance":"heuristic"},
+{"source":"file:1cf2674ca0a267e65e9464962ced9ce7","target":"component:7b966690e48c740fe60e21a836fcfca8","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"file:1cf2674ca0a267e65e9464962ced9ce7","target":"import:7e9a55cbadb97d7f5e31306025d94060","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"file:1cf2674ca0a267e65e9464962ced9ce7","target":"variable:814815523895d13b24eb3f2be947e2c3","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null}
+]
+}},
+"initial": {"input": "16f7a5152b4028f5865014d489924532a1b16b0c7f9b28555ef01109158fda87", "tables": {
+"nodes": [
+{"id":"component:3b6b6d01d807e9c01c77d14761d0e394","kind":"component","name":"ProductTitle","qualified_name":"card.liquid::render:ProductTitle","file_path":"card.liquid","language":"liquid","start_line":2,"end_line":2,"start_column":0,"end_column":24,"docstring":null,"signature":null,"visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"component:ed43ceb1665407cf79393ddabb111082","kind":"component","name":"Card","qualified_name":"Card.cshtml::Card","file_path":"Card.cshtml","language":"razor","start_line":1,"end_line":4,"start_column":0,"end_column":0,"docstring":null,"signature":null,"visibility":null,"is_exported":1,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"file:1cf2674ca0a267e65e9464962ced9ce7","kind":"file","name":"card.liquid","qualified_name":"card.liquid","file_path":"card.liquid","language":"liquid","start_line":1,"end_line":4,"start_column":0,"end_column":0,"docstring":null,"signature":null,"visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"import:52f2e032de3951e417c5a6a02b50708b","kind":"import","name":"ProductTitle","qualified_name":"card.liquid::import:ProductTitle","file_path":"card.liquid","language":"liquid","start_line":2,"end_line":2,"start_column":0,"end_column":24,"docstring":null,"signature":"{% render 'ProductTitle'","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"variable:64d4e44206c0899874881e8d0241d5e3","kind":"variable","name":"product","qualified_name":"card.liquid::product","file_path":"card.liquid","language":"liquid","start_line":1,"end_line":1,"start_column":0,"end_column":19,"docstring":null,"signature":null,"visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null}
+],
+"edges": [
+{"source":"component:ed43ceb1665407cf79393ddabb111082","target":"component:3b6b6d01d807e9c01c77d14761d0e394","kind":"calls","line":1,"column":null,"metadata":"{\"synthesizedBy\":\"jsx-render\",\"via\":\"ProductTitle\"}","provenance":"heuristic"},
+{"source":"file:1cf2674ca0a267e65e9464962ced9ce7","target":"component:3b6b6d01d807e9c01c77d14761d0e394","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"file:1cf2674ca0a267e65e9464962ced9ce7","target":"import:52f2e032de3951e417c5a6a02b50708b","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"file:1cf2674ca0a267e65e9464962ced9ce7","target":"variable:64d4e44206c0899874881e8d0241d5e3","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null}
+]
+}},
+"rollback": {"input": "16f7a5152b4028f5865014d489924532a1b16b0c7f9b28555ef01109158fda87", "tables": {
+"nodes": [
+{"id":"component:3b6b6d01d807e9c01c77d14761d0e394","kind":"component","name":"ProductTitle","qualified_name":"card.liquid::render:ProductTitle","file_path":"card.liquid","language":"liquid","start_line":2,"end_line":2,"start_column":0,"end_column":24,"docstring":null,"signature":null,"visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"component:ed43ceb1665407cf79393ddabb111082","kind":"component","name":"Card","qualified_name":"Card.cshtml::Card","file_path":"Card.cshtml","language":"razor","start_line":1,"end_line":4,"start_column":0,"end_column":0,"docstring":null,"signature":null,"visibility":null,"is_exported":1,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"file:1cf2674ca0a267e65e9464962ced9ce7","kind":"file","name":"card.liquid","qualified_name":"card.liquid","file_path":"card.liquid","language":"liquid","start_line":1,"end_line":4,"start_column":0,"end_column":0,"docstring":null,"signature":null,"visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"import:52f2e032de3951e417c5a6a02b50708b","kind":"import","name":"ProductTitle","qualified_name":"card.liquid::import:ProductTitle","file_path":"card.liquid","language":"liquid","start_line":2,"end_line":2,"start_column":0,"end_column":24,"docstring":null,"signature":"{% render 'ProductTitle'","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"variable:64d4e44206c0899874881e8d0241d5e3","kind":"variable","name":"product","qualified_name":"card.liquid::product","file_path":"card.liquid","language":"liquid","start_line":1,"end_line":1,"start_column":0,"end_column":19,"docstring":null,"signature":null,"visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null}
+],
+"edges": [
+{"source":"component:ed43ceb1665407cf79393ddabb111082","target":"component:3b6b6d01d807e9c01c77d14761d0e394","kind":"calls","line":1,"column":null,"metadata":"{\"synthesizedBy\":\"jsx-render\",\"via\":\"ProductTitle\"}","provenance":"heuristic"},
+{"source":"file:1cf2674ca0a267e65e9464962ced9ce7","target":"component:3b6b6d01d807e9c01c77d14761d0e394","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"file:1cf2674ca0a267e65e9464962ced9ce7","target":"import:52f2e032de3951e417c5a6a02b50708b","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"file:1cf2674ca0a267e65e9464962ced9ce7","target":"variable:64d4e44206c0899874881e8d0241d5e3","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null}
+]
+}}
+}

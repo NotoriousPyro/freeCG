@@ -374,6 +374,15 @@
     "notes": "Own reader of s-expressions. Not *-pkg.el and *-autoloads.el. The reference does not index it."
   },
   {
+    "language": "perl",
+    "extension": ".pl",
+    "native": true,
+    "reference": false,
+    "sample": "package Greeter;\n\nsub greet {\n  my ($name) = @_;\n  return \"Hello, $name\";\n}\n\n1;\n",
+    "symbol": "greet",
+    "notes": "Own parser. Also .pm, .t, .psgi and scripts without an extension whose first line names perl. The reference does not index it."
+  },
+  {
     "language": "html",
     "extension": ".html",
     "native": true,

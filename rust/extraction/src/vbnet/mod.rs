@@ -5,8 +5,8 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Native port of src/extraction/languages/vbnet.ts, together with the parts
-//! of src/extraction/tree-sitter.ts that drive it.
+//! Native port of SpannerCG's src/extraction/languages/vbnet.ts, together with the parts
+//! of SpannerCG's src/extraction/tree-sitter.ts that drive it.
 //!
 //! Output matches `decode::decode`, including `updatedAt`. Columns count
 //! UTF-16 code units. All walks use an explicit stack, so deeply nested

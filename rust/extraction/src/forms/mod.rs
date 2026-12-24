@@ -5,7 +5,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Native port of src/extraction/dfm-extractor.ts for Delphi DFM/FMX forms.
+//! Native port of SpannerCG's src/extraction/dfm-extractor.ts for Delphi DFM/FMX forms.
 //!
 //! Output matches `decode::decode`, including `updatedAt`. Columns are UTF-16
 //! code units and lines break on `\n` only, as in the reference. The line scan

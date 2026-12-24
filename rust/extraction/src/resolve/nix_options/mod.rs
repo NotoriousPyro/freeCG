@@ -6,7 +6,7 @@
 // https://opensource.org/licenses/MIT.
 
 //! Nix module-system option wiring, a port of `nixOptionPathEdges` in
-//! `src/resolution/callback-synthesizer.ts`. Each config write links to the
+//! SpannerCG's `src/resolution/callback-synthesizer.ts`. Each config write links to the
 //! option declaration with the longest static-segment prefix of its path.
 //! At least two segments must match, a path declared in several files gets no
 //! edge, and submodule-internal `options` blocks are quarantined.

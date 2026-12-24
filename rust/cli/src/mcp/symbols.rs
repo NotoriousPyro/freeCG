@@ -5,13 +5,13 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Symbol lookup, ported from the resolution helpers of src/mcp/tools.ts.
+//! Symbol lookup, ported from the resolution helpers of SpannerCG's src/mcp/tools.ts.
 use super::tools::Outcome;
 use freecg_overlay::catalog::{Catalog, Filter, Symbol};
 use regex::Regex;
 use std::{collections::HashSet, sync::OnceLock};
 
-/// src/extraction/generated-detection.ts
+/// SpannerCG's src/extraction/generated-detection.ts
 pub fn generated(path: &str) -> bool {
     static PATTERN: OnceLock<Regex> = OnceLock::new();
     PATTERN
@@ -159,7 +159,7 @@ pub fn all(catalog: &Catalog, symbol: &str) -> Outcome<(Vec<Symbol>, String)> {
     rows.sort_by_key(|n| last(catalog, &n.file));
     let places: Vec<String> = rows
         .iter()
-        .map(|n| format!("{} at {}:{}", n.kind, n.file, n.line))
+        .map(|n| format!("{} at {}:{}", n.shown_kind(), n.file, n.line))
         .collect();
     let note = format!(
         "\n\n> **Note:** Aggregated results across {} symbols named \"{symbol}\": {}",

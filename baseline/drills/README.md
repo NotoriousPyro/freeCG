@@ -11,6 +11,7 @@ Scripts that install, upgrade, damage, back up, restore and roll back freeCG, an
 | `commits.py` | Time and space of commits of one file, not a pass or fail | Printed |
 | `plugin.py` | Marketplace and plugin in private homes | `plugin.json` |
 
+- Drills that start from SpannerCG or an older freeCG use the sources of the commit in `common.py`, which still has the TypeScript files.
 - Each needs Python 3.11 or later and about one to two minutes. The top of each script explains its arguments.
 - Each empties its `--work` directory, uses private home directories and stops what it started.
 - The team drills need the programs of PostgreSQL 17 with `pg_dump` and `psql`. They were unpacked from the Debian packages of postgresql.org with `dpkg -x`, without an installation.

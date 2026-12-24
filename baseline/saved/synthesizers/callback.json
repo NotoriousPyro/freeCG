@@ -1,0 +1,21 @@
+{
+"edit": {"input": "f2b6e9373607611d991a7d59a6dc7b7bac39a7acac9046de30d260a566961f46", "tables": {
+"callback src/scene.ts:triggerUpdate -> src/render.ts:redraw": [
+["method",6,"function",4,"calls",6,null,"heuristic",{"synthesizedBy":"callback","via":"onUpdate","field":"callbacks","registeredAt":"src/app.ts:7"}]
+],
+"callback src/scene.ts:triggerUpdate -> src/app.ts:triggerRender": [
+["method",6,"method",10,"calls",6,null,"heuristic",{"synthesizedBy":"callback","via":"onUpdate","field":"callbacks","registeredAt":"src/app.ts:8"}]
+]
+}},
+"initial": {"input": "d010ec4f4a82be58ab650e6c5f36b8db9a1976dfbbd493b3d23f3a726af49583", "tables": {
+"callback src/scene.ts:triggerUpdate -> src/render.ts:repaint": [
+["method",6,"function",1,"calls",6,null,"heuristic",{"synthesizedBy":"callback","via":"onUpdate","field":"callbacks","registeredAt":"src/app.ts:7"}]
+],
+"callback src/scene.ts:triggerUpdate -> src/app.ts:triggerRender": [
+["method",6,"method",10,"calls",6,null,"heuristic",{"synthesizedBy":"callback","via":"onUpdate","field":"callbacks","registeredAt":"src/app.ts:8"}]
+],
+"callback src/scene.ts:triggerUpdate -> src/render.ts:redraw": [
+["method",6,"function",4,"calls",6,null,"heuristic",{"synthesizedBy":"callback","via":"onUpdate","field":"callbacks","registeredAt":"src/param.ts:6"}]
+]
+}}
+}

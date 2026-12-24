@@ -5,7 +5,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Native port of src/extraction/razor-extractor.ts.
+//! Native port of SpannerCG's src/extraction/razor-extractor.ts.
 //!
 //! Embedded C# (`@code`, `@functions`, `@{`) needs the C# extractor and is
 //! deferred with an explicit error. Lines and columns match JavaScript: lines

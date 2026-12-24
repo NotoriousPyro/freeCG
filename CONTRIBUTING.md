@@ -6,7 +6,7 @@ go through pull request review.
 
 For graph changes, include the source fixture, expected nodes or edges
 and the result after an edit and a clean rebuild. Explain any deliberate
-difference from the TypeScript reference. For performance changes,
+difference from the [saved answers of SpannerCG](baseline/saved/README.md). For performance changes,
 include the workload, versions, machine, repeated measurements and
 memory use. See [the baseline](baseline/README.md) for replay instructions.
 

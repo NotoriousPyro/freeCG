@@ -12,7 +12,7 @@
 use super::{identifier, nodes, ranking, Files, Hit, Names};
 use crate::value::Value;
 
-/// Matches `AMBIGUOUS_NAME_CEILING` in src/resolution/name-matcher.ts.
+/// Matches `AMBIGUOUS_NAME_CEILING` in SpannerCG's src/resolution/name-matcher.ts.
 const CEILING: usize = 500;
 
 fn pool<'n, 'a>(names: &'n Names<'a>, name: &str) -> &'n [&'a Value] {

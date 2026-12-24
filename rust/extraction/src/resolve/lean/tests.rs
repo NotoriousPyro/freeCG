@@ -8,6 +8,7 @@
 //! does not settle.
 
 use super::super::uses::tests::all;
+use crate::{local::Extractor, resolve};
 
 mod compiled;
 
@@ -49,6 +50,20 @@ theorem again : True := by
             "9 origin > Point",
         ]
     );
+}
+
+#[test]
+fn a_written_type_is_the_return_type() {
+    let source = "def twice (n : Nat) : List Nat := [n, n]
+def open' (n) := n
+theorem same : 1 = 1 := rfl
+";
+    let file = Extractor::Recovering.extract_for_resolution("A.lean", "lean", source);
+    let file = file.unwrap();
+    let types: Vec<_> = (resolve::nodes(&file).skip(1))
+        .map(|n| n["returnType"].as_str())
+        .collect();
+    assert_eq!(types, [Some("List Nat"), None, None]);
 }
 
 #[test]

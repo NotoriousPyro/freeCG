@@ -9,6 +9,9 @@
 python baseline/capture.py REFERENCE_CLI.js REPO LOG.jsonl TOOL JSON_ARGUMENTS
 python baseline/capture.py REFERENCE_CLI.js REPO LOG.jsonl tools
 
+The last commit with the TypeScript reference is
+81d52de1b65946a29bb6f006cddd33e96178d35c. Build it there.
+
 An agent runs this in its shell in place of a configured MCP server. Each call
 goes to the TypeScript reference, is printed, and is appended to LOG as
 [tool, arguments]. `tools` prints the tool descriptions and the server's

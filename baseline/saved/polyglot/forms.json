@@ -1,0 +1,67 @@
+{
+"delete": {"input": "49e1ee014129f6ebd30f656bc25d17e7c1d872fa18845a3aae1f83d3211a8b03", "tables": {
+"nodes": [
+{"id":"component:0f544595f3c60caccf743afae8e2dc23","kind":"component","name":"Thumbnail","qualified_name":"Palette.fmx#Thumbnail","file_path":"Palette.fmx","language":"pascal","start_line":5,"end_line":5,"start_column":0,"end_column":26,"docstring":null,"signature":"TImage","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"component:fb1ab5f836a8f3a073f69ec4461e7ff3","kind":"component","name":"Palette","qualified_name":"Palette.fmx#Palette","file_path":"Palette.fmx","language":"pascal","start_line":1,"end_line":1,"start_column":0,"end_column":27,"docstring":null,"signature":"TPalette","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"file:ddb0f1548f38d1d1ee9ee2e797ea6449","kind":"file","name":"Palette.fmx","qualified_name":"Palette.fmx","file_path":"Palette.fmx","language":"pascal","start_line":1,"end_line":9,"start_column":0,"end_column":0,"docstring":null,"signature":null,"visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null}
+],
+"edges": [
+{"source":"component:fb1ab5f836a8f3a073f69ec4461e7ff3","target":"component:0f544595f3c60caccf743afae8e2dc23","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"file:ddb0f1548f38d1d1ee9ee2e797ea6449","target":"component:fb1ab5f836a8f3a073f69ec4461e7ff3","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null}
+]
+}},
+"edits": {"input": "1c161dc85fc539ef5087681cfd05fd5836743212a1c838bce33efb1ee9c77243", "tables": {
+"nodes": [
+{"id":"component:03c1dd65d8c2c3a05df50f2c93701b92","kind":"component","name":"CloseButton","qualified_name":"Editor.dfm#CloseButton","file_path":"Editor.dfm","language":"pascal","start_line":4,"end_line":4,"start_column":0,"end_column":31,"docstring":null,"signature":"TButton","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"component:0f544595f3c60caccf743afae8e2dc23","kind":"component","name":"Thumbnail","qualified_name":"Palette.fmx#Thumbnail","file_path":"Palette.fmx","language":"pascal","start_line":5,"end_line":5,"start_column":0,"end_column":26,"docstring":null,"signature":"TImage","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"component:29fdbee5eb3143b03f8875de21ce93b5","kind":"component","name":"Editor","qualified_name":"Editor.dfm#Editor","file_path":"Editor.dfm","language":"pascal","start_line":1,"end_line":1,"start_column":0,"end_column":22,"docstring":null,"signature":"TEditor","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"component:bcd5fcb808d28124a0ea2d53f0012673","kind":"component","name":"Actions","qualified_name":"Editor.dfm#Actions","file_path":"Editor.dfm","language":"pascal","start_line":3,"end_line":3,"start_column":0,"end_column":24,"docstring":null,"signature":"TPanel","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"component:fb1ab5f836a8f3a073f69ec4461e7ff3","kind":"component","name":"Palette","qualified_name":"Palette.fmx#Palette","file_path":"Palette.fmx","language":"pascal","start_line":1,"end_line":1,"start_column":0,"end_column":27,"docstring":null,"signature":"TPalette","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"file:db09e9881a62633417c28147d612dbf0","kind":"file","name":"Editor.dfm","qualified_name":"Editor.dfm","file_path":"Editor.dfm","language":"pascal","start_line":1,"end_line":13,"start_column":0,"end_column":0,"docstring":null,"signature":null,"visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"file:ddb0f1548f38d1d1ee9ee2e797ea6449","kind":"file","name":"Palette.fmx","qualified_name":"Palette.fmx","file_path":"Palette.fmx","language":"pascal","start_line":1,"end_line":9,"start_column":0,"end_column":0,"docstring":null,"signature":null,"visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null}
+],
+"edges": [
+{"source":"component:29fdbee5eb3143b03f8875de21ce93b5","target":"component:bcd5fcb808d28124a0ea2d53f0012673","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"component:bcd5fcb808d28124a0ea2d53f0012673","target":"component:03c1dd65d8c2c3a05df50f2c93701b92","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"component:fb1ab5f836a8f3a073f69ec4461e7ff3","target":"component:0f544595f3c60caccf743afae8e2dc23","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"file:db09e9881a62633417c28147d612dbf0","target":"component:29fdbee5eb3143b03f8875de21ce93b5","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"file:ddb0f1548f38d1d1ee9ee2e797ea6449","target":"component:fb1ab5f836a8f3a073f69ec4461e7ff3","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null}
+]
+}},
+"initial": {"input": "fdf0611f73ab852556a492391d9e4382e6fb9a10359cb09f53e79d7c39a793e4", "tables": {
+"nodes": [
+{"id":"component:176b776b2b21ed4ef49b452bca094165","kind":"component","name":"Preview","qualified_name":"Palette.fmx#Preview","file_path":"Palette.fmx","language":"pascal","start_line":5,"end_line":5,"start_column":0,"end_column":24,"docstring":null,"signature":"TImage","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"component:29fdbee5eb3143b03f8875de21ce93b5","kind":"component","name":"Editor","qualified_name":"Editor.dfm#Editor","file_path":"Editor.dfm","language":"pascal","start_line":1,"end_line":1,"start_column":0,"end_column":22,"docstring":null,"signature":"TEditor","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"component:800cab7cf7dc615793c6ee0e33461bd2","kind":"component","name":"SaveButton","qualified_name":"Editor.dfm#SaveButton","file_path":"Editor.dfm","language":"pascal","start_line":4,"end_line":4,"start_column":0,"end_column":30,"docstring":null,"signature":"TButton","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"component:bcd5fcb808d28124a0ea2d53f0012673","kind":"component","name":"Actions","qualified_name":"Editor.dfm#Actions","file_path":"Editor.dfm","language":"pascal","start_line":3,"end_line":3,"start_column":0,"end_column":24,"docstring":null,"signature":"TPanel","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"component:fb1ab5f836a8f3a073f69ec4461e7ff3","kind":"component","name":"Palette","qualified_name":"Palette.fmx#Palette","file_path":"Palette.fmx","language":"pascal","start_line":1,"end_line":1,"start_column":0,"end_column":27,"docstring":null,"signature":"TPalette","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"file:db09e9881a62633417c28147d612dbf0","kind":"file","name":"Editor.dfm","qualified_name":"Editor.dfm","file_path":"Editor.dfm","language":"pascal","start_line":1,"end_line":13,"start_column":0,"end_column":0,"docstring":null,"signature":null,"visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"file:ddb0f1548f38d1d1ee9ee2e797ea6449","kind":"file","name":"Palette.fmx","qualified_name":"Palette.fmx","file_path":"Palette.fmx","language":"pascal","start_line":1,"end_line":9,"start_column":0,"end_column":0,"docstring":null,"signature":null,"visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null}
+],
+"edges": [
+{"source":"component:29fdbee5eb3143b03f8875de21ce93b5","target":"component:bcd5fcb808d28124a0ea2d53f0012673","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"component:bcd5fcb808d28124a0ea2d53f0012673","target":"component:800cab7cf7dc615793c6ee0e33461bd2","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"component:fb1ab5f836a8f3a073f69ec4461e7ff3","target":"component:176b776b2b21ed4ef49b452bca094165","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"file:db09e9881a62633417c28147d612dbf0","target":"component:29fdbee5eb3143b03f8875de21ce93b5","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"file:ddb0f1548f38d1d1ee9ee2e797ea6449","target":"component:fb1ab5f836a8f3a073f69ec4461e7ff3","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null}
+]
+}},
+"rollback": {"input": "fdf0611f73ab852556a492391d9e4382e6fb9a10359cb09f53e79d7c39a793e4", "tables": {
+"nodes": [
+{"id":"component:176b776b2b21ed4ef49b452bca094165","kind":"component","name":"Preview","qualified_name":"Palette.fmx#Preview","file_path":"Palette.fmx","language":"pascal","start_line":5,"end_line":5,"start_column":0,"end_column":24,"docstring":null,"signature":"TImage","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"component:29fdbee5eb3143b03f8875de21ce93b5","kind":"component","name":"Editor","qualified_name":"Editor.dfm#Editor","file_path":"Editor.dfm","language":"pascal","start_line":1,"end_line":1,"start_column":0,"end_column":22,"docstring":null,"signature":"TEditor","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"component:800cab7cf7dc615793c6ee0e33461bd2","kind":"component","name":"SaveButton","qualified_name":"Editor.dfm#SaveButton","file_path":"Editor.dfm","language":"pascal","start_line":4,"end_line":4,"start_column":0,"end_column":30,"docstring":null,"signature":"TButton","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"component:bcd5fcb808d28124a0ea2d53f0012673","kind":"component","name":"Actions","qualified_name":"Editor.dfm#Actions","file_path":"Editor.dfm","language":"pascal","start_line":3,"end_line":3,"start_column":0,"end_column":24,"docstring":null,"signature":"TPanel","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"component:fb1ab5f836a8f3a073f69ec4461e7ff3","kind":"component","name":"Palette","qualified_name":"Palette.fmx#Palette","file_path":"Palette.fmx","language":"pascal","start_line":1,"end_line":1,"start_column":0,"end_column":27,"docstring":null,"signature":"TPalette","visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"file:db09e9881a62633417c28147d612dbf0","kind":"file","name":"Editor.dfm","qualified_name":"Editor.dfm","file_path":"Editor.dfm","language":"pascal","start_line":1,"end_line":13,"start_column":0,"end_column":0,"docstring":null,"signature":null,"visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null},
+{"id":"file:ddb0f1548f38d1d1ee9ee2e797ea6449","kind":"file","name":"Palette.fmx","qualified_name":"Palette.fmx","file_path":"Palette.fmx","language":"pascal","start_line":1,"end_line":9,"start_column":0,"end_column":0,"docstring":null,"signature":null,"visibility":null,"is_exported":0,"is_async":0,"is_static":0,"is_abstract":0,"decorators":null,"type_parameters":null,"return_type":null}
+],
+"edges": [
+{"source":"component:29fdbee5eb3143b03f8875de21ce93b5","target":"component:bcd5fcb808d28124a0ea2d53f0012673","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"component:bcd5fcb808d28124a0ea2d53f0012673","target":"component:800cab7cf7dc615793c6ee0e33461bd2","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"component:fb1ab5f836a8f3a073f69ec4461e7ff3","target":"component:176b776b2b21ed4ef49b452bca094165","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"file:db09e9881a62633417c28147d612dbf0","target":"component:29fdbee5eb3143b03f8875de21ce93b5","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null},
+{"source":"file:ddb0f1548f38d1d1ee9ee2e797ea6449","target":"component:fb1ab5f836a8f3a073f69ec4461e7ff3","kind":"contains","line":null,"column":null,"metadata":null,"provenance":null}
+]
+}}
+}

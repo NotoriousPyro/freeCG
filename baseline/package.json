@@ -1,0 +1,6 @@
+{
+  "name": "freecg-baseline",
+  "description": "The TypeScript compiler, for the checks that ask it.",
+  "private": true,
+  "dependencies": { "typescript": "5.9.3" }
+}

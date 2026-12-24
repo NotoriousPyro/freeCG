@@ -6,7 +6,7 @@
 // https://opensource.org/licenses/MIT.
 
 //! Find calls whose target is chosen at run time, ported from
-//! src/mcp/dynamic-boundaries.ts. Offsets count UTF-16 units. The scan runs on
+//! SpannerCG's src/mcp/dynamic-boundaries.ts. Offsets count UTF-16 units. The scan runs on
 //! a copy with one ASCII byte per unit, so a byte offset is a unit offset.
 use super::text::{regex, space};
 use regex::{Captures, Regex};

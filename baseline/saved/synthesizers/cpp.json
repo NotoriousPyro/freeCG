@@ -1,0 +1,19 @@
+{
+"edit": {"input": "5ebd4b8ed2804142d1521b354574c04f7a3152fdee6fb1a76f8f4e5b46ddf830", "tables": {
+"cpp-override shape.cpp:draw -> shape.cpp:draw": [
+["method",4,"method",9,"calls",4,null,"heuristic",{"synthesizedBy":"cpp-override","via":"draw","registeredAt":"shape.cpp:9"}]
+]
+}},
+"initial": {"input": "747027b59b2f604fabb4086061227ce90379451d417401de800c3fe7ee0d8716", "tables": {
+"cpp-override shape.cpp:area -> shape.cpp:area": [
+["method",3,"method",11,"calls",3,null,"heuristic",{"synthesizedBy":"cpp-override","via":"area","registeredAt":"shape.cpp:11"}],
+["method",3,"method",18,"calls",3,null,"heuristic",{"synthesizedBy":"cpp-override","via":"area","registeredAt":"shape.cpp:18"}]
+],
+"cpp-override shape.cpp:make -> shape.cpp:make": [
+["method",5,"method",12,"calls",5,null,"heuristic",{"synthesizedBy":"cpp-override","via":"make","registeredAt":"shape.cpp:12"}]
+],
+"cpp-override shape.cpp:draw -> shape.cpp:draw": [
+["method",4,"method",19,"calls",4,null,"heuristic",{"synthesizedBy":"cpp-override","via":"draw","registeredAt":"shape.cpp:19"}]
+]
+}}
+}

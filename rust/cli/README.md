@@ -2,7 +2,7 @@
 
 `freecg` indexes a Git checkout into a local SQLite graph and answers questions about it, on the command line or for an agent over MCP. It needs Git on PATH. It does not need Node, a database server or an account.
 
-The [progress tracker](../../PROGRESS.md) lists known differences from the TypeScript reference.
+The [progress tracker](../../PROGRESS.md) lists known differences from SpannerCG, the program that freeCG started from. This guide calls it the reference.
 
 ## Install
 
@@ -139,7 +139,7 @@ The server listens on 127.0.0.1 and only reads. Each start creates a random toke
 
 ## Compared with the TypeScript program
 
-No native command starts Node. These parts of SpannerCG remain TypeScript only:
+No native command starts Node. These parts of SpannerCG are not in freeCG:
 
 | SpannerCG | freeCG |
 | --- | --- |
@@ -153,7 +153,7 @@ No native command starts Node. These parts of SpannerCG remain TypeScript only:
 | `daemon`, `unlock` | Not needed |
 | `connect`, `setup`, `repos`, `drop-repo` and everything else for Spanner | None. The [team server](../server/README.md) uses files or PostgreSQL |
 
-In this repository TypeScript also serves as the reference for the comparisons under `baseline/`, and Node drives the PostgreSQL and sync tests.
+SpannerCG's sources left this repository after commit [81d52de](https://github.com/getfreecg/freeCG/tree/81d52de1b65946a29bb6f006cddd33e96178d35c). The comparisons under `baseline/` use its [saved answers](../../baseline/saved/README.md), and Node drives the PostgreSQL and sync tests.
 
 ## Limits
 
@@ -163,4 +163,4 @@ In this repository TypeScript also serves as the reference for the comparisons u
 
 ## Tests
 
-`cargo test --manifest-path rust/Cargo.toml --locked -p freecg-cli` drives the commands and the MCP server through edits, a merge conflict, linked worktrees and migration. `python baseline/mcp_compare.py` compares MCP output with the reference, from which `freecg_explore` differs on purpose. `python rust/smoke.py ARCHIVE REPOSITORY` installs a release archive into a clean directory with only Git on PATH.
+`cargo test --manifest-path rust/Cargo.toml --locked -p freecg-cli` drives the commands and the MCP server through edits, a merge conflict, linked worktrees and migration. `python baseline/mcp_compare.py` compares MCP output with the reference, built from that commit, from which `freecg_explore` differs on purpose. `python rust/smoke.py ARCHIVE REPOSITORY` installs a release archive into a clean directory with only Git on PATH.

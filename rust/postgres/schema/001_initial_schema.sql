@@ -7,7 +7,7 @@
 
 -- FreeCG PostgreSQL schema, migration 001 (Goal 07).
 --
--- Mirrors src/db/schema.sql (SQLite) and the v1 boundary in rust/contracts.
+-- Mirrors rust/sqlite/schema.sql (SQLite) and the v1 boundary in rust/contracts.
 -- Mapping decisions:
 --   * rust/contracts View{repository, generation} becomes the leading
 --     (repository, generation) key of every content table. Two repositories

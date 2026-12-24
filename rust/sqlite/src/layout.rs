@@ -78,7 +78,7 @@ CREATE VIEW unresolved_refs AS
 
 /// Create the tables of a new database.
 pub fn create(db: &Connection) -> Result<()> {
-    db.execute_batch(include_str!("../../../src/db/schema.sql"))?;
+    db.execute_batch(include_str!("../schema.sql"))?;
     db.execute_batch(COMPACT)?;
     db.execute(
         "INSERT INTO schema_versions VALUES(?,0,'freeCG compact links')",

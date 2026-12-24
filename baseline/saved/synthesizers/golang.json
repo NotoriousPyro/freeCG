@@ -1,0 +1,114 @@
+{
+"edit": {"input": "4979bd6ae21f84e2d19696c2d340fc84adb326b3161a26bca642728203564555", "tables": {
+"go-method-contains store/types.go:Disk -> store/disk.go:Load": [
+["struct",8,"method",3,"contains",3,null,null,{}]
+],
+"go-method-contains store/types.go:Partial -> store/disk.go:Load": [
+["struct",10,"method",5,"contains",5,null,null,{}]
+],
+"go-method-contains store/types.go:Partial -> store/disk.go:Close": [
+["struct",10,"method",7,"contains",7,null,null,{}]
+],
+"go-method-contains store/types.go:Shutter -> store/shutter.go:Load": [
+["struct",12,"method",3,"contains",3,null,null,{}]
+],
+"go-method-contains store/types.go:Shutter -> store/shutter.go:Close": [
+["struct",12,"method",5,"contains",5,null,null,{}]
+],
+"go-implements store/types.go:Partial -> store/types.go:Store": [
+["struct",10,"interface",3,"implements",10,null,"heuristic",{"synthesizedBy":"go-implements","via":"Store","registeredAt":"store/types.go:10"}]
+],
+"go-implements store/types.go:Shutter -> store/types.go:Store": [
+["struct",12,"interface",3,"implements",12,null,"heuristic",{"synthesizedBy":"go-implements","via":"Store","registeredAt":"store/types.go:12"}]
+],
+"interface-impl bank/bank_grpc.pb.go:Send -> bank/server.go:Send": [
+["method",7,"method",7,"calls",7,null,"heuristic",{"synthesizedBy":"interface-impl","via":"Send","registeredAt":"bank/server.go:7"}]
+],
+"interface-impl bank/bank_grpc.pb.go:Burn -> bank/server.go:Burn": [
+["method",8,"method",8,"calls",8,null,"heuristic",{"synthesizedBy":"interface-impl","via":"Burn","registeredAt":"bank/server.go:8"}]
+],
+"interface-impl store/types.go:Load -> store/disk.go:Load": [
+["method",4,"method",5,"calls",4,null,"heuristic",{"synthesizedBy":"interface-impl","via":"Load","registeredAt":"store/disk.go:5"}]
+],
+"interface-impl store/types.go:Close -> store/disk.go:Close": [
+["method",5,"method",7,"calls",5,null,"heuristic",{"synthesizedBy":"interface-impl","via":"Close","registeredAt":"store/disk.go:7"}]
+],
+"interface-impl store/types.go:Load -> store/shutter.go:Load": [
+["method",4,"method",3,"calls",4,null,"heuristic",{"synthesizedBy":"interface-impl","via":"Load","registeredAt":"store/shutter.go:3"}]
+],
+"interface-impl store/types.go:Close -> store/shutter.go:Close": [
+["method",5,"method",5,"calls",5,null,"heuristic",{"synthesizedBy":"interface-impl","via":"Close","registeredAt":"store/shutter.go:5"}]
+],
+"go-grpc-stub-impl bank/bank_grpc.pb.go:Send -> bank/audit.go:Send": [
+["method",7,"method",7,"calls",7,null,"heuristic",{"synthesizedBy":"go-grpc-stub-impl","via":"Send","registeredAt":"bank/audit.go:7"}]
+],
+"go-grpc-stub-impl bank/bank_grpc.pb.go:Burn -> bank/audit.go:Burn": [
+["method",8,"method",8,"calls",8,null,"heuristic",{"synthesizedBy":"go-grpc-stub-impl","via":"Burn","registeredAt":"bank/audit.go:8"}]
+],
+"gin-middleware-chain gin/context.go:Next -> gin/context.go:Logger": [
+["method",10,"function",17,"calls",10,null,"heuristic",{"synthesizedBy":"gin-middleware-chain","via":"Logger","registeredAt":"main.go:10"}]
+],
+"gin-middleware-chain gin/context.go:Next -> main.go:auth": [
+["method",10,"function",5,"calls",10,null,"heuristic",{"synthesizedBy":"gin-middleware-chain","via":"auth","registeredAt":"main.go:11"}]
+],
+"gin-middleware-chain gin/context.go:Next -> main.go:orphan": [
+["method",10,"function",7,"calls",10,null,"heuristic",{"synthesizedBy":"gin-middleware-chain","via":"orphan","registeredAt":"main.go:11"}]
+]
+}},
+"initial": {"input": "0d76c0b1ebc0e0ac5a7528be9304e2904b3f11e2bd07cd8dbfc74f7918a27e93", "tables": {
+"go-method-contains store/types.go:Disk -> store/disk.go:Load": [
+["struct",8,"method",3,"contains",3,null,null,{}]
+],
+"go-method-contains store/types.go:Disk -> store/disk.go:Close": [
+["struct",8,"method",5,"contains",5,null,null,{}]
+],
+"go-method-contains store/types.go:Partial -> store/disk.go:Load": [
+["struct",10,"method",7,"contains",7,null,null,{}]
+],
+"go-method-contains store/types.go:Shutter -> store/shutter.go:Load": [
+["struct",12,"method",3,"contains",3,null,null,{}]
+],
+"go-method-contains store/types.go:Shutter -> store/shutter.go:Close": [
+["struct",12,"method",5,"contains",5,null,null,{}]
+],
+"go-implements store/types.go:Disk -> store/types.go:Store": [
+["struct",8,"interface",3,"implements",8,null,"heuristic",{"synthesizedBy":"go-implements","via":"Store","registeredAt":"store/types.go:8"}]
+],
+"go-implements store/types.go:Shutter -> store/types.go:Store": [
+["struct",12,"interface",3,"implements",12,null,"heuristic",{"synthesizedBy":"go-implements","via":"Store","registeredAt":"store/types.go:12"}]
+],
+"interface-impl bank/bank_grpc.pb.go:Send -> bank/server.go:Send": [
+["method",7,"method",7,"calls",7,null,"heuristic",{"synthesizedBy":"interface-impl","via":"Send","registeredAt":"bank/server.go:7"}]
+],
+"interface-impl bank/bank_grpc.pb.go:Burn -> bank/server.go:Burn": [
+["method",8,"method",8,"calls",8,null,"heuristic",{"synthesizedBy":"interface-impl","via":"Burn","registeredAt":"bank/server.go:8"}]
+],
+"interface-impl store/types.go:Load -> store/disk.go:Load": [
+["method",4,"method",3,"calls",4,null,"heuristic",{"synthesizedBy":"interface-impl","via":"Load","registeredAt":"store/disk.go:3"}]
+],
+"interface-impl store/types.go:Close -> store/disk.go:Close": [
+["method",5,"method",5,"calls",5,null,"heuristic",{"synthesizedBy":"interface-impl","via":"Close","registeredAt":"store/disk.go:5"}]
+],
+"interface-impl store/types.go:Load -> store/shutter.go:Load": [
+["method",4,"method",3,"calls",4,null,"heuristic",{"synthesizedBy":"interface-impl","via":"Load","registeredAt":"store/shutter.go:3"}]
+],
+"interface-impl store/types.go:Close -> store/shutter.go:Close": [
+["method",5,"method",5,"calls",5,null,"heuristic",{"synthesizedBy":"interface-impl","via":"Close","registeredAt":"store/shutter.go:5"}]
+],
+"go-grpc-stub-impl bank/bank_grpc.pb.go:Send -> bank/audit.go:Send": [
+["method",7,"method",7,"calls",7,null,"heuristic",{"synthesizedBy":"go-grpc-stub-impl","via":"Send","registeredAt":"bank/audit.go:7"}]
+],
+"go-grpc-stub-impl bank/bank_grpc.pb.go:Burn -> bank/audit.go:Burn": [
+["method",8,"method",8,"calls",8,null,"heuristic",{"synthesizedBy":"go-grpc-stub-impl","via":"Burn","registeredAt":"bank/audit.go:8"}]
+],
+"gin-middleware-chain gin/context.go:Next -> gin/context.go:Logger": [
+["method",10,"function",17,"calls",10,null,"heuristic",{"synthesizedBy":"gin-middleware-chain","via":"Logger","registeredAt":"main.go:10"}]
+],
+"gin-middleware-chain gin/context.go:Next -> main.go:auth": [
+["method",10,"function",5,"calls",10,null,"heuristic",{"synthesizedBy":"gin-middleware-chain","via":"auth","registeredAt":"main.go:10"}]
+],
+"gin-middleware-chain gin/context.go:Next -> main.go:listUsers": [
+["method",10,"function",6,"calls",10,null,"heuristic",{"synthesizedBy":"gin-middleware-chain","via":"listUsers","registeredAt":"main.go:11"}]
+]
+}}
+}

@@ -6,7 +6,7 @@
 // https://opensource.org/licenses/MIT.
 
 //! `explore`: the source that answers a question, in one call. Ported from
-//! handleExplore of src/mcp/tools.ts, but no longer equal to it. A query that
+//! handleExplore of SpannerCG's src/mcp/tools.ts, but no longer equal to it. A query that
 //! lists symbols gets the bodies of those symbols first, see `named`. For any
 //! other query the words that a file shares with it lead, see
 //! `Catalog::topic`. baseline/explore-eval measures the files that questions

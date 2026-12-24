@@ -1070,7 +1070,16 @@ impl<'t, 'a> Reader<'t, 'a> {
                 signature,
                 head,
             };
-            Some(self.declare(&parent, new))
+            let node = self.declare(&parent, new);
+            // What a theorem states is in its signature.
+            if let Some(colon) = colon.filter(|_| {
+                let word = self.text(word);
+                kind == "function"
+                    && matches!(word, "def" | "abbrev" | "opaque" | "irreducible_def")
+            }) {
+                self.nodes[node]["returnType"] = self.signature(colon + 1, body).into();
+            }
+            Some(node)
         };
         let inner = if named && !absolute {
             self.inside(&full)

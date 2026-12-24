@@ -2,7 +2,7 @@
 
 PostgreSQL migration and tests for the freeCG graph store, matching the v1
 boundary in `rust/contracts` and the SQLite reference schema in
-`src/db/schema.sql`. This directory contains SQL and tests only; no code here
+`rust/sqlite/schema.sql`. This directory contains SQL and tests only; no code here
 connects to a database, and no database was contacted while writing it.
 
 ## Files
@@ -49,7 +49,7 @@ Any assertion failure aborts with `ON_ERROR_STOP` and a non-zero exit code.
 Astra runs these shared tests against a real PostgreSQL; they have not been
 executed locally in this worktree (no database connection was made).
 
-## Mapping to rust/contracts and src/db/schema.sql
+## Mapping to rust/contracts and rust/sqlite/schema.sql
 
 This describes migration 001. Migration 005 replaced the `generation` column of
 the content tables with `since` and `until`, and the foreign keys to `nodes`

@@ -350,6 +350,58 @@ python baseline/accuracy/score.py bash REPO rows.jsonl freecg=baseline.sqlite --
 
 The last arguments of `judge.ps1` are the files that the module loads. IMAGE is made with [Dockerfile](bash/Dockerfile). BATS is bats-core at the commit above. nvm has scripts instead of Bats tests, and [urchin.sh](bash/urchin.sh) runs one of them. Bash-it needs `MAIN_BASH_IT_DIR=/work/bash-it` and `MAIN_BASH_IT_GITDIR=/work/bash-it/.git`.
 
+## Perl
+
+Only freeCG indexes Perl. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.pl`, `.pm` or `.t`. So it is not in the tables at the top. [perl.json](perl.json) has the counts.
+
+"Judged" is the share of freeCG's links for which the judge has an answer. "Made at run time" counts links of the judge to a sub that the program makes while it runs. It has no declaration, so it is in neither figure.
+
+| Project | Kind | Commit | Role | Links judged | Judged | Made at run time | Correct / found |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: |
+| Mojolicious | web framework | 9d6593e | tuned | 27,590 | 95% | 2,318 | **99.69** / **90.6** |
+| Dancer2 | web framework with Moo | 95cb321 | tuned | 2,810 | 95% | 1,640 | **99.67** / **91.6** |
+| ExifTool | metadata of images | a990b69 | tuned | 12,409 | 68% | 2 | **99.98** / **99.3** |
+| ack | search tool | 369f607 | tuned | 1,646 | 98% | 0 | **100.00** / **97.6** |
+| Perl::Critic | code checker | 8ce2cc3 | tuned | 3,619 | 92% | 0 | **100.00** / **94.6** |
+| Plack | web servers and middleware | 9599edb | tuned | 1,708 | 90% | 164 | **99.22** / **97.1** |
+| Dist::Zilla | release tool with Moose | ca73e61 | tuned | 1,398 | 79% | 113 | **99.74** / **91.2** |
+| Catalyst | web framework with Moose | 1d40b8e | held out | 3,425 | 88% | 958 | **98.91** / **58.3** |
+| **Perl together** | | | | 54,605 | 86% | 5,195 | **99.73** / **91.3** |
+
+**The judge is Perl itself**, with a small module in C, [Judge.xs](perl/Judge.xs). While Perl compiles a file, the module notes which sub each name is bound to. While the tests run, it notes which sub each method call reaches. `rows.py` only looks up the column in the source. Only code that compiled counts, and a method call only if a test ran it. In ExifTool that is 68% of the links, because the tests write few formats. All tests passed in the container without network: 3,884 for Mojolicious, 1,738 for Dancer2, 618 for ExifTool, 885 for ack, 6,837 for Perl::Critic and 502 for Dist::Zilla. Of the 1,475 tests of Plack 8 failed there, in six files, and of the 3,784 of Catalyst 10, in two.
+
+- **Held out:** Catalyst was scored once, and the table has that score. **It misses both goals, with 98.91% correct and 58.3% found.**
+  - Two thirds of the 1,429 missed links are methods of the context, `$c`. The framework hands it to each action, and the code never says its class. Most subs call one or two methods with common names on it, such as `$c->res->body`. That is too little evidence for the rule below.
+  - `use Catalyst` makes the package a child of Catalyst while it runs. So `MyApp->setup` and `MyApp->config` are missed.
+  - 18 of the 27 wrong links have one cause: `local *setup = sub { }` in a block of `Catalyst.pm` replaces the method for a moment, and freeCG took it for the declaration. This was fixed after the score. Catalyst now has 99.59% and 59.0%, Dancer2 99.70%, and the other six differ by at most 0.06 points.
+- **Held out before:** each of these was scored once, and then used to improve freeCG. The first scores were:
+
+  | | Correct | Found | What was missing |
+  | --- | ---: | ---: | --- |
+  | ack | 100 | 98.5 | |
+  | Perl::Critic | 98.85 | 90.4 | export lists with `Readonly`, evidence for a class |
+  | Plack | 99.22 | 97.1 | |
+  | Dist::Zilla | 100 | 29.0 | 166 of 223 files in folders named `Dist` or `dist`, groups of `Sub::Exporter` |
+
+- **Values of an unknown class:** the methods called on a value link to the only class that has them all. This now needs evidence: at least two methods, one of them with a telling name, or a file that loads no library from outside. The rule costs found links in every project: 1.8 points in Mojolicious, 1.6 in Dancer2, 0.5 in ExifTool, 1.0 in ack and 2.7 in Perl::Critic. It removed all 38 wrong links of Perl::Critic.
+- **Wrong in Plack:** 13 links, most of them methods such as `uri` and `headers` of an `HTTP::Request` from a library. `Plack::Request` has all of them too, so the evidence was not enough.
+- **Wrong in the others:** in Mojolicious 44 of 94 are the functions of `Mojo::JSON`, which it replaces if a faster module is installed, as in the container. In Dancer2 most are methods that a plugin gets while it runs.
+- **Missed in the others:** methods on values from a callback or a list, whose class is not written, mostly with a common name such as `render` or `on`.
+- A method that a class overrides counts as right if the link leads to the method above it, as for Ruby. Accessors count at the line of their `has`.
+- 72 random links of the build before were read by hand beside the source, 30 of them from ack and Perl::Critic, also unjudged ones. 70 were right. The other two are in Dancer2, where the program replaces the method while it runs. 60 more from Plack, Dist::Zilla and Catalyst were all right.
+
+The tests run code of the project, so use them only in a container. IMAGE is made with [Dockerfile](perl/Dockerfile) and the modules that the project needs.
+
+```sh
+docker build --build-arg MODULES="Moo Plack ..." -t IMAGE baseline/accuracy/perl
+docker run --rm --network none -v REPO:/src:ro -v $PWD/baseline/accuracy/perl:/judge:ro -v OUT:/out IMAGE bash /judge/judge.sh NAME -r t
+python baseline/accuracy/perl/rows.py REPO OUT/NAME.tsv OUT/NAME.jsonl
+python baseline/accuracy/neutral.py perl REPO rows.jsonl OUT/NAME.jsonl
+python baseline/accuracy/score.py perl REPO rows.jsonl freecg=baseline.sqlite --out perl-NAME.json
+```
+
+ack needs `-e BUILD=1`, because its tests start the program that `make` builds. The tests of ExifTool are `t` without `-r`.
+
 ## Notebooks and pages
 
 Only freeCG indexes Jupyter notebooks, HTML and CSS. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.ipynb`, `.html` or `.css`. So they are not in the tables at the top. [web.json](web.json) has the counts.

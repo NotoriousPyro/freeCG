@@ -130,6 +130,11 @@ impl Extractor {
         if matches!(self, Self::Recovering) {
             return Ok(recover(path, language, source));
         }
+        // Our own readers of these do not recurse.
+        let flat = matches!(language, "json" | "xml" | "html" | "css" | "elisp");
+        if !flat && crate::depth::too_deep(source) {
+            return Err("nested too deeply".into());
+        }
         let code = crate::notebook::code(path, source);
         let source = code.as_ref();
         let mut data = self.extract_inner(path, language, source, true)?;

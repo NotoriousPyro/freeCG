@@ -6,7 +6,7 @@
 // https://opensource.org/licenses/MIT.
 
 //! Framework nodes that a grammar does not see: routes, native module exports
-//! and view components. Ported from `src/resolution/frameworks`. The reference
+//! and view components. Ported from SpannerCG's `src/resolution/frameworks`. The reference
 //! detects a framework per project from package.json. Here every file proves
 //! its own framework, so its nodes depend on nothing but its path and content.
 

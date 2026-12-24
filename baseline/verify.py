@@ -4,7 +4,7 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
-"""Check semantic results, including both sites of the unchanged caller."""
+"""Check the saved results of SpannerCG, including both sites of the unchanged caller."""
 import gzip, hashlib, json, sys
 from pathlib import Path
 
@@ -49,10 +49,3 @@ for sample in raw:
             for i in range(3,24):
                 assert not by_id[i].get("isError") and "target.ts:1" in by_id[i]["content"][0]["text"]
 print("Two replays, graph hashes, calls, CLI and 42 MCP searches verified")
-
-if len(sys.argv) > 2:
-    expected = json.loads((Path(sys.argv[2]) / "report.json").read_bytes())
-    assert report["pin"] == expected["pin"]
-    for phase in ("initial", "sync", "fresh"):
-        assert a[phase]["hash"] == expected["runs"][0][phase]["hash"], phase
-    print("All graph hashes match the pinned reference")

@@ -5,7 +5,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! File listing, ported from handleFiles in src/mcp/tools.ts.
+//! File listing, ported from handleFiles in SpannerCG's src/mcp/tools.ts.
 use freecg_overlay::catalog::FileInfo;
 use regex::Regex;
 use serde_json::Value;

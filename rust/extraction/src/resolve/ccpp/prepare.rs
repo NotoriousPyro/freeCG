@@ -7,7 +7,7 @@
 //! Hide macros that the grammar cannot parse without a preprocessor.
 //!
 //! `class API Name {` parses as a function, and `API int f(void);` loses its name.
-//! The reference blanks such macros before parsing (src/extraction/languages/c-cpp.ts).
+//! The reference blanks such macros before parsing (SpannerCG's src/extraction/languages/c-cpp.ts).
 //! This does the same for the common shapes by looking at tokens. Every macro is
 //! replaced by spaces of equal length, so all positions stay valid.
 

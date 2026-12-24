@@ -40,10 +40,10 @@ with tempfile.TemporaryDirectory() as tmp:
     print(run("--version").strip())
     status = json.loads(run("index"))
     assert status["nodes"] > 1000, status
-    found = json.loads(run("search", "extractFromSource"))["nodes"]
-    assert any(n["name"] == "extractFromSource" for n in found), found
+    found = json.loads(run("search", "bootstrap_with"))["nodes"]
+    assert any(n["name"] == "bootstrap_with" for n in found), found
     messages = [dict(id=1, method="initialize", params=dict(capabilities={})), dict(id=2, method="tools/list"),
-                dict(id=3, method="tools/call", params=dict(name="freecg_callers", arguments=dict(symbol="extractFromSource")))]
+                dict(id=3, method="tools/call", params=dict(name="freecg_callers", arguments=dict(symbol="bootstrap_with")))]
     # Closing the input cancels running work, so wait for each reply.
     with subprocess.Popen([exe, "mcp"], cwd=repo, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as server:
         for message in messages:
@@ -54,5 +54,5 @@ with tempfile.TemporaryDirectory() as tmp:
         server.stdin.close()
         assert server.wait(30) == 0
     text = reply["result"]["content"][0]["text"]
-    assert "Callers of extractFromSource" in text, text
+    assert "Callers of bootstrap_with" in text, text
     print("%d nodes, %s" % (status["nodes"], text.splitlines()[0]))

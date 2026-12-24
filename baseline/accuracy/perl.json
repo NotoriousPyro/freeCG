@@ -1,0 +1,186 @@
+{
+ "note": "Commands and rule: README.md, section Perl. The held-out projects were scored once. A fix after the score of Catalyst is not in its figures. `run_time` counts links of the judge to a sub that the program makes while it runs, which no tool can have as a node. They are in no figure. `first_score` is the score of a project that was held out before.",
+ "judge": "Perl 5.40 with a module that notes what each name is bound to, in perl@sha256:b4d45eeb88baa3e4f9d59bee90f2e6e88950cd5595f993ea93a68362fe3316d7",
+ "projects": {
+  "mojo": {
+   "revision": "9d6593e",
+   "role": "tuned",
+   "files": 275,
+   "links": 27590,
+   "run_time": 2318,
+   "freecg": {
+    "correct": 99.69,
+    "found": 90.62,
+    "confirmed": 30133,
+    "wrong": 94,
+    "links_found": 25002,
+    "unjudged": 1751
+   }
+  },
+  "dancer2": {
+   "revision": "95cb321",
+   "role": "tuned",
+   "files": 337,
+   "links": 2810,
+   "run_time": 1640,
+   "freecg": {
+    "correct": 99.67,
+    "found": 91.6,
+    "confirmed": 3315,
+    "wrong": 11,
+    "links_found": 2574,
+    "unjudged": 191
+   }
+  },
+  "exiftool": {
+   "revision": "a990b69",
+   "role": "tuned",
+   "files": 362,
+   "links": 12409,
+   "run_time": 2,
+   "freecg": {
+    "correct": 99.98,
+    "found": 99.31,
+    "confirmed": 12323,
+    "wrong": 2,
+    "links_found": 12323,
+    "unjudged": 5838
+   }
+  },
+  "ack": {
+   "revision": "369f607",
+   "role": "tuned",
+   "files": 116,
+   "links": 1646,
+   "run_time": 0,
+   "freecg": {
+    "correct": 100.0,
+    "found": 97.57,
+    "confirmed": 1606,
+    "wrong": 0,
+    "links_found": 1606,
+    "unjudged": 28
+   },
+   "first_score": {
+    "correct": 100.0,
+    "found": 98.54,
+    "confirmed": 1622,
+    "wrong": 0,
+    "links": 1646,
+    "links_found": 1622,
+    "unjudged": 28
+   }
+  },
+  "critic": {
+   "revision": "8ce2cc3",
+   "role": "tuned",
+   "files": 256,
+   "links": 3619,
+   "run_time": 0,
+   "freecg": {
+    "correct": 100.0,
+    "found": 94.58,
+    "confirmed": 3424,
+    "wrong": 0,
+    "links_found": 3423,
+    "unjudged": 306
+   },
+   "first_score": {
+    "correct": 98.85,
+    "found": 90.36,
+    "confirmed": 3271,
+    "wrong": 38,
+    "links": 3619,
+    "links_found": 3270,
+    "unjudged": 279
+   }
+  },
+  "Plack": {
+   "revision": "9599edb",
+   "role": "tuned",
+   "files": 236,
+   "links": 1708,
+   "run_time": 164,
+   "freecg": {
+    "correct": 99.22,
+    "found": 97.07,
+    "confirmed": 1660,
+    "wrong": 13,
+    "links_found": 1658,
+    "unjudged": 183
+   },
+   "first_score": {
+    "correct": 99.22,
+    "found": 97.07,
+    "confirmed": 1660,
+    "wrong": 13,
+    "links": 1708,
+    "links_found": 1658,
+    "unjudged": 183
+   }
+  },
+  "Dist-Zilla": {
+   "revision": "ca73e61",
+   "role": "tuned",
+   "files": 223,
+   "links": 1398,
+   "run_time": 113,
+   "freecg": {
+    "correct": 99.74,
+    "found": 91.2,
+    "confirmed": 1563,
+    "wrong": 4,
+    "links_found": 1275,
+    "unjudged": 409
+   },
+   "first_score": {
+    "correct": 100.0,
+    "found": 28.95,
+    "confirmed": 164,
+    "wrong": 0,
+    "links": 563,
+    "links_found": 163,
+    "unjudged": 13
+   }
+  },
+  "Catalyst": {
+   "revision": "1d40b8e",
+   "role": "held out",
+   "files": 465,
+   "links": 3425,
+   "run_time": 958,
+   "freecg": {
+    "correct": 98.91,
+    "found": 58.28,
+    "confirmed": 2441,
+    "wrong": 27,
+    "links_found": 1996,
+    "unjudged": 339
+   }
+  }
+ },
+ "tuned": {
+  "correct": 99.77,
+  "found": 93.52,
+  "links": 51180,
+  "confirmed": 54024,
+  "wrong": 124,
+  "unjudged": 8706
+ },
+ "held_out": {
+  "correct": 98.91,
+  "found": 58.28,
+  "links": 3425,
+  "confirmed": 2441,
+  "wrong": 27,
+  "unjudged": 339
+ },
+ "perl": {
+  "correct": 99.73,
+  "found": 91.3,
+  "links": 54605,
+  "confirmed": 56465,
+  "wrong": 151,
+  "unjudged": 9045
+ }
+}

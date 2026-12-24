@@ -23,8 +23,7 @@ Required in 03
 * getIncomingEdges, getOutgoingEdges, getEdgesForNodes -> Reader.edges
 * findEdgesBetweenNodes -> outgoing batch filtered to supplied endpoints
 
-Full parity before cutover requires these additional operations. Retain
-the TypeScript implementation until each extension passes differential tests.
+Full parity with SpannerCG takes these additional operations.
 
 * getNodesByFile, getNodesByKind, getNodesByName, getNodesByNamePrefix,
   getNodesByLowerName, getNodesByQualifiedNameExact -> filtered node catalog

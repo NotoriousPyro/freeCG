@@ -5,8 +5,8 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Native port of src/extraction/languages/nix.ts, together with the parts of
-//! src/extraction/tree-sitter.ts that drive it.
+//! Native port of SpannerCG's src/extraction/languages/nix.ts, together with the parts of
+//! SpannerCG's src/extraction/tree-sitter.ts that drive it.
 //!
 //! Output matches `decode::decode`, including `updatedAt`. Columns and the
 //! 100 unit signature limit count UTF-16 code units. A limit that splits a

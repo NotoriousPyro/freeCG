@@ -1,0 +1,15 @@
+{
+"edit": {"input": "f24be60741fa41b26fe11fb787b7fba1b8b4d3d27f24b778461a96cf9271834e", "tables": {
+"mybatis-java-xml src/main/java/shop/UserMapper.java:unmapped -> src/main/resources/UserMapper.xml:unmapped": [
+["method",6,"method",4,"calls",6,null,"heuristic",{"synthesizedBy":"mybatis-java-xml","via":"UserMapper.unmapped","registeredAt":"src/main/resources/UserMapper.xml:4"}]
+]
+}},
+"initial": {"input": "bcdde18d0ddda312e1555f96a33eb9c1a8de071f94d4adc7687d23f98c8cd100", "tables": {
+"mybatis-java-xml src/main/java/shop/UserMapper.java:findUser -> src/main/resources/UserMapper.xml:findUser": [
+["method",4,"method",4,"calls",4,null,"heuristic",{"synthesizedBy":"mybatis-java-xml","via":"UserMapper.findUser","registeredAt":"src/main/resources/UserMapper.xml:4"}]
+],
+"mybatis-java-xml src/main/java/shop/UserMapper.java:removeUser -> src/main/resources/UserMapper.xml:removeUser": [
+["method",5,"method",5,"calls",5,null,"heuristic",{"synthesizedBy":"mybatis-java-xml","via":"UserMapper.removeUser","registeredAt":"src/main/resources/UserMapper.xml:5"}]
+]
+}}
+}

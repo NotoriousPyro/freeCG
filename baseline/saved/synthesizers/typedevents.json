@@ -1,0 +1,39 @@
+{
+"edit": {"input": "a0ddf6a44d1593633b30f2d5af2fe2757118f8577755d5f683c0e6e8471a9328", "tables": {
+"spring-event src/main/java/shop/UserService.java:changePassword -> src/main/java/shop/Legacy.java:onApplicationEvent": [
+["method",6,"method",4,"calls",7,null,"heuristic",{"synthesizedBy":"spring-event","via":"PasswordChanged","registeredAt":"src/main/java/shop/UserService.java:7"}]
+],
+"spring-event src/main/java/shop/UserService.java:close -> src/main/java/shop/Listeners.java:onClosed": [
+["method",10,"method",4,"calls",12,null,"heuristic",{"synthesizedBy":"spring-event","via":"AccountClosed","registeredAt":"src/main/java/shop/UserService.java:12"}]
+],
+"mediatr-dispatch OrdersController.cs:Ship -> CancelOrder.cs:Handle": [
+["method",5,"method",6,"calls",7,null,"heuristic",{"synthesizedBy":"mediatr-dispatch","via":"CancelOrder","registeredAt":"OrdersController.cs:7"}]
+],
+"laravel-event app/Http/PlayController.php:play -> app/Listeners/Archive.php:handle": [
+["method",5,"method",4,"calls",6,null,"heuristic",{"synthesizedBy":"laravel-event","via":"Stopped","registeredAt":"app/Http/PlayController.php:6"}]
+]
+}},
+"initial": {"input": "d80588fa87498ddfa73169bdc4c81d0b127fe143f6a914edc2e55a18d170365e", "tables": {
+"spring-event src/main/java/shop/UserService.java:changePassword -> src/main/java/shop/Legacy.java:onApplicationEvent": [
+["method",6,"method",4,"calls",7,null,"heuristic",{"synthesizedBy":"spring-event","via":"PasswordChanged","registeredAt":"src/main/java/shop/UserService.java:7"}]
+],
+"spring-event src/main/java/shop/UserService.java:changePassword -> src/main/java/shop/Listeners.java:onPassword": [
+["method",6,"method",4,"calls",7,null,"heuristic",{"synthesizedBy":"spring-event","via":"PasswordChanged","registeredAt":"src/main/java/shop/UserService.java:7"}]
+],
+"spring-event src/main/java/shop/UserService.java:close -> src/main/java/shop/Listeners.java:onClosed": [
+["method",10,"method",7,"calls",12,null,"heuristic",{"synthesizedBy":"spring-event","via":"AccountClosed","registeredAt":"src/main/java/shop/UserService.java:12"}]
+],
+"mediatr-dispatch OrdersController.cs:Cancel -> CancelOrder.cs:Handle": [
+["method",6,"method",6,"calls",9,null,"heuristic",{"synthesizedBy":"mediatr-dispatch","via":"CancelOrder","registeredAt":"OrdersController.cs:9"}]
+],
+"mediatr-dispatch OrdersController.cs:Ship -> CancelOrder.cs:Handle": [
+["method",12,"method",12,"calls",14,null,"heuristic",{"synthesizedBy":"mediatr-dispatch","via":"OrderShipped","registeredAt":"OrdersController.cs:14"}]
+],
+"laravel-event app/Http/PlayController.php:play -> app/Listeners/UpdateCount.php:handle": [
+["method",6,"method",5,"calls",7,null,"heuristic",{"synthesizedBy":"laravel-event","via":"Played","registeredAt":"app/Http/PlayController.php:7"}]
+],
+"laravel-event app/Http/PlayController.php:stop -> app/Listeners/Archive.php:handle": [
+["method",9,"method",4,"calls",10,null,"heuristic",{"synthesizedBy":"laravel-event","via":"Stopped","registeredAt":"app/Http/PlayController.php:10"}]
+]
+}}
+}

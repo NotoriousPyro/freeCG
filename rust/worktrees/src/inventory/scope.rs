@@ -5,14 +5,16 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! The reference's default index scope (src/extraction/index.ts,
+//! The reference's default index scope (SpannerCG's src/extraction/index.ts,
 //! `buildDefaultIgnore`): built-in patterns, then the root `.gitignore`.
+//! Unlike there, words such as `build` count only in lower case and not below `src`.
 //! These apply to tracked files too. Committing a dependency directory does
 //! not make it project code. A negation such as `!vendor/` opts back in.
 
 use super::Project;
 use freecg_contracts::{Error, Result};
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
+use std::sync::OnceLock;
 
 /// Generated bindings and single-file libraries pass 1 MiB, parser tables pass 2 MiB.
 pub(super) const MAX_FILE_SIZE: u64 = 2 * 1024 * 1024;
@@ -20,12 +22,17 @@ const MAX_PATH_BYTES: usize = 1024;
 
 const DIRECTORIES: &str = "node_modules bower_components jspm_packages web_modules .yarn
 .pnpm-store .next .nuxt .svelte-kit .turbo .vite .parcel-cache .angular .docusaurus
-storybook-static .vinxi .nitro out-tsc .vercel .netlify .wrangler dist build out .output
-coverage .nyc_output __pycache__ __pypackages__ .venv venv .pixi .pdm-build .mypy_cache
-.pytest_cache .ruff_cache .tox .nox .hypothesis .ipynb_checkpoints .eggs target .gradle obj
-vendor .build Pods Carthage DerivedData .swiftpm .dart_tool .pub-cache .cxx
+storybook-static .vinxi .nitro out-tsc .vercel .netlify .wrangler .output .nyc_output __pycache__ __pypackages__ .venv venv .pixi .pdm-build .mypy_cache
+.pytest_cache .ruff_cache .tox .nox .hypothesis .ipynb_checkpoints .eggs .gradle .build Pods Carthage DerivedData .swiftpm .dart_tool .pub-cache .cxx
 .externalNativeBuild vcpkg_installed .bloop .metals lua_modules .luarocks __history
 __recovery .cache *.egg-info cmake-build-* bazel-*";
+
+/// Ordinary words as well. Tools write them in lower case, so `lib/Dist` is source.
+const WORDS: &str = "dist build out target obj vendor coverage";
+
+/// Of those, the ones that are source somewhere below `src`, as in `src/resolve/build`.
+/// The output of a build is next to its project, and Git ignores it.
+const SOURCE: &str = "build out target";
 
 const ANDROID: &str =
     "anim animator color drawable font layout menu mipmap navigation transition values xml";
@@ -38,7 +45,13 @@ pub(super) struct Scope {
 }
 
 fn matcher<'a>(lines: impl Iterator<Item = &'a str>) -> Result<Gitignore> {
-    let mut rules = GitignoreBuilder::new("");
+    build(GitignoreBuilder::new(""), lines)
+}
+
+fn build<'a>(
+    mut rules: GitignoreBuilder,
+    lines: impl Iterator<Item = &'a str>,
+) -> Result<Gitignore> {
     rules
         .case_insensitive(true)
         .map_err(|_| Error::Unsupported)?;
@@ -47,6 +60,21 @@ fn matcher<'a>(lines: impl Iterator<Item = &'a str>) -> Result<Gitignore> {
         let _ = rules.add_line(None, line);
     }
     rules.build().map_err(|_| Error::Unsupported)
+}
+
+/// The folders that no index looks into, before the rules of a project.
+fn defaults() -> GitignoreBuilder {
+    let mut rules = GitignoreBuilder::new("");
+    let mut add = |line: String| {
+        let _ = rules.add_line(None, &line);
+    };
+    WORDS
+        .split_whitespace()
+        .for_each(|name| add(format!("{name}/")));
+    SOURCE
+        .split_whitespace()
+        .for_each(|name| add(format!("!**/src/**/{name}/")));
+    rules
 }
 
 /// An excluded parent directory wins over any negation below it.
@@ -58,12 +86,14 @@ fn matches(rules: &Gitignore, path: &str) -> bool {
 
 /// The folder in a path that no index looks into, unless the root `.gitignore` opts it in.
 pub fn left_out(path: &str) -> Option<&str> {
-    let mut folders = path.split('/').rev().skip(1);
-    folders.find(|folder| {
-        DIRECTORIES
-            .split_whitespace()
-            .any(|name| name.eq_ignore_ascii_case(folder))
-    })
+    static SCOPE: OnceLock<Option<Scope>> = OnceLock::new();
+    let scope = SCOPE
+        .get_or_init(|| Scope::new(b"", &Project::default()).ok())
+        .as_ref()?;
+    let (end, _) = path
+        .match_indices('/')
+        .find(|(end, _)| scope.prunes(&path[..*end]))?;
+    path[..end].rsplit('/').next()
 }
 
 /// Files that a project wants to see last, such as an old implementation.
@@ -113,16 +143,16 @@ impl Aside {
 
 impl Scope {
     pub(super) fn new(gitignore: &[u8], project: &Project) -> Result<Self> {
-        let mut defaults: Vec<_> = DIRECTORIES
+        let mut lines: Vec<_> = DIRECTORIES
             .split_whitespace()
             .map(|name| format!("{name}/"))
             .collect();
-        defaults.extend(
+        lines.extend(
             ANDROID
                 .split_whitespace()
                 .map(|name| format!("**/res/{name}*/")),
         );
-        let defaults = || defaults.iter().map(String::as_str);
+        let lines = || lines.iter().map(String::as_str);
         // Encrypted or binary files are not patterns.
         let own = if gitignore.contains(&0) {
             ""
@@ -130,8 +160,8 @@ impl Scope {
             std::str::from_utf8(gitignore).unwrap_or_default()
         };
         Ok(Self {
-            defaults: matcher(defaults())?,
-            all: matcher(defaults().chain(own.lines()))?,
+            defaults: build(defaults(), lines())?,
+            all: build(defaults(), lines().chain(own.lines()))?,
             include: matcher(project.include.iter().map(String::as_str))?,
             exclude: matcher(project.exclude.iter().map(String::as_str))?,
         })
@@ -169,7 +199,11 @@ mod tests {
         let scope = Scope::new(b"", &Project::default()).unwrap();
         for path in [
             "vendor/a.go",
-            "deep/Target/debug/a.rs",
+            "deep/target/debug/a.rs",
+            "Node_Modules/a.js",
+            "src/app/obj/a.cs",
+            "src/dist/a.js",
+            "src/build/node_modules/a.js",
             "pkg.egg-info/a.py",
             "cmake-build-debug/a.c",
             "app/res/values-es/strings.xml",
@@ -183,12 +217,19 @@ mod tests {
             "app/res/raw/a.js",
             "resources/values/a.xml",
             "targets/a.rs",
+            "lib/Dist/Zilla.pm",
+            "tools/Build/a.cs",
+            "src/build/a.rs",
+            "crates/a/src/resolve/target/mod.rs",
         ] {
             assert!(!scope.excludes(path), "{path}");
         }
-        assert_eq!(left_out("src/Build/a.rs"), Some("Build"));
+        assert_eq!(left_out("web/build/a.rs"), Some("build"));
         assert_eq!(left_out("src/build.rs"), None);
+        assert_eq!(left_out("src/build/a.rs"), None);
         assert!(scope.excludes(&"x/".repeat(600)));
+        let scope = Scope::new(b"build/\n", &Project::default()).unwrap();
+        assert!(scope.excludes("src/build/a.rs"));
         let scope = Scope::new(b"!vendor/\r\n[\n/local/\n*.gen.ts\n", &Project::default()).unwrap();
         assert!(!scope.excludes("vendor/a.go"));
         assert!(scope.excludes("vendor/node_modules/a.js"));

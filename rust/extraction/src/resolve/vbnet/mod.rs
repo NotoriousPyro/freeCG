@@ -13,7 +13,7 @@
 //! of their modules, then `Imports` of the file and of the project. All names are in
 //! lower case.
 //!
-//! `Imports` statements bind as in the generic ladder of src/resolution/name-matcher.ts.
+//! `Imports` statements bind as in the generic ladder of SpannerCG's src/resolution/name-matcher.ts.
 
 mod facts;
 

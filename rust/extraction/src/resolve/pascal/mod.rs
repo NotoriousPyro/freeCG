@@ -6,7 +6,7 @@
 // https://opensource.org/licenses/MIT.
 
 //! Pascal/Delphi unit uses, inheritance, calls and form handler references,
-//! following src/resolution/name-matcher.ts. The synthesized unit-to-form
+//! following SpannerCG's src/resolution/name-matcher.ts. The synthesized unit-to-form
 //! edges (pascalFormEdges) are not produced here. The fuzzy fallback is not
 //! ported: the reference's pre-filter leaves it almost nothing to match.
 
@@ -15,7 +15,7 @@ use crate::value::Value;
 use std::collections::BTreeMap;
 use tree_sitter::Node;
 
-/// Matches `AMBIGUOUS_NAME_CEILING` in src/resolution/name-matcher.ts.
+/// Matches `AMBIGUOUS_NAME_CEILING` in SpannerCG's src/resolution/name-matcher.ts.
 const CEILING: usize = 500;
 
 /// Site key written by `annotate` for `receiver.method` calls.

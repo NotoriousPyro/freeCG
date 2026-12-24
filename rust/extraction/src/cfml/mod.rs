@@ -5,7 +5,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Native port of src/extraction/cfml-extractor.ts.
+//! Native port of SpannerCG's src/extraction/cfml-extractor.ts.
 //!
 //! Bare-script sources go wholly to `crate::cfscript`. Tag sources are walked
 //! with the `cfml` grammar, and `<cfscript>` and `<cfquery>` bodies are handed

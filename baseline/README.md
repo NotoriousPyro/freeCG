@@ -1,67 +1,42 @@
-# Goal 01 - TypeScript reference
+# Checks and measurements
 
-Windows PowerShell, from this worktree. Use a real Node binary first on PATH.
-The NVM proxy requested missing Node 24. This run used supported Node 26.14.0,
-npm 11.21.3, TypeScript 5.9.3 and Python 3.13.4. No native prebuild.
-The reference commit is b4f30132ff1c80596efc96154861bfd3c344b17d.
-Use that revision of src, package.json, package-lock.json and tsconfig.json.
-Build before every replay. The script checks those tracked inputs against Git.
+The scripts here compare freeCG with compilers, with other tools and with SpannerCG, the TypeScript program that it started from.
 
-```powershell
-npm.cmd ci --no-audit --no-fund
-npm.cmd run build
-python -m pip install --target node_modules/.baseline psutil==7.2.2
-node -e "const k=require('./dist/extraction/kernel'); console.log(['typescript','luau'].map(l=>[l,k.kernelRoutes(l)]),require('typescript').version)"
-python baseline/replay.py baseline/run-new
-python baseline/verify.py baseline/run-new
-python baseline/verify.py baseline/evidence
+- **Accuracy** against compilers: [accuracy](accuracy/README.md).
+- **SpannerCG** is no longer in this repository. [saved](saved/README.md) has its answers and says how to ask it again.
+- **Measurements** with a date or a commit in a document or a JSON file are not repeated by CI.
+
+## Compare with the saved answers
+
+From the root of the repository. CI runs the same on Windows ([workflow](../.github/workflows/freecg.yml)).
+
+```sh
+cargo build --manifest-path rust/Cargo.toml --release --locked --workspace --all-features --bins --examples
+npm ci --prefix baseline --ignore-scripts
+python baseline/databases.py
+python -B baseline/replay.py
+node baseline/decode.cjs --fallback
+node baseline/source-parity.cjs
+python -B baseline/source_graph.py --check-evidence
+python -B baseline/polyglot.py --nix
+python -B baseline/server_frameworks.py
+python -B baseline/web_frameworks.py
+python -B baseline/synthesizers.py
 ```
 
-Choose a new output path each time. Both kernelRoutes probes returned false
-(WASM fallback). The harness passes a minimal environment, isolated home,
-temp, config and Git repos, with daemon and watcher disabled. No setup,
-credentials, Omni or shared instance. src/bin/codegraph.ts indexPreflight
-allows local persistence. Ephemeral writes and --repo need remote configuration.
-src/index.ts imports Spanner code even locally but selects the local database
-without an attachment. The npm SDK remains a build dependency.
+npm installs only the TypeScript compiler, which judges links between the pinned sources of SpannerCG.
 
-Seed 41 steps through 100 nodes in each of 50 cycles, with one hub and
-one isolated function per file. Seven additional files cover Unicode,
-overloads, two call sites, Luau require, add/delete/rename and shifting a
-definition without rewriting the caller. Compare each sync to a clean rebuild.
-Normalized JSON preserves sorted row multisets, opaque node IDs, metadata,
-unresolved references and file hashes. Only timestamps and generated edge
-and reference row numbers are dropped. The uncompressed SHA256 names each
-distinct export. Local .db backups for Rust tests are ignored and reproducible.
+## The two replays
 
-## Findings
+`replay.py` makes two projects and lets freeCG index them, an uncommitted edit, and the result as a new project. Every row must be that of SpannerCG in [evidence](evidence) and [language](language).
 
-Both runs agree before and after editing. All 30 processes exited successfully.
-No confirmed upstream failure on these inputs. Two TS call sites survive,
-but callers presents one function plus the importing file. Three overload
-declarations including the implementation yield one echo node. Default MCP
-discovery advertises only spannercg_explore (src/mcp/tools.ts getTools).
-Direct spannercg_search succeeds despite being unlisted. An initial verifier
-expected it to be listed and was corrected after source inspection.
+- **evidence:** 50 cycles of 100 functions each, with one hub and one unused function per file. Seven more files cover Unicode, overloads, two calls in one line, Luau `require`, added, deleted and renamed files, and a definition that moves while its caller stays.
+- **language:** `rust/extraction/fixtures/initial` and its edits, with syntax errors. For files that the native parser rejects, the saved extraction is used.
+- Luau has a resolver of its own now. It must have every link of SpannerCG and can have more.
 
-evidence/raw.json contains arguments, stdout, stderr, timings and memory in
-bytes. evidence/report.json records the machine, graph sizes and wall times
-in ms, median, nearest-rank p95, range and serial operations per second.
-CLI starts a new process each time. Startup uses version. MCP times include
-initialize, list, first search and 20 warm searches per session in that order.
-OS page cache uncontrolled. No cold-cache, concurrent or Spanner claims.
-Two builds cannot estimate a population tail. Sampling approximately every
-10 ms includes descendants, may miss short peaks and double counts shared
-RSS. SQLite config requests a 256 MiB mmap ceiling. Actual mapped bytes
-were not measured. export_mmap_limit belongs to Python's separate connection.
-No standalone import or snapshot step exists on this reference path.
+`databases.py` makes SQLite files from the same rows, for the tests of the reader, PostgreSQL and the search. `check-reader.py` compares each with what the Rust reader returns.
 
-## Automated replay
-
-The freeCG workflow verifies the archived graphs, rebuilds the pinned
-TypeScript inputs and runs both replays on Windows. Temporary parent paths
-in command arguments and output are replaced with `<fixture>`. Timings
-are diagnostic. Shared runner latency is never a pass threshold.
+`evidence/raw.json` has the arguments, output, times and memory of the original runs, two for each project, and `report.json` the machine. SpannerCG ran from b4f30132ff1c80596efc96154861bfd3c344b17d with Node 26.14.0 and without its native kernel. Memory was sampled about every 10 ms, counts shared pages twice and can miss a short peak. The file cache of the system was not controlled. `verify.py` checks these results against each other.
 
 ## Large projects
 

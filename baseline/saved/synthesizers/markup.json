@@ -1,0 +1,30 @@
+{
+"edit": {"input": "15a49c01b843c61d49f86ed18915c610b1e8a8a16db9eaa3ad99e2143ff3c3ad", "tables": {
+"jsx-render astro/Home.astro:Home -> astro/Pill.astro:Pill": [
+["component",1,"component",1,"calls",1,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Pill"}]
+],
+"jsx-render blazor/Cart.razor:Cart -> blazor/Badge.razor:Badge": [
+["component",1,"component",1,"calls",1,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Badge"}]
+],
+"jsx-render svelte/List.svelte:List -> svelte/Chip.svelte:Chip": [
+["component",1,"component",1,"calls",1,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Chip"}]
+]
+}},
+"initial": {"input": "4ba0007dcd22e2ee7440037b4fdf16a365db2f27ad8dd6694c15cdb845317de2", "tables": {
+"jsx-render astro/Home.astro:Home -> astro/Pill.astro:Pill": [
+["component",1,"component",1,"calls",1,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Pill"}]
+],
+"jsx-render blazor/Cart.razor:Cart -> blazor/PriceTag.razor:PriceTag": [
+["component",1,"component",1,"calls",1,null,"heuristic",{"synthesizedBy":"jsx-render","via":"PriceTag"}]
+],
+"jsx-render blazor/Cart.razor:Cart -> blazor/Badge.razor:Badge": [
+["component",1,"component",1,"calls",1,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Badge"}]
+],
+"jsx-render blazor/Cart.razor:Cart -> blazor/Chart.cs:Chart": [
+["component",1,"class",3,"calls",1,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Chart"}]
+],
+"jsx-render svelte/List.svelte:List -> svelte/Chip.svelte:Chip": [
+["component",1,"component",1,"calls",1,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Chip"}]
+]
+}}
+}

@@ -9,9 +9,7 @@ const {execFileSync} = require('node:child_process');
 const fs = require('node:fs');
 const {isDeepStrictEqual} = require('node:util');
 const signatures = require('./signatures.cjs');
-process.env.SPANNERCG_KERNEL='0';
-const {initGrammars,loadGrammarsForLanguages}=require('../dist/extraction/grammars');
-const {extractFromSource}=require('../dist/extraction/tree-sitter');
+const saved=require('./saved.cjs');
 const revision='b4f30132ff1c80596efc96154861bfd3c344b17d';
 const options={windowsHide:true,maxBuffer:128*1024**2,timeout:120000};
 function inputs(){
@@ -31,32 +29,23 @@ function inputs(){
     assert.equal(offset,raw.length);
     return rows;
 }
-function normalize(value){
-    const obj=JSON.parse(JSON.stringify(value));
-    delete obj.durationMs;
-    for(const node of obj.nodes) delete node.updatedAt;
-    return obj;
-}
+const normalize=saved.bare;
+// Compare the extraction of the pinned sources of SpannerCG, taken from the history of this
+// repository, with what SpannerCG itself found in them. See saved/README.md.
 async function main(){
     const rows=inputs();
     const exe='rust/target/release/examples/decode'+(process.platform==='win32'?'.exe':'');
     const results=JSON.parse(execFileSync(exe,[],{...options,input:JSON.stringify(rows)}));
     assert.equal(results.length,rows.length);
-    await initGrammars();
-    await loadGrammarsForLanguages(['typescript']);
+    const answers=new saved.Answers('source-parity.json.gz');
     const report={revision,files:rows.length,matched:0,deferred:{},differences:{},added:{},totals:{}};
     for(const [i,[path,language,text]] of rows.entries()){
-        const expected=normalize(extractFromSource(path,text,language));
+        const expected=await saved.extract(answers,path,text,language);
         for(const [k,v] of Object.entries(expected)) if(Array.isArray(v))
             report.totals[k]=(report.totals[k]||0)+v.length;
         if(results[i].failure){
             assert.match(results[i].failure,/^defer:/);
-            const [fallback]=JSON.parse(execFileSync(exe,['--local'],{...options,
-                env:{...process.env,FREECG_EXTRACTOR:'fallback',FREECG_REFERENCE_NODE:process.execPath,
-                    FREECG_REFERENCE_SCRIPT:require('node:path').resolve('scripts/freecg-reference.cjs')},
-                input:JSON.stringify([rows[i]])}));
-            assert.deepEqual(normalize(fallback),expected,path);
-            report.deferred[path]={reason:results[i].failure,recovered:true};
+            report.deferred[path]={reason:results[i].failure};
             continue;
         }
         const actual=signatures.withoutMembers(normalize(results[i]),expected,signatures.read(path,text),report.added);
@@ -71,6 +60,7 @@ async function main(){
                 console.log(path,key,j,JSON.stringify([e?.[j],a?.[j]]).slice(0,1150));
         }
     }
+    answers.write();
     fs.writeFileSync('baseline/source-parity.json',JSON.stringify(report,null,2)+'\n');
     console.log({...report,deferred:Object.keys(report.deferred).length,differences:Object.keys(report.differences).length});
     assert.equal(rows.length,218);

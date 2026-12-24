@@ -5,8 +5,8 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Native port of src/extraction/languages/cobol.ts, together with the parts of
-//! src/extraction/tree-sitter.ts that drive it.
+//! Native port of SpannerCG's src/extraction/languages/cobol.ts, together with the parts of
+//! SpannerCG's src/extraction/tree-sitter.ts that drive it.
 //!
 //! All text and positions come from the pre-parsed source, as in the reference,
 //! so free-format columns are shifted by 7. Columns and the 120 unit signature

@@ -1,0 +1,8 @@
+# Saved answers belong to the exact bytes of these files, also on Windows.
+baseline/saved/** -text
+baseline/evidence/** -text
+baseline/language/** -text
+baseline/server-frameworks/** -text
+baseline/web-frameworks/** -text
+baseline/synthesizers/** -text
+rust/extraction/fixtures/** -text

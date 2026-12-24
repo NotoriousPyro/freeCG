@@ -1,6 +1,6 @@
 # tree-sitter-vbnet.wasm — provenance & rebuild
 
-`src/extraction/wasm/tree-sitter-vbnet.wasm` is built from
+SpannerCG's `src/extraction/wasm/tree-sitter-vbnet.wasm` is built from
 [govindbanura/tree-sitter-vbnet](https://github.com/govindbanura/tree-sitter-vbnet)
 (MIT) at commit `538b7087bf80e86004531b392fe1186379c0a2b5` with the patch in
 `tree-sitter-vbnet.patch` applied. The patch carries two files: `grammar.js`
@@ -159,7 +159,7 @@ npx tree-sitter build --wasm -o tree-sitter-vbnet.wasm   # needs emscripten or D
 Upstream's checked-in `test/corpus` expectations predate its own grammar.js
 (every corpus test fails at the pinned commit, before any patching), so the
 five-repo parse-health sweep above — plus 16 construct repros and the
-`__tests__/extraction.test.ts` VB.NET block — is the regression baseline.
+SpannerCG's `__tests__/extraction.test.ts` VB.NET block — is the regression baseline.
 
 ## Upstreaming
 

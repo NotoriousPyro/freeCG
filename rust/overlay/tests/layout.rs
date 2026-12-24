@@ -153,7 +153,7 @@ fn compare(old: &Path, new: &Path, root: &Path) {
 /// The graph of a database in the tables of the reference.
 fn reference(from: &Path, to: &Path) {
     let db = Connection::open(to).unwrap();
-    db.execute_batch(include_str!("../../../src/db/schema.sql"))
+    db.execute_batch(include_str!("../../sqlite/schema.sql"))
         .unwrap();
     db.execute("ATTACH ? AS compact", [from.to_str().unwrap()])
         .unwrap();
@@ -183,14 +183,20 @@ fn copy(from: &Path, to: &Path) {
     for entry in fs::read_dir(from).unwrap().flatten() {
         let (from, to) = (entry.path(), to.join(entry.file_name()));
         if from.is_dir() {
-            copy(&from, &to);
-        } else if from.extension().is_some_and(|e| e == "ts" || e == "py") {
+            // What npm installed for the checks.
+            if !from.ends_with("node_modules") {
+                copy(&from, &to);
+            }
+        } else if from
+            .extension()
+            .is_some_and(|e| ["ts", "js", "cjs", "py"].iter().any(|known| e == *known))
+        {
             fs::copy(from, to).unwrap();
         }
     }
 }
 
-/// Part of this repository: a database layer in TypeScript and scripts in Python.
+/// Part of this repository: scripts in Python and JavaScript, and fixtures in TypeScript.
 #[test]
 fn compact_answers_like_the_reference() {
     let name = format!("freecg-layout-{}", std::process::id());
@@ -198,7 +204,14 @@ fn compact_answers_like_the_reference() {
     let (repo, cache) = (folder.0.join("repo"), folder.0.join("cache"));
     fs::create_dir_all(&cache).unwrap();
     let own = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    for part in ["src/db", "src/graph", "baseline"] {
+    for part in [
+        "baseline",
+        "rust/cli",
+        "rust/extraction/fixtures",
+        "rust/postgres",
+        "rust/server",
+        "rust/sync",
+    ] {
         copy(&own.join(part), &repo.join(part));
     }
     let dynamic = "def one(o, x):\n    return getattr(o, x)()\n";

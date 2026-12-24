@@ -1,0 +1,21 @@
+{
+"edit": {"input": "97285472414a220f40b384dd7660121c8eb45c495160e77d220b795ac5e68aff", "tables": {
+"closure-collection Hooks.kt:fire -> Hooks.kt:register": [
+["method",8,"method",4,"calls",9,null,"heuristic",{"synthesizedBy":"closure-collection","field":"listeners","registeredAt":"Hooks.kt:5"}]
+],
+"closure-collection Request.swift:didCompleteTask -> DataRequest.swift:onEvent": [
+["method",6,"method",6,"calls",7,null,"heuristic",{"synthesizedBy":"closure-collection","field":"validators","registeredAt":"DataRequest.swift:7"}]
+]
+}},
+"initial": {"input": "889d7dc315bcc131d6cbb5f5f37c26a8c9bfb35360abeeb0647cd66497ef741a", "tables": {
+"closure-collection Hooks.kt:fire -> Hooks.kt:register": [
+["method",8,"method",4,"calls",9,null,"heuristic",{"synthesizedBy":"closure-collection","field":"listeners","registeredAt":"Hooks.kt:5"}]
+],
+"closure-collection Request.swift:didCompleteTask -> DataRequest.swift:validate": [
+["method",6,"method",2,"calls",7,null,"heuristic",{"synthesizedBy":"closure-collection","field":"validators","registeredAt":"DataRequest.swift:4"}]
+],
+"closure-collection Request.swift:runHandlers -> DataRequest.swift:onEvent": [
+["method",10,"method",8,"calls",11,null,"heuristic",{"synthesizedBy":"closure-collection","field":"handlers","registeredAt":"DataRequest.swift:9"}]
+]
+}}
+}

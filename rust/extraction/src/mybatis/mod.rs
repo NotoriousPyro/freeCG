@@ -5,7 +5,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Native port of src/extraction/mybatis-extractor.ts.
+//! Native port of SpannerCG's src/extraction/mybatis-extractor.ts.
 //!
 //! Output matches `decode::decode`, including `updatedAt`. Columns and the
 //! statement offsets hashed into IDs are UTF-16 code units, and lines break on

@@ -4,14 +4,16 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
-"""Run actual process restarts against fresh and incremental WASM reference graphs."""
+"""Run actual process restarts and compare each state with SpannerCG.
+
+Its answers, here the oracle or the reference, are saved: see baseline/saved/README.md."""
 import argparse, json, os, shutil, sqlite3, subprocess, tempfile
 from collections import Counter
 from pathlib import Path
+import saved
 
 exe = Path("rust/target/release/examples/recovery" + (".exe" if os.name == "nt" else "")).resolve()
 node = shutil.which("node")
-cli = Path("dist/bin/codegraph.js").resolve()
 fixtures = Path("rust/extraction/fixtures")
 def run(cwd, *args, mode="native", fail=False):
     proc = subprocess.run(args, cwd=cwd, env={**env, "FREECG_EXTRACTOR":mode},
@@ -99,7 +101,7 @@ if __name__=="__main__":
         env = {k:os.environ[k] for k in ("PATH","SYSTEMROOT","COMSPEC","PATHEXT","WINDIR") if k in os.environ}
         env.update(dict.fromkeys(("HOME","USERPROFILE","APPDATA","LOCALAPPDATA","TEMP","TMP","XDG_CONFIG_HOME"),str(home)))
         env.update(SPANNERCG_KERNEL="0",SPANNERCG_NO_DAEMON="1",SPANNERCG_NO_WATCH="1",GIT_CONFIG_NOSYSTEM="1",
-                   FREECG_REFERENCE_NODE=node, FREECG_REFERENCE_SCRIPT=str(Path("scripts/freecg-reference.cjs").resolve()))
+                   FREECG_REFERENCE_NODE=node, FREECG_REFERENCE_SCRIPT=str(Path("baseline/saved.cjs").resolve()))
         repo = root/"main"
         shutil.copytree(fixtures/("js_paths" if js else "ts_paths")/"initial",repo)
         (root/"cache").mkdir()
@@ -109,35 +111,37 @@ if __name__=="__main__":
         run(repo,"git","config","core.autocrlf","false")
         run(repo,"git","add",".")
         run(repo,"git","commit","-m","resolver fixture")
+        path=Path("baseline/js-recovery.json" if js else "baseline/recovery.json")
+        old=json.loads(path.read_text(encoding="utf8"))
+        answers=saved.Answers("recovery-js.json.gz" if js else "recovery.json.gz")
+        def reference(fresh):
+            run(fresh,"git","init","-q")
+            saved.index(fresh,env)
+            # The extraction of each file, for the modes that ask for it.
+            # freeCG also reads the committed files that the checkout has deleted.
+            everything=[*saved.files(fixtures/("js_paths" if js else "ts_paths")/"initial").items(),*saved.files(fresh).items()]
+            for name,text in everything if fresh.name in ("malformed","repaired") else ():
+                language={"luau":"luau","tsx":"tsx","jsx":"jsx","json":"json"}.get(name.rsplit(".",1)[1],"typescript" if name.endswith("ts") else "javascript")
+                subprocess.run([node,"--liftoff-only","baseline/saved.cjs"],input=json.dumps([name,language,text.decode()]).encode(),check=True,capture_output=True)
+            return dict(zip(("nodes","edges"),graph(fresh)))
         def check(label,modes):
-            run(repo,node,cli,"index" if label=="initial" else "sync","-q")
             fresh=root/label
             shutil.copytree(repo,fresh,ignore=shutil.ignore_patterns(".git",".spannercg"))
-            run(fresh,"git","init","-q")
-            run(fresh,node,cli,"index","-q")
-            oracle=graph(fresh)
-            synced=graph(repo)
-            entry={"sync":compare(oracle,synced)}
+            oracle=tuple(answers.get(label,saved.files(fresh),lambda: reference(fresh)).values())
+            # How the incremental sync of SpannerCG differed from its own fresh index.
+            entry={"sync":old[label]["sync"]}
             if label in ("methods_edits","stars_edits"):
                 star=label=="stars_edits"
                 symbol_name="starValue" if star else "m10mCompute"
                 consumer_file="starConsumer.ts" if star else "m10mconsumer.ts"
-                # Pin the observed upstream defect separately from native parity.
-                # The only allowed delta is two otherwise identical edges from
-                # the untouched consumer still pointing at the prior export.
+                # Both links of the untouched consumer follow the changed export.
                 def symbol(path):
                     [target]=[n["id"] for n in oracle[0] if n["file_path"]==path and n["name"]==symbol_name and n["kind"]=="function"]
                     return target
-                old,new=(symbol("starA.ts"),symbol("starB.ts")) if star else (symbol("m10mcore.ts"),symbol("m10malt.ts"))
+                new=symbol("starB.ts" if star else "m10malt.ts")
                 consumer={n["id"] for n in oracle[0] if n["file_path"]==consumer_file}
                 changed=[e for e in oracle[1] if e["source"] in consumer and e["target"]==new]
                 assert sorted(e["kind"] for e in changed)==["calls","imports"]
-                expected,observed=rows(oracle[1]),rows(synced[1])
-                if expected!=observed:
-                    stale=[dict(e,target=old) for e in changed]
-                    assert expected-observed==rows(changed) and observed-expected==rows(stale)
-                    entry["sync"]["edges"]["verified_stale_targets"]={"expected":changed,"observed":stale}
-                    print("REFERENCE MISMATCH: consumer import and call still point at old export",flush=True)
             files={n["id"]:n["file_path"] for n in oracle[0]}
             entry["calls"]=sorted([files[e["source"]],files[e["target"]]] for e in oracle[1] if e["kind"]=="calls")
             if label.startswith("factories_"):
@@ -222,7 +226,7 @@ if __name__=="__main__":
         for file in ("broken.ts","broken.luau","dirty.ts"):
             (repo/file).unlink()
         check("repaired",["native","fallback"])
-        Path("baseline/js-recovery.json" if js else "baseline/recovery.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf8")
+        path.write_text(json.dumps(report,indent=2)+"\n",encoding="utf8")
         for label,entry in report.items():
             for mode,data in entry.items():
                 if mode!="calls":

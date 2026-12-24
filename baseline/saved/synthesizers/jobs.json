@@ -1,0 +1,24 @@
+{
+"edit": {"input": "8d1df6804a4e7330b5c689612b366200301ac6e9aa9fd331ba5132acb56b935e", "tables": {
+"celery-dispatch views.py:handle -> tasks.py:crunch": [
+["function",4,"function",11,"calls",5,null,"heuristic",{"synthesizedBy":"celery-dispatch","via":"crunch","registeredAt":"views.py:5"}]
+],
+"sidekiq-dispatch app/services/notify.rb:call -> app/workers/digest_worker.rb:perform": [
+["method",2,"method",4,"calls",3,null,"heuristic",{"synthesizedBy":"sidekiq-dispatch","via":"DigestWorker","registeredAt":"app/services/notify.rb:3"}]
+]
+}},
+"initial": {"input": "f6515ec9c99bf4374cb39d184e8855f06d69902444ead4d5e079fdeac0b948d7", "tables": {
+"celery-dispatch views.py:handle -> tasks.py:send_email": [
+["function",5,"function",6,"calls",7,null,"heuristic",{"synthesizedBy":"celery-dispatch","via":"send_email","registeredAt":"views.py:7"}]
+],
+"celery-dispatch views.py:post -> tasks.py:crunch": [
+["method",13,"function",11,"calls",14,null,"heuristic",{"synthesizedBy":"celery-dispatch","via":"crunch","registeredAt":"views.py:14"}]
+],
+"sidekiq-dispatch app/services/notify.rb:call -> app/workers/mail_worker.rb:perform": [
+["method",2,"method",13,"calls",3,null,"heuristic",{"synthesizedBy":"sidekiq-dispatch","via":"Forum::MailWorker","registeredAt":"app/services/notify.rb:3"}]
+],
+"sidekiq-dispatch app/services/notify.rb:later -> app/workers/digest_worker.rb:perform": [
+["method",7,"method",4,"calls",9,null,"heuristic",{"synthesizedBy":"sidekiq-dispatch","via":"DigestWorker","registeredAt":"app/services/notify.rb:9"}]
+]
+}}
+}

@@ -1,6 +1,6 @@
 # Working on freeCG
 
-freeCG is a code graph for coding agents, written in Rust in `rust/`. `src/` is SpannerCG in TypeScript, the reference to compare with. Do not change it. [PROGRESS.md](PROGRESS.md) has the current state.
+freeCG is a code graph for coding agents, written in Rust in `rust/`. It started as a port of SpannerCG, a TypeScript program. Its answers are saved in [baseline/saved](baseline/saved/README.md) and called the reference. [PROGRESS.md](PROGRESS.md) has the current state.
 
 ## Use freeCG to work on freeCG
 

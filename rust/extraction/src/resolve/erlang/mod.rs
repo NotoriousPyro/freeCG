@@ -6,7 +6,7 @@
 // https://opensource.org/licenses/MIT.
 
 //! Erlang includes, behaviours, application resources, and local, `mod::name`,
-//! record and macro references, in the order of src/resolution/name-matcher.ts.
+//! record and macro references, in the order of SpannerCG's src/resolution/name-matcher.ts.
 //! The fuzzy (case-insensitive) fallback and cross-language targets are not
 //! ported.
 

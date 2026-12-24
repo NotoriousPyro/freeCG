@@ -1,7 +1,8 @@
 # Local extraction migration
 
-Run these commands from the repository root with the pinned TypeScript
-reference built in dist and the dependencies described in baseline/README.md.
+Run these commands from the repository root with the dependencies described in
+[baseline/README.md](../../baseline/README.md). The answers of the TypeScript
+reference are [saved](../../baseline/saved/README.md).
 
 ```powershell
 cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-extraction -p freecg-overlay --all-features --examples
@@ -11,12 +12,12 @@ python -B baseline/recovery.py --js
 ```
 
 The first comparison matched 206 native samples, including all 41 inventory entries.
-The other 15 samples matched through the executable TypeScript fallback. These
+The other 15 samples matched through the TypeScript fallback, now with saved answers. These
 include malformed sources, two Pascal project constructs and an Objective-C
 header with nullability macros. The inventory measures sample coverage only.
 
 The second comparison tests real Git checkouts in separate processes against
-fresh and incremental TypeScript indexes. See baseline/recovery.json for
+fresh TypeScript indexes. See baseline/recovery.json for
 node and edge multiset differences, including locations, attributes, metadata,
 provenance and repeated edges. Exclude timestamps and edge row IDs. Incoming
 and outgoing rows must agree and a restarted process must reuse its cache.
@@ -30,13 +31,15 @@ checked separately by baseline/decode.cjs on the earlier language fixture.
 
 ## Selecting the client extractor
 
-Native is the default and needs no Node executable. For a trusted local
+Native is the default and needs no Node executable. The other modes need the
+TypeScript reference, which left this repository after commit
+[81d52de](https://github.com/getfreecg/freeCG/tree/81d52de1b65946a29bb6f006cddd33e96178d35c). For a trusted local
 migration checkout, the sync client's offline command with a checkout
 argument accepts these launch settings when built with the native feature.
 
 ```powershell
 $env:FREECG_REFERENCE_NODE = (Get-Command node.exe).Source
-$env:FREECG_REFERENCE_SCRIPT = (Resolve-Path scripts/freecg-reference.cjs).Path
+$env:FREECG_REFERENCE_SCRIPT = "C:\PATH\TO\OLD\CHECKOUT\scripts\freecg-reference.cjs"
 $env:FREECG_EXTRACTOR = "fallback"
 ```
 
@@ -55,7 +58,7 @@ configuration participate in cache identity. Rebuild with a fresh cache if
 replacing the reference binaries in place. The adapter trusts the selected
 build and does not verify its provenance.
 
-This is an incremental migration path. Each deferred cache miss starts a
+Each deferred cache miss starts a
 Node process. No performance benefit is claimed. The native checkout inventory uses the same
 classification for committed and private files. It includes TypeScript
 (.ts, .mts, .cts), TSX, JavaScript (.js, .mjs, .cjs, .xsjs, .xsjslib),
@@ -82,7 +85,7 @@ blocks can produce duplicate IDs. Module resolution
 remains incomplete.
 
 The markup fixture exposes a cross-language false call. The JSX heuristic
-in src/resolution/callback-synthesizer.ts selects a same-name component
+in SpannerCG's src/resolution/callback-synthesizer.ts selects a same-name component
 without checking the language. The Razor tag cannot invoke a Shopify
 snippet in this fixture. Fresh TypeScript adds that edge, incremental
 TypeScript drops it on edit and rollback, and Rust consistently omits it.
@@ -96,7 +99,7 @@ manifest activates nothing, and a handler that cannot be proven stays unresolved
 
 | Command | Coverage |
 |---|---|
-| `python baseline/web_frameworks.py --reference dist/bin/codegraph.js` | JavaScript frameworks, including React, React Native, Vue, Svelte, Express and NestJS. |
+| `python baseline/web_frameworks.py` | JavaScript frameworks, including React, React Native, Vue, Svelte, Express and NestJS. |
 | `python baseline/server_frameworks.py` | Spring, Django, Flask, FastAPI, Rails, Laravel, Drupal, ASP.NET, Go routers, GoFrame, Play, Rust web frameworks, Vapor, SwiftUI/UIKit, CICS and Swift/Objective-C bridging. |
 
 Both edit and roll back each fixture. The server script fails on any framework
@@ -111,8 +114,8 @@ and C function pointers. These edges carry `provenance: heuristic` and name the
 synthesizer, most with the place of registration. A name match alone is generally
 not enough, and an ambiguous call stays unresolved.
 
-`python baseline/synthesizers.py dist/bin/codegraph.js` compares 19 projects with
-the reference through an edit and a rollback. SCIP-verified overrides and `.def`
+`python baseline/synthesizers.py` compares 19 projects with
+the saved answers of the reference through an edit and a rollback. SCIP-verified overrides and `.def`
 includes for C tables are not ported.
 
 ## TypeScript and JavaScript
@@ -237,7 +240,7 @@ Git snapshot. The caller supplies the artifact for the exact commit. No build
 tool runs. A matching checksum proves the approved bytes were read. It cannot
 establish that the compiler processed the intended source revision.
 
-Run from the repository root with the reference built and Git available.
+Run from the repository root with Git available.
 
 ```powershell
 cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-overlay --features native --example scip
@@ -252,8 +255,8 @@ that digest because compiler binding happens after source decoding.
 
 The fixture compares normalized nodes, edges, files, unresolved references,
 SCIP definitions and external references against a fresh TypeScript index.
-It also compares all three artifact versions with the TypeScript incremental
-path. See ../../baseline/scip.json for table counts, graph hashes and call
+The TypeScript incremental path was compared once for all three artifact
+versions. See ../../baseline/scip.json for table counts, graph hashes and call
 sites. The fixture has two covered files and one uncovered caller.
 
 | State | Source parses | Compiler links | Bound definitions | External rows |
@@ -334,7 +337,7 @@ python -B baseline/source_graph.py
 Both use the 218 .ts files under src at b4f30132ff1c80596efc96154861bfd3c344b17d.
 The first compares ordered extraction outputs after dropping timings and
 node update timestamps. All 218 files matched natively under v23. The comparison
-fails on any deferral. In src/db/spanner-push.ts at line 525, tree-sitter
+fails on any deferral. In SpannerCG's src/db/spanner-push.ts at line 525, tree-sitter
 treats the array suffix of a TypeScript import type cast as an empty
 element access. TypeScript reports no syntax diagnostics. The kernel
 accepts only this missing-index shape and checks every node kind, field,
@@ -382,7 +385,7 @@ It does not compare persisted unresolved rows or exercise server fallback.
 
 - v35 recognises [same-constructor collection resets](../../baseline/collection-audit/README.md). This eliminates six false links shared with the reference.
 - v34 follows immutable module-level bindings to `new Map<K, T>()` with a single named value type. A later `const item = map.get(key)` can supply that type to an instance call. The existing resolver requires a unique class and method in the current graph.
-- The compiler confirmed `w.ingestEventForTests` at src/sync/watcher.ts line 995. Tests cover shadowed collections, custom Map constructors, union value types, deleted methods and static replacements.
+- The compiler confirmed `w.ingestEventForTests` at SpannerCG's src/sync/watcher.ts line 995. Tests cover shadowed collections, custom Map constructors, union value types, deleted methods and static replacements.
 - A module binding or import named Map disables this inference. The syntax pass cannot prove that the standard library has no ambient overrides.
 
 The [first implementation](../../baseline/syntax-v34.json) expanded the collection scan to 26 additional files. Its median was 583.4 ms against 575.2 ms for 139acaa. It lost eight of 12 pairs. The final implementation uses existing module bindings and checks import clauses.
@@ -438,7 +441,7 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 ### Nullable TypeScript constructors
 
 - A constant initialized with a conditional between a named constructor and null can supply a receiver for optional calls. Both branch orders work. Two competing constructors, shadowed classes and type-only imports are excluded.
-- The resolver checks the class and instance method against the current snapshot. The compiler confirmed the recovered `router.warm()` at `src/mcp/engine.ts:249`. The [method audit](../../baseline/method-audit.json) covers every retained target.
+- The resolver checks the class and instance method against the current snapshot. The compiler confirmed the recovered `router.warm()` at SpannerCG's `src/mcp/engine.ts:249`. The [method audit](../../baseline/method-audit.json) covers every retained target.
 - The [strict comparison](../../baseline/source-graph.json) still fails with 1,475 missing calls and 111 missing imports. The separate evidence replay checks the exact graph and audits.
 
 ### Solidity
@@ -505,6 +508,16 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 - `trap`, `complete -F`, `export -f` and `run` of Bats link to the function that they name.
 - If the grammar fails, each function is read alone, so one unknown construct does not hide the rest.
 - **Left out:** `eval`, commands in variables, functions passed by name to a function of the project, and names that two declarations fit.
+
+### Perl
+
+- v65 adds `.pl`, `.pm`, `.t`, `.psgi` and files whose first line names perl, read with a [parser of its own](src/perl/mod.rs). Only Perl can read all of Perl. This one keeps apart what is code and what is text: manuals, here-documents, formats, quotes with any delimiter, regular expressions and what follows `__END__`. `.pl` can also be Prolog and `.t` or `.pm` Raku, so the content decides. A file that is not Perl is left out.
+- **Declarations.** Packages in both forms, subs, `use constant`, variables of `our`, attributes of Moose, Moo, Mojo::Base and `use fields`, and `class`, `method` and `field` of Perl 5.38. A package is a class if it has parents, roles or attributes or calls `bless`. A sub that takes the object is a method.
+- **[Functions](src/resolve/perl/mod.rs)** belong to a package. A name is a sub of the package, or one that `use` or `Module->import` brings in by name, by tag or by `@EXPORT`. Export lists are read as an assignment, with `push`, `Readonly`, `%EXPORT_TAGS`, `Exporter::export_ok_tags` and the lists of `Sub::Exporter`. From v66 on that includes its groups with `default` and `-all`, other names by `-as`, and `as_is` of `Moose::Exporter`, but not its `with_meta`. A sub that a generator makes is linked only if the package declares one of that name. Aliases such as `*name = \&other` are followed.
+- **Methods** are looked up as Perl does: the class, its roles, its parents. The class of a value is known from `Class->new`, `$self`, and what subs and attributes return. A method that takes `$class` and makes `$self` gives an object of the class, whatever its name. If not, the methods that are called on the variable tell it, as far as only one method of the project fits. That needs two methods, one of them with a name that few libraries use, or a file that loads no library from outside. Methods that the project also calls on classes from outside are no evidence. This part is a rule of thumb.
+- **Files.** `use`, `require`, `do FILE`, `use_ok`, with `use lib` and the folders `lib` above the file.
+- A sub that a test declares serves no file outside of the tests.
+- **Left out:** `eval` of a string, `AUTOLOAD`, symbolic references, method names in variables, source filters, parents that `import` adds, and subs that a program makes while it runs, such as the keywords of Dancer2.
 
 ### HCL
 
@@ -634,7 +647,7 @@ It rejects conflicting bindings, mismatched type annotations, inconsistent
 reassignment, ordinary nested functions and repeated method names sharing
 a source position. It cannot prove runtime identity across dynamic mutation,
 subclass overrides or project-wide declaration merging. An ambiguous chain
-in src/extraction/tree-sitter.ts line 4571 remains unchanged.
+in SpannerCG's src/extraction/tree-sitter.ts line 4571 remains unchanged.
 
 The [v21 cost probe](../../baseline/syntax-v21.json) compared six rotated
 runs per mode on Windows. The median with hints increased from 574.9 ms on
@@ -671,7 +684,7 @@ shape. Dropping every such call would lose a correct edge. Run
 v19 recognizes an uninitialized `let` with an explicit
 `Awaited<ReturnType<typeof Owner.method>>` annotation. The resolver looks up
 the static method and its declared result in the current snapshot. This
-recovers three compiler-confirmed calls in src/bin/codegraph.ts across
+recovers three compiler-confirmed calls in SpannerCG's src/bin/codegraph.ts across
 branches that initialize the same variable. The syntax hint assumes the
 standard utility types and does not check definite assignment or custom
 type aliases. The loader edit fixture switches from direct initialization
@@ -834,8 +847,8 @@ signatures, 901 point to other declaration positions, 104 have no signature
 and one site is ambiguous. Different declarations can include overloads,
 callback types or implementation versus signature differences. Do not
 treat every discrepancy as a proven wrong target. One confirmed error
-is src/ui/shimmer-progress.ts line 120. Both graphs bind a Promise resolve
-callback to the unrelated Astro resolver in src/resolution/frameworks/astro.ts
+is SpannerCG's src/ui/shimmer-progress.ts line 120. Both graphs bind a Promise resolve
+callback to the unrelated Astro resolver in SpannerCG's src/resolution/frameworks/astro.ts
 line 58. The four missing import calls use library signatures, all 39 fuzzy
 misses have different compiler locations and six synthetic interface calls
 have no direct call site. The graph comparison still fails on any mismatch.
@@ -871,7 +884,7 @@ in memory. See baseline/syntax-cost.json. Median extraction time rose from
 472.2 to 589.7 ms (+24.9%). Median private bytes with results retained
 rose by 1.17 MiB and median process peak working set by 1.25 MiB.
 All twelve outputs had the same digest after removing timing, timestamps
-and internal hints. Both paths deferred src/db/spanner-push.ts.
+and internal hints. Both paths deferred SpannerCG's src/db/spanner-push.ts.
 This measures all native syntax hints together, including factories,
 exports and parameters. Timing excludes input, serialization, fallback,
 graph resolution and storage. Memory includes input and process overhead.
@@ -903,16 +916,16 @@ implementations after removing timestamps and timing. This covers the
 
 ### Investigated examples at the pinned revision
 
-- In src/context/index.ts, findRelevantContext creates nodes as a Map on
+- In SpannerCG's src/context/index.ts, findRelevantContext creates nodes as a Map on
   line 449. The reference attributes nodes.set on line 1198 to the unrelated
-  LRUCache.set in src/resolution/lru-cache.ts with confidence 0.7. Treat
+  LRUCache.set in SpannerCG's src/resolution/lru-cache.ts with confidence 0.7. Treat
   method-name-only matching as a hypothesis requiring receiver checks.
-- In src/ui/shimmer-worker.ts line 10, the module specifier fs in the
+- In SpannerCG's src/ui/shimmer-worker.ts line 10, the module specifier fs in the
   writeSync import resolves to a function-local fs binding at src/utils.ts
   line 439. The binding is not the imported Node module declaration.
-- In src/extraction/index.ts the named import on line 36 and later
+- In SpannerCG's src/extraction/index.ts the named import on line 36 and later
   re-export on line 2956 both mention isSourceFile. v6 resolves the call
-  on line 1234 to src/extraction/grammars.ts via the local import.
+  on line 1234 to SpannerCG's src/extraction/grammars.ts via the local import.
 
 ### v17 typed lazy imports
 

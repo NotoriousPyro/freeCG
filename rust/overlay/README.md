@@ -2,8 +2,7 @@
 
 Enable the native feature on freecg-overlay. The checkout module is
 experimental. See ../extraction/README.md for the language inventory and fixture coverage. The kernel
-and resolver support a subset of their semantics. Keep the TypeScript
-reference available for inputs outside verified coverage.
+and resolver support a subset of their semantics.
 
 ## Lifecycle
 
@@ -123,7 +122,7 @@ The native bootstrap uses schema.sql version 1 and zero timestamps for Git
 objects. It supports graph reads and the schema's FTS triggers. It does
 not populate prompt vocabulary or SCIP data and does not mark the index
 as a completed v10 CI export. A malformed source returns Unsupported.
-Callers still need to route unsupported input to the reference. Search
+Search
 over combined overlays and native CLI cutover remain separate work.
 
 ## Keep links between edits
@@ -198,7 +197,7 @@ Looked at and left, each below 10% of an edit:
 
 ## Verification
 
-From the repository root with the reference built, run
+From the repository root, run
 
 ```powershell
 cargo build --release --locked --manifest-path rust/Cargo.toml -p freecg-overlay --features native --examples
@@ -206,5 +205,5 @@ python baseline/worktrees.py
 cargo test --release --locked --manifest-path rust/Cargo.toml --workspace --all-features
 ```
 
-The Windows fixture compares baseline and edited graphs to independent
+The Windows fixture compares baseline and edited graphs to saved
 TypeScript indexes. See ../../baseline/README.md for the test sequence.

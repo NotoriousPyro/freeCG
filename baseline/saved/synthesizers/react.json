@@ -1,0 +1,54 @@
+{
+"edit": {"input": "5dd7ef44727fd397af7741ace49b44b05469a471ce757c8758a53e42e37f1ca6", "tables": {
+"react-render src/Board.tsx:remove -> src/Board.tsx:render": [
+["method",7,"method",13,"calls",7,null,"heuristic",{"synthesizedBy":"react-render","via":"setState","registeredAt":"src/Board.tsx:13"}]
+],
+"jsx-render src/Board.tsx:render -> src/modal.ts:Modal": [
+["method",13,"class",1,"calls",13,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Modal"}]
+],
+"jsx-render src/Board.tsx:render -> src/Card.tsx:Avatar": [
+["method",13,"function",5,"calls",13,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Avatar"}]
+],
+"jsx-render src/Card.tsx:Card -> src/Card.tsx:Unused": [
+["function",8,"function",16,"calls",8,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Unused"}]
+],
+"jsx-render src/Card.tsx:Card -> src/Card.tsx:Avatar": [
+["function",8,"function",5,"calls",8,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Avatar"}]
+],
+"jsx-render src/Page.jsx:Page -> src/Header.jsx:Header": [
+["function",5,"function",2,"calls",5,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Header"}]
+],
+"jsx-render src/Page.jsx:Page -> src/Board.tsx:Board": [
+["function",5,"class",5,"calls",5,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Board"}]
+]
+}},
+"initial": {"input": "578b707ab820ad5f11981c7811d7a2229eb752db8b3e408f5320c52fb2aac60f", "tables": {
+"react-render src/Board.tsx:add -> src/Board.tsx:render": [
+["method",8,"method",17,"calls",8,null,"heuristic",{"synthesizedBy":"react-render","via":"setState","registeredAt":"src/Board.tsx:17"}]
+],
+"react-render src/Board.tsx:remove -> src/Board.tsx:render": [
+["method",11,"method",17,"calls",11,null,"heuristic",{"synthesizedBy":"react-render","via":"setState","registeredAt":"src/Board.tsx:17"}]
+],
+"jsx-render src/Board.tsx:render -> src/Card.tsx:Model": [
+["method",17,"class",4,"calls",17,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Model"}]
+],
+"jsx-render src/Board.tsx:render -> src/modal.ts:Modal": [
+["method",17,"class",1,"calls",17,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Modal"}]
+],
+"jsx-render src/Board.tsx:render -> src/Card.tsx:Card": [
+["method",17,"function",8,"calls",17,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Card"}]
+],
+"jsx-render src/Card.tsx:Card -> src/Card.tsx:Unused": [
+["function",8,"function",16,"calls",8,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Unused"}]
+],
+"jsx-render src/Card.tsx:Card -> src/Card.tsx:Avatar": [
+["function",8,"function",5,"calls",8,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Avatar"}]
+],
+"jsx-render src/Page.jsx:Page -> src/Header.jsx:Header": [
+["function",5,"function",2,"calls",5,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Header"}]
+],
+"jsx-render src/Page.jsx:Page -> src/Board.tsx:Board": [
+["function",5,"class",6,"calls",5,null,"heuristic",{"synthesizedBy":"jsx-render","via":"Board"}]
+]
+}}
+}

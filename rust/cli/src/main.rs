@@ -157,7 +157,9 @@ fn local(
             .reader()
             .nodes(&ids, &cancel)
             .map_err(|e| format!("query: {e:?}"))?;
-        return Ok(json!({ "nodes": nodes }));
+        let mut out = json!({ "nodes": nodes });
+        query::name_lean(&mut out);
+        return Ok(out);
     }
     query::run(
         snap.reader(),

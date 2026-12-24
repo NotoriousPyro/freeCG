@@ -155,10 +155,11 @@ fn start(cache: Option<&Path>, repo: &Path) -> Result<(), String> {
     let mut command = {
         use std::os::windows::process::CommandExt;
         const IDLE: u32 = 0x40;
-        const DETACHED: u32 = 0x8;
+        // Without a console at all, each `git` that it starts would open a window.
+        const NO_WINDOW: u32 = 0x0800_0000;
         const NEW_GROUP: u32 = 0x200;
         let mut command = Command::new(program);
-        command.creation_flags(IDLE | DETACHED | NEW_GROUP);
+        command.creation_flags(IDLE | NO_WINDOW | NEW_GROUP);
         command
     };
     #[cfg(unix)]

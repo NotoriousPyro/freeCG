@@ -6,7 +6,7 @@
 
 //! Incremental publication planner (pure, no DB or transport).
 //!
-//! Reference: `src/db/spanner-push.ts` (fingerprint diff + changed/removed
+//! Reference: SpannerCG's `src/db/spanner-push.ts` (fingerprint diff + changed/removed
 //! sets) and `src/db/spanner-hydrate.ts` (stateless change detection against a
 //! pulled inventory). This module is the transport-free core of that push:
 //! given a trusted per-repo manifest and the last published state, it computes

@@ -1,6 +1,6 @@
 # Publication parity cases
 
-Static comparison of src/db/spanner-push.ts and src/db/spanner-hydrate.ts
+Static comparison of SpannerCG's src/db/spanner-push.ts and src/db/spanner-hydrate.ts
 with rust/postgres/src/plan.rs. This matrix describes the pure planner.
 For the integrated PostgreSQL checks see rust/postgres/examples/check.rs.
 The TypeScript Spanner deployment has not been exercised here.

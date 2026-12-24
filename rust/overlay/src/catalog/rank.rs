@@ -5,7 +5,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Ranking rules ported from src/search/query-utils.ts. Lengths are UTF-16
+//! Ranking rules ported from SpannerCG's src/search/query-utils.ts. Lengths are UTF-16
 //! units, as in the reference.
 use regex::Regex;
 use std::{

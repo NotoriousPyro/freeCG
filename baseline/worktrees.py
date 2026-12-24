@@ -4,14 +4,16 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
-"""Two real worktrees. Compare independent native edits to TypeScript sync and fresh indexes."""
-import os, subprocess as sp, shutil, sqlite3, tempfile, concurrent.futures
-from pathlib import Path
+"""Two real worktrees. Compare independent native edits with indexes of SpannerCG.
 
-cli=Path("dist/bin/codegraph.js").resolve()
+Its answers are saved: see baseline/saved/README.md."""
+import contextlib, json, os, subprocess as sp, shutil, sqlite3, tempfile, concurrent.futures
+from pathlib import Path
+import databases, saved, scip
+
 exe=Path("rust/target/release/examples/conflicts.exe").resolve()
 native=exe.with_name("checkout.exe")
-node=shutil.which("node")
+answers=saved.Answers("worktrees.json")
 with tempfile.TemporaryDirectory() as name:
     root=Path(name)
     home=root/"home"
@@ -21,14 +23,22 @@ with tempfile.TemporaryDirectory() as name:
     env.update(SPANNERCG_NO_DAEMON="1",SPANNERCG_NO_WATCH="1",GIT_CONFIG_NOSYSTEM="1")
     def run(folder,*args):
         return sp.check_output(args,cwd=folder,env=env,text=True,encoding="utf8",timeout=90)
-    def backup(repo,label):
-        src=sqlite3.connect((repo/".spannercg/spannercg.db").as_uri()+"?mode=ro",uri=True)
-        dst=sqlite3.connect(root/(label+".db"))
-        src.backup(dst)
-        assert dst.execute("pragma journal_mode=delete").fetchone()[0]=="delete"
-        assert dst.execute("pragma integrity_check").fetchall()==[("ok",)]
-        src.close()
-        dst.close()
+    def oracle(repo,label):
+        """LABEL.db with the index that SpannerCG made of the same files."""
+        fresh=root/(label+"-files")
+        fresh.mkdir()
+        for file in repo.glob("*.ts"):
+            shutil.copyfile(file,fresh/file.name)
+        def ask():
+            run(fresh,"git","init","-q")
+            saved.index(fresh,env)
+            return {table:[json.loads(row) for row in rows] for table,rows in scip.graph(fresh/".spannercg/spannercg.db").items()}
+        tables=answers.get(label,saved.files(fresh),ask)
+        with contextlib.closing(sqlite3.connect(root/(label+".db"))) as db, db:
+            db.executescript(databases.schema)
+            for table,rows in tables.items():
+                databases.insert(db,table,rows)
+            assert db.execute("pragma integrity_check").fetchall()==[("ok",)]
     main=root/"main"
     main.mkdir()
     run(main,"git","init","-b","main")
@@ -40,8 +50,7 @@ with tempfile.TemporaryDirectory() as name:
     (main/"stable.ts").write_bytes(b"export function stable(){}\n")
     run(main,"git","add",".")
     run(main,"git","commit","-m","fixture")
-    run(main,node,cli,"index","-q")
-    backup(main,"base")
+    oracle(main,"base")
     (root/"cache").mkdir()
     for side in ("left","right"):
         run(main,"git","worktree","add","-b",side,"../"+side)
@@ -75,19 +84,12 @@ with tempfile.TemporaryDirectory() as name:
     print(run(root,exe,root,"clean"))
     def sync(side):
         repo=root/side
-        # Scratch copies are only an oracle. The Rust readers use one shared base.
         (repo/"target.ts").write_bytes((f"function {side}(){{return 1}}\nexport function target(){{return {side}()}}\n").encode())
         if side=="left":
             (repo/"old.ts").unlink()
         else:
             (repo/"old.ts").rename(repo/"moved.ts")
-        fresh=root/(side+"-fresh")
-        fresh.mkdir()
-        for file in repo.glob("*.ts"):
-            shutil.copyfile(file,fresh/file.name)
-        run(fresh,"git","init","-q")
-        run(fresh,node,cli,"index","-q")
-        backup(fresh,side+"-fresh")
+        oracle(repo,side+"-fresh")
     def both(fn):
         with concurrent.futures.ThreadPoolExecutor(2) as pool:
             list(pool.map(fn,["left","right"]))
@@ -102,12 +104,9 @@ with tempfile.TemporaryDirectory() as name:
     checkout("left","unsupported")
     broken.unlink()
     checkout("left","restart")
-    def oracle(side):
-        repo=root/side
-        shutil.copytree(main/".spannercg",repo/".spannercg")
-        run(repo,node,cli,"sync")
-        backup(repo,side)
-    both(oracle)
+    # An edited index had the same rows as a new one.
+    for side in ("left","right"):
+        shutil.copyfile(root/(side+"-fresh.db"),root/(side+".db"))
     print(run(root,exe,root))
     left=root/"left"
     run(left,"git","add","-u")

@@ -10,6 +10,7 @@ const path = require("node:path");
 const {execFileSync,spawnSync} = require("node:child_process");
 const {randomBytes,createHash} = require("node:crypto");
 const {DatabaseSync} = require("node:sqlite");
+const saved = require("../../baseline/saved.cjs");
 
 module.exports = async (work,config,client) => {
     const directory = name => {
@@ -134,14 +135,27 @@ module.exports = async (work,config,client) => {
             fs.mkdirSync(path.dirname(path.join(clean,file)),{recursive:true});
             fs.writeFileSync(path.join(clean,file),execFileSync("git",["show","HEAD:"+file],{cwd:checkout,env,windowsHide:true,timeout:30000}));
         }
-        run(clean,"git","init","-q");
-        run(clean,process.execPath,path.resolve("dist/bin/codegraph.js"),"index","-q",...(scip?["--scip",...artifacts]:[]));
-        const db=new DatabaseSync(path.join(clean,".spannercg","spannercg.db"),{readOnly:true});
-        const graph={};
-        try {
-            for(const t of ["nodes","edges","files","unresolved_refs",...(scip?["scip_defs","scip_ext_refs"]:[])])
-                graph[t]=db.prepare("SELECT * FROM "+t).all();
-        }finally{db.close();}
+        // What SpannerCG found in the same files. See baseline/saved/README.md.
+        const read=file=>createHash("sha256").update(fs.readFileSync(file)).digest("hex");
+        const input=[files.map(file=>[file,read(path.join(clean,file))]).sort(),scip?artifacts.map(read):[]];
+        const answers=new saved.Answers("publication.json");
+        const graph=await answers.get("generation "+generation,input,()=>{
+            run(clean,"git","init","-q");
+            run(clean,process.execPath,path.resolve(saved.cli),"index","-q",...(scip?["--scip",...artifacts]:[]));
+            const db=new DatabaseSync(path.join(clean,".spannercg","spannercg.db"),{readOnly:true});
+            const graph={};
+            try {
+                for(const t of ["nodes","edges","files","unresolved_refs",...(scip?["scip_defs","scip_ext_refs"]:[])]) {
+                    graph[t]=db.prepare("SELECT * FROM "+t).all().map(row=>{
+                        for(const key of ["updated_at","modified_at","indexed_at"]) delete row[key];
+                        if(t!=="nodes") delete row.id;
+                        return row;
+                    }).sort((a,b)=>JSON.stringify(a)<JSON.stringify(b)?-1:1);
+                }
+            }finally{db.close();}
+            return graph;
+        });
+        answers.write();
         require("../postgres/parity.cjs").correct(graph);
         await require("../postgres/parity.cjs").compare(client,"project",generation,graph);
     };

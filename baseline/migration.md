@@ -1,3 +1,10 @@
+# Migration record
+
+This is a record of the first steps. Commands that need the TypeScript
+reference, `scripts/kernel-parity.mjs` or `baseline/search.cjs` run at commit
+[81d52de](https://github.com/getfreecg/freeCG/tree/81d52de1b65946a29bb6f006cddd33e96178d35c), the last one that has them.
+[baseline/README.md](README.md) has the present commands.
+
 ## Additional checks
 
 After replay, use the local SQLite backups for the isolated Rust comparison.
@@ -46,7 +53,7 @@ errors. Only broken.ts and broken.luau deferred. All 12 remaining files
 matched. A diagnostic rerun with --max-deferral 0.143 passed. The original
 10% threshold is unchanged. Upstream compilation required qualifying 14
 environment lookups as std::env::var. The upstream Windows parity runner also
-needed file URLs for dynamic imports. The TypeScript reference remains in src.
+needed file URLs for dynamic imports. 
 
 ## Worktree recovery
 

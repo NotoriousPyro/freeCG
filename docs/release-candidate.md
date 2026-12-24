@@ -169,7 +169,7 @@ Median time and cost of a question:
 
 ## What still needs TypeScript
 
-Nothing at run time: indexing and queries need one program and Git, no Node, SDK or database server. The [command line guide](../rust/cli/README.md#compared-with-the-typescript-program) lists what only the TypeScript program does. It stays in `src/` as the reference.
+Nothing at run time: indexing and queries need one program and Git, no Node, SDK or database server. The [command line guide](../rust/cli/README.md#compared-with-the-typescript-program) lists what only the TypeScript program does.
 
 ## Known limits
 

@@ -5,13 +5,14 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Native extraction only. A deferred file must use the TypeScript oracle.
+//! Native extraction only. A deferred file needs another extractor, see `local`.
 mod bash;
 mod builds;
 mod cfml;
 mod cfscript;
 mod cobol;
 pub mod decode;
+mod depth;
 mod elisp;
 mod elixir;
 mod erlang;
@@ -31,6 +32,7 @@ mod objc;
 mod page;
 pub mod parallel;
 mod pascal;
+mod perl;
 mod powershell;
 mod razor;
 pub mod resolve;
@@ -261,6 +263,9 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
                 _ => terraform::extract(path, content, root),
             };
         }
+        "perl" => return perl::extract(path, content, hints),
+        // The name does not say of which language a script is.
+        "bash" if perl::is(path, content) => return perl::extract(path, content, hints),
         "bash" => return bash::extract(path, content, hints),
         "elisp" => return elisp::extract(path, content, hints),
         "html" => return page::html::extract(path, content, hints),

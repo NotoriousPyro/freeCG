@@ -7,7 +7,7 @@
 
 //! Symbol lookup over one snapshot: the shared baseline's own indexes plus an
 //! in-memory index of the checkout's private nodes. Ranking follows
-//! `searchNodes` in src/db/queries.ts. With no private changes the results
+//! `searchNodes` in SpannerCG's src/db/queries.ts. With no private changes the results
 //! come from one full-text index, as in the reference. Otherwise private rows
 //! are scored with the baseline's corpus statistics.
 use crate::{check, checkout::Snapshot, node_of, storage, OverlayReader};
@@ -16,6 +16,7 @@ use freecg_worktrees::inventory::Aside;
 use rusqlite::{params_from_iter, types::Value as Sql, Connection, Row};
 use serde::Deserialize;
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, HashMap, HashSet},
     ops::RangeInclusive,
     path::Path,
@@ -51,6 +52,29 @@ pub struct Detail {
     #[serde(default)]
     pub is_exported: u8,
 }
+
+impl Symbol {
+    /// The kind to show: a theorem of Lean is a function in the graph.
+    pub fn shown_kind(&self) -> &str {
+        let word = (self.kind == "function" && self.detail.language == "lean")
+            .then(|| self.detail.signature.as_deref()?.split_whitespace().next())
+            .flatten();
+        word.filter(|word| LEAN.contains(word))
+            .unwrap_or(&self.kind)
+    }
+
+    /// The qualified name as the language writes it.
+    pub fn shown_name(&self) -> Cow<'_, str> {
+        let name = &self.detail.qualified_name;
+        match self.detail.language.as_str() {
+            "lean" => name.replace("::", ".").into(),
+            _ => name.into(),
+        }
+    }
+}
+
+/// Words that declare something in Lean which is no plain function.
+const LEAN: [&str; 6] = ["theorem", "lemma", "axiom", "instance", "abbrev", "opaque"];
 
 impl TryFrom<Node> for Symbol {
     type Error = Error;
@@ -772,7 +796,7 @@ fn private(
     nodes.sort_by_cached_key(place);
     let mut db = Connection::open_in_memory().map_err(storage)?;
     let tx = db.transaction().map_err(storage)?;
-    tx.execute_batch(include_str!("../../../../src/db/schema.sql"))
+    tx.execute_batch(include_str!("../../../sqlite/schema.sql"))
         .map_err(storage)?;
     // With many nodes, the indexes are much faster to build at the end.
     let indexes: Vec<(String, String, String)> = tx
@@ -906,7 +930,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let db = Connection::open(&path).unwrap();
         db.execute_batch("PRAGMA synchronous=OFF; BEGIN").unwrap();
-        db.execute_batch(include_str!("../../../../src/db/schema.sql"))
+        db.execute_batch(include_str!("../../../sqlite/schema.sql"))
             .unwrap();
         // Enough for threads. Many names are equally good.
         db.execute_batch(
@@ -965,7 +989,7 @@ mod tests {
     #[test]
     fn private_scores_match_fts5() {
         let db = Connection::open_in_memory().unwrap();
-        db.execute_batch(include_str!("../../../../src/db/schema.sql"))
+        db.execute_batch(include_str!("../../../sqlite/schema.sql"))
             .unwrap();
         for (i, (name, docs)) in [
             ("target", "runs the target again"),
