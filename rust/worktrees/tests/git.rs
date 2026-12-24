@@ -139,3 +139,42 @@ fn a_script_is_known_by_its_first_line_and_a_submodule_is_left_out() {
     );
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn a_symlink_that_git_wrote_as_text_is_no_source() {
+    use freecg_worktrees::inventory::{scan, Project, Tree};
+    use std::{fs, io::Write, process::Stdio, sync::atomic::AtomicBool};
+    let root = std::env::temp_dir().join(format!("freecg-links-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "-b", "main"]);
+    git(&root, &["config", "user.name", "Test"]);
+    git(&root, &["config", "user.email", "test@example.com"]);
+    git(&root, &["config", "core.symlinks", "false"]);
+    fs::write(root.join("a.py"), "x = 1\n").unwrap();
+    git(&root, &["add", "."]);
+    let mut child = std::process::Command::new("git")
+        .args(["hash-object", "-w", "--stdin"])
+        .current_dir(&root)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"a.py").unwrap();
+    let id = String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap();
+    let link = format!("120000,{},link.py", id.trim());
+    git(&root, &["update-index", "--add", "--cacheinfo", &link]);
+    git(&root, &["commit", "-q", "-m", "one"]);
+    git(&root, &["checkout", "-q", "--", "link.py"]);
+    assert_eq!(fs::read(root.join("link.py")).unwrap(), b"a.py");
+    fs::write(root.join("new.py"), "y = 1\n").unwrap();
+    let identity = discover(&root, &json!({"version":1})).unwrap();
+    let go = AtomicBool::new(false);
+    let tree = Tree::read(&identity, &Project::default(), &go).unwrap();
+    assert_eq!(tree.paths().collect::<Vec<_>>(), ["a.py"]);
+    // Elsewhere Git makes real links, and a text file there is an edit.
+    if cfg!(windows) {
+        let found = scan(&identity, &go).unwrap();
+        assert_eq!(found.keys().collect::<Vec<_>>(), ["a.py", "new.py"]);
+    }
+    fs::remove_dir_all(root).unwrap();
+}
