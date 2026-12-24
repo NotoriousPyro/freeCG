@@ -122,6 +122,14 @@ async function main(){
             passed++;
             continue;
         }
+        // Lua and Luau have a reader of our own, whose references are for its own resolver.
+        // It must find the same symbols. The links are compared below and in polyglot.py.
+        if(['lua','luau'].includes(c.language)){
+            const symbols=graph=>graph.nodes.map(n=>[n.id,n.kind,n.qualifiedName,n.startLine,n.endLine].join(' ')).sort();
+            if(isDeepStrictEqual(symbols(native),symbols(oracle))) passed++;
+            else { console.error(c.language,c.path,symbols(native),symbols(oracle)); failed++; }
+            continue;
+        }
         if(!isDeepStrictEqual(native,oracle)){
             failed++;
             for(const key of Object.keys(oracle)){
