@@ -208,7 +208,8 @@ impl<'a> Model<'a> {
                 |file, content, emit| {
                     for (i, node) in super::nodes(content).enumerate() {
                         let kind = get(node, "kind");
-                        if KINDS.contains(&kind) && !super::apart_file(content) {
+                        let other = || super::apart_file(content) || super::apart(node);
+                        if KINDS.contains(&kind) && !other() {
                             emit(kind, ((file, i), node));
                         }
                     }
