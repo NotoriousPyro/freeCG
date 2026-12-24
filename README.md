@@ -53,7 +53,7 @@ The [command line guide](rust/cli/README.md) lists every command, tool and setti
 
 freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosystem/spannercg), which itself grew out of [CodeGraph](https://github.com/colbymchenry/codegraph). The tables below compare them.
 
-**The links are right.** freeCG follows imports, scopes and types. We checked the links of all three tools against the compiler or type checker of each language, on 192 projects and with the same rule for each:
+**The links are right.** freeCG follows imports, scopes and types. We checked the links of all three tools against the compiler or type checker of each language, on 194 projects and with the same rule for each:
 
 | Language (projects) | Judge | freeCG correct | SpannerCG correct | CodeGraph correct | freeCG found | SpannerCG found | CodeGraph found |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -81,7 +81,7 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 | Bash (5) | calls seen while its tests run | **99.5%** | not indexed | not indexed | **97.5%** | not indexed | not indexed |
 | Jupyter notebooks (5) | pyright on the cells | **99.9%** | not indexed | not indexed | **99.5%** | not indexed | not indexed |
 | HTML and CSS (6) | parsers of pages, sheets and scripts | **99.96%** | not indexed | not indexed | **99.2%** | not indexed | not indexed |
-| Maven builds (3) | Maven | **99.2%** | not indexed | not indexed | **97.1%** | not indexed | not indexed |
+| Maven builds (5) | Maven | **99.7%** | not indexed | not indexed | **96.3%** | not indexed | not indexed |
 | Gradle builds (3) | Gradle | **100%** | not indexed | not indexed | **99.1%** | not indexed | not indexed |
 | Lean 4 (9) | Lean compiler | **99.3%** | not indexed | not indexed | **88.7%** | not indexed | not indexed |
 
@@ -101,7 +101,7 @@ Only freeCG indexes shell scripts. For Bash the judge sees only the lines that t
 
 Only freeCG indexes Jupyter notebooks, HTML and CSS. A page links to the files that it loads and to the classes, ids and functions in them. If several style sheets of the page declare a class, it links to [each of them](baseline/accuracy/README.md#notebooks-and-pages). Generated pages and minified files stay out.
 
-Only freeCG links the modules of Maven and Gradle builds, so an agent can ask what depends on a module. It also has tasks, version catalogs and properties. One project of each tool was scored once and never used for a fix. detekt gave 100% correct and 97.5% found. Flink gave 98.7% and 94.7%, [below our goal of 99%](baseline/accuracy/README.md#builds-of-maven-and-gradle): some of its properties are declared again in a profile. Dependencies that a loop over modules adds are not found and not counted.
+Only freeCG links the modules of Maven and Gradle builds, so an agent can ask what depends on a module. It also has tasks, version catalogs and properties. Three projects were scored once and never used for a fix: [100% correct in all of them, 100% found in ZooKeeper, 96.8% in quarkus-http and 97.5% in detekt](baseline/accuracy/README.md#builds-of-maven-and-gradle). A property that a Maven profile declares again can stay without a link. Dependencies that a loop over modules adds are not found and not counted.
 
 Only freeCG indexes Lean 4. How much it finds depends on the project, [from 68% to 98%](baseline/accuracy/README.md#lean): it leaves out names that only Lean itself can work out while it checks a proof. If you have built the project with Lake, freeCG takes those from the files that the compiler left, for every file that has not changed since. The table is without a build. All of Mathlib (9,428 files) is indexed in about 30 seconds.
 

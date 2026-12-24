@@ -126,16 +126,16 @@
   "flink": {
    "kind": "maven",
    "revision": "b1fe7b4",
-   "role": "held out",
-   "links": 1729,
-   "confirmed": 1676,
-   "wrong": 23,
+   "role": "informed the rule",
+   "links": 1684,
+   "confirmed": 1645,
+   "wrong": 9,
    "unjudged": 30,
-   "correct": 98.65,
+   "correct": 99.46,
    "facts": 1770,
-   "found_facts": 1676,
-   "found": 94.69,
-   "judged": 98.26,
+   "found_facts": 1645,
+   "found": 92.94,
+   "judged": 98.22,
    "sorts": {
     "child": {
      "links": 180,
@@ -158,14 +158,14 @@
      "found": null
     },
     "need": {
-     "links": 817,
-     "confirmed": 816,
+     "links": 889,
+     "confirmed": 888,
      "wrong": 0,
      "unjudged": 1,
      "correct": 100.0,
      "facts": 888,
-     "found_facts": 816,
-     "found": 91.89
+     "found_facts": 888,
+     "found": 100.0
     },
     "parent": {
      "links": 179,
@@ -178,14 +178,136 @@
      "found": 100.0
     },
     "property": {
-     "links": 524,
-     "confirmed": 501,
-     "wrong": 23,
+     "links": 407,
+     "confirmed": 398,
+     "wrong": 9,
      "unjudged": 0,
-     "correct": 95.61,
+     "correct": 97.79,
      "facts": 523,
-     "found_facts": 501,
-     "found": 95.79
+     "found_facts": 398,
+     "found": 76.1
+    }
+   }
+  },
+  "zookeeper": {
+   "kind": "maven",
+   "revision": "c26634f",
+   "role": "held out",
+   "links": 125,
+   "confirmed": 125,
+   "wrong": 0,
+   "unjudged": 0,
+   "correct": 100.0,
+   "facts": 125,
+   "found_facts": 125,
+   "found": 100.0,
+   "judged": 100.0,
+   "sorts": {
+    "child": {
+     "links": 23,
+     "confirmed": 23,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 23,
+     "found_facts": 23,
+     "found": 100.0
+    },
+    "need": {
+     "links": 22,
+     "confirmed": 22,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 22,
+     "found_facts": 22,
+     "found": 100.0
+    },
+    "parent": {
+     "links": 20,
+     "confirmed": 20,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 20,
+     "found_facts": 20,
+     "found": 100.0
+    },
+    "property": {
+     "links": 60,
+     "confirmed": 60,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 60,
+     "found_facts": 60,
+     "found": 100.0
+    }
+   }
+  },
+  "quarkus-http": {
+   "kind": "maven",
+   "revision": "8ab241a",
+   "role": "held out",
+   "links": 215,
+   "confirmed": 213,
+   "wrong": 0,
+   "unjudged": 2,
+   "correct": 100.0,
+   "facts": 220,
+   "found_facts": 213,
+   "found": 96.82,
+   "judged": 99.07,
+   "sorts": {
+    "child": {
+     "links": 9,
+     "confirmed": 9,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 9,
+     "found_facts": 9,
+     "found": 100.0
+    },
+    "fixture": {
+     "links": 2,
+     "confirmed": 0,
+     "wrong": 0,
+     "unjudged": 2,
+     "correct": null,
+     "facts": 0,
+     "found_facts": 0,
+     "found": null
+    },
+    "need": {
+     "links": 26,
+     "confirmed": 26,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 26,
+     "found_facts": 26,
+     "found": 100.0
+    },
+    "parent": {
+     "links": 8,
+     "confirmed": 8,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 8,
+     "found_facts": 8,
+     "found": 100.0
+    },
+    "property": {
+     "links": 170,
+     "confirmed": 170,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 177,
+     "found_facts": 170,
+     "found": 96.05
     }
    }
   },
@@ -500,18 +622,84 @@
    "found_with_loops": 72.41
   }
  },
+ "flink_when_held_out": {
+  "kind": "maven",
+  "revision": "b1fe7b4",
+  "role": "held out",
+  "links": 1729,
+  "confirmed": 1676,
+  "wrong": 23,
+  "unjudged": 30,
+  "correct": 98.65,
+  "facts": 1770,
+  "found_facts": 1676,
+  "found": 94.69,
+  "judged": 98.26,
+  "sorts": {
+   "child": {
+    "links": 180,
+    "confirmed": 180,
+    "wrong": 0,
+    "unjudged": 0,
+    "correct": 100.0,
+    "facts": 180,
+    "found_facts": 180,
+    "found": 100.0
+   },
+   "fixture": {
+    "links": 29,
+    "confirmed": 0,
+    "wrong": 0,
+    "unjudged": 29,
+    "correct": null,
+    "facts": 0,
+    "found_facts": 0,
+    "found": null
+   },
+   "need": {
+    "links": 817,
+    "confirmed": 816,
+    "wrong": 0,
+    "unjudged": 1,
+    "correct": 100.0,
+    "facts": 888,
+    "found_facts": 816,
+    "found": 91.89
+   },
+   "parent": {
+    "links": 179,
+    "confirmed": 179,
+    "wrong": 0,
+    "unjudged": 0,
+    "correct": 100.0,
+    "facts": 179,
+    "found_facts": 179,
+    "found": 100.0
+   },
+   "property": {
+    "links": 524,
+    "confirmed": 501,
+    "wrong": 23,
+    "unjudged": 0,
+    "correct": 95.61,
+    "facts": 523,
+    "found_facts": 501,
+    "found": 95.79
+   }
+  }
+ },
  "together": {
   "maven": {
-   "links": 3587,
-   "confirmed": 3242,
-   "wrong": 26,
-   "unjudged": 319,
-   "correct": 99.2,
-   "facts": 3339,
-   "found_facts": 3242,
-   "found": 97.09,
-   "found_with_loops": 97.09,
-   "judged": 91.11
+   "links": 3882,
+   "confirmed": 3549,
+   "wrong": 12,
+   "unjudged": 321,
+   "correct": 99.66,
+   "facts": 3684,
+   "found_facts": 3549,
+   "found": 96.34,
+   "found_with_loops": 96.34,
+   "judged": 91.73
   },
   "gradle": {
    "links": 1207,

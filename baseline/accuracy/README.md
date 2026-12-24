@@ -411,31 +411,33 @@ Only freeCG links the modules of a build. SpannerCG and CodeGraph 1.6.7 have no 
 | --- | --- | --- | --- | ---: | ---: | ---: |
 | dubbo | Maven, 130 poms | aa20c9b | tuned | 1,450 | 100% | **99.79** / **99.8** |
 | maven | Maven, most poms are input of tests | 8e8579a | tuned | 119 | 29% | **100.00** / **100.0** |
-| flink | Maven, 183 poms | b1fe7b4 | held out | 1,699 | 98% | **98.65** / **94.7** |
-| **Maven together** | | | | 3,268 | 91% | **99.20** / **97.1** |
+| flink | Maven, 183 poms | b1fe7b4 | informed the rule | 1,654 | 98% | **99.46** / **92.9** |
+| zookeeper | Maven, 21 modules | c26634f | held out | 125 | 100% | **100.00** / **100.0** |
+| quarkus-http | Maven, 9 modules | 8ab241a | held out | 213 | 99% | **100.00** / **96.8** |
+| **Maven together** | | | | 3,561 | 92% | **99.66** / **96.3** |
 | junit5 | Gradle in Kotlin, catalog, convention plugins | 6430ba4 | tuned | 437 | 99% | **100.00** / **99.8** |
 | kafka | Gradle in Groovy, one large script | 84caaa6 | tuned | 397 | 100% | **100.00** / **100.0** |
 | detekt | Gradle in Kotlin, catalog, convention plugins | f951808 | held out | 365 | 99% | **100.00** / **97.5** |
 | **Gradle together** | | | | 1,199 | 99% | **100.00** / **99.1** |
 
-**flink misses the goal of 99%.** It was scored once, and nothing was changed after it. All its links between modules are right. The 23 wrong ones are properties that a profile of Maven declares as well:
+**Properties in profiles.** A property of Maven can be declared once more in a profile. freeCG links to the declaration of a build without options. A profile replaces it only if the file shows that it is active, not if that depends on an option, the JDK or the system. If the file leaves it open, there is no link.
 
-- In 13 the link leads to the value outside of profiles, and the JDK 21 of the judge turned on a profile that replaces it.
-- In 10 the link leads to the only declaration in the pom, in a profile that was off. Maven took the value of a parent, or had none.
-- All 72 missed dependencies name a module such as `flink-table-planner_${scala.binary.version}`. The root declares that property again in a profile, with the same value. freeCG leaves a name open if a property has two declarations.
+flink led to this rule, so it no longer counts as held out. The first version had 98.65 / 94.7 there and missed the goal of 99%. It linked to profiles that were off, and it missed 72 dependencies on modules such as `flink-table-planner_${scala.binary.version}`, because a profile declares that property again. Now all 888 dependencies are found. What got worse is that fewer uses of properties in flink have a link, 398 of 523 and not 501, because most of its Scala version is left open by the rule: a profile that is active by default declares it again, and one for a newer JDK turns that profile off.
 
-The 3 wrong links of dubbo have the first cause. Both causes could be fixed. That would need another project that was not looked at.
+- **Wrong:** 9 links in flink and 3 in dubbo. In 10 of them the JDK 21 of the judge turned on a profile that replaces the value. The other 2 are uses in a profile that the judge did not run.
+- **Missed in quarkus-http:** 7 uses of properties that only a profile declares.
+- **zookeeper and quarkus-http** were scored once, after the rule was fixed, and nothing was changed after that. They test it only in part. zookeeper has 3 uses of a property that a profile declares, and quarkus-http 23. Neither has a module whose name contains a property.
 
 **The judge is the build tool itself**, in a container of Maven 3.9 with JDK 21. The first run fetches plugins. The measurement ran again without a network and gave the same facts.
 
-- **[Maven](builds/MavenJudge.java)** gives the file and line of each fact. A small extension reads the models after Maven has put them together. For the use of a property, the line is found in the text, and Maven says what the name means there. dubbo ran once as it is and once for each of 12 profiles, maven with 2 and flink with none.
+- **[Maven](builds/MavenJudge.java)** gives the file and line of each fact. A small extension reads the models after Maven has put them together. For the use of a property, the line is found in the text, and Maven says what the name means there. Each ran once as it is and once for each profile: 12 in dubbo, 2 in maven, 9 in zookeeper, and 13 in quarkus-http, where one cannot be read. flink ran without its profiles.
 - **[Gradle](builds/judge.gradle)** has a line only for dependencies: the stack at the moment when one is added. For tasks, aliases, plugins and modules the text of the line must name the target, and Gradle must have it with that meaning. That proves less than a line from the tool.
 - One module of detekt is read later than the others, since reading its configurations early breaks its build.
 - **Not judged:** poms and scripts that no build reads, mostly input of tests (71% of the links in maven), and dependencies in profiles that were off.
 
 **Loops over modules** are left out of "found", because freeCG does not run code. With them, Gradle has 85.22%, junit5 86.86% and detekt 72.41%. In detekt none of the 127 is a loop: Gradle gives only the name `build.gradle.kts` of a script, and the judge took four lines of the root script for lines of 32 other projects. freeCG has links for those four lines.
 
-20 random links of the projects for development were read by hand beside the source, and all were right. Of 30 in the held-out ones 29 were right. The other one is a property in a profile, as above.
+20 random links of dubbo, maven, junit5 and kafka and 30 of zookeeper and quarkus-http were read by hand beside the source, and all were right. Of 30 in flink and detekt, read before the rule for profiles, 29 were. The other one led to a profile that was off.
 
 ```sh
 docker run -it -v REPOS:/src:ro -v $PWD/baseline/accuracy/builds:/judge:ro -v OUT:/out maven@sha256:3a4ab3276a087bf276f79cae96b1af04f53731bec53fb2e651aca79e4b10211e bash
