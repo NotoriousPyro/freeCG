@@ -199,6 +199,8 @@ pub(in crate::resolve) struct State {
     /// Counts evaluations that were cut short. Their results are not kept.
     cuts: Cell<usize>,
     nesting: Cell<usize>,
+    /// Fields whose type is being read, each with the nesting it was asked at.
+    reading: RefCell<Vec<(Id, usize)>>,
     /// Base lists are being read, so inherited names do not count.
     bare: Cell<bool>,
     /// For Dart: libraries whose exports a library can see, itself included.
@@ -549,7 +551,15 @@ impl<'a> Index<'a> {
         let def = self.def(cand.def);
         match text(&def["k"]) {
             "field" | "case" => {
+                // `var a = b` and `var b = a` stand for each other without any
+                // evaluation in between that could notice it.
+                let asked = (cand.def, self.state.nesting.get());
+                if self.state.reading.borrow().contains(&asked) {
+                    return Val::None;
+                }
+                self.state.reading.borrow_mut().push(asked);
                 let ty = self.ty(cand.def.0, number(&def["t"]));
+                self.state.reading.borrow_mut().pop();
                 Val::Inst(apply(ty, &cand.bind))
             }
             kind if is_type(kind) => match self.type_at(cand.def) {

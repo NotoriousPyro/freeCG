@@ -657,9 +657,20 @@ impl<'s, 'a> Index<'s, 'a> {
 
     /// Type of the value that a result stands for.
     fn value(&self, res: &Res) -> Ty {
+        // Variables that stand for each other are an error in Go, but source
+        // that is being written can hold them.
+        let mut seen: HashSet<Id> = HashSet::new();
+        let mut end;
+        let mut res = res;
+        while let Res::Var(id) = res {
+            if !seen.insert(*id) {
+                return Ty::Unknown;
+            }
+            end = self.eval((id.0, number(&self.def(*id)["r"])));
+            res = &end;
+        }
         match res {
             Res::Value(ty) | Res::Required(_, _, ty) => ty.clone(),
-            Res::Var(id) => self.value(&self.eval((id.0, number(&self.def(*id)["r"])))),
             Res::Func(id, binding) => apply(binding, self.ty((id.0, number(&self.def(*id)["r"])))),
             _ => Ty::Unknown,
         }

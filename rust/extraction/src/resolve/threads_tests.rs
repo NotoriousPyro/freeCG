@@ -159,3 +159,31 @@ fn objc() {
         ],
     );
 }
+
+/// Source that is being written can hold variables that stand for each other.
+#[test]
+fn variables_in_a_circle_have_no_type() {
+    for (engine, path, source) in [
+        (
+            Engine::Go,
+            "a.go",
+            "package x\nvar A = B\nvar B = A\nvar C = C\nfunc f() { A.Step(); C.Step(); g() }\nfunc g() {}\n",
+        ),
+        (
+            Engine::Swift,
+            "a.swift",
+            "let a = b\nlet b = a\nlet c = c\nfunc f() { a.step(); c.step(); g() }\nfunc g() {}\n",
+        ),
+        (
+            Engine::Dart,
+            "a.dart",
+            "var a = b;\nvar b = a;\nvar c = c;\nvoid f() { a.step(); c.step(); g(); }\nvoid g() {}\n",
+        ),
+    ] {
+        let files = index(&[(path, source)]);
+        let links = engine_with(&files, engine, true);
+        let target = |link: &super::Link| link.target.to_string();
+        let found: Vec<_> = links.iter().flatten().map(target).collect();
+        assert!(!found.is_empty(), "{path}");
+    }
+}
