@@ -41,8 +41,7 @@ if missing:
     out.append("%s\nThese crates publish no licence file. The licence named above applies.\n%s" % ("=" * 78, "\n".join(missing)))
 # Code in this repository that comes from elsewhere. Each folder must have its licence.
 REPO = ROOT.parent
-vendored = [d for parent in ("codegraph-kernel/third_party/grammars", "rust/extraction/vendor")
-            for d in sorted((REPO / parent).iterdir()) if d.is_dir()]
+vendored = [d for d in sorted((ROOT / "extraction/vendor").iterdir()) if d.is_dir()]
 vendored.append(ROOT / "extraction/src/resolve/lean")
 for folder in vendored:
     files = sorted(folder.glob("LICENSE*"))

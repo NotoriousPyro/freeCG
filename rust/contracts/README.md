@@ -1,9 +1,5 @@
 ﻿# v1 graph boundary
 
-The workspace under rust preserves the extraction kernel's existing lock,
-cdylib profile and build paths. The extraction crate links the kernel by path. The
-TypeScript runtime remains authoritative.
-
 IDs are opaque UTF-8 strings local to an immutable repository and generation.
 Lines start at one, columns at zero in upstream language units. Preserve
 repeated batch slots, absent nodes (None), empty adjacency for absent IDs

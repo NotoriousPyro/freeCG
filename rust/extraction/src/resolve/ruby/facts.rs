@@ -138,7 +138,7 @@ const EVALUATE: &[&str] = &[
 
 pub(crate) fn annotate(file: &mut Value, src: &str) {
     let mut parser = tree_sitter::Parser::new();
-    let tree = codegraph_kernel::grammar_for("ruby")
+    let tree = crate::walkers::grammar_for("ruby")
         .filter(|grammar| parser.set_language(grammar).is_ok())
         .and_then(|_| parser.parse(src, None));
     let Some(tree) = tree else { return };

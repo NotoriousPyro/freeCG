@@ -165,7 +165,7 @@ fn tail(kind: u8, name: &str) -> &str {
 
 fn parse(src: &str) -> Option<tree_sitter::Tree> {
     let mut parser = Parser::new();
-    let grammar = codegraph_kernel::grammar_for("python")?;
+    let grammar = crate::walkers::grammar_for("python")?;
     parser.set_language(&grammar).ok()?;
     parser.parse(src, None)
 }

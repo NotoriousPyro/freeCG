@@ -578,7 +578,7 @@ pub(crate) fn extract(path: &str, source: &str) -> Result<Value, String> {
         .parse(&source, None)
         .ok_or("defer: parser cancelled")?;
     let root = tree.root_node();
-    if codegraph_kernel::rejects(root) {
+    if crate::walkers::rejects(root) {
         return Err("defer: malformed cobol source".into());
     }
     let now = SystemTime::now()

@@ -60,7 +60,7 @@ fn parse(grammar: tree_sitter::Language, source: &str, dialect: &str) -> Result<
     let tree = parser
         .parse(source, None)
         .ok_or("defer: parser cancelled")?;
-    if codegraph_kernel::rejects(tree.root_node()) {
+    if crate::walkers::rejects(tree.root_node()) {
         return Err(format!("defer: malformed {dialect} source"));
     }
     Ok(tree)

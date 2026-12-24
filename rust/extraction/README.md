@@ -771,11 +771,10 @@ reference-only extractor does not generate the additional syntax hints.
 The factory fixtures check that changing the provider alone redirects the
 consumer call from FirstParcel::deliver to SecondParcel::deliver. Both
 states matched fresh TypeScript with 28 nodes and 40 edges, including
-the reopened native graph. Run the kernel tests separately as the kernel
-is a path dependency outside the Rust workspace.
+the reopened native graph. Run the tests of the walkers on their own with:
 
 ```powershell
-cargo test --manifest-path codegraph-kernel/Cargo.toml --offline --locked --no-default-features --release --lib tsjs::factory --target-dir rust/target/kernel-tests
+cargo test --manifest-path rust/Cargo.toml --offline --locked --release -p freecg-extraction --lib tsjs::factory
 ```
 
 The compiler check now requires target name, file and exact starting line

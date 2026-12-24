@@ -2516,7 +2516,7 @@ fn separated(source: &str) -> Option<String> {
 pub fn read(language: &str, source: &str, keep: &dyn Fn(&Site) -> bool) -> Option<Facts> {
     let mut parser = tree_sitter::Parser::new();
     parser
-        .set_language(&codegraph_kernel::grammar_for(language)?)
+        .set_language(&crate::walkers::grammar_for(language)?)
         .ok()?;
     let mut tree = parser.parse(source, None)?;
     if tree.root_node().has_error() {

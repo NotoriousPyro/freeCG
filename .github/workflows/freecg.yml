@@ -68,8 +68,6 @@ jobs:
           workspaces: rust
           save-if: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
       - run: cargo +stable clippy --manifest-path rust/Cargo.toml --locked --workspace --all-features --all-targets -- -D warnings
-      - run: >-
-          cargo +stable test --manifest-path codegraph-kernel/Cargo.toml --locked --no-default-features --lib tsjs:: --target-dir rust/target
       - run: cargo +stable test --manifest-path rust/Cargo.toml --locked --workspace --all-features
       - uses: actions/setup-node@v4
         if: runner.os == 'Windows'

@@ -86,7 +86,7 @@ fn spells(name: &str, own: &str) -> bool {
 
 pub(crate) fn annotate(file: &mut Value, src: &str) {
     let mut parser = tree_sitter::Parser::new();
-    let tree = codegraph_kernel::grammar_for("rust")
+    let tree = crate::walkers::grammar_for("rust")
         .filter(|grammar| parser.set_language(grammar).is_ok())
         .and_then(|_| parser.parse(src, None));
     let Some(tree) = tree else { return };

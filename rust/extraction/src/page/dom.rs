@@ -56,7 +56,7 @@ pub(super) fn read(source: &str, language: &str) -> Option<Found> {
         return None;
     }
     let mut parser = Parser::new();
-    let grammar = codegraph_kernel::grammar_for(language)?;
+    let grammar = crate::walkers::grammar_for(language)?;
     parser.set_language(&grammar).ok()?;
     let tree = parser.parse(source, None)?;
     let mut found = Found {

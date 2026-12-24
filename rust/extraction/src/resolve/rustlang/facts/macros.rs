@@ -43,7 +43,7 @@ const PLAIN: &[&str] = &[
 
 fn parse(patched: &[u8], from: usize, at: Point) -> Option<Tree> {
     let mut parser = tree_sitter::Parser::new();
-    let grammar = codegraph_kernel::grammar_for("rust")?;
+    let grammar = crate::walkers::grammar_for("rust")?;
     parser.set_language(&grammar).ok()?;
     let range = Range {
         start_byte: from,

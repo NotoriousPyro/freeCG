@@ -703,7 +703,7 @@ pub(crate) fn read<'s>(
 ) -> Option<Builder<'s>> {
     let mut parser = tree_sitter::Parser::new();
     parser
-        .set_language(&codegraph_kernel::grammar_for(language)?)
+        .set_language(&crate::walkers::grammar_for(language)?)
         .ok()?;
     let mended = match language {
         "kotlin" => crate::resolve::kotlin::mend(src).into(),

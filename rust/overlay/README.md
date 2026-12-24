@@ -1,7 +1,7 @@
 # Shared local graph
 
 Enable the native feature on freecg-overlay. The checkout module is
-experimental. See ../extraction/README.md for the language inventory and fixture coverage. The kernel
+experimental. See ../extraction/README.md for the language inventory and fixture coverage. The extractors
 and resolver support a subset of their semantics.
 
 ## Lifecycle
