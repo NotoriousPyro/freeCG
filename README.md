@@ -231,8 +231,6 @@ Found a wrong or missing link? [Open an issue](https://github.com/getfreecg/free
 cargo test --manifest-path rust/Cargo.toml --locked --workspace --all-features
 ```
 
-SpannerCG, the TypeScript program freeCG started from, stays in this repository as the reference to compare with. [REFERENCE.md](REFERENCE.md) explains how to run it.
-
 ## Origins and licence
 
 freeCG is independently maintained. It derives from Google's [SpannerCG](https://github.com/cloudspannerecosystem/spannercg) and [CodeGraph](https://github.com/colbymchenry/codegraph) by Colby Mchenry. The [MIT licence](LICENSE) keeps their copyright notices.

@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 WINDOWS = os.name == "nt"
 SUFFIX = ".exe" if WINDOWS else ""
-# The last commit with the TypeScript sources of SpannerCG. The drills edit and search them,
+# A commit that has the TypeScript sources of SpannerCG. The drills edit and search them,
 # and their saved results are about them.
 SOURCES = "7a008f76316278ae4b0f973dbbb689ee5543e013"
 

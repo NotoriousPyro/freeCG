@@ -1,6 +1,6 @@
 ﻿# PostgreSQL integration tests
 
-From the root after npm ci, install the test-only Windows binaries and driver.
+From the root, install the test-only Windows binaries and driver.
 
 ```powershell
 npm.cmd install --prefix node_modules/.pgtest --ignore-scripts --no-audit --no-fund @embedded-postgres/windows-x64@17.12.0-beta.19 pg@8.23.1
@@ -16,14 +16,13 @@ transitions and rollback. The Node driver is a test fixture only. Use
 the schema's publication functions with a trusted writer. Access controls
 and a supported Rust server are separate goals.
 
-For Rust integration after generating the SQLite backups under baseline/evidence
-and baseline/language, run the following commands. Use separate new output
+For Rust integration run the following commands. Use separate new output
 directories for routine replays. The checked-in exports can also be used alone
 by omitting --rust.
 
 ```powershell
 cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-postgres --example check
-node baseline/search.cjs baseline/evidence/0-sync.db baseline/search.json
+python baseline/databases.py
 node rust/postgres/test.cjs --restart --rust
 ```
 
@@ -43,7 +42,7 @@ differently. Direct reads only. No production authentication or TLS tested.
 
 ## Ordered search
 
-The reference is baseline/search.json. Each query requests ten results.
+The reference is baseline/search.json, which SpannerCG's own search wrote. Each query requests ten results.
 SQLite matched 12 of 14 ordered ID lists and PostgreSQL matched 9.
 The comparison covers IDs and order, not equality of native text scores.
 

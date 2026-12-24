@@ -18,8 +18,11 @@ held-out repositories, since the results of these are known now.
 
 ```sh
 python baseline/explore-eval/run.py CLONES WORK --native old=OLD_EXE --native new=NEW_EXE \
-    [--reference dist/bin/codegraph.js] [--split tuning] [--repeat 4] [--show] [--out FILE]
+    [--reference OLD/dist/bin/codegraph.js] [--split tuning] [--repeat 4] [--show] [--out FILE]
 ```
+
+OLD is a checkout of commit [LAST_SPANNERCG_COMMIT](https://github.com/getfreecg/freeCG/tree/LAST_SPANNERCG_COMMIT), the last one with the TypeScript tool,
+after `npm ci` and `npm run build`.
 
 Measures: `recall` is the share of the expected files whose source is shown,
 `first` tells whether the first file is an expected one, and `share` is the part

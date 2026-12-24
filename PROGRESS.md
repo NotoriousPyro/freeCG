@@ -186,7 +186,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - Done for 1.1: callback parameters in TypeScript and JavaScript have the type that their context states. Hono went from 84.0% to 96.5% found, and [eight projects](baseline/accuracy/README.md#typescript-callbacks) are at 94.8% or more. Indexing takes longer: 27.8 s to 38.4 s for VS Code.
 - Done for 1.1: SQL files are indexed ([#24](https://github.com/getfreecg/freeCG/issues/24)).
 - Done for 1.1: Ruby, C++ and Kotlin are above 90% found on held-out projects too (92.4%, 97.9% and 99.3%), and Scala went from 92.1% to 96.0% over all. Only Lean is below 90%.
-- The TypeScript reference stays executable.
+- The TypeScript reference was removed for 2.0. Its [answers are saved](baseline/saved/README.md), and commit [LAST_SPANNERCG_COMMIT](https://github.com/getfreecg/freeCG/tree/LAST_SPANNERCG_COMMIT) is the last one that can run it.
 
 ### Whole repository
 
@@ -206,7 +206,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 ### Verified differences
 
-- Rust now follows the declared map value type to `FileWatcher.ingestEventForTests` at [watcher.ts line 995](src/sync/watcher.ts#L995). The TypeScript compiler confirmed the target.
+- Rust now follows the declared map value type to `FileWatcher.ingestEventForTests` at [watcher.ts line 995](https://github.com/getfreecg/freeCG/blob/7a008f76316278ae4b0f973dbbb689ee5543e013/src/sync/watcher.ts#L995). The TypeScript compiler confirmed the target.
 - [ArkTS](baseline/arkts.json) kept a state callback that TypeScript sync lost. In a [name collision](baseline/ark-collision.json), Rust chose the ArkTS struct while TypeScript chose a Svelte component.
 - [VB.NET](baseline/vbnet.json) matched all 16 nodes. After changing the declared type, Rust followed `RedBrush.Shade` while TypeScript kept `BlueBrush.Shade`.
 - [Delphi](baseline/pascal.json) matched fresh graphs across all four states. Rust restored the handler and unit-to-form link after deletion. TypeScript sync lost the latter.
@@ -263,7 +263,7 @@ Checked on 2026-12-22 with the examples in [its open issues](https://github.com/
 - **Robustness.** Files with syntax errors keep what could be recovered. Checkouts without a commit, with nested repositories, mid-merge or with CRLF line endings work.
 - **Migration.** `freecg migrate` copies project settings on request. It never changes the old database or agent settings.
 - **Agent plugin.** The marketplaces and [plugin](plugin/README.md) are named freeCG and run the installed `freecg mcp`. They used to install the upstream npm package.
-- **Packaging.** [The release workflow](.github/workflows/freecg-release.yml) builds Windows, Linux and macOS archives, installs each into a clean directory with only Git on PATH and publishes on a version tag. The inherited npm workflow does nothing in this repository.
+- **Packaging.** [The release workflow](.github/workflows/freecg-release.yml) builds Windows, Linux and macOS archives, installs each into a clean directory with only Git on PATH and publishes on a version tag.
 - **Server mode** lists, searches and reads nodes and calls over the authenticated loopback service. Results matched direct server replies. Denied grants, wrong generations and hostile replies failed without printing a token.
 - **Offline mode** fetched a full graph and a delta, then answered queries without a token after access was revoked. Private checkout edits and rollback passed. These network checks run on Windows only.
 - **Agent sessions.** Two agents answered ten questions about this code through the reference, which gave [106 recorded calls](baseline/agent-sessions). Replayed, 23 answers were identical. Most others contain different edges. Both agents had reported missing or false callers in the reference. The three cases checked were right natively: callers of `Catalog::search`, callers of `searchNodes` and the impact of `rank`. p95 was 183 and 268 ms, against 845 and 700 ms, with other builds running.
@@ -271,7 +271,7 @@ Checked on 2026-12-22 with the examples in [its open issues](https://github.com/
 - **Follow-up reads.** Agents mostly send explore a list of names, not a question. It now answers such a list with the source of those symbols and says what each gap leaves out. On 12 tuning questions, two rounds each, tool calls fell from 7.4 to 5.5 and cost from $0.32 to $0.22. On five unseen repositories, one run each against an earlier run, file reads fell from 6.0 to 1.2. These samples are small. The answers named slightly fewer of the expected symbols on the tuning questions, 0.78 against 0.82.
 - **First question on VS Code** took 11 to 12 s in a new process and now takes 3.1 s. Later ones take 0.5 to 0.9 s.
 - **Where explore spends its time.** On a busy machine, edge reads were about 10% of a call. Finding candidates took 55%, flow 24%, ranking 5% and text 6%. `baseline/explore_profile.py` repeats this.
-- **What still depends on TypeScript** is listed in the [command line guide](rust/cli/README.md#compared-with-the-typescript-program).
+- **What only SpannerCG does** is listed in the [command line guide](rust/cli/README.md#compared-with-the-typescript-program).
 - **Report.** `freecg report FILE` writes one offline page about a checkout. `freecg dashboard` serves a local page with an overview of all repositories, lists of branches and tags, and search. Checked in a browser and by `rust/cli/tests/dashboard.rs`. With `--server` it also browses the repositories of a team server, checked against the real server by `rust/sync/test.cjs`.
 - **Later, optional.** A language server, so that editors such as VS Code can ask freeCG for definitions and references.
 - **Remaining** work includes faster updates after an edit.

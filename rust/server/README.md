@@ -92,8 +92,9 @@ retrying. Keep the prior content directory until rollback testing is complete.
 
 ## Integration test
 
-Build the reference and prepare the disposable Windows PostgreSQL dependencies
-in ../postgres/README.md first. Run from the repository root.
+Prepare the disposable Windows PostgreSQL dependencies
+in ../postgres/README.md first. The expected graphs of the TypeScript reference
+are in baseline/saved. Run from the repository root.
 
 ```powershell
 cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-server --features ingest --bins

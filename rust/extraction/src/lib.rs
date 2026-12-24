@@ -5,7 +5,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Native extraction only. A deferred file must use the TypeScript oracle.
+//! Native extraction only. A deferred file needs another extractor, see `local`.
 mod bash;
 mod cfml;
 mod cfscript;

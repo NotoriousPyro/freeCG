@@ -1,8 +1,8 @@
 # Goal 09 - graph sync fixture
 
-From the repo root, prepare the reference and disposable Windows PostgreSQL
+From the repo root, prepare the disposable Windows PostgreSQL
 installation described in ../postgres/README.md. Reapply ../server/reader.sql
-for the files.language and files.scip_doc_hash grants. Use the same pinned reference as Goal 01.
+for the files.language and files.scip_doc_hash grants.
 
 ```powershell
 cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-postgres --example check
@@ -19,9 +19,9 @@ rejects both transfers, revokes access, reads the previous graph in another
 process and resumes after reauthorization. It verifies a private edit and
 untracked function across the base change, cached overlay reuse, rollback
 and a full download without a base. It compares nodes, edges and files to
-fresh TypeScript indexes excluding timestamps and surrogate edge IDs.
+fresh TypeScript indexes, saved in baseline/saved, excluding timestamps and surrogate edge IDs.
 The test also reproduces native rejection of malformed private TypeScript,
-recovers the file with the local reference adapter, restarts and checks
+recovers the file with the fallback extractor (its answer is saved), restarts and checks
 native isolation before replacing it with a valid private edit. See
 ../extraction/README.md for opt-in fallback. The committed graph remains
 readable separately.

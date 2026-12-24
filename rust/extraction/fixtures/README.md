@@ -2,9 +2,8 @@
 
 Use an isolated Git repository per replay. Copy the contents of initial/ directly
 to its root, preserving bytes. Keep the checker and exports outside that repo.
-Use the same CLI, environment and export function as Goal 01 (baseline/replay.py).
-That script runs its own benchmark at import time. Reuse the export logic in
-the integration harness without importing the script.
+The exports of SpannerCG for these cases are saved in baseline/language, and
+baseline/replay.py compares freeCG with them. The steps below made them.
 
 1. Run index -q and export initial.
 2. Delete old.ts, rename move.luau to moved.luau, then copy edits/ over the
@@ -36,6 +35,6 @@ expectation. It compares all sync and fresh rows, including unresolved reference
 - File hashes, shifted target declaration, added/deleted symbols, moved file,
   call ownership, edge multiplicity and dangling endpoints are checked.
 
-These are semantic expectations pending reference replay. Investigate any
+These are semantic expectations. Investigate any
 differences before treating them as a Rust regression. Full sync/fresh equality
 within one implementation alone does not establish cross-implementation parity.

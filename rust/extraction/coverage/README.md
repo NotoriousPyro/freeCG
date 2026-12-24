@@ -1,5 +1,8 @@
 # Coverage inventory: supported upstream languages
 
+Paths in `src/` are SpannerCG's, last in this repository at commit
+[LAST_SPANNERCG_COMMIT](https://github.com/getfreecg/freeCG/tree/LAST_SPANNERCG_COMMIT).
+
 `coverage.json` lists every supported upstream language (41 of the 42 `LANGUAGES`
 entries in `src/types.ts`; `unknown` is excluded because `isLanguageSupported()`
 returns false for it) and Elixir, Haskell, Lean, SQL, HCL, PowerShell and Bash, which only the workspace has (`"reference": false`), with a primary extension where applicable, a sample and an optional expected symbol.
@@ -26,7 +29,7 @@ Evidence sources (read-only):
    lists 20 languages. The workspace links 13 more grammars and handles nine
    languages of the reference through custom extractors or file tracking. Four
    more extractors read Elixir, Haskell, Lean and SQL, and three read HCL, PowerShell and Bash. All 48 samples run
-   natively. Individual files may still defer to the reference.
+   natively. Individual files can still be refused for their syntax.
 
 2. **`unknown` is declared but unsupported.** It is in the `LANGUAGES` union (so it
    is a valid `Language` value and appears in `filesByLanguage` typing) but

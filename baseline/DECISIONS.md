@@ -15,6 +15,9 @@ Recovery must always work without the snapshot.
 
 ## Reproduce on Windows
 
+This needs the TypeScript reference, `walk.py` and `walk.cjs`. Commit
+[LAST_SPANNERCG_COMMIT](https://github.com/getfreecg/freeCG/tree/LAST_SPANNERCG_COMMIT) is the last one that has them.
+
 After the Goal 01 replay, with its dependencies and Node on PATH, run
 
 ```powershell

@@ -1,7 +1,8 @@
 # Local extraction migration
 
-Run these commands from the repository root with the pinned TypeScript
-reference built in dist and the dependencies described in baseline/README.md.
+Run these commands from the repository root with the dependencies described in
+[baseline/README.md](../../baseline/README.md). The answers of the TypeScript
+reference are [saved](../../baseline/saved/README.md).
 
 ```powershell
 cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-extraction -p freecg-overlay --all-features --examples
@@ -11,12 +12,12 @@ python -B baseline/recovery.py --js
 ```
 
 The first comparison matched 206 native samples, including all 41 inventory entries.
-The other 15 samples matched through the executable TypeScript fallback. These
+The other 15 samples matched through the TypeScript fallback, now with saved answers. These
 include malformed sources, two Pascal project constructs and an Objective-C
 header with nullability macros. The inventory measures sample coverage only.
 
 The second comparison tests real Git checkouts in separate processes against
-fresh and incremental TypeScript indexes. See baseline/recovery.json for
+fresh TypeScript indexes. See baseline/recovery.json for
 node and edge multiset differences, including locations, attributes, metadata,
 provenance and repeated edges. Exclude timestamps and edge row IDs. Incoming
 and outgoing rows must agree and a restarted process must reuse its cache.
@@ -30,13 +31,15 @@ checked separately by baseline/decode.cjs on the earlier language fixture.
 
 ## Selecting the client extractor
 
-Native is the default and needs no Node executable. For a trusted local
+Native is the default and needs no Node executable. The other modes need the
+TypeScript reference, which left this repository after commit
+[LAST_SPANNERCG_COMMIT](https://github.com/getfreecg/freeCG/tree/LAST_SPANNERCG_COMMIT). For a trusted local
 migration checkout, the sync client's offline command with a checkout
 argument accepts these launch settings when built with the native feature.
 
 ```powershell
 $env:FREECG_REFERENCE_NODE = (Get-Command node.exe).Source
-$env:FREECG_REFERENCE_SCRIPT = (Resolve-Path scripts/freecg-reference.cjs).Path
+$env:FREECG_REFERENCE_SCRIPT = "C:\PATH\TO\OLD\CHECKOUT\scripts\freecg-reference.cjs"
 $env:FREECG_EXTRACTOR = "fallback"
 ```
 
@@ -55,7 +58,7 @@ configuration participate in cache identity. Rebuild with a fresh cache if
 replacing the reference binaries in place. The adapter trusts the selected
 build and does not verify its provenance.
 
-This is an incremental migration path. Each deferred cache miss starts a
+Each deferred cache miss starts a
 Node process. No performance benefit is claimed. The native checkout inventory uses the same
 classification for committed and private files. It includes TypeScript
 (.ts, .mts, .cts), TSX, JavaScript (.js, .mjs, .cjs, .xsjs, .xsjslib),
@@ -96,7 +99,7 @@ manifest activates nothing, and a handler that cannot be proven stays unresolved
 
 | Command | Coverage |
 |---|---|
-| `python baseline/web_frameworks.py --reference dist/bin/codegraph.js` | JavaScript frameworks, including React, React Native, Vue, Svelte, Express and NestJS. |
+| `python baseline/web_frameworks.py` | JavaScript frameworks, including React, React Native, Vue, Svelte, Express and NestJS. |
 | `python baseline/server_frameworks.py` | Spring, Django, Flask, FastAPI, Rails, Laravel, Drupal, ASP.NET, Go routers, GoFrame, Play, Rust web frameworks, Vapor, SwiftUI/UIKit, CICS and Swift/Objective-C bridging. |
 
 Both edit and roll back each fixture. The server script fails on any framework
@@ -111,8 +114,8 @@ and C function pointers. These edges carry `provenance: heuristic` and name the
 synthesizer, most with the place of registration. A name match alone is generally
 not enough, and an ambiguous call stays unresolved.
 
-`python baseline/synthesizers.py dist/bin/codegraph.js` compares 19 projects with
-the reference through an edit and a rollback. SCIP-verified overrides and `.def`
+`python baseline/synthesizers.py` compares 19 projects with
+the saved answers of the reference through an edit and a rollback. SCIP-verified overrides and `.def`
 includes for C tables are not ported.
 
 ## TypeScript and JavaScript
@@ -237,7 +240,7 @@ Git snapshot. The caller supplies the artifact for the exact commit. No build
 tool runs. A matching checksum proves the approved bytes were read. It cannot
 establish that the compiler processed the intended source revision.
 
-Run from the repository root with the reference built and Git available.
+Run from the repository root with Git available.
 
 ```powershell
 cargo build --manifest-path rust/Cargo.toml --release --locked -p freecg-overlay --features native --example scip
@@ -252,8 +255,8 @@ that digest because compiler binding happens after source decoding.
 
 The fixture compares normalized nodes, edges, files, unresolved references,
 SCIP definitions and external references against a fresh TypeScript index.
-It also compares all three artifact versions with the TypeScript incremental
-path. See ../../baseline/scip.json for table counts, graph hashes and call
+The TypeScript incremental path was compared once for all three artifact
+versions. See ../../baseline/scip.json for table counts, graph hashes and call
 sites. The fixture has two covered files and one uncovered caller.
 
 | State | Source parses | Compiler links | Bound definitions | External rows |

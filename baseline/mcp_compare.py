@@ -8,6 +8,9 @@
 
 python baseline/mcp_compare.py REFERENCE_CLI.js FREECG_EXE REPO WORK_DIR [--only TOOL] [--diff FILE] [--shared] [--calls FILE]
 
+The last commit with the TypeScript reference is
+LAST_SPANNERCG_COMMIT. Build it there.
+
 REPO is a disposable clone: the reference writes .spannercg into it. WORK_DIR
 holds a private home and the freecg cache. Output is compared as text after
 renaming the tool prefix. Every call is checked against the same files.

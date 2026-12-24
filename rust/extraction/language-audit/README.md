@@ -19,7 +19,8 @@
 
 ## Evidence
 
-Extractor paths are under `src/extraction/languages/` unless noted. "Core" is
+Paths in `src/` and `__tests__/` are SpannerCG's, last in this repository at commit
+[LAST_SPANNERCG_COMMIT](https://github.com/getfreecg/freeCG/tree/LAST_SPANNERCG_COMMIT). Extractor paths are under `src/extraction/languages/` unless noted. "Core" is
 `src/extraction/tree-sitter.ts`. WASM sizes indicate relative parser size only.
 
 | Language | What the reference does | Grammar origin, WASM size | Port cost and blocker |
@@ -90,7 +91,7 @@ Cases 1 to 9 were observed from the reference. Cases 10 and 11 are covered by Ru
 | 11 | Rename a handler and a component, delete the form, restore it, restart | Native graph equals a fresh graph for the form, with no stale nodes |
 | 12 | `Form1.pas` beside `Form1.dfm` | Check handler and unit-to-form links on restore |
 
-Existing reference tests worth porting start at
+SpannerCG's own tests of these forms start at
 `__tests__/extraction.test.ts:4982`.
 
 ## Remaining coverage
@@ -101,4 +102,4 @@ larger projects. The [inventory](../coverage/README.md) describes the replay lim
 ## Limits
 
 - The parser checks establish matching grammar metadata and selected outputs. Full table equivalence remains unproven.
-- The initial survey used the existing `dist`. CI rebuilds the reference for parity tests.
+- CI compares with the [saved answers](../../../baseline/saved/README.md) of the reference.
