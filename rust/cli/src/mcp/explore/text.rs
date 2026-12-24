@@ -7,6 +7,7 @@
 
 //! String rules shared by the explore stages. Lengths are UTF-16 units and
 //! sorting follows V8, so that both servers cut and order alike.
+use freecg_overlay::catalog::rank::stop_word;
 use regex::Regex;
 use std::{cmp::Ordering, collections::HashSet};
 
@@ -100,6 +101,21 @@ pub fn lists_symbols(query: &str) -> bool {
     tokens(query).iter().filter(|t| spelled(t)).count() >= 3
 }
 
+/// Whether at least half of the words that carry meaning are spelled as
+/// symbols. That holds for a query without such words.
+pub fn mostly_symbols(query: &str) -> bool {
+    let words = query.split(|c: char| !(c.is_alphanumeric() || "_$.:".contains(c)));
+    let words = words.map(|w| w.trim_matches(['.', ':']));
+    let (mut names, mut others) = (0, 0);
+    for word in words.filter(|w| w.len() >= 3 && !stop_word(&w.to_lowercase())) {
+        match spelled(word) {
+            true => names += 1,
+            false => others += 1,
+        }
+    }
+    names >= others
+}
+
 /// What V8 does for fewer than 64 items: a binary insertion sort after the
 /// leading run. The order of files is not transitive, so the algorithm
 /// decides the result. Rust's own sort may panic on such an order.
@@ -132,6 +148,19 @@ pub fn sort<T>(items: &mut [T], mut compare: impl FnMut(&T, &T) -> Ordering) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tells_names_from_loose_words() {
+        for query in ["", "how does it use IsFast", "openStore, packParcel weigh"] {
+            assert!(mostly_symbols(query), "{query}");
+        }
+        for query in [
+            "pack a parcel",
+            "session roots, Context work openStore cache",
+        ] {
+            assert!(!mostly_symbols(query), "{query}");
+        }
+    }
 
     #[test]
     fn normalizes_erlang_names_only() {
