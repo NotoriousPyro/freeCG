@@ -518,6 +518,17 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 - Code in `~H` templates is read, with components such as `<.button>`. Files with `.heex` and `.eex` are not indexed.
 - **Left out:** `apply` and `module.f()` with a variable, functions that a macro or a loop makes, calls without a module inside of `quote`, routes of Phoenix, and names that two declarations fit, such as a function in both branches of an `if`. Module attributes have no links.
 
+### Emacs Lisp
+
+- v64 adds `.el`. The files `*-pkg.el` and `*-autoloads.el` are left out, since package managers write them. The reference has no Emacs Lisp, so Emacs is the judge. See the [accuracy](../../baseline/accuracy/README.md#emacs-lisp).
+- **[A reader of our own](src/elisp/read.rs)** takes the s-expressions apart: texts, characters such as `?\(`, comments, quotes and vectors. If a list does not close, each `(` at the start of a line begins a new form, as Emacs assumes it too. So a broken form hides no other.
+- **Declarations.** Functions, macros, generic functions and methods, variables, constants, options, faces, groups, modes, aliases, ERT tests, and the commands of Transient. A `cl-defstruct` or `defclass` is a type, with the functions that it makes: constructors, predicate, copier and accessors.
+- **[Names](src/resolve/elisp/mod.rs)** of functions and variables are looked up apart, since a name can be both. Parameters hide a global variable. A name that `let` binds is the global one if the file, or one that it requires, declares it with `defvar`, because such a variable is dynamic.
+- **Files.** The own file comes first, then the file that `declare-function` or `autoload` names, then what `require` loads, also through other files. After that a name counts if one file of the project declares it and it starts like the name of that file, as `magit-diff-show-or-scroll` does in `magit-diff.el`. Where two fit there is no link.
+- **Quoted names** are linked where a function, variable, type or face is expected: in `mapcar`, `add-hook`, `advice-add`, `define-key` and others, and as an argument of a function of the project whose parameter is named so, such as `predicate` or `sort-fn`. A name in other quoted data has no link.
+- **Macros of the project.** A use inside the arguments counts only if the macro evaluates that argument. This is certain if its `(declare (debug ..))` says `form` or `body`, or if its backquoted text puts the parameter where code is evaluated. All else in the arguments is left out, and only the use of the macro itself is linked. Macros of other libraries are read as if they were functions.
+- **Left out:** functions, hooks and keymaps that a macro makes under a name of its own, such as `NAME-hook` of a mode, and names built at run time, slots in `oref` and `slot-value`, commands in the vectors of `easy-menu-define`, and code in Org files.
+
 ### Haskell
 
 - v61 adds `.hs` and `.lhs`, read with [tree-sitter-haskell](vendor/haskell/README.md). The reference has no Haskell, so GHC is the judge. See the [accuracy](../../baseline/accuracy/README.md#haskell).

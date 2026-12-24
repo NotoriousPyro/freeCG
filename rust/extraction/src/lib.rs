@@ -11,6 +11,7 @@ mod cfml;
 mod cfscript;
 mod cobol;
 pub mod decode;
+mod elisp;
 mod elixir;
 mod erlang;
 pub mod files;
@@ -260,6 +261,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
             };
         }
         "bash" => return bash::extract(path, content, hints),
+        "elisp" => return elisp::extract(path, content, hints),
         "html" => return page::html::extract(path, content, hints),
         "css" => return page::css::extract(path, content, hints),
         "powershell" => return powershell::extract(path, content, hints),

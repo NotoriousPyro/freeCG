@@ -365,6 +365,15 @@
     "notes": "Native tree-sitter-bash 0.25.1. Also .bash, .bats and scripts without an extension whose first line names a shell. The reference does not index it."
   },
   {
+    "language": "elisp",
+    "extension": ".el",
+    "native": true,
+    "reference": false,
+    "sample": "(defun greet (name)\n  (format \"Hello, %s\" name))\n",
+    "symbol": "greet",
+    "notes": "Own reader of s-expressions. Not *-pkg.el and *-autoloads.el. The reference does not index it."
+  },
+  {
     "language": "html",
     "extension": ".html",
     "native": true,

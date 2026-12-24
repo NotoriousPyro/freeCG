@@ -11,6 +11,7 @@ python baseline/accuracy/neutral.py FORMAT REPO OUT.jsonl ORACLE...
 FORMAT names the audit whose oracle wrote ORACLE: jvm, clang, php, ruby, lsp (Go and
 Python), dotnet (C#, VB.NET, Dart and Swift), lean (directories with .ilean files), elixir (rows of
 elixir/trace.exs), powershell and bash (rows of powershell/judge.ps1 and bash/calls.py), haskell (rows of haskell/Dump.hs),
+elisp (rows of elisp/judge.el),
 lua (rows of lua/ask.py) or rust
 (PREFIX=INDEX.scip). REPO is the checkout that
 the oracle read. TypeScript rows come from `ts-audit/audit.cjs --dump OUT.jsonl`.
@@ -32,6 +33,7 @@ compiler could not bind has no row. A note says more about a target:
     open     clang saw a declaration without a definition
     front    a module in front of a name that is itself linked
     implements  a function is the callback of a behaviour
+    quoted   a quoted name of Emacs Lisp, which only confirms a link
     A B|sel  an Objective-C message `sel` for a receiver of class A, whose superclass is B
 
 Names in comments are left out, also when a compiler reads references in them.
@@ -949,6 +951,64 @@ def shell(rows, oracles):
 
 
 powershell = bash = shell
+
+
+def elisp(rows, oracles):
+    """Rows of elisp/judge.el. Emacs says which file defines a name when a file and all that it
+    requires are loaded. A name that is unknown then means the only definition of the project.
+    A quoted name counts if functions and variables of that name are at one place."""
+    places, uses = collections.defaultdict(lambda: collections.defaultdict(list)), []
+    for oracle in oracles:
+        with open(oracle, encoding="utf-8") as f:
+            for row in map(json.loads, f):
+                if isinstance(row, dict):
+                    path = row["file"]
+                    if row["ok"]:
+                        rows.files.add(path)
+                elif row[0] == "def":
+                    places[row[1], row[2]][path].append(row[3])
+                else:
+                    uses.append((path, *row[1:]))
+
+    def at(space, name, path):
+        """Where a file defines a name. A generic function comes before its methods."""
+        if space == "function":
+            for kind in ("generic", "method"):
+                if path in places.get((kind, name), ()):
+                    return [(path, line, None, name) for line in places[kind, name][path]]
+        if space == "function" and path in places.get(("type", name), ()):
+            space = "type"  # the class makes the function
+        lines = set(places.get((space, name), {}).get(path, ()))
+        lines = lines - {None} or lines  # a macro made it
+        return [(path, line, None, "" if space == "feature" else name) for line in lines]
+
+    def only(space, name):
+        files = set(places.get((space, name), ()))
+        if space == "function":
+            files = set(places.get(("generic", name), ())) or files | set(places.get(("method", name), ()))
+        return at(space, name, *files) if len(files) == 1 else []
+
+    own = {use[:3] for use in uses if use[6] == "method"}  # the name in a definition is no use
+    for path, line, column, name, space, file, note in uses:
+        if (path, line, column) in own and note != "method":
+            continue
+        if space == "feature":
+            found = [(file, 1, None, "")] if file else [(f, 1, None, "") for f in places.get((space, name), ())] if file is None else []
+            if len(found) == 1 and found[0][0] != path or file is False:
+                rows.use(path, line, line, column, name, found, "include")
+        elif note == "method":
+            files = places.get(("generic", name), {})
+            if len(files) == 1:
+                rows.use(path, line, line, column, name, at("generic", name, *files), "")
+        elif note == "quoted":
+            found = [only(s, name) for s in ("function", "variable", "type", "face", "group")]
+            found = {tuple(f[0][:2]): f for f in found if f}
+            targets = next(iter(found.values())) if len(found) == 1 else []
+            rows.use(path, line, line, column, name, targets, "quoted" if targets else "silent")
+        elif note == "local" or file is False:
+            rows.use(path, line, line, column, name, [], note)
+        elif targets := (at(space, name, file) if file else only(space, name)):
+            rows.use(path, line, line, column, name, targets, "")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,162 @@
+{
+ "note": "Commands and rule: README.md, section Emacs Lisp. The held-out projects show their first and only score. Neither SpannerCG 0.1.19 nor CodeGraph 1.6.7 has .el in its file table.",
+ "judge": "Emacs 30.1, silex/emacs:30.1-ci sha256:c72027a80253b7ccd1dea87647c4dc38dece59bbb90beb0c4ae3b81cecc63a00",
+ "libraries": {
+  "compat": "90880f8",
+  "transient": "2b204c2",
+  "cond-let": "b992b54",
+  "llama": "6850d0c",
+  "with-editor": "c4629bb",
+  "avy": "933d1f3",
+  "hydra": "59a2a45",
+  "f": "931b6d0",
+  "ht": "1c49aad",
+  "spinner": "d4647ae",
+  "markdown-mode": "7cecdeb",
+  "s": "d7c04b8",
+  "emacs-buttercup": "3bcf6cf",
+  "dash": "d746dd9"
+ },
+ "projects": {
+  "magit": {
+   "revision": "746581d",
+   "role": "tuned",
+   "files": 48,
+   "uses": 41034,
+   "kinds": {
+    "call": 5665,
+    "file": 119,
+    "data": 1445,
+    "type": 94
+   },
+   "links_judged": 5878,
+   "links_found": 5873,
+   "correct": 100.0,
+   "found": 99.91,
+   "found_with_data": 99.86,
+   "confirmed": 8501,
+   "wrong": 0,
+   "unjudged": 223,
+   "missed_no_node": 0
+  },
+  "swiper": {
+   "revision": "7b267e2",
+   "role": "tuned",
+   "files": 13,
+   "uses": 21578,
+   "kinds": {
+    "call": 2730,
+    "data": 1624,
+    "file": 18
+   },
+   "links_judged": 2748,
+   "links_found": 2747,
+   "correct": 100.0,
+   "found": 99.96,
+   "found_with_data": 99.86,
+   "confirmed": 4438,
+   "wrong": 0,
+   "unjudged": 64,
+   "missed_no_node": 0
+  },
+  "dash": {
+   "revision": "d746dd9",
+   "role": "tuned",
+   "files": 4,
+   "uses": 11368,
+   "kinds": {
+    "file": 4,
+    "call": 2781,
+    "data": 117
+   },
+   "links_judged": 2785,
+   "links_found": 623,
+   "correct": 100.0,
+   "found": 22.37,
+   "found_with_data": 22.67,
+   "confirmed": 750,
+   "wrong": 0,
+   "unjudged": 8,
+   "missed_no_node": 0
+  },
+  "projectile": {
+   "revision": "00eec4c",
+   "role": "held out",
+   "files": 41,
+   "uses": 44281,
+   "kinds": {
+    "call": 6574,
+    "data": 2298,
+    "file": 39
+   },
+   "links_judged": 6613,
+   "links_found": 6549,
+   "correct": 99.98,
+   "found": 99.03,
+   "found_with_data": 98.93,
+   "confirmed": 9122,
+   "wrong": 2,
+   "unjudged": 74,
+   "missed_no_node": 0
+  },
+  "lsp-mode": {
+   "revision": "0670e55",
+   "role": "held out",
+   "files": 173,
+   "uses": 38986,
+   "kinds": {
+    "call": 4725,
+    "file": 200,
+    "data": 2081,
+    "type": 51
+   },
+   "links_judged": 4976,
+   "links_found": 4733,
+   "correct": 99.42,
+   "found": 95.12,
+   "found_with_data": 95.78,
+   "confirmed": 8351,
+   "wrong": 49,
+   "unjudged": 770,
+   "missed_no_node": 0
+  }
+ },
+ "totals": {
+  "all": {
+   "confirmed": 31162,
+   "wrong": 51,
+   "unjudged": 1139,
+   "links": 23000,
+   "links_found": 20525,
+   "correct": 99.84,
+   "found": 89.24
+  },
+  "tuned": {
+   "confirmed": 13689,
+   "wrong": 0,
+   "unjudged": 295,
+   "links": 11411,
+   "links_found": 9243,
+   "correct": 100.0,
+   "found": 81.0
+  },
+  "all without dash": {
+   "confirmed": 30412,
+   "wrong": 51,
+   "unjudged": 1131,
+   "links": 20215,
+   "links_found": 19902,
+   "correct": 99.83,
+   "found": 98.45
+  },
+  "held out": {
+   "confirmed": 17473,
+   "wrong": 51,
+   "unjudged": 844,
+   "links": 11589,
+   "links_found": 11282,
+   "correct": 99.71,
+   "found": 97.35
+  }
+ }
+}
