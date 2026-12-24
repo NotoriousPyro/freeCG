@@ -164,3 +164,54 @@ fn local_restart_and_linked_checkout() {
     assert!(git(&["status", "--porcelain"]).is_empty());
     fs::remove_dir_all(root).unwrap();
 }
+
+/// Git reads no folder of another user until that is allowed, such as one in WSL.
+#[test]
+fn a_folder_that_git_refuses_is_no_damaged_cache() {
+    let root = std::env::temp_dir().join(format!("freecg-refused-{}", std::process::id()));
+    let (repo, cache) = (root.join("repo"), root.join("cache"));
+    fs::create_dir_all(&repo).unwrap();
+    fs::create_dir(&cache).unwrap();
+    fs::write(repo.join("a.py"), "def a():\n    return 1\n").unwrap();
+    let git = |args: &[&str]| {
+        let known = ["-c", "user.name=Test", "-c", "user.email=test@example.com"];
+        let output = (Command::new("git").current_dir(&repo).args(known))
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{args:?}");
+    };
+    git(&["init", "-q"]);
+    git(&["add", "-A"]);
+    git(&["commit", "-qm", "one"]);
+    let index = |refused: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_freecg"))
+            .args(["index", "--repo"])
+            .arg(&repo)
+            .arg("--cache")
+            .arg(&cache)
+            .env("GIT_TEST_ASSUME_DIFFERENT_OWNER", refused)
+            // The settings of a machine can allow every folder.
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", root.join("none"))
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&output.stderr).into_owned();
+        (output.status.success(), text)
+    };
+    for partial in [false, true] {
+        if partial {
+            // Such a clone asks Git first which objects it has.
+            git(&["config", "remote.origin.promisor", "true"]);
+        }
+        let (done, text) = index("1");
+        assert!(
+            !done && text.contains("safe.directory"),
+            "{partial}: {text}"
+        );
+        assert!(!text.contains("damaged"), "{partial}: {text}");
+    }
+    let (done, text) = index("0");
+    assert!(done, "{text}");
+    let _ = fs::remove_dir_all(root);
+}

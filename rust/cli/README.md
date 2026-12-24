@@ -47,6 +47,8 @@ Names map to the reference by prefix: `spannercg_search` is `freecg_search`. `fr
 
 The folder has to be in a Git checkout with a commit. The server takes the workspace folders of the editor, or `--repo DIR`. A file in another checkout is answered from the index of that one.
 
+**Visual Studio Code:** the extension in [editors/vscode](../../editors/vscode/README.md). It is not in the Marketplace yet.
+
 **Neovim** 0.11 or later, in `init.lua`:
 
 ```lua
@@ -70,7 +72,7 @@ name = "python"
 language-servers = ["pyright", "freecg"]
 ```
 
-**Another client** starts `freecg` with the argument `lsp`, talks LSP 3.17 over its standard input and output, and sends its folder as `workspaceFolders` or `rootUri`. An added `--stdio` is accepted. There is no extension for VS Code.
+**Another client** starts `freecg` with the argument `lsp`, talks LSP 3.17 over its standard input and output, and sends its folder as `workspaceFolders` or `rootUri`. An added `--stdio` is accepted.
 
 What to expect:
 
@@ -102,7 +104,7 @@ Commands print JSON. Errors go to stderr with a nonzero exit status. Each comman
 | `hooks install` or `hooks remove` | Let Git start an index after an operation, or stop that |
 | `migrate` | How to move a checkout from spannercg |
 
-`--limit` takes 1 to 1000, default 20. `--repo DIR` selects a checkout. `--cache DIR` replaces the per-user cache directory with another private directory outside the checkout. The cache holds names, signatures and comments from your source.
+`--limit` takes 1 to 1000, default 20. `--repo DIR` selects a checkout. `--cache DIR` replaces the [per-user cache directory](../../docs/upgrading.md#the-cache) with another existing, private directory outside the checkout. The cache holds names, signatures and comments from your source.
 
 Worktrees of one clone share the index of a commit. Each keeps its own changes private. A nested Git repository or submodule is a separate checkout.
 

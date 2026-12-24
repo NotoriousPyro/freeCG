@@ -35,12 +35,15 @@ What happens next:
 
 ## The cache
 
-It holds names, signatures and comments from your source. Its place is
+It holds names, signatures and comments from your source, in a folder of your user account:
 
-- `%LOCALAPPDATA%\freecg` on Windows
-- `$XDG_CACHE_HOME/freecg` or `~/.cache/freecg` on Linux
-- `~/Library/Caches/freecg` on macOS
-- or the directory given with `--cache`
+| System | Folder |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\freecg` |
+| macOS | `~/Library/Caches/freecg` |
+| Linux and WSL | `$XDG_CACHE_HOME/freecg`, or `~/.cache/freecg` if that is not set |
+
+`--cache DIR` replaces it. The directory has to exist and to be outside of the checkout. Windows and WSL each have their own.
 
 | Below it | Holds |
 | --- | --- |
@@ -50,7 +53,15 @@ It holds names, signatures and comments from your source. Its place is
 | `freecg-sync-v1` | Graphs from `freecg fetch`. Offline use depends on them |
 | `freecg-build-*` | Work in progress. The next index build removes what a killed one left |
 
-- **Clean:** freeCG does not delete old indexes. Stop every `freecg` process and delete `freecg-local-v1`.
+The databases in `freecg-local-v1` are SQLite files. `HASH` stands for a clone, a commit or a checkout:
+
+| File | Holds |
+| --- | --- |
+| `freecg-v1-HASH/baseline.sqlite` | The graph of one commit. All worktrees of the clone share it |
+| `extract-v2-HASH.sqlite` | Parsed files of a clone, so that an unchanged file is not parsed again |
+| `overlay-HASH.sqlite` | What the uncommitted edits of one checkout change |
+
+- **Clean:** freeCG removes the graph of a commit when no worktree of the clone uses it any more. The files of a clone that you deleted stay. To remove everything, stop every `freecg` process and delete `freecg-local-v1`.
 - **Back up:** you do not have to. To save the time of a new index, copy the whole directory while no `freecg` process runs. A copy also works in another place.
 - **Killed while indexing:** run the command again.
 

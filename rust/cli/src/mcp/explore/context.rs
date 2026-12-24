@@ -407,7 +407,12 @@ fn entries(g: &Graph, query: &str, topic: Option<&Topic>) -> Outcome<Vec<Node>> 
     let at: HashMap<String, usize> = (hits.iter().enumerate())
         .map(|(i, (n, _))| (n.id.clone(), i))
         .collect();
-    for (n, score) in by_text(g, &terms)? {
+    // The words of whole files find more than a search for names does.
+    let texts = match topic {
+        Some(_) => vec![],
+        None => by_text(g, &terms)?,
+    };
+    for (n, score) in texts {
         match at.get(&n.id) {
             Some(i) => hits[*i].1 = hits[*i].1.max(score),
             None => hits.push((n, score)),
@@ -427,7 +432,7 @@ fn entries(g: &Graph, query: &str, topic: Option<&Topic>) -> Outcome<Vec<Node>> 
     }
     boost_core(g, &mut hits)?;
     boost_agreement(&mut hits, &terms, &symbols, &exact);
-    if !symbols.is_empty() {
+    if topic.is_none() && !symbols.is_empty() {
         inside_names(g, query, &symbols, &mut hits)?;
     }
     rank(&mut hits);
