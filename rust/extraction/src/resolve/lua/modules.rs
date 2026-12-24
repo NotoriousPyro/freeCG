@@ -217,7 +217,7 @@ impl<'a> Modules<'a> {
     ) -> usize {
         let at = self.places.len();
         let path = match &tree["$path"] {
-            Value::Object(path) => path.get("optional").and_then(Value::as_str),
+            path if path.is_object() => path["optional"].as_str(),
             path => path.as_str(),
         };
         let path = path.and_then(|p| join(folder, p)).map(|p| {
@@ -423,7 +423,7 @@ impl<'a> Modules<'a> {
             }
             "l" => {
                 let local = &code.locals[int(&own[1]) as usize];
-                match local[2].as_array().map_or(&[][..], Vec::as_slice) {
+                match local[2].as_array().unwrap_or_default() {
                     [init] => below(init),
                     _ => Vec::new(),
                 }

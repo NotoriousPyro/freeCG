@@ -149,9 +149,7 @@ impl<'a> Index<'a> {
             index.at.insert(path, at);
             index.files.push(File { path, group: None });
             facts.push(own);
-            index
-                .lists
-                .extend(file["nodes"].as_array().map(Vec::as_slice));
+            index.lists.extend(file["nodes"].as_array());
             let ends = |n: &Value| Some(lines(&file["nodes"][n.as_u64()? as usize]));
             let node = |n: &Value| Some(&file["nodes"][n.as_u64()? as usize]);
             for row in list(&own["functions"]) {

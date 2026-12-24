@@ -1417,7 +1417,7 @@ impl<'a> Reader<'a> {
         if let Some(rows) = spec.as_ref().and_then(Value::as_array) {
             let (more, rows) = rows
                 .split_last()
-                .map_or((false, &rows[..]), |(m, r)| (*m == true, r));
+                .map_or((false, rows), |(m, r)| (*m == true, r));
             if rows.len() > found.len() || more && rows.len() == found.len() {
                 // The words of the declaration say more than the list of parameters.
                 let last = found.last().cloned();

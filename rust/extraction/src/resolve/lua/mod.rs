@@ -296,7 +296,7 @@ impl<'a> Index<'a> {
             "l" => {
                 let at = int(&own[1]);
                 let local = self.local(file, at);
-                let inits = local[2].as_array().map_or(&[][..], Vec::as_slice);
+                let inits = local[2].as_array().unwrap_or_default();
                 if let ([init], true) = (inits, int(&local[1]) == 0 && !local[3].is_array()) {
                     let row = self.row(file, int(init));
                     let same = matches!(row[0].as_str(), Some("l" | "i" | "g"));
@@ -620,7 +620,7 @@ impl<'a> Index<'a> {
             // `local setmetatable = setmetatable`
             "l" => {
                 let local = self.local(file, int(&own[1]));
-                match &local[2].as_array()?[..] {
+                match local[2].as_array()? {
                     [init] if int(&local[1]) == 0 => {
                         let init = self.row(file, int(init));
                         let name = init[1].as_str().filter(|_| init[0] == "g")?;
@@ -740,7 +740,7 @@ impl<'a> Index<'a> {
                     return out;
                 }
                 for rows in list(&function[3]) {
-                    let rows = rows.as_array().map_or(&[][..], Vec::as_slice);
+                    let rows = rows.as_array().unwrap_or_default();
                     if let Some(row) = rows.get(nth as usize) {
                         add(&mut out, self.eval(at, int(row), inner).iter().copied());
                     } else if let Some(last) = rows.last() {
@@ -1047,10 +1047,9 @@ impl<'a> Index<'a> {
                             add(&mut out, self.instance(file, alias, &own[2], file, env));
                         } else if let Some(class) = self.class_names.get(text(&own[1])) {
                             out.push(Val::Class(*class, 0));
-                        } else if let ("setmetatable", [value, meta]) = (
-                            text(&own[1]),
-                            own[2].as_array().map_or(&[][..], Vec::as_slice),
-                        ) {
+                        } else if let ("setmetatable", [value, meta]) =
+                            (text(&own[1]), own[2].as_array().unwrap_or_default())
+                        {
                             let value = Val::Type(file, int(value), env);
                             out.push(self.with(value, Val::Type(file, int(meta), env)));
                         }

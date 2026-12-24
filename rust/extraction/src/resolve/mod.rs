@@ -180,7 +180,7 @@ impl<'a> Hit<'a> {
             }
             Arc::new(How {
                 kind: kind.into(),
-                metadata,
+                metadata: metadata.compact(),
                 provenance: Value::Null,
             })
         };

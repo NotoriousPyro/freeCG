@@ -83,11 +83,13 @@ impl<'v> Writer<'v> {
                 let at = self.string(text.as_str());
                 self.head(STRING, at);
             }
-            Value::Array(items) => {
+            Value::Array(_) | Value::List(_) => {
+                let items = value.as_array().unwrap_or_default();
                 self.head(ARRAY, items.len() as u64);
                 items.iter().for_each(|item| self.value(item, true));
             }
-            Value::Object(map) => {
+            Value::Object(_) | Value::Packed(_) => {
+                let Some(map) = value.as_object() else { return };
                 let keys: Vec<u64> = map.keys().map(|key| self.string(key)).collect();
                 if !element {
                     self.head(OBJECT, keys.len() as u64);
@@ -233,7 +235,7 @@ impl Values<'_> {
                 for _ in 0..n {
                     items.push(self.value(depth)?);
                 }
-                Value::Array(Box::new(items))
+                Packer::list(items)
             }
             Head::Object(n) => {
                 let mut items: Vec<(Text, Value)> = Vec::with_capacity(n);
@@ -265,7 +267,7 @@ impl Values<'_> {
                 for _ in 0..count {
                     values.push(self.value(depth)?);
                 }
-                Value::Object(Box::new(self.packer.element(&self.shapes[at], values)))
+                self.packer.element(&self.shapes[at], values)
             }
         })
     }

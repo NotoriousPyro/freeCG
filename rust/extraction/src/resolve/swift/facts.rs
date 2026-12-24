@@ -394,7 +394,7 @@ impl<'s> Reader<'s> {
             .collect();
         let mut own = self.b.defs[def]["g"]
             .as_array()
-            .cloned()
+            .map(<[Value]>::to_vec)
             .unwrap_or_default();
         for item in &list {
             let name = child(*item, "type_identifier").map_or("", |n| self.b.text(n));
