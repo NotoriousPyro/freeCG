@@ -395,7 +395,9 @@ Class Main
   ReadOnly Own As Integer = Limit
   Sub Run(d As Main)
     Dim x = limit + Me.Limit
-    Dim y = Names(0)
+    Dim y = Names
+    ' An element of it is not linked.
+    Hides(Names(0).Length)
     Dim z = Own + Far.Edge
   End Sub
   Sub Hides(limit As Integer)
