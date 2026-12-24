@@ -16,7 +16,7 @@ Recovery must always work without the snapshot.
 ## Reproduce on Windows
 
 This needs the TypeScript reference, `walk.py` and `walk.cjs`. Commit
-[bddd941](https://github.com/getfreecg/freeCG/tree/bddd9414d7b93a1f719efb6af4b762c0bcd5d1ca) is the last one that has them.
+[81d52de](https://github.com/getfreecg/freeCG/tree/81d52de1b65946a29bb6f006cddd33e96178d35c) is the last one that has them.
 
 After the Goal 01 replay, with its dependencies and Node on PATH, run
 

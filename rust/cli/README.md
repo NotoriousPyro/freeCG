@@ -153,7 +153,7 @@ No native command starts Node. These parts of SpannerCG are not in freeCG:
 | `daemon`, `unlock` | Not needed |
 | `connect`, `setup`, `repos`, `drop-repo` and everything else for Spanner | None. The [team server](../server/README.md) uses files or PostgreSQL |
 
-SpannerCG's sources left this repository after commit [bddd941](https://github.com/getfreecg/freeCG/tree/bddd9414d7b93a1f719efb6af4b762c0bcd5d1ca). The comparisons under `baseline/` use its [saved answers](../../baseline/saved/README.md), and Node drives the PostgreSQL and sync tests.
+SpannerCG's sources left this repository after commit [81d52de](https://github.com/getfreecg/freeCG/tree/81d52de1b65946a29bb6f006cddd33e96178d35c). The comparisons under `baseline/` use its [saved answers](../../baseline/saved/README.md), and Node drives the PostgreSQL and sync tests.
 
 ## Limits
 

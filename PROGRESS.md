@@ -223,7 +223,7 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - Done for 1.1: callback parameters in TypeScript and JavaScript have the type that their context states. Hono went from 84.0% to 96.5% found, and [eight projects](baseline/accuracy/README.md#typescript-callbacks) are at 94.8% or more. Indexing takes longer: 27.8 s to 38.4 s for VS Code.
 - Done for 1.1: SQL files are indexed ([#24](https://github.com/getfreecg/freeCG/issues/24)).
 - Done for 1.1: Ruby, C++ and Kotlin are above 90% found on held-out projects too (92.4%, 97.9% and 99.3%), and Scala went from 92.1% to 96.0% over all. Only Lean is below 90%.
-- The TypeScript reference was removed for 2.0. Its [answers are saved](baseline/saved/README.md), and commit [bddd941](https://github.com/getfreecg/freeCG/tree/bddd9414d7b93a1f719efb6af4b762c0bcd5d1ca) is the last one that can run it.
+- The TypeScript reference was removed for 2.0. Its [answers are saved](baseline/saved/README.md), and commit [81d52de](https://github.com/getfreecg/freeCG/tree/81d52de1b65946a29bb6f006cddd33e96178d35c) is the last one that can run it.
 
 ### Whole repository
 

@@ -9,7 +9,7 @@
 python baseline/whole_graph.py REFERENCE.db NATIVE.sqlite [--ext .rs] [--sample 40] [--extra]
 
 The last commit with the TypeScript reference is
-bddd9414d7b93a1f719efb6af4b762c0bcd5d1ca. Build it there.
+81d52de1b65946a29bb6f006cddd33e96178d35c. Build it there.
 
 REFERENCE.db is .spannercg/spannercg.db. NATIVE.sqlite is a baseline.sqlite from
 the `freecg` cache. An edge is (source, target, kind, line), where a node is
