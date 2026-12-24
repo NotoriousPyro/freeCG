@@ -350,6 +350,44 @@ python baseline/accuracy/score.py bash REPO rows.jsonl freecg=baseline.sqlite --
 
 The last arguments of `judge.ps1` are the files that the module loads. IMAGE is made with [Dockerfile](bash/Dockerfile). BATS is bats-core at the commit above. nvm has scripts instead of Bats tests, and [urchin.sh](bash/urchin.sh) runs one of them. Bash-it needs `MAIN_BASH_IT_DIR=/work/bash-it` and `MAIN_BASH_IT_GITDIR=/work/bash-it/.git`.
 
+## Perl
+
+Only freeCG indexes Perl. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.pl`, `.pm` or `.t`. So it is not in the tables at the top. [perl.json](perl.json) has the counts.
+
+"Judged" is the share of freeCG's links for which the judge has an answer. "Made at run time" counts links of the judge to a sub that the program makes while it runs. It has no declaration, so it is in neither figure.
+
+| Project | Kind | Commit | Role | Links judged | Judged | Made at run time | Correct / found |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: |
+| Mojolicious | web framework | 9d6593e | tuned | 27,590 | 94% | 2,318 | **99.68** / **92.4** |
+| Dancer2 | web framework with Moo | 95cb321 | tuned | 2,810 | 94% | 1,640 | **99.25** / **93.2** |
+| ExifTool | metadata of images | a990b69 | tuned | 12,409 | 67% | 2 | **99.98** / **99.8** |
+| ack | search tool | 369f607 | held out | 1,646 | 98% | 0 | **100.00** / **98.5** |
+| Perl::Critic | code checker | 8ce2cc3 | held out | 3,619 | 92% | 0 | **98.85** / **90.4** |
+| **Perl together** | | | | 48,074 | 86% | 3,960 | **99.68** / **94.4** |
+| Held out together | | | | 5,265 | 94% | 0 | 99.23 / 92.9 |
+
+**The judge is Perl itself**, with a small module in C, [Judge.xs](perl/Judge.xs). While Perl compiles a file, the module notes which sub each name is bound to. While the tests run, it notes which sub each method call reaches. `rows.py` only looks up the column in the source. Only code that compiled counts, and a method call only if a test ran it. In ExifTool that is 67% of the links, because the tests write few formats. All tests passed in the container without network: 3,884 for Mojolicious, 1,738 for Dancer2, 618 for ExifTool, 885 for ack and 6,837 for Perl::Critic.
+
+- **Held out:** ack and Perl::Critic were scored once with the last build, and nothing was changed after that. Perl::Critic misses the goal of 99% correct by a little.
+- **Wrong in Perl::Critic:** 38 methods such as `location` and `find_first`, called on objects of PPI, a library that is not in the project. A class of the project has a method of the same name, and the rule of thumb for values of an unknown class took it.
+- **Missed in Perl::Critic:** functions of `Perl::Critic::Utils`. It writes its export lists with `Readonly::Array our @EXPORT_OK => ...`, which is not read.
+- **Wrong in the others:** in Mojolicious 44 of 100 are the functions of `Mojo::JSON`, which it replaces if a faster module is installed, as in the container. In Dancer2 most are methods that a plugin gets while it runs.
+- **Missed in the others:** methods on values from a callback or a list, whose class is not written, mostly with a common name such as `render` or `on`.
+- A method that a class overrides counts as right if the link leads to the method above it, as for Ruby. Accessors count at the line of their `has`.
+- 72 random links were read by hand beside the source, 30 of them from the held-out projects, also unjudged ones. 70 were right. The other two are in Dancer2, where the program replaces the method while it runs.
+
+The tests run code of the project, so use them only in a container. IMAGE is made with [Dockerfile](perl/Dockerfile) and the modules that the project needs.
+
+```sh
+docker build --build-arg MODULES="Moo Plack ..." -t IMAGE baseline/accuracy/perl
+docker run --rm --network none -v REPO:/src:ro -v $PWD/baseline/accuracy/perl:/judge:ro -v OUT:/out IMAGE bash /judge/judge.sh NAME -r t
+python baseline/accuracy/perl/rows.py REPO OUT/NAME.tsv OUT/NAME.jsonl
+python baseline/accuracy/neutral.py perl REPO rows.jsonl OUT/NAME.jsonl
+python baseline/accuracy/score.py perl REPO rows.jsonl freecg=baseline.sqlite --out perl-NAME.json
+```
+
+ack needs `-e BUILD=1`, because its tests start the program that `make` builds. The tests of ExifTool are `t` without `-r`.
+
 ## Notebooks and pages
 
 Only freeCG indexes Jupyter notebooks, HTML and CSS. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.ipynb`, `.html` or `.css`. So they are not in the tables at the top. [web.json](web.json) has the counts.
