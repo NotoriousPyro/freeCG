@@ -1233,6 +1233,9 @@ struct Within<'s, 'a> {
     lives: PhantomData<&'s &'a ()>,
 }
 
+/// Files that share what a resolver found out. See `Snapshot::jvm`.
+const GROUP: usize = 32;
+
 /// What the resolvers of all languages share.
 struct Snapshot<'a> {
     files: &'a Files,
@@ -1366,28 +1369,7 @@ impl<'a> Snapshot<'a> {
                 let index = ccpp::Index::new(files);
                 run(&|local, path, site| index.resolve(files, local, path, site))
             }
-            Engine::Jvm => {
-                let index = java::Index::new(files);
-                let mut found = run(&|local, path, site| index.resolve(local, path, site));
-                for (position, (edges, _)) in list.iter().zip(&mut found) {
-                    let (path, file) = files.at(*position);
-                    for site in self::list(&file["unresolvedReferences"]) {
-                        let more = index.overloads(path, site).into_iter();
-                        edges.extend(more.filter_map(|hit| hit.edge(file, site)));
-                    }
-                    let uses = files.uses(*position);
-                    let references = self::list(&file["unresolvedReferences"]);
-                    for site in references.chain(self::list(&uses)) {
-                        let Some(hit) = index.applied_object(path, site) else {
-                            continue;
-                        };
-                        let mut site = site.clone();
-                        site["referenceKind"] = "references".into();
-                        edges.extend(hit.edge(file, &site));
-                    }
-                }
-                found
-            }
+            Engine::Jvm => self.jvm(web, list),
             Engine::Rust => self.rust(web, list),
             Engine::Python => {
                 let index = python::Index::new(files);
@@ -1426,6 +1408,43 @@ impl<'a> Snapshot<'a> {
 }
 
 impl<'a> Snapshot<'a> {
+    /// As `engine`, on several threads. What an index knows can decide a type in a
+    /// cycle, so each group of files starts with one that knows nothing. The groups
+    /// depend only on the files, never on the threads.
+    fn jvm(&self, web: &web::Index<'_, 'a>, positions: &[usize]) -> Vec<Resolved<'a>> {
+        let files = self.files;
+        let first = java::Index::new(files);
+        let tables = first.tables();
+        let groups: Vec<_> = positions.chunks(GROUP).collect();
+        let found = parallel::map(&groups, |group| {
+            let index = java::Index::over(tables.clone());
+            let each = group.iter().map(|position| {
+                let (path, file) = files.at(*position);
+                let (mut edges, open) = self.file(web, *position, |within, site| {
+                    let language = within.language.unwrap_or_default();
+                    index.resolve(self.of(language), within.path, site)
+                });
+                for site in list(&file["unresolvedReferences"]) {
+                    let more = index.overloads(path, site).into_iter();
+                    edges.extend(more.filter_map(|hit| hit.edge(file, site)));
+                }
+                let uses = files.uses(*position);
+                let references = list(&file["unresolvedReferences"]);
+                for site in references.chain(list(&uses)) {
+                    let Some(hit) = index.applied_object(path, site) else {
+                        continue;
+                    };
+                    let mut site = site.clone();
+                    site["referenceKind"] = "references".into();
+                    edges.extend(hit.edge(file, &site));
+                }
+                (edges, open)
+            });
+            each.collect::<Vec<_>>()
+        });
+        found.into_iter().flatten().collect()
+    }
+
     /// As `engine`, on several threads. Only the sites whose types depend on
     /// what was known before are then resolved in order.
     fn rust(&self, web: &web::Index<'_, 'a>, positions: &[usize]) -> Vec<Resolved<'a>> {

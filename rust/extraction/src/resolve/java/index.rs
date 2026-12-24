@@ -12,6 +12,7 @@ use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 /// (file, entry) in one of the tables of a file.
 pub(super) type Id = (usize, usize);
@@ -77,8 +78,9 @@ pub(super) struct File<'a> {
     pub nodes: HashMap<((u64, u64), &'a str), &'a Value>,
 }
 
+/// What the project declares. Nothing changes it after `new`, so threads share it.
 #[derive(Default)]
-pub(crate) struct Index<'a> {
+pub(crate) struct Tables<'a> {
     pub(super) files: Vec<File<'a>>,
     pub(super) numbers: HashMap<&'a str, usize>,
     /// Types by package and name.
@@ -91,6 +93,12 @@ pub(crate) struct Index<'a> {
     pub(super) aliases: HashSet<Id>,
     /// Type that declares a member.
     pub(super) owners: HashMap<Id, Id>,
+}
+
+/// The tables with what one thread found out so far.
+#[derive(Default)]
+pub(crate) struct Index<'a> {
+    tables: Arc<Tables<'a>>,
     pub(super) types: RefCell<HashMap<Id, Ty>>,
     pub(super) dens: RefCell<HashMap<Id, Den>>,
     pub(super) choices: RefCell<HashMap<Id, Rc<Vec<Found>>>>,
@@ -108,6 +116,31 @@ pub(crate) struct Index<'a> {
     /// Scope and number of the import that is looked up. It only sees those before.
     limit: Cell<Option<(Id, usize)>>,
     pub(super) nesting: Cell<usize>,
+}
+
+impl<'a> std::ops::Deref for Index<'a> {
+    type Target = Tables<'a>;
+    fn deref(&self) -> &Tables<'a> {
+        &self.tables
+    }
+}
+
+impl<'a> Index<'a> {
+    pub(crate) fn over(tables: Arc<Tables<'a>>) -> Self {
+        Self {
+            tables,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn tables(&self) -> &Arc<Tables<'a>> {
+        &self.tables
+    }
+
+    /// Only while `new` builds them.
+    pub(super) fn own(&mut self) -> &mut Tables<'a> {
+        Arc::get_mut(&mut self.tables).expect("tables are not shared yet")
+    }
 }
 
 /// Packages that every file imports.
@@ -196,12 +229,12 @@ impl<'a> Index<'a> {
         for (at, scope) in file.facts.scopes.iter().enumerate() {
             if let Some(package) = self.package_of(&file.facts, at) {
                 for &ty in &scope.types {
-                    let known = self.packages.entry(package.clone()).or_default();
+                    let known = self.own().packages.entry(package.clone()).or_default();
                     let name = file.facts.types[ty].name.clone();
                     known.entry(name).or_default().push((number, ty));
                 }
                 for &member in &scope.members {
-                    let known = self.top.entry(package.clone()).or_default();
+                    let known = self.own().top.entry(package.clone()).or_default();
                     let name = file.facts.members[member].name.clone();
                     known.entry(name).or_default().push((number, member));
                 }
@@ -209,14 +242,14 @@ impl<'a> Index<'a> {
         }
         for (at, ty) in file.facts.types.iter().enumerate() {
             if ty.kind == "alias" {
-                self.aliases.insert((number, ty.scope));
+                self.own().aliases.insert((number, ty.scope));
             }
             for &member in &ty.members {
-                self.owners.insert((number, member), (number, at));
+                self.own().owners.insert((number, member), (number, at));
             }
         }
-        self.numbers.insert(file.path, number);
-        self.files.push(file);
+        self.own().numbers.insert(file.path, number);
+        self.own().files.push(file);
     }
 
     /// Package whose direct members a scope holds.
@@ -695,11 +728,13 @@ impl<'a> Index<'a> {
 
     /// Make the paths of Scala imports absolute that start in an enclosing package.
     pub(super) fn settle(&mut self) {
-        for package in self.packages.keys().chain(self.top.keys()) {
+        let tables = self.own();
+        for package in tables.packages.keys().chain(tables.top.keys()) {
             let ends = package.match_indices('.').map(|(at, _)| at);
-            self.prefixes
+            tables
+                .prefixes
                 .extend(ends.map(|at| package[..at].to_owned()));
-            self.prefixes.insert(package.clone());
+            tables.prefixes.insert(package.clone());
         }
         for file in 0..self.files.len() {
             if self.files[file].language != "scala" || self.files[file].library {
@@ -713,7 +748,7 @@ impl<'a> Index<'a> {
                     }
                 }
             }
-            let facts = self.files[file].facts.to_mut();
+            let facts = self.own().files[file].facts.to_mut();
             for (at, number, path) in changes {
                 facts.scopes[at].imports[number].path = path;
             }
