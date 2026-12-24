@@ -310,8 +310,7 @@ function inSheet(s, scopes) {
   const css = [...new Set([...closure([s.file]), ...scopes.flatMap(x => x.css)]), s]
   for (const [href, line] of s.imports) { const t = address(s.file, href); emit(s.file, line, 'file', href, t === undefined ? null : t ? [[t, [1]]] : []) }
   for (const [line, sort, name] of s.uses) {
-    const map = sort === 'var' ? 'vars' : 'frames', own = declared([s], map, name)
-    const found = own.length ? own : merge(declared(css, map, name))
+    const map = sort === 'var' ? 'vars' : 'frames', found = merge(declared(css, map, name))
     // A word of `animation` can be a keyword.
     if (sort === 'var' || found.length) emit(s.file, line, sort, name, found)
   }

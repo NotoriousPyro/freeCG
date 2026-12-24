@@ -96,18 +96,66 @@ fn a_page_uses_what_it_loads() {
     ];
     assert_eq!(links(&files), expected);
 
-    // A second sheet with the class makes it unsure, and no sheet leaves nothing.
+    // Every sheet that the page loads applies, also one that comes later.
     let edit = |files: &mut Files, path: &str, text: &str| {
         let file = Extractor::Recovering.extract_for_resolution(path, "css", text);
         *files.get_mut(path).unwrap() = file.unwrap();
     };
-    edit(&mut files, "css/base.css", ".nav { top: 0 }");
-    let left = links(&files);
-    assert!(!left
-        .iter()
-        .any(|l| l.ends_with(" nav") || l.ends_with(" --main")));
+    edit(
+        &mut files,
+        "css/base.css",
+        ".nav { top: 0 }\n:root { --main: red }\n",
+    );
+    let mut both: Vec<_> = expected.map(str::to_owned).into();
+    both.extend([
+        "index.html:12 > css/base.css:1 nav".into(),
+        "index.html:6 > css/base.css:1 nav".into(),
+    ]);
+    both.sort();
+    assert_eq!(links(&files), both);
+    // The class goes from one of the two, then the sheet does.
+    edit(&mut files, "css/base.css", "\n:root { --main: red }\n");
+    assert_eq!(links(&files), expected);
     files.remove("css/site.css");
     assert!(!links(&files).iter().any(|l| l.contains(".css:")));
+}
+
+/// Custom properties and keyframes of all sheets that a page loads together, of a sheet that
+/// no page loads only those that it imports, and never one that is not loaded.
+#[test]
+fn a_name_leads_to_each_sheet_that_is_loaded() {
+    let page = "<link rel=stylesheet href=a.css><link rel=stylesheet href=b.css>\n<style>.x { color: var(--c) }</style>\n<p class=x id=i>";
+    let mut files = files(&[
+        ("a.css", ":root { --c: red }\n.x { color: var(--c) }\n#i {}"),
+        ("b.css", ":root { --c: blue }\n#i {}\n.x {}"),
+        (
+            "c.css",
+            ":root { --c: green }\n.x { color: var(--c) }\n#i {}",
+        ),
+        ("p.html", page),
+    ]);
+    let all = [
+        "a.css:2 > a.css:1 --c",
+        "a.css:2 > b.css:1 --c",
+        "c.css:2 > c.css:1 --c",
+        "p.html:1 > a.css:1 a.css",
+        "p.html:1 > b.css:1 b.css",
+        "p.html:2 > a.css:1 --c",
+        "p.html:2 > b.css:1 --c",
+        "p.html:3 > a.css:2 x",
+        "p.html:3 > a.css:3 i",
+        "p.html:3 > b.css:2 i",
+        "p.html:3 > b.css:3 x",
+        "p.html:3 > p.html:2 x",
+    ];
+    assert_eq!(links(&files), all);
+    files.remove("b.css");
+    let left: Vec<_> = all.iter().filter(|l| !l.contains("b.css")).collect();
+    assert_eq!(links(&files).iter().collect::<Vec<_>>(), left);
+    let sheet = ":root { --c: blue }\n#i {}\n.x {}";
+    let sheet = Extractor::Recovering.extract_for_resolution("b.css", "css", sheet);
+    files.insert("b.css".into(), sheet.unwrap());
+    assert_eq!(links(&files), all);
 }
 
 #[test]

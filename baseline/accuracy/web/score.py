@@ -11,8 +11,9 @@ python baseline/accuracy/web/score.py ROWS.jsonl GRAPH.sqlite [--out F] [--list 
 A link is a file, a line and the declaration. It is correct if the judge has that name on the
 line and says that it leads to that file, with a rule or element for the name on the line of
 the node. It is unjudged if the judge has nothing for the name on that line, or no answer.
-A use counts as found if one of its declarations is linked. `several` are uses with declarations
-in more than one file. They count as missed, unless they are linked. `matched` is the share of
+`uses` counts each use once for each file that declares its name, and each of these pairs must
+have its own link to count as found. `several` are the pairs of names that more than one file
+declares, and `several_found` those with a link. `matched` is the share of
 confirmed links of classes in pages for which a selector matches the element.
 Files that freeCG leaves out as generated or minified count for neither figure.
 """
@@ -56,7 +57,7 @@ for link in sorted(links, key=str):
     good = [r for r in here if r[4] and any(t[0] == target and (kind == "file" or at in t[1]) for t in r[4])]
     if good:
         state = "confirmed"
-        found.update(id(r) for r in good)
+        found.update((id(r), target) for r in good)
         for r in good:
             if r[5] is not None:
                 match[r[5]] += 1
@@ -75,20 +76,23 @@ for r in rows:
         continue
     seen.add(key)
     same = [x for x in by[r[0], r[1], "" if r[2] == "file" else r[4][0][2] if len(r[4][0]) > 2 else r[3]] if x[2:4] == r[2:4]]
-    ok = any(id(x) in found for x in same)
-    many = len({t[0] for t in r[4]}) > 1
-    total["uses"] += 1
-    total["found"] += ok
-    total["several"] += many and not ok
-    by_sort[r[2]]["uses"] += 1
-    by_sort[r[2]]["found"] += ok
-    if not ok:
-        lists["missed" if not many else "several"].append(r[:5])
+    targets = {t[0] for t in r[4]}
+    for target in sorted(targets):
+        ok = any((id(x), target) in found for x in same)
+        many = len(targets) > 1
+        total["uses"] += 1
+        total["found"] += ok
+        total["several"] += many
+        total["several_found"] += many and ok
+        by_sort[r[2]]["uses"] += 1
+        by_sort[r[2]]["found"] += ok
+        if not ok:
+            lists["several" if many else "missed"].append([*r[:4], target])
 judged = states["confirmed"] + states["wrong"]
 share = lambda a, b: round(100 * a / b, 2) if b else None
 result = {"links": len(links), **states, "judged": share(judged, len(links)), "correct": share(states["confirmed"], judged),
           "uses": total["uses"], "found": share(total["found"], total["uses"]), "several": total["several"],
-          "found_one": share(total["found"], total["uses"] - total["several"]),
+          "several_found": total["several_found"],
           "matched": share(match[True], match[True] + match[False]), "left out": len([f for f in read if f not in kept]),
           "sorts": {k: dict(v) for k, v in sorted(by_sort.items())}}
 print(json.dumps(result))

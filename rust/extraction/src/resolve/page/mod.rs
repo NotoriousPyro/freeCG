@@ -8,7 +8,8 @@
 //!
 //! A name of a page is searched in what the page loads, as a browser does. A template has the
 //! sheets and scripts of the template that it extends, and a part has those of the pages that
-//! include it. A name that several of these files declare is left out.
+//! include it. A class, an id or a property leads to its declaration in each of the sheets, since
+//! all of them apply. Any other name that several files declare is left out.
 
 use crate::files::{FastMap, FastSet, Files};
 use crate::resolve::Link;
@@ -274,6 +275,14 @@ impl<'a> Index<'a> {
         out
     }
 
+    /// The declaration of a name in each of these files, in the order of their paths.
+    fn each(&self, files: &Set, sort: &'a str, name: &'a str) -> Vec<&'a Value> {
+        let found = files
+            .iter()
+            .filter_map(|at| *self.names.get(&(*at, sort, name))?);
+        found.collect()
+    }
+
     /// The only declaration of a name in these files.
     fn one(&self, files: &Set, sort: &'a str, name: &'a str) -> Option<&'a Value> {
         let mut found = files
@@ -378,20 +387,21 @@ pub fn edges(files: &Files) -> Vec<Link> {
             }
         };
         let own = Set::from([at]);
+        let near;
+        let sheets = if html || !file["css"].is_object() {
+            &scope.sheets
+        } else {
+            // Without a page only the sheets that this one imports are known.
+            near = &index.sheets(&own) | &scope.sheets;
+            &near
+        };
         for row in rows(facts, "uses") {
             let (Some(sort), Some(name)) = (row[0].as_str(), row[1].as_str()) else {
                 continue;
             };
             let within = |files: &Set| index.one(files, sort, name);
             let found = match sort {
-                "." | "#" => within(&scope.sheets),
-                "-" | "k" if html => within(&scope.sheets),
-                "-" | "k" => within(&own).or_else(|| {
-                    // Without a page only the sheets that this one imports are known.
-                    let near = index.sheets(&own);
-                    let all = near.union(&scope.sheets).copied().collect();
-                    within(&all)
-                }),
+                "." | "#" | "-" | "k" => None,
                 "@" if html => within(&own).or_else(|| within(&scope.pages)),
                 "@" => within(&scope.pages),
                 "e" => within(&scope.modules.union(&scope.pages).copied().collect()),
@@ -401,14 +411,19 @@ pub fn edges(files: &Files) -> Vec<Link> {
                 },
                 _ => None,
             };
-            let Some(found) = found else { continue };
-            let kind = match (row[5].as_str(), found["kind"] == "class") {
-                (Some("calls"), false) => "calls",
-                (Some("calls" | "instantiates"), true) => "instantiates",
-                (Some("extends"), true) => "extends",
-                _ => "references",
-            };
-            link(owner(row), found, kind, &row[3], &row[4]);
+            let mut all: Vec<_> = found.into_iter().collect();
+            if matches!(sort, "." | "#" | "-" | "k") {
+                all = index.each(sheets, sort, name);
+            }
+            for found in all {
+                let kind = match (row[5].as_str(), found["kind"] == "class") {
+                    (Some("calls"), false) => "calls",
+                    (Some("calls" | "instantiates"), true) => "instantiates",
+                    (Some("extends"), true) => "extends",
+                    _ => "references",
+                };
+                link(owner(row), found, kind, &row[3], &row[4]);
+            }
         }
     }
     out
