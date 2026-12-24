@@ -4,11 +4,15 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
-"""Compare pinned TypeScript source graphs with native extraction and restart."""
+"""Compare pinned TypeScript source graphs with native extraction and restart.
+
+The sources are those of SpannerCG, from the history of this repository. What it found in
+them itself, here the oracle, is saved: see baseline/saved/README.md."""
 import argparse, hashlib, json, subprocess, tempfile, io, zipfile
 from collections import Counter
 from pathlib import Path
 import recovery as r
+import saved
 import scip
 
 revision="b4f30132ff1c80596efc96154861bfd3c344b17d"
@@ -95,9 +99,9 @@ with tempfile.TemporaryDirectory() as tmp:
     for folder in [home,repo,root/"cache"]:
         folder.mkdir()
     scip.setup(repo,home)
-    r.env=dict(scip.env,FREECG_REFERENCE_NODE=r.node,
-               FREECG_REFERENCE_SCRIPT=str(Path("scripts/freecg-reference.cjs").resolve()))
-    archive=subprocess.check_output(["git","archive","--format=zip",revision,"src"])
+    r.env=scip.env
+    # The recorded findings are about files with CRLF. freeCG finds 35 more calls in them with LF.
+    archive=subprocess.check_output(["git","-c","core.autocrlf=true","archive","--format=zip",revision,"src"])
     with zipfile.ZipFile(io.BytesIO(archive)) as files:
         paths=[p for p in files.namelist() if p.endswith(".ts")]
         for path in paths:
@@ -105,8 +109,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(paths)==218
     r.run(repo,"git","add","src")
     r.run(repo,"git","commit","-qm","pinned TypeScript sources")
-    r.run(repo,r.node,r.cli,"index","-q")
-    oracle=r.graph(repo)
+    def ask():
+        saved.index(repo,r.env)
+        return dict(zip(("nodes","edges"),r.graph(repo)))
+    oracle=tuple(saved.Answers("source-graph.json.gz").get("src",saved.files(repo),ask).values())
     first=json.loads(r.run(root,r.exe,root,mode="native"))
     second=json.loads(r.run(root,r.exe,root,mode="native"))
     assert first["parsed"]==len(paths) and second["parsed"]==0 and second["reused"]

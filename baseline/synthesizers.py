@@ -4,14 +4,15 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
-"""Compare synthesized edges with the TypeScript reference, one project per family.
+"""Compare synthesized edges with SpannerCG, one project per family.
 
-python baseline/synthesizers.py REFERENCE/dist/bin/codegraph.js [names] [--write]
+python baseline/synthesizers.py [names] [--write]
 
 Each baseline/synthesizers/NAME.txt holds one project. `=== PATH` starts a file and
 `=== edit PATH` its later content. The native engine indexes the project, the
 uncommitted edit, the committed edit and the rollback with one cache, and each commit
-with a cache of its own. The reference indexes each state from nothing. Edges must agree in direction, kind, line,
+with a cache of its own. The answers of SpannerCG, here the reference, are saved: see
+baseline/saved/README.md. It indexed each state from nothing. Edges must agree in direction, kind, line,
 provenance and metadata. NAME.txt ends with `=== differences`: one
 `missing|extra PHASE SYNTHESIZER SOURCE -> TARGET: REASON` line per accepted
 difference. An unlisted or outdated difference fails.
@@ -19,10 +20,10 @@ difference. An unlisted or outdated difference fails.
 import argparse, collections, json, os, re, shutil, sqlite3, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import saved
 
 here = Path(__file__).resolve().parent
 exe = here.parent / ("rust/target/release/freecg" + (".exe" if os.name == "nt" else ""))
-node = shutil.which("node")
 report = here / "synthesizers.json"
 
 
@@ -76,7 +77,7 @@ def edges(path):
         db.close()
 
 
-def compare(path, cli):
+def compare(path):
     initial, edits, accepted = project(path)
     states = [("initial", initial), ("edit", {**initial, **edits}), ("rollback", initial)]
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
@@ -125,9 +126,12 @@ def compare(path, cli):
             if phase != "rollback":
                 fresh = root / phase
                 write(fresh, files)
-                run(fresh, env, *git, "init", "-q")
-                run(fresh, env, node, cli, "index", "-q")
-                reference[phase], _ = edges(fresh / ".spannercg/spannercg.db")
+
+                def ask():
+                    run(fresh, env, *git, "init", "-q")
+                    saved.index(fresh, env)
+                    return edges(fresh / ".spannercg/spannercg.db")[0]
+                reference[phase] = saved.Answers("synthesizers/" + path.stem + ".json").get(phase, saved.files(fresh), ask)
         assert native["rollback"] == native["initial"], path.stem
     rows, problems, used = collections.defaultdict(lambda: [0, 0, 0]), [], set()
     for phase in ("initial", "edit"):
@@ -150,14 +154,13 @@ def compare(path, cli):
 
 if __name__ == "__main__":
     args = argparse.ArgumentParser()
-    args.add_argument("reference")
     args.add_argument("names", nargs="*")
     args.add_argument("--write", action="store_true")
     args = args.parse_args()
     paths = [p for p in sorted((here / "synthesizers").glob("*.txt")) if not args.names or p.stem in args.names]
     result, failed = {}, False
     with ThreadPoolExecutor(4) as pool:
-        for name, rows, accepted, problems in pool.map(lambda p: compare(p, Path(args.reference).resolve()), paths):
+        for name, rows, accepted, problems in pool.map(compare, paths):
             print(name, "/".join("reference native same".split()))
             for how, counts in sorted(rows.items()):
                 print("   %-22s %s" % (how, counts))

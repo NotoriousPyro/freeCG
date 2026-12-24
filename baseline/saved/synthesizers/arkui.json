@@ -1,0 +1,36 @@
+{
+"edit": {"input": "bbc36fe7eaf84d805fcffe279179fc599e0bb5670a4bfdfdc3bf5fe5e21599f8", "tables": {
+"arkui-state entry/src/main/ets/pages/Detail.ets:once -> entry/src/main/ets/pages/Detail.ets:build": [
+["method",8,"method",14,"calls",8,null,"heuristic",{"synthesizedBy":"arkui-state","via":"state assignment","registeredAt":"entry/src/main/ets/pages/Detail.ets:14"}]
+],
+"arkui-state entry/src/main/ets/pages/Index.ets:subscribe -> entry/src/main/ets/pages/Index.ets:build": [
+["method",26,"method",32,"calls",26,null,"heuristic",{"synthesizedBy":"arkui-state","via":"state assignment","registeredAt":"entry/src/main/ets/pages/Index.ets:32"}]
+],
+"arkui-emitter entry/src/main/ets/pages/Index.ets:addToCart -> entry/src/main/ets/pages/Index.ets:subscribe": [
+["method",9,"method",26,"calls",11,null,"heuristic",{"synthesizedBy":"arkui-emitter","event":"7","registeredAt":"entry/src/main/ets/pages/Index.ets:27"}]
+],
+"arkui-emitter entry/src/main/ets/pages/Index.ets:announce -> entry/src/main/ets/pages/Detail.ets:once": [
+["method",14,"method",8,"calls",15,null,"heuristic",{"synthesizedBy":"arkui-emitter","event":"EventNames.ORDER","registeredAt":"entry/src/main/ets/pages/Detail.ets:9"}]
+],
+"arkui-route entry/src/main/ets/pages/Index.ets:openDetail -> entry/src/main/ets/pages/Detail.ets:Detail": [
+["method",18,"struct",3,"calls",19,null,"heuristic",{"synthesizedBy":"arkui-route","event":"pages/Detail","registeredAt":"entry/src/main/ets/pages/Detail.ets:3"}]
+]
+}},
+"initial": {"input": "224e1de77c1e3a0d60cbc4db67ffd67a49d6c4a69e177e869d7c9b60445a7137", "tables": {
+"arkui-state entry/src/main/ets/pages/Detail.ets:listen -> entry/src/main/ets/pages/Detail.ets:build": [
+["method",8,"method",19,"calls",8,null,"heuristic",{"synthesizedBy":"arkui-state","via":"state assignment","registeredAt":"entry/src/main/ets/pages/Detail.ets:19"}]
+],
+"arkui-state entry/src/main/ets/pages/Index.ets:subscribe -> entry/src/main/ets/pages/Index.ets:build": [
+["method",26,"method",32,"calls",26,null,"heuristic",{"synthesizedBy":"arkui-state","via":"state assignment","registeredAt":"entry/src/main/ets/pages/Index.ets:32"}]
+],
+"arkui-emitter entry/src/main/ets/pages/Index.ets:addToCart -> entry/src/main/ets/pages/Index.ets:subscribe": [
+["method",9,"method",26,"calls",11,null,"heuristic",{"synthesizedBy":"arkui-emitter","event":"7","registeredAt":"entry/src/main/ets/pages/Index.ets:27"}]
+],
+"arkui-emitter entry/src/main/ets/pages/Index.ets:announce -> entry/src/main/ets/pages/Detail.ets:listen": [
+["method",14,"method",8,"calls",15,null,"heuristic",{"synthesizedBy":"arkui-emitter","event":"EventNames.ORDER","registeredAt":"entry/src/main/ets/pages/Detail.ets:9"}]
+],
+"arkui-route entry/src/main/ets/pages/Index.ets:openDetail -> entry/src/main/ets/pages/Detail.ets:Detail": [
+["method",18,"struct",3,"calls",19,null,"heuristic",{"synthesizedBy":"arkui-route","event":"pages/Detail","registeredAt":"entry/src/main/ets/pages/Detail.ets:3"}]
+]
+}}
+}

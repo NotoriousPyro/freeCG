@@ -1,0 +1,108 @@
+{
+"edit": {"input": "9099ce8e32c1fca6939b5b6bc4c4fd938e5d69a30d526ad77159cf4bbbe5d87b", "tables": {
+"fn-pointer-dispatch cpu/cpu.c:cpu_run -> cpu/cpu.c:nop": [
+["function",5,"function",2,"calls",7,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"opcodes[]","registeredAt":"cpu/cpu.c:7"}]
+],
+"fn-pointer-dispatch cpu/cpu.c:cpu_run -> cpu/cpu.c:inc": [
+["function",5,"function",3,"calls",7,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"opcodes[]","registeredAt":"cpu/cpu.c:7"}]
+],
+"fn-pointer-dispatch cpu/disasm.c:dis_run -> cpu/disasm.c:d_nop": [
+["function",4,"function",2,"calls",4,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"opcodes[]","registeredAt":"cpu/disasm.c:4"}]
+],
+"fn-pointer-dispatch def/inc.c:go -> def/inc.c:a_impl": [
+["function",5,"function",3,"calls",5,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"op.exec","registeredAt":"def/inc.c:5"}]
+],
+"fn-pointer-dispatch git/cmd.c:run_builtin -> git/cmd.c:cmd_noop": [
+["function",11,"function",4,"calls",12,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"cmd.fn","registeredAt":"git/cmd.c:12"}]
+],
+"fn-pointer-dispatch git/cmd.c:run_builtin -> git/cmd.c:cmd_rm": [
+["function",11,"function",3,"calls",12,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"cmd.fn","registeredAt":"git/cmd.c:12"}]
+],
+"fn-pointer-dispatch hook/hook.c:call -> hook/hook.c:hk_set": [
+["function",13,"function",5,"calls",15,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"hooks.func","registeredAt":"hook/hook.c:15"}]
+],
+"fn-pointer-dispatch hook/hook.c:call -> hook/hook.c:hk_get": [
+["function",13,"function",6,"calls",15,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"hooks.func","registeredAt":"hook/hook.c:15"}]
+],
+"fn-pointer-dispatch io/ops.c:only_reads -> io/ops.c:do_read": [
+["function",6,"function",2,"calls",6,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"io.read","registeredAt":"io/ops.c:6"}]
+],
+"fn-pointer-dispatch io/ops.c:by_value -> io/ops.c:do_write": [
+["function",7,"function",3,"calls",7,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"io.write","registeredAt":"io/ops.c:7"}]
+],
+"fn-pointer-dispatch redis/reg.c:run -> redis/reg.c:getCmd": [
+["function",11,"function",4,"calls",12,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"command.proc","registeredAt":"redis/reg.c:12"}]
+],
+"fn-pointer-dispatch redis/reg.c:run -> redis/reg.c:setCmd": [
+["function",11,"function",5,"calls",12,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"command.proc","registeredAt":"redis/reg.c:12"}]
+],
+"fn-pointer-dispatch vim/main.c:run_ex -> vim/main.c:do_a": [
+["function",5,"function",3,"calls",5,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"cmd_entry.handler","registeredAt":"vim/main.c:5"}]
+],
+"fn-pointer-dispatch vim/main.c:run_ex -> vim/main.c:do_b": [
+["function",5,"function",4,"calls",5,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"cmd_entry.handler","registeredAt":"vim/main.c:5"}]
+],
+"fn-pointer-dispatch zend/rc.c:rc_free -> zend/rc.c:str_dtor": [
+["function",10,"function",3,"calls",10,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"rc_dtor[]","registeredAt":"zend/rc.c:10"}]
+],
+"fn-pointer-dispatch zend/rc.c:rc_free -> zend/rc.c:arr_dtor": [
+["function",10,"function",4,"calls",10,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"rc_dtor[]","registeredAt":"zend/rc.c:10"}]
+]
+}},
+"initial": {"input": "dfb0731784629b7909839a62e80c23fcc16906ad1b53c0af6a3cfdff74dc2df6", "tables": {
+"fn-pointer-dispatch cpu/cpu.c:cpu_run -> cpu/cpu.c:nop": [
+["function",5,"function",2,"calls",7,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"opcodes[]","registeredAt":"cpu/cpu.c:7"}]
+],
+"fn-pointer-dispatch cpu/cpu.c:cpu_run -> cpu/cpu.c:inc": [
+["function",5,"function",3,"calls",7,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"opcodes[]","registeredAt":"cpu/cpu.c:7"}]
+],
+"fn-pointer-dispatch cpu/disasm.c:dis_run -> cpu/disasm.c:d_nop": [
+["function",4,"function",2,"calls",4,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"opcodes[]","registeredAt":"cpu/disasm.c:4"}]
+],
+"fn-pointer-dispatch def/inc.c:go -> def/inc.c:a_impl": [
+["function",5,"function",3,"calls",5,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"op.exec","registeredAt":"def/inc.c:5"}]
+],
+"fn-pointer-dispatch git/cmd.c:run_builtin -> git/cmd.c:cmd_add": [
+["function",11,"function",2,"calls",12,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"cmd.fn","registeredAt":"git/cmd.c:12"}]
+],
+"fn-pointer-dispatch git/cmd.c:run_builtin -> git/cmd.c:cmd_rm": [
+["function",11,"function",3,"calls",12,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"cmd.fn","registeredAt":"git/cmd.c:12"}]
+],
+"fn-pointer-dispatch hook/hook.c:call -> hook/hook.c:hk_set": [
+["function",13,"function",5,"calls",15,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"hooks.func","registeredAt":"hook/hook.c:15"}]
+],
+"fn-pointer-dispatch hook/hook.c:call -> hook/hook.c:hk_get": [
+["function",13,"function",6,"calls",15,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"hooks.func","registeredAt":"hook/hook.c:15"}]
+],
+"fn-pointer-dispatch io/ops.c:only_reads -> io/ops.c:do_read": [
+["function",6,"function",2,"calls",6,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"io.read","registeredAt":"io/ops.c:6"}]
+],
+"fn-pointer-dispatch io/ops.c:by_value -> io/ops.c:do_write": [
+["function",7,"function",3,"calls",7,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"io.write","registeredAt":"io/ops.c:7"}]
+],
+"fn-pointer-dispatch redis/reg.c:run -> redis/reg.c:getCmd": [
+["function",11,"function",4,"calls",12,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"command.proc","registeredAt":"redis/reg.c:12"}]
+],
+"fn-pointer-dispatch redis/reg.c:run -> redis/reg.c:setCmd": [
+["function",11,"function",5,"calls",12,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"command.proc","registeredAt":"redis/reg.c:12"}]
+],
+"fn-pointer-dispatch sqlite/fn.c:invoke -> sqlite/fn.c:absImpl": [
+["function",8,"function",2,"calls",8,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"FuncDef.xFunc","registeredAt":"sqlite/fn.c:8"}]
+],
+"fn-pointer-dispatch sqlite/fn.c:invoke -> sqlite/fn.c:lenImpl": [
+["function",8,"function",3,"calls",8,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"FuncDef.xFunc","registeredAt":"sqlite/fn.c:8"}]
+],
+"fn-pointer-dispatch vim/main.c:run_ex -> vim/main.c:do_a": [
+["function",5,"function",3,"calls",5,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"cmd_entry.handler","registeredAt":"vim/main.c:5"}]
+],
+"fn-pointer-dispatch vim/main.c:run_ex -> vim/main.c:do_b": [
+["function",5,"function",4,"calls",5,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"cmd_entry.handler","registeredAt":"vim/main.c:5"}]
+],
+"fn-pointer-dispatch zend/rc.c:rc_free -> zend/rc.c:str_dtor": [
+["function",10,"function",3,"calls",10,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"rc_dtor[]","registeredAt":"zend/rc.c:10"}]
+],
+"fn-pointer-dispatch zend/rc.c:rc_free -> zend/rc.c:arr_dtor": [
+["function",10,"function",4,"calls",10,null,"heuristic",{"synthesizedBy":"fn-pointer-dispatch","via":"rc_dtor[]","registeredAt":"zend/rc.c:10"}]
+]
+}}
+}

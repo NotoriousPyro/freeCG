@@ -1,0 +1,78 @@
+{
+"edit": {"input": "480f1a7bc0475c2a903cd923dc84a099ccc9b2cf89db09b5d260d7d8e396c331", "tables": {
+"redux-thunk src/thunks.ts:finishThunk -> src/actions.ts:leave": [
+["constant",4,"function",1,"calls",5,null,"heuristic",{"synthesizedBy":"redux-thunk","via":"leave","registeredAt":"src/thunks.ts:5"}]
+],
+"object-registry src/manager.ts:run -> src/commands.ts:execute": [
+["method",8,"method",2,"calls",9,null,"heuristic",{"synthesizedBy":"object-registry","via":"AddCommand","registeredAt":"src/manager.ts:4"}]
+],
+"object-registry src/manager.ts:run -> src/commands.ts:run": [
+["method",8,"method",6,"calls",9,null,"heuristic",{"synthesizedBy":"object-registry","via":"RemoveCommand","registeredAt":"src/manager.ts:4"}]
+],
+"object-registry src/manager.ts:step -> src/commands.ts:moveCommand": [
+["function",14,"function",8,"calls",15,null,"heuristic",{"synthesizedBy":"object-registry","via":"moveCommand","registeredAt":"src/manager.ts:13"}]
+],
+"object-registry src/manager.ts:step -> src/commands.ts:execute": [
+["function",14,"method",2,"calls",15,null,"heuristic",{"synthesizedBy":"object-registry","via":"AddCommand","registeredAt":"src/manager.ts:13"}]
+],
+"rtk-query src/api.ts:useGetUserQuery -> src/api.ts:getUser": [
+["function",9,"function",5,"calls",9,null,"heuristic",{"synthesizedBy":"rtk-query","via":"getUser","registeredAt":"src/api.ts:9"}]
+],
+"rtk-query src/api.ts:useLazyGetUserQuery -> src/api.ts:getUser": [
+["function",9,"function",5,"calls",9,null,"heuristic",{"synthesizedBy":"rtk-query","via":"getUser","registeredAt":"src/api.ts:9"}]
+],
+"rtk-query src/api.ts:useSaveUserMutation -> src/api.ts:saveUser": [
+["function",9,"function",6,"calls",9,null,"heuristic",{"synthesizedBy":"rtk-query","via":"saveUser","registeredAt":"src/api.ts:9"}]
+],
+"pinia-store src/checkout.ts:checkout -> src/stores/cart.ts:clear": [
+["function",3,"function",9,"calls",5,null,"heuristic",{"synthesizedBy":"pinia-store","via":"clear","registeredAt":"src/checkout.ts:5"}]
+],
+"vuex-dispatch app.js:bootstrap -> store/modules/user.js:SET_TOKEN": [
+["function",3,"function",6,"calls",4,null,"heuristic",{"synthesizedBy":"vuex-dispatch","via":"user/SET_TOKEN","registeredAt":"app.js:4"}]
+],
+"vuex-dispatch store/modules/user.js:login -> store/modules/user.js:SET_TOKEN": [
+["function",9,"function",6,"calls",11,null,"heuristic",{"synthesizedBy":"vuex-dispatch","via":"SET_TOKEN","registeredAt":"store/modules/user.js:11"}]
+]
+}},
+"initial": {"input": "0437f00b32959506b8cc377f9280f46e330d5495b86322153b36800fb24ba623", "tables": {
+"redux-thunk src/thunks.ts:signThunk -> src/thunks.ts:finishThunk": [
+["constant",6,"constant",4,"calls",8,null,"heuristic",{"synthesizedBy":"redux-thunk","via":"finishThunk","registeredAt":"src/thunks.ts:8"}]
+],
+"redux-thunk src/thunks.ts:signThunk -> src/actions.ts:leave": [
+["constant",6,"function",1,"calls",9,null,"heuristic",{"synthesizedBy":"redux-thunk","via":"leave","registeredAt":"src/thunks.ts:9"}]
+],
+"object-registry src/manager.ts:run -> src/commands.ts:execute": [
+["method",8,"method",2,"calls",9,null,"heuristic",{"synthesizedBy":"object-registry","via":"AddCommand","registeredAt":"src/manager.ts:4"}]
+],
+"object-registry src/manager.ts:run -> src/commands.ts:run": [
+["method",8,"method",6,"calls",9,null,"heuristic",{"synthesizedBy":"object-registry","via":"RemoveCommand","registeredAt":"src/manager.ts:4"}]
+],
+"object-registry src/manager.ts:step -> src/commands.ts:moveCommand": [
+["function",14,"function",8,"calls",15,null,"heuristic",{"synthesizedBy":"object-registry","via":"moveCommand","registeredAt":"src/manager.ts:13"}]
+],
+"object-registry src/manager.ts:step -> src/commands.ts:execute": [
+["function",14,"method",2,"calls",15,null,"heuristic",{"synthesizedBy":"object-registry","via":"AddCommand","registeredAt":"src/manager.ts:13"}]
+],
+"rtk-query src/api.ts:useGetUserQuery -> src/api.ts:getUser": [
+["function",9,"function",5,"calls",9,null,"heuristic",{"synthesizedBy":"rtk-query","via":"getUser","registeredAt":"src/api.ts:9"}]
+],
+"rtk-query src/api.ts:useLazyGetUserQuery -> src/api.ts:getUser": [
+["function",9,"function",5,"calls",9,null,"heuristic",{"synthesizedBy":"rtk-query","via":"getUser","registeredAt":"src/api.ts:9"}]
+],
+"rtk-query src/api.ts:useSaveUserMutation -> src/api.ts:saveUser": [
+["function",9,"function",6,"calls",9,null,"heuristic",{"synthesizedBy":"rtk-query","via":"saveUser","registeredAt":"src/api.ts:9"}]
+],
+"pinia-store src/checkout.ts:checkout -> src/stores/cart.ts:addItem": [
+["function",3,"function",6,"calls",5,null,"heuristic",{"synthesizedBy":"pinia-store","via":"addItem","registeredAt":"src/checkout.ts:5"}]
+],
+"pinia-store src/checkout.ts:elsewhere -> src/stores/cart.ts:clear": [
+["function",8,"function",9,"calls",9,null,"heuristic",{"synthesizedBy":"pinia-store","via":"clear","registeredAt":"src/checkout.ts:9"}]
+],
+"vuex-dispatch app.js:bootstrap -> store/modules/user.js:login": [
+["function",3,"function",9,"calls",4,null,"heuristic",{"synthesizedBy":"vuex-dispatch","via":"user/login","registeredAt":"app.js:4"}]
+],
+"vuex-dispatch store/modules/user.js:login -> store/modules/user.js:SET_TOKEN": [
+["function",9,"function",6,"calls",11,null,"heuristic",{"synthesizedBy":"vuex-dispatch","via":"SET_TOKEN","registeredAt":"store/modules/user.js:11"}]
+]
+}}
+}

@@ -4,11 +4,14 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
-"""Replay ordered compiler inputs and measure fresh, whole-process paths."""
-import json, subprocess, sys, tempfile, threading, time
+"""Replay ordered compiler inputs, compare with SpannerCG, and measure freeCG.
+
+The answers of SpannerCG are saved: see baseline/saved/README.md. Its times in
+baseline/scip-multi.json were measured before it left the repository."""
+import json, shutil, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 import scip
-from scip import run, graph, compare, exe, node, cli
+from scip import run, empty as no_graph, graph, compare, exe, reference
 from multi import multi, scale
 
 sys.path.insert(0,str(Path("node_modules/.baseline").resolve()))
@@ -39,8 +42,9 @@ def replay(root):
     (folder/"04.txt").write_bytes(b"invalid")
     result={}
     def check(label,paths,external):
-        run(repo,node,cli,"index" if not result else "sync","-q","--scip",*paths)
-        expected=graph(repo/".spannercg/spannercg.db")
+        fresh=root/label
+        shutil.copytree(repo,fresh,ignore=shutil.ignore_patterns(".git"))
+        expected=reference("scip-multi.json",label,fresh,paths)
         assert [json.loads(x)["occ_count"] for x in expected["scip_ext_refs"]]==external,label
         args=[exe,root/"cache",repo,root/(label+".db"),*paths]
         pin=json.loads(run(root,*args))
@@ -64,7 +68,7 @@ def replay(root):
     y.write_bytes(left[5:])
     for paths in ([empty],[a,x,c],[x,y,b]):
         run(root,exe,root/"cache",repo,root/"invalid.db",*paths,reject=True)
-        assert not (root/"invalid.db").exists()
+        no_graph(root/"invalid.db")
         compare(graph(pin["path"]),expected,"surviving pin")
     return result
 
@@ -106,26 +110,24 @@ def benchmark(root,count):
         path.write_bytes(data)
     samples=[]
     for i in range(4):
-        graphs={}
-        for mode in (["reference","native"] if i%2==0 else ["native","reference"]):
-            work=root/(mode+str(i))
-            repo=prepare(work,sources)
-            if mode=="reference":
-                out,stats=measure(repo,[node,cli,"index","-q","--scip",*paths])
-                db=repo/".spannercg/spannercg.db"
-            else:
-                out,stats=measure(repo,[exe,work/"cache",repo,work/"graph.db",*paths])
-                pin=json.loads(out)
-                assert pin["parsed"]==2*count and pin["scip_edges"]==[count,count],pin
-                db=pin["path"]
-            graphs[mode]=graph(db)
-            samples.append(dict(pair=i,mode=mode,**stats))
-            print(samples[-1],flush=True)
-        compare(graphs["native"],graphs["reference"],"scale")
-    return dict(pairs=count,bytes=list(map(len,parts)),tables={k:len(v) for k,v in graphs["native"].items()},samples=samples)
+        work=root/str(i)
+        repo=prepare(work,sources)
+        out,stats=measure(repo,[exe,work/"cache",repo,work/"graph.db",*paths])
+        pin=json.loads(out)
+        assert pin["parsed"]==2*count and pin["scip_edges"]==[count,count],pin
+        found=graph(pin["path"])
+        samples.append(dict(pair=i,mode="native",**stats))
+        print(samples[-1],flush=True)
+        if not i:
+            expected=reference("scip-multi.json","scale",repo,paths)
+        compare(found,expected,"scale")
+    return dict(pairs=count,bytes=list(map(len,parts)),tables={k:len(v) for k,v in found.items()},samples=samples)
 
 if __name__=="__main__":
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp)
         report=dict(replay=replay(root),scale=benchmark(root,100))
-        Path("baseline/scip-multi.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf8")
+        path=Path("baseline/scip-multi.json")
+        before=json.loads(path.read_text(encoding="utf8"))["scale"]["samples"]
+        report["scale"]["samples"]+=[s for s in before if s["mode"]=="reference"]
+        path.write_text(json.dumps(report,indent=2)+"\n",encoding="utf8")

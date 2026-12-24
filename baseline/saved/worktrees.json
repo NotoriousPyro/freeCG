@@ -1,0 +1,118 @@
+{
+"base": {"input": "2afc147351340fd085c079b54d268f16d5c8cf0a34b0d3293ea426f7ee6e3f60", "tables": {
+"nodes": [
+{"decorators":null,"docstring":null,"end_column":0,"end_line":2,"file_path":"caller.ts","id":"file:caller.ts","is_abstract":0,"is_async":0,"is_exported":0,"is_static":0,"kind":"file","language":"typescript","name":"caller.ts","qualified_name":"caller.ts","return_type":null,"signature":null,"start_column":0,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":0,"end_line":2,"file_path":"old.ts","id":"file:old.ts","is_abstract":0,"is_async":0,"is_exported":0,"is_static":0,"kind":"file","language":"typescript","name":"old.ts","qualified_name":"old.ts","return_type":null,"signature":null,"start_column":0,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":0,"end_line":2,"file_path":"stable.ts","id":"file:stable.ts","is_abstract":0,"is_async":0,"is_exported":0,"is_static":0,"kind":"file","language":"typescript","name":"stable.ts","qualified_name":"stable.ts","return_type":null,"signature":null,"start_column":0,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":0,"end_line":2,"file_path":"target.ts","id":"file:target.ts","is_abstract":0,"is_async":0,"is_exported":0,"is_static":0,"kind":"file","language":"typescript","name":"target.ts","qualified_name":"target.ts","return_type":null,"signature":null,"start_column":0,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":26,"end_line":1,"file_path":"stable.ts","id":"function:d36cdcecf7236debb9f9d3a962786707","is_abstract":0,"is_async":0,"is_exported":1,"is_static":0,"kind":"function","language":"typescript","name":"stable","qualified_name":"stable","return_type":null,"signature":"()","start_column":7,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":27,"end_line":1,"file_path":"old.ts","id":"function:545ac2d85d46e107ed0018d302758adc","is_abstract":0,"is_async":0,"is_exported":1,"is_static":0,"kind":"function","language":"typescript","name":"removed","qualified_name":"removed","return_type":null,"signature":"()","start_column":7,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":32,"end_line":1,"file_path":"caller.ts","id":"import:8996c5014ad13fdcc0e490cec89c6ccc","is_abstract":0,"is_async":0,"is_exported":0,"is_static":0,"kind":"import","language":"typescript","name":"./target","qualified_name":"./target","return_type":null,"signature":"import {target} from \"./target\";","start_column":0,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":34,"end_line":1,"file_path":"target.ts","id":"function:29aeb85eecf9d1572e1daf3eddd2ff87","is_abstract":0,"is_async":0,"is_exported":1,"is_static":0,"kind":"function","language":"typescript","name":"target","qualified_name":"target","return_type":null,"signature":"()","start_column":7,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":72,"end_line":1,"file_path":"caller.ts","id":"function:7e0fb90018fbad86800058fe0e2ef0d2","is_abstract":0,"is_async":0,"is_exported":1,"is_static":0,"kind":"function","language":"typescript","name":"same","qualified_name":"same","return_type":null,"signature":"()","start_column":40,"start_line":1,"type_parameters":null,"visibility":null}
+],
+"edges": [
+{"col":0,"kind":"imports","line":1,"metadata":"{\"confidence\":0.95,\"resolvedBy\":\"qualified-name\",\"refName\":\"./target\"}","provenance":null,"source":"file:caller.ts","target":"import:8996c5014ad13fdcc0e490cec89c6ccc"},
+{"col":63,"kind":"calls","line":1,"metadata":"{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"target\"}","provenance":null,"source":"function:7e0fb90018fbad86800058fe0e2ef0d2","target":"function:29aeb85eecf9d1572e1daf3eddd2ff87"},
+{"col":8,"kind":"imports","line":1,"metadata":"{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"target\"}","provenance":null,"source":"file:caller.ts","target":"function:29aeb85eecf9d1572e1daf3eddd2ff87"},
+{"col":null,"kind":"contains","line":null,"metadata":null,"provenance":null,"source":"file:caller.ts","target":"function:7e0fb90018fbad86800058fe0e2ef0d2"},
+{"col":null,"kind":"contains","line":null,"metadata":null,"provenance":null,"source":"file:caller.ts","target":"import:8996c5014ad13fdcc0e490cec89c6ccc"},
+{"col":null,"kind":"contains","line":null,"metadata":null,"provenance":null,"source":"file:old.ts","target":"function:545ac2d85d46e107ed0018d302758adc"},
+{"col":null,"kind":"contains","line":null,"metadata":null,"provenance":null,"source":"file:stable.ts","target":"function:d36cdcecf7236debb9f9d3a962786707"},
+{"col":null,"kind":"contains","line":null,"metadata":null,"provenance":null,"source":"file:target.ts","target":"function:29aeb85eecf9d1572e1daf3eddd2ff87"}
+],
+"files": [
+{"content_hash":"4eabf7dbbc16eebb47f34bd7426faff974388b1c4431c357c0c1403a4306f4b5","errors":null,"language":"typescript","node_count":2,"path":"stable.ts","scip_doc_hash":null,"size":27},
+{"content_hash":"6a13d1948fe51ac103b5acdaf33803ade7ec0e2d9ec6f2f0f46315976ceee847","errors":null,"language":"typescript","node_count":3,"path":"caller.ts","scip_doc_hash":null,"size":73},
+{"content_hash":"92746696b94a4ec4e2b5392abb9a4a8327f336ed58dd8a14482aeb4530d77c36","errors":null,"language":"typescript","node_count":2,"path":"target.ts","scip_doc_hash":null,"size":35},
+{"content_hash":"f036f9112fa701c746b61977aedd95c4f2d371bb1cf2ec8634d351d5ac9d0c38","errors":null,"language":"typescript","node_count":2,"path":"old.ts","scip_doc_hash":null,"size":28}
+],
+"unresolved_refs": [
+
+],
+"scip_defs": [
+
+],
+"scip_ext_refs": [
+
+]
+}},
+"left-fresh": {"input": "a0ea64adb85982ae99fd191efc3abbf41d36f8fbe22e3f55db7cce6c5d3babcd", "tables": {
+"nodes": [
+{"decorators":null,"docstring":null,"end_column":0,"end_line":2,"file_path":"caller.ts","id":"file:caller.ts","is_abstract":0,"is_async":0,"is_exported":0,"is_static":0,"kind":"file","language":"typescript","name":"caller.ts","qualified_name":"caller.ts","return_type":null,"signature":null,"start_column":0,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":0,"end_line":2,"file_path":"stable.ts","id":"file:stable.ts","is_abstract":0,"is_async":0,"is_exported":0,"is_static":0,"kind":"file","language":"typescript","name":"stable.ts","qualified_name":"stable.ts","return_type":null,"signature":null,"start_column":0,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":0,"end_line":3,"file_path":"target.ts","id":"file:target.ts","is_abstract":0,"is_async":0,"is_exported":0,"is_static":0,"kind":"file","language":"typescript","name":"target.ts","qualified_name":"target.ts","return_type":null,"signature":null,"start_column":0,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":25,"end_line":1,"file_path":"target.ts","id":"function:6a06522c28517e8a35958a9b76e02625","is_abstract":0,"is_async":0,"is_exported":0,"is_static":0,"kind":"function","language":"typescript","name":"left","qualified_name":"left","return_type":null,"signature":"()","start_column":0,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":26,"end_line":1,"file_path":"stable.ts","id":"function:d36cdcecf7236debb9f9d3a962786707","is_abstract":0,"is_async":0,"is_exported":1,"is_static":0,"kind":"function","language":"typescript","name":"stable","qualified_name":"stable","return_type":null,"signature":"()","start_column":7,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":32,"end_line":1,"file_path":"caller.ts","id":"import:8996c5014ad13fdcc0e490cec89c6ccc","is_abstract":0,"is_async":0,"is_exported":0,"is_static":0,"kind":"import","language":"typescript","name":"./target","qualified_name":"./target","return_type":null,"signature":"import {target} from \"./target\";","start_column":0,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":39,"end_line":2,"file_path":"target.ts","id":"function:1570b2177a66bc2bcd53b6480b79dc50","is_abstract":0,"is_async":0,"is_exported":1,"is_static":0,"kind":"function","language":"typescript","name":"target","qualified_name":"target","return_type":null,"signature":"()","start_column":7,"start_line":2,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":72,"end_line":1,"file_path":"caller.ts","id":"function:7e0fb90018fbad86800058fe0e2ef0d2","is_abstract":0,"is_async":0,"is_exported":1,"is_static":0,"kind":"function","language":"typescript","name":"same","qualified_name":"same","return_type":null,"signature":"()","start_column":40,"start_line":1,"type_parameters":null,"visibility":null}
+],
+"edges": [
+{"col":0,"kind":"imports","line":1,"metadata":"{\"confidence\":0.95,\"resolvedBy\":\"qualified-name\",\"refName\":\"./target\"}","provenance":null,"source":"file:caller.ts","target":"import:8996c5014ad13fdcc0e490cec89c6ccc"},
+{"col":32,"kind":"calls","line":2,"metadata":"{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"left\"}","provenance":null,"source":"function:1570b2177a66bc2bcd53b6480b79dc50","target":"function:6a06522c28517e8a35958a9b76e02625"},
+{"col":63,"kind":"calls","line":1,"metadata":"{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"target\"}","provenance":null,"source":"function:7e0fb90018fbad86800058fe0e2ef0d2","target":"function:1570b2177a66bc2bcd53b6480b79dc50"},
+{"col":8,"kind":"imports","line":1,"metadata":"{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"target\"}","provenance":null,"source":"file:caller.ts","target":"function:1570b2177a66bc2bcd53b6480b79dc50"},
+{"col":null,"kind":"contains","line":null,"metadata":null,"provenance":null,"source":"file:caller.ts","target":"function:7e0fb90018fbad86800058fe0e2ef0d2"},
+{"col":null,"kind":"contains","line":null,"metadata":null,"provenance":null,"source":"file:caller.ts","target":"import:8996c5014ad13fdcc0e490cec89c6ccc"},
+{"col":null,"kind":"contains","line":null,"metadata":null,"provenance":null,"source":"file:stable.ts","target":"function:d36cdcecf7236debb9f9d3a962786707"},
+{"col":null,"kind":"contains","line":null,"metadata":null,"provenance":null,"source":"file:target.ts","target":"function:1570b2177a66bc2bcd53b6480b79dc50"},
+{"col":null,"kind":"contains","line":null,"metadata":null,"provenance":null,"source":"file:target.ts","target":"function:6a06522c28517e8a35958a9b76e02625"}
+],
+"files": [
+{"content_hash":"4eabf7dbbc16eebb47f34bd7426faff974388b1c4431c357c0c1403a4306f4b5","errors":null,"language":"typescript","node_count":2,"path":"stable.ts","scip_doc_hash":null,"size":27},
+{"content_hash":"6a13d1948fe51ac103b5acdaf33803ade7ec0e2d9ec6f2f0f46315976ceee847","errors":null,"language":"typescript","node_count":3,"path":"caller.ts","scip_doc_hash":null,"size":73},
+{"content_hash":"e96b458d9e13a6364eedcd72c5578302ffe5bc0097b345dd2f38ef3f4b501f16","errors":null,"language":"typescript","node_count":3,"path":"target.ts","scip_doc_hash":null,"size":66}
+],
+"unresolved_refs": [
+
+],
+"scip_defs": [
+
+],
+"scip_ext_refs": [
+
+]
+}},
+"right-fresh": {"input": "b35bcb7660d29c6d53b93a37c30941be872d2841e77437625d00cca270fe3e16", "tables": {
+"nodes": [
+{"decorators":null,"docstring":null,"end_column":0,"end_line":2,"file_path":"caller.ts","id":"file:caller.ts","is_abstract":0,"is_async":0,"is_exported":0,"is_static":0,"kind":"file","language":"typescript","name":"caller.ts","qualified_name":"caller.ts","return_type":null,"signature":null,"start_column":0,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":0,"end_line":2,"file_path":"moved.ts","id":"file:moved.ts","is_abstract":0,"is_async":0,"is_exported":0,"is_static":0,"kind":"file","language":"typescript","name":"moved.ts","qualified_name":"moved.ts","return_type":null,"signature":null,"start_column":0,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":0,"end_line":2,"file_path":"stable.ts","id":"file:stable.ts","is_abstract":0,"is_async":0,"is_exported":0,"is_static":0,"kind":"file","language":"typescript","name":"stable.ts","qualified_name":"stable.ts","return_type":null,"signature":null,"start_column":0,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":0,"end_line":3,"file_path":"target.ts","id":"file:target.ts","is_abstract":0,"is_async":0,"is_exported":0,"is_static":0,"kind":"file","language":"typescript","name":"target.ts","qualified_name":"target.ts","return_type":null,"signature":null,"start_column":0,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":26,"end_line":1,"file_path":"stable.ts","id":"function:d36cdcecf7236debb9f9d3a962786707","is_abstract":0,"is_async":0,"is_exported":1,"is_static":0,"kind":"function","language":"typescript","name":"stable","qualified_name":"stable","return_type":null,"signature":"()","start_column":7,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":26,"end_line":1,"file_path":"target.ts","id":"function:2bff8b477b6446533bd3ec2e00d82f80","is_abstract":0,"is_async":0,"is_exported":0,"is_static":0,"kind":"function","language":"typescript","name":"right","qualified_name":"right","return_type":null,"signature":"()","start_column":0,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":27,"end_line":1,"file_path":"moved.ts","id":"function:0a47026e16e919b9645a8cc91cc61de0","is_abstract":0,"is_async":0,"is_exported":1,"is_static":0,"kind":"function","language":"typescript","name":"removed","qualified_name":"removed","return_type":null,"signature":"()","start_column":7,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":32,"end_line":1,"file_path":"caller.ts","id":"import:8996c5014ad13fdcc0e490cec89c6ccc","is_abstract":0,"is_async":0,"is_exported":0,"is_static":0,"kind":"import","language":"typescript","name":"./target","qualified_name":"./target","return_type":null,"signature":"import {target} from \"./target\";","start_column":0,"start_line":1,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":40,"end_line":2,"file_path":"target.ts","id":"function:1570b2177a66bc2bcd53b6480b79dc50","is_abstract":0,"is_async":0,"is_exported":1,"is_static":0,"kind":"function","language":"typescript","name":"target","qualified_name":"target","return_type":null,"signature":"()","start_column":7,"start_line":2,"type_parameters":null,"visibility":null},
+{"decorators":null,"docstring":null,"end_column":72,"end_line":1,"file_path":"caller.ts","id":"function:7e0fb90018fbad86800058fe0e2ef0d2","is_abstract":0,"is_async":0,"is_exported":1,"is_static":0,"kind":"function","language":"typescript","name":"same","qualified_name":"same","return_type":null,"signature":"()","start_column":40,"start_line":1,"type_parameters":null,"visibility":null}
+],
+"edges": [
+{"col":0,"kind":"imports","line":1,"metadata":"{\"confidence\":0.95,\"resolvedBy\":\"qualified-name\",\"refName\":\"./target\"}","provenance":null,"source":"file:caller.ts","target":"import:8996c5014ad13fdcc0e490cec89c6ccc"},
+{"col":32,"kind":"calls","line":2,"metadata":"{\"confidence\":0.9,\"resolvedBy\":\"exact-match\",\"refName\":\"right\"}","provenance":null,"source":"function:1570b2177a66bc2bcd53b6480b79dc50","target":"function:2bff8b477b6446533bd3ec2e00d82f80"},
+{"col":63,"kind":"calls","line":1,"metadata":"{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"target\"}","provenance":null,"source":"function:7e0fb90018fbad86800058fe0e2ef0d2","target":"function:1570b2177a66bc2bcd53b6480b79dc50"},
+{"col":8,"kind":"imports","line":1,"metadata":"{\"confidence\":0.9,\"resolvedBy\":\"import\",\"refName\":\"target\"}","provenance":null,"source":"file:caller.ts","target":"function:1570b2177a66bc2bcd53b6480b79dc50"},
+{"col":null,"kind":"contains","line":null,"metadata":null,"provenance":null,"source":"file:caller.ts","target":"function:7e0fb90018fbad86800058fe0e2ef0d2"},
+{"col":null,"kind":"contains","line":null,"metadata":null,"provenance":null,"source":"file:caller.ts","target":"import:8996c5014ad13fdcc0e490cec89c6ccc"},
+{"col":null,"kind":"contains","line":null,"metadata":null,"provenance":null,"source":"file:moved.ts","target":"function:0a47026e16e919b9645a8cc91cc61de0"},
+{"col":null,"kind":"contains","line":null,"metadata":null,"provenance":null,"source":"file:stable.ts","target":"function:d36cdcecf7236debb9f9d3a962786707"},
+{"col":null,"kind":"contains","line":null,"metadata":null,"provenance":null,"source":"file:target.ts","target":"function:1570b2177a66bc2bcd53b6480b79dc50"},
+{"col":null,"kind":"contains","line":null,"metadata":null,"provenance":null,"source":"file:target.ts","target":"function:2bff8b477b6446533bd3ec2e00d82f80"}
+],
+"files": [
+{"content_hash":"046eee1353fb8d98dbddd7bbe46061d1947bbeba5755aec87aca07fdc799d750","errors":null,"language":"typescript","node_count":3,"path":"target.ts","scip_doc_hash":null,"size":68},
+{"content_hash":"4eabf7dbbc16eebb47f34bd7426faff974388b1c4431c357c0c1403a4306f4b5","errors":null,"language":"typescript","node_count":2,"path":"stable.ts","scip_doc_hash":null,"size":27},
+{"content_hash":"6a13d1948fe51ac103b5acdaf33803ade7ec0e2d9ec6f2f0f46315976ceee847","errors":null,"language":"typescript","node_count":3,"path":"caller.ts","scip_doc_hash":null,"size":73},
+{"content_hash":"f036f9112fa701c746b61977aedd95c4f2d371bb1cf2ec8634d351d5ac9d0c38","errors":null,"language":"typescript","node_count":2,"path":"moved.ts","scip_doc_hash":null,"size":28}
+],
+"unresolved_refs": [
+
+],
+"scip_defs": [
+
+],
+"scip_ext_refs": [
+
+]
+}}
+}

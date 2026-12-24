@@ -11,18 +11,17 @@ const path=require("node:path");
 const {once}=require("node:events");
 const {DatabaseSync}=require("node:sqlite");
 const {promisify}=require("node:util");
+const {Answers,extract}=require("../../baseline/saved.cjs");
 const {added,correct,withoutLua}=require("../postgres/parity.cjs");
 const {execFile,spawn}=require("node:child_process");
 const exec=promisify(execFile);
 const {Client}=require("../../node_modules/.pgtest/node_modules/pg");
 
-function compare(work,offline) {
-    const sql=(file,reference)=>{
+function compare(offline) {
+    const sql=file=>{
         const db=new DatabaseSync(file,{readOnly:true});
         try {
-            const graph=Object.fromEntries(["nodes","edges","files"].map(table=>[table,db.prepare("SELECT * FROM "+table).all()]));
-            if(reference)correct(graph);
-            return graph;
+            return Object.fromEntries(["nodes","edges","files"].map(table=>[table,db.prepare("SELECT * FROM "+table).all()]));
         } finally {db.close();}
     };
     const lines=graph=>Object.entries(graph).map(([table,rows])=>rows.map(row=>{
@@ -30,7 +29,10 @@ function compare(work,offline) {
         if(table==="edges")delete row.id;
         return JSON.stringify(row);
     }).sort());
-    const reference=sql(path.join(work,"clean"+offline.generation,".spannercg","spannercg.db"),true);
+    // ../server/ingest.cjs has checked that the saved answer is about these files.
+    const {nodes,edges,files}=new Answers("publication.json").data["generation "+offline.generation].answer;
+    const reference={nodes,edges,files};
+    correct(reference);
     const ours=sql(offline.path);
     [reference.edges,ours.edges]=withoutLua(reference.nodes,reference.edges,ours.edges);
     ours.edges=ours.edges.filter(e=>!added("edges",e));
@@ -116,7 +118,7 @@ module.exports=async ({work,port,token,grants,config})=>{
         const {stdout}=await exec(path.resolve("rust/target/release/freecg-sync.exe"),
           [mode,path.join(work,cache),"project",...args.map(String)],
           {windowsHide:true,timeout:15000,env:{...process.env,FREECG_TOKEN:token,FREECG_EXTRACTOR:extractor,
-              FREECG_REFERENCE_NODE:process.execPath,FREECG_REFERENCE_SCRIPT:path.resolve("scripts/freecg-reference.cjs")}});
+              FREECG_REFERENCE_NODE:process.execPath,FREECG_REFERENCE_SCRIPT:path.resolve("baseline/saved.cjs")}});
         return JSON.parse(stdout);
     };
     const fetch=(cache,g)=>invoke(cache,"fetch",proxy.address().port,g);
@@ -158,7 +160,7 @@ module.exports=async ({work,port,token,grants,config})=>{
         const cold=await fetch("local",1);
         await fetch("pair",1);
         assert.equal(cold.delta,false);
-        compare(work,await read());
+        compare(await read());
         assert.equal((await cliFetch(1)).delta,false);
         const cliFirst=await cliCheck();
         const privateEdit=async g=>{
@@ -173,6 +175,10 @@ module.exports=async ({work,port,token,grants,config})=>{
             }
         };
         await assert.rejects(overlay(),/Unsupported/);
+        const broken=fs.readFileSync(path.join(work,"checkout","target.ts"),"utf8");
+        const answers=new Answers("extraction.json");
+        await extract(answers,"target.ts",broken,"typescript");
+        answers.write();
         extractor="fallback";
         const recovered=await overlay();
         assert.ok(recovered.nodes.some(n=>n.id==="file:target.ts"));
@@ -201,7 +207,7 @@ module.exports=async ({work,port,token,grants,config})=>{
         fault="";
         allow(false);
         await assert.rejects(fetch("local",2),/rejected/);
-        compare(work,await read());
+        compare(await read());
         allow(true);
         const resumed=await fetch("local",2);
         assert.equal(resumed.resumed,1);
@@ -214,7 +220,7 @@ module.exports=async ({work,port,token,grants,config})=>{
         assert.ok(delta.wire<full.wire);
         allow(false);
         await assert.rejects(cliFetch(2),/rejected/);
-        compare(work,await read());
+        compare(await read());
         const cliSecond=await cliCheck();
         assert.notDeepEqual(cliSecond.calls,cliFirst.calls);
         await cliPrivate();
@@ -227,7 +233,7 @@ module.exports=async ({work,port,token,grants,config})=>{
         await invoke("local","rollback");
         assert.equal((await read()).generation,1);
         await invoke("local","rollback");
-        compare(work,await read());
+        compare(await read());
         allow(true);
         const unchanged=await fetch("local",2);
         assert.equal(unchanged.unchanged,true);

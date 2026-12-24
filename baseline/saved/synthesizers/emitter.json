@@ -1,0 +1,36 @@
+{
+"edit": {"input": "d57485677a3c89c401bd823b30b0331fd607a5bfb092eb8588d139f881279c86", "tables": {
+"event-emitter src/orders.ts:placeOrder -> src/mail.ts:sendReceipt": [
+["function",3,"function",3,"calls",null,null,"heuristic",{"synthesizedBy":"event-emitter","event":"order:placed","registeredAt":"src/mail.ts:13"}]
+],
+"event-emitter src/orders.ts:placeOrder -> src/mail.ts:ship": [
+["function",3,"function",9,"calls",null,null,"heuristic",{"synthesizedBy":"event-emitter","event":"order:placed","registeredAt":"src/subscribe.ts:4"}]
+],
+"event-emitter src/orders.ts:cancelOrder -> src/mail.ts:ship": [
+["function",6,"function",9,"calls",null,null,"heuristic",{"synthesizedBy":"event-emitter","event":"order:shipped","registeredAt":"src/mail.ts:14"}]
+],
+"event-emitter src/orders.ts:cancelOrder -> src/refunds.ts:audit": [
+["function",6,"method",9,"calls",null,null,"heuristic",{"synthesizedBy":"event-emitter","event":"order:cancelled","registeredAt":"src/refunds.ts:7"}]
+]
+}},
+"initial": {"input": "badb268fd480d83c6d4e82e7b0e250aeb76d968f552c113c34d6447fad29ccc1", "tables": {
+"event-emitter src/orders.ts:placeOrder -> src/mail.ts:sendReceipt": [
+["function",3,"function",3,"calls",null,null,"heuristic",{"synthesizedBy":"event-emitter","event":"order:placed","registeredAt":"src/mail.ts:13"}]
+],
+"event-emitter src/orders.ts:placeOrder -> src/mail.ts:ship": [
+["function",3,"function",9,"calls",null,null,"heuristic",{"synthesizedBy":"event-emitter","event":"order:placed","registeredAt":"src/subscribe.ts:4"}]
+],
+"event-emitter src/orders.ts:cancelOrder -> src/mail.ts:ship": [
+["function",6,"function",9,"calls",null,null,"heuristic",{"synthesizedBy":"event-emitter","event":"order:shipped","registeredAt":"src/mail.ts:14"}]
+],
+"event-emitter src/orders.ts:cancelOrder -> src/mail.ts:refund": [
+["function",6,"function",6,"calls",null,null,"heuristic",{"synthesizedBy":"event-emitter","event":"order:cancelled","registeredAt":"src/refunds.ts:6"}]
+],
+"event-emitter src/orders.ts:cancelOrder -> src/refunds.ts:audit": [
+["function",6,"method",10,"calls",null,null,"heuristic",{"synthesizedBy":"event-emitter","event":"order:cancelled","registeredAt":"src/refunds.ts:7"}]
+],
+"event-emitter src/orders.ts:cancelOrder -> src/refunds.ts:logCancel": [
+["function",6,"function",8,"calls",null,null,"heuristic",{"synthesizedBy":"event-emitter","event":"order:cancelled","registeredAt":"src/refunds.ts:8"}]
+]
+}}
+}

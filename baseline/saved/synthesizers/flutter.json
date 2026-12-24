@@ -1,0 +1,15 @@
+{
+"edit": {"input": "fcb337fa67a17049205872302bfc2ac03428a7e302ad4f48ef125aa6e33eb0a0", "tables": {
+"flutter-build lib/counter.dart:log -> lib/counter.dart:build": [
+["method",8,"method",12,"calls",8,null,"heuristic",{"synthesizedBy":"flutter-build","via":"setState","registeredAt":"lib/counter.dart:12"}]
+]
+}},
+"initial": {"input": "d5d103780a339424a2ab5d18a36ebc33b249721ae7bb41e5d2405d7e8a53d004", "tables": {
+"flutter-build lib/counter.dart:increment -> lib/counter.dart:build": [
+["method",4,"method",15,"calls",4,null,"heuristic",{"synthesizedBy":"flutter-build","via":"setState","registeredAt":"lib/counter.dart:15"}]
+],
+"flutter-build lib/counter.dart:log -> lib/counter.dart:build": [
+["method",10,"method",15,"calls",10,null,"heuristic",{"synthesizedBy":"flutter-build","via":"setState","registeredAt":"lib/counter.dart:15"}]
+]
+}}
+}

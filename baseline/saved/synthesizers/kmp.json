@@ -1,0 +1,30 @@
+{
+"edit": {"input": "94351869d63a0a7b462767c712dc6b8c82bb067f8b5cae4f73fcb74beee9188c", "tables": {
+"kotlin-expect-actual common/Platform.kt:platformName -> jvm/Platform.jvm.kt:platformName": [
+["function",3,"function",3,"calls",3,null,"heuristic",{"synthesizedBy":"kotlin-expect-actual","via":"platformName","registeredAt":"jvm/Platform.jvm.kt:3"}]
+],
+"kotlin-expect-actual common/Platform.kt:Clock -> jvm/Platform.jvm.kt:Clock": [
+["class",5,"class",5,"calls",5,null,"heuristic",{"synthesizedBy":"kotlin-expect-actual","via":"Clock","registeredAt":"jvm/Platform.jvm.kt:5"}]
+],
+"kotlin-expect-actual common/Platform.kt:now -> jvm/Platform.jvm.kt:now": [
+["method",6,"method",6,"calls",6,null,"heuristic",{"synthesizedBy":"kotlin-expect-actual","via":"now","registeredAt":"jvm/Platform.jvm.kt:6"}]
+]
+}},
+"initial": {"input": "1791b3dacf27852d830d0c0aed041a3c790d15ff6c8ba7614029c0ad8d4375e0", "tables": {
+"kotlin-expect-actual common/Platform.kt:platformName -> jvm/Platform.jvm.kt:platformName": [
+["function",3,"function",3,"calls",3,null,"heuristic",{"synthesizedBy":"kotlin-expect-actual","via":"platformName","registeredAt":"jvm/Platform.jvm.kt:3"}]
+],
+"kotlin-expect-actual common/Platform.kt:Clock -> jvm/Platform.jvm.kt:Clock": [
+["class",5,"class",5,"calls",5,null,"heuristic",{"synthesizedBy":"kotlin-expect-actual","via":"Clock","registeredAt":"jvm/Platform.jvm.kt:5"}]
+],
+"kotlin-expect-actual common/Platform.kt:now -> jvm/Platform.jvm.kt:now": [
+["method",6,"method",6,"calls",6,null,"heuristic",{"synthesizedBy":"kotlin-expect-actual","via":"now","registeredAt":"jvm/Platform.jvm.kt:6"}]
+],
+"kotlin-expect-actual common/Platform.kt:platformName -> native/Platform.native.kt:platformName": [
+["function",3,"function",3,"calls",3,null,"heuristic",{"synthesizedBy":"kotlin-expect-actual","via":"platformName","registeredAt":"native/Platform.native.kt:3"}]
+],
+"kotlin-expect-actual common/Platform.kt:Clock -> native/Platform.native.kt:Clock": [
+["class",5,"type_alias",5,"calls",5,null,"heuristic",{"synthesizedBy":"kotlin-expect-actual","via":"Clock","registeredAt":"native/Platform.native.kt:5"}]
+]
+}}
+}

@@ -4,12 +4,12 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
-"""Compare server framework support with the reference, through an edit and a rollback.
+"""Compare server framework support with SpannerCG, through an edit and a rollback.
 
 python baseline/server_frameworks.py [FRAMEWORK ...]
 
-Needs `cargo build --release -p freecg-overlay --all-features --examples` in rust/ and a built
-reference. FREECG_REFERENCE names its codegraph.js, by default dist/bin/codegraph.js.
+Needs `cargo build --release -p freecg-overlay --all-features --examples` in rust/.
+The answers of SpannerCG, here the reference, are saved: see baseline/saved/README.md.
 FREECG_RECOVERY names another native binary.
 Every node and edge is compared. Differences that touch framework nodes, or that
 the reference resolved with a framework rule, must be listed in EXPLAINED.
@@ -19,20 +19,22 @@ import json, os, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import recovery as r
+import saved
 
 fixtures = Path("baseline/server-frameworks")
 exe = Path(os.environ.get("FREECG_RECOVERY", r.exe)).resolve()
-cli = Path(os.environ.get("FREECG_REFERENCE", "dist/bin/codegraph.js")).resolve()
 SYNTHETIC = ("route:", "view:", "app:", "viewcontroller:", "uiview:", "spring-")
 # framework -> {difference: reason}. "-" is only in the reference, "+" only in native.
 EXPLAINED = json.loads((fixtures/"explained.json").read_text(encoding="utf8"))
 
-def reference(repo, home):
-    home.mkdir(parents=True)
-    env = dict(os.environ, SPANNERCG_NO_DAEMON="1", SPANNERCG_NO_WATCH="1", SPANNERCG_NO_UPDATE_CHECK="1")
-    env.update(dict.fromkeys(("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"), str(home)))
-    subprocess.run([r.node, str(cli), "index", "-q"], cwd=repo, env=env, check=True, capture_output=True, timeout=120)
-    return r.graph(repo)
+def reference(name, phase, repo, home):
+    def ask():
+        home.mkdir(parents=True)
+        env = dict(os.environ, SPANNERCG_NO_DAEMON="1", SPANNERCG_NO_WATCH="1", SPANNERCG_NO_UPDATE_CHECK="1")
+        env.update(dict.fromkeys(("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"), str(home)))
+        saved.index(repo, env)
+        return dict(zip(("nodes", "edges"), r.graph(repo)))
+    return tuple(saved.Answers("server-frameworks/"+name+".json").get(phase, saved.files(repo), ask).values())
 
 def git(repo, *args):
     subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test@invalid", "-c", "core.autocrlf=false", *args],
@@ -97,7 +99,7 @@ def one(name, root):
         git(cold/"main", "init", "-q"); git(cold/"main", "add", "."); git(cold/"main", "commit", "-qm", "cold")
         fresh = native(cold)
         assert all(r.rows(a) == r.rows(b) for a, b in zip(fresh, actual, strict=True)), (name, phase, "overlay differs from a cold index")
-        want, have = describe(reference(cold/"main", root/("home-"+phase))), describe(actual)
+        want, have = describe(reference(name, phase, cold/"main", root/("home-"+phase))), describe(actual)
         changed = sorted(k for k in want.keys() & have.keys() if want[k][1] != have[k][1])
         differences = ["-"+k for k in sorted(want.keys()-have.keys())]+["+"+k for k in sorted(have.keys()-want.keys())]
         rows = lambda side, kind, only: sum(k.startswith("node ") == (kind == "nodes") and f == only for k, (f, _) in side.items())

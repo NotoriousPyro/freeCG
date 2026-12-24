@@ -1,0 +1,27 @@
+{
+"edit": {"input": "2953069bdac1b8ae50ecbcfe815f90ffe794b952616dfb47c55a1fe001f3cdf2", "tables": {
+"rn-event-channel android/GeoModule.java:onLocation -> src/index.ts:watchHeading": [
+["method",9,"function",5,"calls",null,null,"heuristic",{"synthesizedBy":"rn-event-channel","event":"locationUpdate","registeredAt":"src/index.ts:6"}]
+]
+}},
+"initial": {"input": "ba356b8712125762a69c290d245a989ac06fa04c002e008acc091044731a17c0", "tables": {
+"event-emitter android/GeoModule.java:onLocation -> src/index.ts:handleLocation": [
+["method",9,"function",5,"calls",null,null,"heuristic",{"synthesizedBy":"event-emitter","event":"locationUpdate","registeredAt":"src/index.ts:9"}]
+],
+"rn-event-channel android/GeoModule.java:onHeading -> src/index.ts:watchHeading": [
+["method",13,"function",11,"calls",null,null,"heuristic",{"synthesizedBy":"rn-event-channel","event":"headingUpdate","registeredAt":"src/index.ts:12"}]
+],
+"rn-event-channel ios/Swifty.swift:push -> src/index.ts:watchHeading": [
+["method",2,"function",11,"calls",null,null,"heuristic",{"synthesizedBy":"rn-event-channel","event":"headingUpdate","registeredAt":"src/index.ts:12"}]
+],
+"rn-event-channel android/Speed.kt:report -> src/index.ts:watch": [
+["method",4,"function",15,"calls",null,null,"heuristic",{"synthesizedBy":"rn-event-channel","event":"speedUpdate","registeredAt":"src/index.ts:16"}]
+],
+"rn-cross-platform ios/Geo.m:getPosition -> android/GeoModule.java:getPosition": [
+["method",6,"method",4,"calls",6,null,"heuristic",{"synthesizedBy":"rn-cross-platform","via":"getPosition"}]
+],
+"rn-cross-platform android/GeoModule.java:getPosition -> ios/Geo.m:getPosition": [
+["method",4,"method",6,"calls",4,null,"heuristic",{"synthesizedBy":"rn-cross-platform","via":"getPosition"}]
+]
+}}
+}

@@ -1,0 +1,21 @@
+{
+"edit": {"input": "a593566ffa03c0fe94346f3817815b2d1c92b31d9e0a9e782a1f6106e4da9144", "tables": {
+"sveltekit-load src/routes/+layout.svelte:+layout -> src/routes/+layout.ts:load": [
+["component",1,"function",1,"references",1,null,"heuristic",{"synthesizedBy":"sveltekit-load","via":"load","registeredAt":"src/routes/+layout.ts:1"}]
+],
+"sveltekit-load src/routes/blog/+page.svelte:+page -> src/routes/blog/+page.server.ts:actions": [
+["component",1,"constant",1,"references",1,null,"heuristic",{"synthesizedBy":"sveltekit-load","via":"actions","registeredAt":"src/routes/blog/+page.server.ts:1"}]
+]
+}},
+"initial": {"input": "7edbb7bf74496ddd50401a8fe70ebbe2e0de5cd76c0d4083bf2341daa340f75f", "tables": {
+"sveltekit-load src/routes/+layout.svelte:+layout -> src/routes/+layout.ts:load": [
+["component",1,"function",1,"references",1,null,"heuristic",{"synthesizedBy":"sveltekit-load","via":"load","registeredAt":"src/routes/+layout.ts:1"}]
+],
+"sveltekit-load src/routes/blog/+page.svelte:+page -> src/routes/blog/+page.server.ts:load": [
+["component",1,"function",1,"references",1,null,"heuristic",{"synthesizedBy":"sveltekit-load","via":"load","registeredAt":"src/routes/blog/+page.server.ts:1"}]
+],
+"sveltekit-load src/routes/blog/+page.svelte:+page -> src/routes/blog/+page.server.ts:actions": [
+["component",1,"constant",4,"references",1,null,"heuristic",{"synthesizedBy":"sveltekit-load","via":"actions","registeredAt":"src/routes/blog/+page.server.ts:4"}]
+]
+}}
+}

@@ -1,0 +1,45 @@
+{
+"edit": {"input": "64d75a6ec5a4732629af16ac0cade7b9f282934ba186a5652b38be9d61b0e066", "tables": {
+"interface-impl Clock.cs:Now -> Clock.cs:Now": [
+["method",1,"method",3,"calls",1,null,"heuristic",{"synthesizedBy":"interface-impl","via":"Now","registeredAt":"Clock.cs:3"}]
+],
+"interface-impl Greeter.scala:greet -> Greeter.scala:greet": [
+["method",2,"method",5,"calls",2,null,"heuristic",{"synthesizedBy":"interface-impl","via":"greet","registeredAt":"Greeter.scala:5"}]
+],
+"interface-impl Repo.kt:load -> Repo.kt:load": [
+["method",2,"method",5,"calls",2,null,"heuristic",{"synthesizedBy":"interface-impl","via":"load","registeredAt":"Repo.kt:5"}]
+],
+"interface-impl store.ts:create -> store.ts:create": [
+["method",6,"method",11,"calls",6,null,"heuristic",{"synthesizedBy":"interface-impl","via":"create","registeredAt":"store.ts:11"}]
+],
+"interface-impl store.ts:constructor -> store.ts:constructor": [
+["method",5,"method",10,"calls",5,null,"heuristic",{"synthesizedBy":"interface-impl","via":"constructor","registeredAt":"store.ts:10"}]
+]
+}},
+"initial": {"input": "2c95ad86cc7e2dad2880feedefc524a72827d1f616ca2653c7d8f74131aa8516", "tables": {
+"interface-impl Clock.cs:Now -> Clock.cs:Now": [
+["method",1,"method",3,"calls",1,null,"heuristic",{"synthesizedBy":"interface-impl","via":"Now","registeredAt":"Clock.cs:3"}]
+],
+"interface-impl Greeter.scala:greet -> Greeter.scala:greet": [
+["method",2,"method",5,"calls",2,null,"heuristic",{"synthesizedBy":"interface-impl","via":"greet","registeredAt":"Greeter.scala:5"}]
+],
+"interface-impl Repo.kt:load -> Repo.kt:load": [
+["method",2,"method",5,"calls",2,null,"heuristic",{"synthesizedBy":"interface-impl","via":"load","registeredAt":"Repo.kt:5"}]
+],
+"interface-impl src/main/java/shop/OrderService.java:find -> src/main/java/shop/OrderServiceImpl.java:find": [
+["method",4,"method",4,"calls",4,null,"heuristic",{"synthesizedBy":"interface-impl","via":"find","registeredAt":"src/main/java/shop/OrderServiceImpl.java:4"}],
+["method",4,"method",5,"calls",4,null,"heuristic",{"synthesizedBy":"interface-impl","via":"find","registeredAt":"src/main/java/shop/OrderServiceImpl.java:5"}],
+["method",5,"method",4,"calls",5,null,"heuristic",{"synthesizedBy":"interface-impl","via":"find","registeredAt":"src/main/java/shop/OrderServiceImpl.java:4"}],
+["method",5,"method",5,"calls",5,null,"heuristic",{"synthesizedBy":"interface-impl","via":"find","registeredAt":"src/main/java/shop/OrderServiceImpl.java:5"}]
+],
+"interface-impl src/main/java/shop/OrderService.java:cancel -> src/main/java/shop/OrderServiceImpl.java:cancel": [
+["method",6,"method",6,"calls",6,null,"heuristic",{"synthesizedBy":"interface-impl","via":"cancel","registeredAt":"src/main/java/shop/OrderServiceImpl.java:6"}]
+],
+"interface-impl store.ts:create -> store.ts:create": [
+["method",6,"method",11,"calls",6,null,"heuristic",{"synthesizedBy":"interface-impl","via":"create","registeredAt":"store.ts:11"}]
+],
+"interface-impl store.ts:constructor -> store.ts:constructor": [
+["method",5,"method",10,"calls",5,null,"heuristic",{"synthesizedBy":"interface-impl","via":"constructor","registeredAt":"store.ts:10"}]
+]
+}}
+}

@@ -8,16 +8,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {execFileSync} = require('node:child_process');
 const {isDeepStrictEqual} = require('node:util');
-process.env.SPANNERCG_KERNEL='0';
-const {LANGUAGES}=require('../dist/types');
-const {initGrammars,loadGrammarsForLanguages,getParser}=require('../dist/extraction/grammars');
-const {extractFromSource}=require('../dist/extraction/tree-sitter');
+const saved=require('./saved.cjs');
 const inventory=require('../rust/extraction/coverage/coverage.json');
 assert.ok(inventory.every(c=>c.native===true),"every language inventory sample must run natively");
 // Languages that only the workspace has.
 const coverage=inventory.filter(c=>c.reference!==false);
 const cases=coverage.map(c=>({...c,path:'sample'+(c.extension??'.cfm')}));
-assert.deepEqual(coverage.map(c=>c.language).sort(),LANGUAGES.filter(l=>l!=='unknown').sort());
 for (const folder of ['initial','edits']){
     const dir='rust/extraction/fixtures/'+folder;
     for(const file of fs.readdirSync(dir)){
@@ -81,28 +77,31 @@ cases.push({path:"broken.nix",language:"nix",native:false,sample:"let x = ; in {
 cases.push({path:"broken.tf",language:"terraform",native:false,sample:'resource "oops" {'});
 cases.push({path:"typed-array.ts",language:"typescript",native:true,
     sample:"const emoji = '\u{1f680}'; const x = read() as unknown as import('./types').Item[];"});
-function normalized(obj){
-    const data=JSON.parse(JSON.stringify(obj));
-    delete data.durationMs;
-    for(const n of data.nodes) delete n.updatedAt;
-    return data;
-}
+const normalized=saved.bare;
 async function main(){
+    // What SpannerCG, the oracle, said about these files. See saved/README.md.
+    const answers=new saved.Answers('extraction.json');
+    const extractFromSource=(path,sample,language)=>saved.extract(answers,path,sample,language);
+    const languages=await answers.get('languages',[],async()=>(await saved.program()).LANGUAGES);
+    assert.deepEqual(coverage.map(c=>c.language).sort(),languages.filter(l=>l!=='unknown').sort());
     const results=JSON.parse(execFileSync('rust/target/release/examples/decode.exe',[],{
         maxBuffer:8*1024*1024,input:JSON.stringify(cases.map(c=>[c.path,c.language,c.sample]))
     }));
     assert.equal(results.length,cases.length);
-    await initGrammars();
-    await loadGrammarsForLanguages(coverage.map(c=>c.language));
+    const grammars=new saved.Answers('grammars.json.gz');
     for(const language of ["terraform","nix","solidity","erlang","pascal","cfml","cfscript","cfquery","vbnet","cobol","objc","arkts"]){
-        const wasm=getParser(language).language;
-        const nativeGrammar=JSON.parse(execFileSync("rust/target/release/examples/decode.exe",["--"+language+"-grammar"]));
-        assert.deepEqual(nativeGrammar,{
-            abi:wasm.abiVersion,states:wasm.stateCount,
-            kinds:Array.from({length:wasm.nodeTypeCount},(_,i)=>wasm.nodeTypeForId(i)??""),
-            fields:Array.from({length:wasm.fieldCount},(_,i)=>wasm.fieldNameForId(i+1)??"")
+        const expected=await grammars.get(language,[],async()=>{
+            const wasm=(await saved.program()).getParser(language).language;
+            return {
+                abi:wasm.abiVersion,states:wasm.stateCount,
+                kinds:Array.from({length:wasm.nodeTypeCount},(_,i)=>wasm.nodeTypeForId(i)??""),
+                fields:Array.from({length:wasm.fieldCount},(_,i)=>wasm.fieldNameForId(i+1)??"")
+            };
         });
+        const nativeGrammar=JSON.parse(execFileSync("rust/target/release/examples/decode.exe",["--"+language+"-grammar"]));
+        assert.deepEqual(nativeGrammar,expected);
     }
+    grammars.write();
     let passed=0, deferred=0, failed=0;
     for (const [i,c] of cases.entries()){
         const actual=results[i];
@@ -111,7 +110,7 @@ async function main(){
             deferred++;
             continue;
         }
-        const oracle=normalized(extractFromSource(c.path,c.sample,c.language));
+        const oracle=await extractFromSource(c.path,c.sample,c.language);
         if(actual.failure){ console.error(c.language,actual.failure);failed++;continue;}
         const native=normalized(actual);
         if(c.macro){
@@ -139,16 +138,18 @@ async function main(){
     }
     if(process.argv.includes("--fallback")){
         const inputs=cases.filter((_,i)=>results[i].failure);
+        for(const c of inputs) await extractFromSource(c.path,c.sample,c.language);
+        answers.write();
         const recovered=JSON.parse(execFileSync('rust/target/release/examples/decode.exe',['--local'],{
             windowsHide:true,timeout:90000,
             env:{...process.env,FREECG_EXTRACTOR:"fallback",FREECG_REFERENCE_NODE:process.execPath,
-                FREECG_REFERENCE_SCRIPT:require("node:path").resolve("scripts/freecg-reference.cjs")},
+                FREECG_REFERENCE_SCRIPT:require("node:path").resolve("baseline/saved.cjs")},
             input:JSON.stringify(inputs.map(c=>[c.path,c.language,c.sample]))
         }));
         assert.equal(inputs.length,deferred);
         assert.equal(recovered.length,inputs.length);
         for (const [i,c] of inputs.entries()){
-            const expected=normalized(extractFromSource(c.path,c.sample,c.language));
+            const expected=await extractFromSource(c.path,c.sample,c.language);
             const actual=normalized(recovered[i]);
             assert.deepEqual(actual,expected,c.language+" "+c.path);
         }
@@ -179,7 +180,7 @@ async function main(){
         const batch=paths.map(([,lang],i)=>(lang==='luau'?resolving:plain)[i]);
         for(const [i,[file,lang,source]] of paths.entries()){
             if(batch[i].failure) assert.match(batch[i].failure,/^defer:/);
-            files[file]=batch[i].failure?extractFromSource(file,source,lang):batch[i];
+            files[file]=batch[i].failure?await extractFromSource(file,source,lang):batch[i];
         }
         const graph=JSON.parse(require('node:zlib').gunzipSync(fs.readFileSync(root+'/'+states[phase].hash+'.json.gz')));
         const resolution=JSON.parse(execFileSync('rust/target/release/examples/resolve.exe',[],{input:JSON.stringify(files)}));
@@ -200,6 +201,7 @@ async function main(){
         assert.deepEqual(unresolved.sort(),graph.unresolved_refs.filter(r=>!r.file_path.endsWith('.luau')).map(r=>JSON.stringify([r.file_path,r.from_node_id,r.reference_name,r.reference_kind,r.line,r.col])).sort());
         console.log(phase,nodes.length,resolved.length,unresolved.length,'more in Luau:',[...own]);
     }
+    answers.write();
     console.log({passed,deferred,failed});
     if(failed) process.exitCode=1;
 }

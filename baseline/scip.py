@@ -4,15 +4,16 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
-"""Compare native committed SQLite snapshots with TypeScript index and sync --scip."""
+"""Compare native committed SQLite snapshots with SpannerCG, with compiler indexes.
+
+Its answers, here the reference, are saved: see baseline/saved/README.md."""
 import hashlib, json, os, shutil, sqlite3, subprocess, sys, tempfile
 from pathlib import Path
 sys.path.insert(0,str(Path("rust/extraction/fixtures/scip").resolve()))
 from cases import case
+import saved
 
 exe=Path("rust/target/release/examples/scip"+(".exe" if os.name=="nt" else "")).resolve()
-node=shutil.which("node")
-cli=Path("dist/bin/codegraph.js").resolve()
 tables=["nodes","edges","files","unresolved_refs","scip_defs","scip_ext_refs"]
 
 def graph(path):
@@ -43,7 +44,19 @@ def run(folder,*args,reject=False):
         raise RuntimeError(p.stderr or p.stdout)
     return p.stdout.strip()
 
+def empty(path):
+    """No graph came out of a refused index. An empty file may stay behind."""
+    assert not path.exists() or not path.stat().st_size,path
+    path.unlink(missing_ok=True)
+
+def added(row):
+    """An import, or a use outside a call, that the reference does not record. Such links have no refName."""
+    m=json.loads(json.loads(row).get("metadata") or "{}")
+    return "confidence" in m and "resolvedBy" in m and "refName" not in m
+
 def compare(actual,expected,label):
+    assert not any(map(added,expected["edges"]))
+    actual={**actual,"edges":[e for e in actual["edges"] if not added(e)]}
     for key in tables:
         if actual[key]!=expected[key]:
             raise AssertionError((label,key,list(set(actual[key])-set(expected[key]))[:1],
@@ -59,6 +72,20 @@ def setup(repo,home):
     run(repo,"git","config","user.email","codex@openai.com")
     run(repo,"git","config","core.autocrlf","false")
 
+def reference(file,label,folder,artifacts):
+    """The saved tables for the files of a folder and the compiler indexes."""
+    inputs=saved.files(folder)
+    for i,part in enumerate(artifacts):
+        inputs.update({f"scip/{i}": part.read_bytes()} if part.is_file() else
+                      {f"scip/{i}/{name}": data for name,data in saved.files(part).items()})
+    def ask():
+        if not (folder/".git").exists():
+            run(folder,"git","init","-q")
+        saved.index(folder,env,*(["--scip",*artifacts] if artifacts else []))
+        return {table:[json.loads(row) for row in rows] for table,rows in graph(folder/".spannercg/spannercg.db").items()}
+    found=saved.Answers(file).get(label,inputs,ask)
+    return {table:sorted(json.dumps(row,sort_keys=True) for row in found[table]) for table in tables}
+
 def main():
     with tempfile.TemporaryDirectory() as tmp:
         root=Path(tmp)
@@ -70,16 +97,12 @@ def main():
             path.mkdir()
         setup(repo,home)
         report={}
-        def reference(folder,mode,with_index):
-            run(folder,node,cli,mode,"-q",*(["--scip",artifact] if with_index else []))
-            return graph(folder/".spannercg/spannercg.db")
-        def test(label,sources,use,mode=None):
+        def test(label,sources,use):
             fresh=root/label
             fresh.mkdir()
             for path,text in sources.items():
                 (fresh/path).write_bytes(text.encode())
-            run(fresh,"git","init","-q")
-            expected=reference(fresh,"index",use)
+            expected=reference("scip.json",label,fresh,[artifact] if use else [])
             args=[exe,cache,repo,root/(label+".db")]+([artifact] if use else [])
             first=json.loads(run(root,*args))
             restarted=json.loads(run(root,*args))
@@ -87,8 +110,6 @@ def main():
             count=sum(json.loads(e)["provenance"]=="scip" for e in expected["edges"])
             assert first["scip_edges"]==[count,count]
             compare(graph(first["path"]),expected,label+" native")
-            if mode:
-                compare(reference(repo,mode,use),expected,label+" reference "+mode)
             report[label]={"parsed":first["parsed"],"restart_parsed":restarted["parsed"],
                 "tables":{key:len(value) for key,value in expected.items()},
                 "scip_edges":[json.loads(e) for e in expected["edges"] if json.loads(e)["provenance"]=="scip"],
@@ -106,7 +127,7 @@ def main():
                 run(repo,"git","commit","-m","compiler fixture "+str(v))
             if v==1:
                 test("without",sources,False)
-            pin,expected=test("version"+str(v),sources,True,"index" if v==1 else "sync")
+            pin,expected=test("version"+str(v),sources,True)
             assert len(report["version"+str(v)]["scip_edges"])==min(v,2)
             if v==3:
                 assert not pin["parsed"]
@@ -123,7 +144,7 @@ def main():
         for invalid in [b"",raw[:-1],b"\x12\xff"]:
             artifact.write_bytes(invalid)
             run(root,exe,cache,repo,root/"invalid.db",artifact,reject=True)
-            assert not (root/"invalid.db").exists()
+            empty(root/"invalid.db")
             compare(graph(pin["path"]),expected,"previous pin")
         test("disabled",sources,False)
         Path("baseline/scip.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf8")

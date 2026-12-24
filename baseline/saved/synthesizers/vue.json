@@ -1,0 +1,33 @@
+{
+"edit": {"input": "098634e3addd804fc8c813f442d4a3c7d992fb98530e6010301668a7bb6605cf", "tables": {
+"vue-handler components/NavBar.vue:NavBar -> components/NavBar.vue:toggle": [
+["component",1,"function",5,"calls",1,null,"heuristic",{"synthesizedBy":"vue-handler","event":"click"}]
+],
+"jsx-render pages/index.vue:index -> components/base/BaseButton.vue:BaseButton": [
+["component",1,"component",1,"calls",1,null,"heuristic",{"synthesizedBy":"jsx-render","via":"base-button"}]
+],
+"vue-handler pages/index.vue:index -> composables/useSidebar.ts:open": [
+["component",1,"function",2,"calls",1,null,"heuristic",{"synthesizedBy":"vue-handler","event":"press","via":"useSidebar"}]
+]
+}},
+"initial": {"input": "607727cb275266b9f372db4572faba6f03dc3cf4477e565c0e3bedbd7c69cd5a", "tables": {
+"jsx-render pages/index.vue:index -> components/NavBar.vue:NavBar": [
+["component",1,"component",1,"calls",1,null,"heuristic",{"synthesizedBy":"jsx-render","via":"NavBar"}]
+],
+"vue-handler components/NavBar.vue:NavBar -> components/NavBar.vue:toggle": [
+["component",1,"function",5,"calls",1,null,"heuristic",{"synthesizedBy":"vue-handler","event":"click"}]
+],
+"jsx-render pages/index.vue:index -> components/base/BaseButton.vue:BaseButton": [
+["component",1,"component",1,"calls",1,null,"heuristic",{"synthesizedBy":"jsx-render","via":"base-button"}]
+],
+"jsx-render pages/index.vue:index -> components/media/Card.vue:Card": [
+["component",1,"component",1,"calls",1,null,"heuristic",{"synthesizedBy":"jsx-render","via":"MediaCard"}]
+],
+"vue-handler pages/index.vue:index -> pages/index.vue:pick": [
+["component",1,"function",12,"calls",1,null,"heuristic",{"synthesizedBy":"vue-handler","event":"select"}]
+],
+"vue-handler pages/index.vue:index -> other/pick.ts:missing": [
+["component",1,"function",1,"calls",1,null,"heuristic",{"synthesizedBy":"vue-handler","event":"click"}]
+]
+}}
+}

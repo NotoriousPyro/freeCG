@@ -4,25 +4,25 @@
 # license that can be found in the LICENSE file or at
 # https://opensource.org/licenses/MIT.
 
-"""Compare JavaScript framework graphs with the reference through an edit and a rollback.
+"""Compare JavaScript framework graphs with SpannerCG through an edit and a rollback.
 
-python baseline/web_frameworks.py --reference DIST/bin/codegraph.js [--only vue] [--show]
+python baseline/web_frameworks.py [--only vue] [--show]
 
-Needs `cargo build --release -p freecg-cli`. Each state is
-indexed by a fresh reference, by the native overlay on the first commit and by a native
-index of the same files committed on their own. The two native graphs must be equal.
+Needs `cargo build --release -p freecg-cli`. Each state is indexed by the native overlay on
+the first commit and by a native index of the same files committed on their own. The two
+must be equal. The answers of SpannerCG, here the reference, are saved: see
+baseline/saved/README.md.
 """
 import argparse, collections, concurrent.futures, contextlib, json, os, re, shutil, sqlite3, subprocess, tempfile
 from pathlib import Path
+import saved
 
 args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-args.add_argument("--reference", default="dist/bin/codegraph.js")
 args.add_argument("--only")
 args.add_argument("--show", action="store_true", help="print rows, write nothing")
 args = args.parse_args()
 fixtures = Path("baseline/web-frameworks")
 exe = Path("rust/target/release/freecg" + (".exe" if os.name == "nt" else "")).resolve()
-node, cli = shutil.which("node"), Path(args.reference).resolve()
 
 
 def run(cwd, env, *command):
@@ -47,9 +47,11 @@ def load(path):
         return nodes, [dict(r) for r in db.execute("SELECT source,target,kind,line,col AS 'column',metadata,provenance FROM edges")]
 
 
-def reference(repo, env):
-    run(repo, env, node, cli, "index", "-q")
-    return load(repo/".spannercg/spannercg.db")
+def reference(framework, phase, repo, env):
+    def ask():
+        saved.index(repo, env)
+        return dict(zip(("nodes", "edges"), load(repo/".spannercg/spannercg.db")))
+    return tuple(saved.Answers("web-frameworks/" + framework + ".json").get(phase, saved.files(repo), ask).values())
 
 
 def native(root, env):
@@ -192,7 +194,7 @@ def replay(framework):
                 first = readable(actual)
             assert phase != "rollback" or readable(actual) == first, (framework, "rollback")
             entry = report[phase] = {}
-            for table, want, got in zip(("nodes", "edges"), readable(reference(fresh/"main", env)), readable(actual)):
+            for table, want, got in zip(("nodes", "edges"), readable(reference(framework, "initial" if phase == "rollback" else phase, fresh/"main", env)), readable(actual)):
                 entry[table] = dict(reference=sum(want.values()), native=sum(got.values()), equal=sum((want & got).values()))
                 for side, rows in (("reference_only", want - got), ("native_only", got - want)):
                     groups = collections.defaultdict(list)
