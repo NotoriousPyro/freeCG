@@ -73,12 +73,13 @@ module.exports = async ({port, token, otherToken}) => {
     const search = async (query, limit) =>
         nodes((await ask({op: 'search', query, limit})).map(hit => hit.id));
     const compare = (a, b) => a === b ? 0 : a === null ? -1 : b === null ? 1 : a < b ? -1 : 1;
-    // Call edges in the local CLI order, with the node at the far end of each.
+    // Calls, then other uses, in the local CLI order, with the node at the far end of each.
     const calls = async (id, incoming, limit) => {
         const [slot] = await ask({op: 'edges', ids: [id], incoming});
         const end = incoming ? 'source' : 'target';
-        const edges = slot.filter(edge => edge.kind === 'calls').sort((a, b) =>
-            compare(a[end], b[end]) || compare(a.line, b.line) ||
+        const uses = ['calls', 'imports', 'instantiates', 'references'];
+        const edges = slot.filter(edge => uses.includes(edge.kind)).sort((a, b) =>
+            compare(a.kind, b.kind) || compare(a[end], b[end]) || compare(a.line, b.line) ||
             compare(a.column, b.column) || compare(a.provenance, b.provenance)).slice(0, limit);
         return {edges, nodes: await nodes(edges.map(edge => edge[end]))};
     };

@@ -386,7 +386,7 @@ Only freeCG indexes Jupyter notebooks, HTML and CSS. The file tables of SpannerC
 - css-select also tests whether a selector with the class matches the element: 98.7% to 100% of the class uses with a link, 96.2% in healthchecks and 93.5% in ArchiveBox. The rest name a class that only works in another place of the page.
 - The meaning of `{% extends %}`, `{% include %}`, `{% static %}` and of an address that starts with `/` is the same rule written twice, not Django itself. A name that a template tag touches is not judged.
 - Function names that are passed without a call have no answer. Method calls in scripts of a page are not links of freeCG, and the judge does not count them.
-- **Wrong:** 8 links, all in ArchiveBox. Two are mistakes of freeCG: `href="?"` in a part of a page leads to the `index.html` of the folder of that part. Six are right in the source, but the judge does not see the target: a tag directly behind an attribute, an element in `<noscript>`, and a script with tags in it.
+- **Wrong:** 8 links, all in ArchiveBox. Two are mistakes of freeCG: `href="?"` in a part of a page led to the `index.html` of the folder of that part. That was fixed after the score, which was not raised for it. Six are right in the source, but the judge does not see the target: a tag directly behind an attribute, an element in `<noscript>`, and a script with tags in it.
 - **Missed:** ids that a script looks up and several pages declare, and in ArchiveBox 14 links to files that a template includes inside a tag or a script.
 
 30 random links of notebooks and 90 of pages were read by hand beside the source, 30 of them in ArchiveBox. All were right. So were 26 links of ArchiveBox for which the judge has no answer.

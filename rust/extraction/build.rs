@@ -38,6 +38,8 @@ fn main() {
             .include(&dir)
             .file(dir.join("parser.c"))
             .std("c11")
+            // See .cargo/config.toml, which other builds than ours do not read.
+            .flag_if_supported("-fno-strict-aliasing")
             .warnings(false)
             .compile(&format!("tree-sitter-{grammar}"));
     }

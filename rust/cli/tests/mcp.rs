@@ -357,6 +357,67 @@ fn explore_shows_exact_lines_and_names_the_gaps() {
     let _ = fs::remove_dir_all(root);
 }
 
+/// A path is the most exact thing that a query can hold. Its parts can look
+/// like symbols that many other files define.
+#[test]
+fn explore_shows_the_file_that_a_query_names() {
+    let root = std::env::temp_dir().join(format!("freecg-paths-{}", std::process::id()));
+    let (repo, cache) = (root.join("main"), root.join("cache"));
+    fs::create_dir_all(repo.join("rules")).unwrap();
+    fs::create_dir(repo.join("proofs")).unwrap();
+    fs::create_dir(&cache).unwrap();
+    assert!(git(&repo, &cache, &["init", "-q", "-b", "main"]));
+    for i in 0..6 {
+        let text = format!(
+            "namespace Item{i}\ndef IsFast {{α : Type}} [LT α] (f : α) : Prop := True\ntheorem H1 (n : Nat) : IsFast n := by trivial\ntheorem Speed (n : Nat) : IsFast n := H1 n\nend Item{i}\n"
+        );
+        fs::write(repo.join(format!("proofs/item-{i}.lean")), text).unwrap();
+    }
+    let named = "rules/Speed.R2.H1.lean";
+    fs::write(
+        repo.join(named),
+        "namespace Rules\ndef IsFast (n : Nat) : Prop := n > 1\ntheorem two_is_fast : IsFast 2 := by decide\nend Rules\n",
+    )
+    .unwrap();
+    let mut long = String::new();
+    for name in ["openStore", "packParcel", "sendParcel"] {
+        long += &format!("export function {name}(x: number) {{\n");
+        long += &format!("  x += 1; // {name} step\n").repeat(300);
+        long += "  return x;\n}\n\n";
+    }
+    fs::write(repo.join("long.ts"), long).unwrap();
+    let mut mcp = Client::start(&repo, &cache, "direct");
+    mcp.request("initialize", json!({"capabilities": {}}));
+    let mut ask = |query: &str| {
+        let answer = mcp.ok("explore", json!({"query": query, "maxFiles": 2}));
+        check_lines(&repo, &answer);
+        assert!(!answer.contains("Dynamic boundaries"), "{answer}");
+        answer
+    };
+    for query in [
+        "how does rules/Speed.R2.H1.lean use IsFast".to_owned(),
+        "Item1.IsFast Item2.Speed rules/Speed.R2.H1.lean".into(),
+        "what is proved in Speed.R2.H1.lean".into(),
+        format!("{}/{named}", repo.display()).replace('\\', "/"),
+    ] {
+        let answer = ask(&query);
+        let at = answer.find("**`").expect("a file");
+        assert!(
+            answer[at..].starts_with(&format!("**`{named}`")),
+            "{query}: {answer}"
+        );
+        assert!(answer.contains("theorem two_is_fast"), "{query}: {answer}");
+    }
+    // A long file is shown where the query points.
+    let answer = ask("long.ts:650");
+    assert!(answer.contains("sendParcel step"), "{answer}");
+    assert!(!answer.contains("openStore step"), "{answer}");
+    let answer = ask("how does long.ts pack a parcel");
+    assert!(answer.contains("packParcel(x: number)"), "{answer}");
+    drop(mcp);
+    let _ = fs::remove_dir_all(root);
+}
+
 #[test]
 fn files_set_aside_give_way_to_the_rest() {
     let root = std::env::temp_dir().join(format!("freecg-aside-{}", std::process::id()));

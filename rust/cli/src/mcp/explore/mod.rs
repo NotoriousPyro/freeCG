@@ -20,6 +20,7 @@ mod excerpt;
 mod flow;
 mod graph;
 mod named;
+mod paths;
 mod rank;
 mod sections;
 mod seeds;
@@ -124,14 +125,19 @@ pub fn named_in(query: &str) -> impl Iterator<Item = &str> {
 pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
     let query = text::normalize(string(args, "query")?);
     let g = &Graph::new(catalog, read, &query, cancel);
+    let files = catalog.files().iter().map(|f| f.path.as_str());
+    // The parts of a path are neither words nor symbols of the question.
+    let (paths, symbols) = paths::take(files, &query);
     let indexed = catalog.files().len();
     let budget = &Budget::new(indexed);
     let asked = args["maxFiles"].as_f64().filter(|n| *n != 0.0);
     let asked = asked.map(|n| n.clamp(1.0, 20.0).ceil() as usize);
-    if text::lists_symbols(&query) || text::single(&query) {
-        let flow = flow::build(g, &query, None)?;
+    // Next to a file a few names are enough, unless they drown in other words.
+    let exact = !paths.is_empty() && text::mostly_symbols(&symbols);
+    if exact || text::lists_symbols(&symbols) || text::single(&symbols) {
+        let flow = flow::build(g, &symbols, None)?;
         g.phase("flow");
-        if let Some(text) = named::answer(g, &query, &flow, budget, asked)? {
+        if let Some(text) = named::answer(g, &symbols, &paths, &flow, budget, asked)? {
             g.phase("text");
             if std::env::var_os("FREECG_PROFILE").is_some() {
                 eprintln!("{}", g.profile());
@@ -139,7 +145,7 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
             return Ok(text);
         }
     }
-    let topic = match text::lists_symbols(&query) {
+    let topic = match text::lists_symbols(&symbols) {
         true => None,
         false => Some(g.catalog.topic(&query, cancel)?),
     };
@@ -152,11 +158,19 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
     let most = asked.unwrap_or(budget.files);
 
     let glue = &glue(g, &mut graph)?;
-    let seeds = seeds::seed(g, &query, topic, &mut graph)?;
-    let ranked = &rank::rank(g, &query, topic, &mut graph, &seeds)?;
+    let mut seeds = seeds::seed(g, &symbols, topic, &mut graph)?;
+    let chosen = paths::lead(g, &symbols, &paths, &mut graph, &mut seeds)?;
+    let mut ranked = rank::rank(g, &query, topic, &mut graph, &seeds, &chosen)?;
+    // A named file is there for what the question asks of it.
+    for group in &mut ranked.groups {
+        if group.nodes.iter().any(|n| chosen.contains(&n.id)) {
+            group.nodes.retain(|n| chosen.contains(&n.id));
+        }
+    }
+    let ranked = &ranked;
     g.phase("rank");
     let graph = &graph;
-    let flow = &flow::build(g, &query, topic)?;
+    let flow = &flow::build(g, &symbols, topic)?;
     g.phase("flow");
     let files = Files {
         g,

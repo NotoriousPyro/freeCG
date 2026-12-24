@@ -49,7 +49,7 @@ Commands print JSON. Errors go to stderr with a nonzero exit status. Each comman
 | `index` or `status` | Node count, files parsed, changed paths, incomplete files and project settings |
 | `search TERM` | Ranked `nodes`. Use a returned ID verbatim in the other commands |
 | `node ID` | One `node` or null |
-| `callers ID` or `callees ID` | Call `edges` and their `nodes`. Repeated calls stay separate |
+| `callers ID` or `callees ID` | `edges` and their `nodes`: calls first, then imports, new objects and other uses, such as a function in the statement of a Lean theorem. See `kind`. Repeated ones stay separate |
 | `report FILE` | One HTML page about the checkout. It runs no script and loads nothing from the network |
 | `dashboard` | Serve a page on this machine with search across repositories, branches and tags |
 | `hooks install` or `hooks remove` | Let Git start an index after an operation, or stop that |

@@ -144,7 +144,7 @@ impl<F: FnMut(Value) -> Result<Value, String>> Remote<'_, F> {
             if edge[near] != id {
                 return Err(invalid("edge endpoint"));
             }
-            if edge["kind"] == "calls" {
+            if crate::query::USES.iter().any(|kind| edge["kind"] == *kind) {
                 edges.push(edge);
             }
         }
@@ -311,7 +311,7 @@ mod tests {
             edge("a", "gone", "calls", 1),
         ];
         let mut slot = calls.to_vec();
-        slot.push(edge("a", "c", "references", 1));
+        slot.push(edge("a", "c", "contains", 1));
         let ends = json!([node("b"), node("b"), null]);
         let (out, sent) = replay("callees", "a", 20, vec![json!([slot]), ends.clone()]);
         assert_eq!(out.unwrap(), json!({ "edges": calls, "nodes": ends }));
@@ -324,9 +324,9 @@ mod tests {
     }
 
     #[test]
-    fn callers_use_sources_and_limit_only_calls() {
+    fn callers_use_sources_and_limit_only_uses() {
         let slot = json!([[
-            edge("x", "a", "references", 1),
+            edge("x", "a", "contains", 1),
             edge("b", "a", "calls", 3),
             edge("c", "a", "calls", 4),
         ]]);

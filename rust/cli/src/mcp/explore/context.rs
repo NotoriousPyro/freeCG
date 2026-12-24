@@ -16,7 +16,7 @@ use super::{
 };
 use freecg_contracts::Direction::{Incoming, Outgoing};
 use freecg_overlay::catalog::{
-    rank::{is_test_file, stemmed_terms, stems, words_about_tests, Paths},
+    rank::{is_test_file, stemmed_terms, stems, stop_word, words_about_tests, Paths},
     Filter, Infix, Topic,
 };
 use std::collections::{HashMap, HashSet};
@@ -28,6 +28,11 @@ const MIN_SCORE: f64 = 0.2;
 /// Files whose symbols join the entry points, and their least score.
 const TOPIC_FILES: usize = 6;
 const TOPIC_MIN: f64 = 0.4;
+/// Pairs of words to look up as one name, and the most symbols such a name may have.
+const MAX_PAIRS: usize = 12;
+const PAIR_SYMBOLS: usize = 4;
+/// What such a name adds to the score, where the best file has 1.
+const SPELLED: f64 = 0.6;
 /// Entry points in one file.
 const PER_FILE: usize = 3;
 
@@ -112,6 +117,23 @@ fn symbols(query: &str) -> Vec<String> {
     }
     let common: HashSet<&str> = COMMON.split_whitespace().collect();
     out.retain(|s| !common.contains(s.to_lowercase().as_str()));
+    out
+}
+
+/// Names that two words next to each other can spell: `node id` is `node_id` or `nodeId`.
+fn pairs(query: &str) -> Vec<String> {
+    let common: HashSet<&str> = COMMON.split_whitespace().collect();
+    let mut out = Vec::new();
+    // Punctuation ends a phrase.
+    for phrase in query.split(|c: char| !c.is_alphanumeric() && c != ' ') {
+        let words: Vec<String> = phrase.split_whitespace().map(str::to_lowercase).collect();
+        for pair in words.windows(2) {
+            let plain = |w: &String| w.len() >= 2 && !stop_word(w) && !common.contains(w.as_str());
+            if pair.iter().all(plain) && out.len() < MAX_PAIRS * 2 {
+                out.extend([pair.concat(), pair.join("_")]);
+            }
+        }
+    }
     out
 }
 
@@ -410,19 +432,39 @@ fn entries(g: &Graph, query: &str, topic: Option<&Topic>) -> Outcome<Vec<Node>> 
     hits.truncate(ENTRIES * 3);
     hits.retain(|(_, score)| *score >= MIN_SCORE);
     match topic {
-        Some(topic) => on_topic(g, topic, &symbols, hits),
+        Some(topic) => on_topic(g, topic, &symbols, &pairs(query), hits),
         None => Ok(hits.into_iter().take(ENTRIES).map(|(n, _)| n).collect()),
     }
 }
 
 /// Prefer hits in the files that the question is about, and add the best
 /// symbols of those files. A name that was typed as a symbol stays first.
-fn on_topic(g: &Graph, topic: &Topic, symbols: &[String], hits: Vec<Hit>) -> Outcome<Vec<Node>> {
+fn on_topic(
+    g: &Graph,
+    topic: &Topic,
+    symbols: &[String],
+    pairs: &[String],
+    hits: Vec<Hit>,
+) -> Outcome<Vec<Node>> {
     let typed: HashSet<&str> = (symbols.iter().map(String::as_str))
         .filter(|s| distinctive(s))
         .collect();
     let mut pool: Vec<Node> = hits.into_iter().map(|(n, _)| n).collect();
     let mut seen: HashSet<String> = pool.iter().map(|n| n.id.clone()).collect();
+    let mut spelled: HashSet<String> = HashSet::new();
+    let kinds = [&TYPES[..], &CALLABLES].concat();
+    for pair in pairs.chunks(2) {
+        let found = g.catalog.exact(pair, PAIR_SYMBOLS * 4, &kinds, g.cancel)?;
+        if found.len() > PAIR_SYMBOLS {
+            continue;
+        }
+        for (n, _) in found.into_iter().filter(|(n, _)| !g.last(&n.file)) {
+            spelled.insert(n.id.clone());
+            if seen.insert(n.id.clone()) {
+                pool.push(g.adopt(n));
+            }
+        }
+    }
     let near = |score: f64| score >= TOPIC_MIN;
     for (file, _) in (topic.files.iter().take(TOPIC_FILES)).filter(|f| near(f.1)) {
         g.check()?;
@@ -440,7 +482,8 @@ fn on_topic(g: &Graph, topic: &Topic, symbols: &[String], hits: Vec<Hit>) -> Out
             let named = f64::from(u8::from(typed.contains(n.name.as_str()))) * 3.0;
             // A longer body shows more of the answer.
             let body = size.ln().min(4.0) * 0.05;
-            let score = named + topic.score(&n.file) + covers / most + body;
+            let spelled = f64::from(u8::from(spelled.contains(&n.id))) * SPELLED;
+            let score = named + spelled + topic.score(&n.file) + covers / most + body;
             (n, score)
         })
         .collect();
@@ -688,6 +731,10 @@ mod tests {
             ]
         );
         assert!(symbols("how do the changes flow").is_empty());
+        assert_eq!(
+            pairs("where is the node id made (hash of row kind)"),
+            ["nodeid", "node_id", "rowkind", "row_kind"]
+        );
         assert!(distinctive("getUser") && distinctive("a_b") && distinctive("v2"));
         assert!(!distinctive("Screen") && !distinctive("flat"));
         assert_eq!(title("isPACKAGED"), "Ispackaged");

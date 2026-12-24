@@ -24,6 +24,7 @@ fn main() {
     c.flag_if_supported("-Wno-unused-parameter");
     c.flag_if_supported("-Wno-unused-but-set-variable");
     c.flag_if_supported("-Wno-trigraphs");
+    c.flag_if_supported("-fno-strict-aliasing"); // see .cargo/config.toml
     c.flag_if_supported("-utf-8"); // msvc
     c.compile("tree-sitter-kotlin");
     println!("cargo:rerun-if-changed=third_party/grammars/kotlin");
@@ -43,6 +44,7 @@ fn main() {
     lua.flag_if_supported("-Wno-unused-parameter");
     lua.flag_if_supported("-Wno-unused-but-set-variable");
     lua.flag_if_supported("-Wno-trigraphs");
+    lua.flag_if_supported("-fno-strict-aliasing"); // see .cargo/config.toml
     lua.flag_if_supported("-utf-8"); // msvc
     lua.compile("tree-sitter-lua");
     println!("cargo:rerun-if-changed=third_party/grammars/lua");
@@ -64,6 +66,7 @@ fn main() {
     scala.flag_if_supported("-Wno-unused-parameter");
     scala.flag_if_supported("-Wno-unused-but-set-variable");
     scala.flag_if_supported("-Wno-trigraphs");
+    scala.flag_if_supported("-fno-strict-aliasing"); // see .cargo/config.toml
     scala.flag_if_supported("-utf-8"); // msvc
     scala.compile("tree-sitter-scala");
     println!("cargo:rerun-if-changed=third_party/grammars/scala");
@@ -88,6 +91,7 @@ fn main() {
     dart.flag_if_supported("-Wno-unused-but-set-variable");
     dart.flag_if_supported("-Wno-trigraphs");
     dart.flag_if_supported("-Wno-unused-function");
+    dart.flag_if_supported("-fno-strict-aliasing"); // see .cargo/config.toml
     dart.flag_if_supported("-utf-8"); // msvc
     dart.compile("tree-sitter-dart");
     println!("cargo:rerun-if-changed=third_party/grammars/dart");

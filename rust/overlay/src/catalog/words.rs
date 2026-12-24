@@ -20,6 +20,8 @@ use std::{
 
 /// Weights of a word in a file. A comment has many words, so each says less.
 const COMMENT: f32 = 0.5;
+/// A schema has most words of any question about storage among its columns.
+const COLUMN: f32 = 0.25;
 const FILE_NAME: f32 = 4.0;
 const DIRECTORY: f32 = 2.0;
 /// Where more occurrences of one word stop to matter.
@@ -233,7 +235,8 @@ impl Builder {
             return;
         }
         let file = self.file(path);
-        self.add(file, name, 1.0, 0.0);
+        let column = matches!(kind, "field" | "property") && is_sql(path);
+        self.add(file, name, if column { COLUMN } else { 1.0 }, 0.0);
         if let Some(comment) = comment {
             self.add(file, comment, COMMENT, 0.0);
         }
@@ -535,6 +538,24 @@ mod tests {
         assert_ne!(stem("speed"), stem("spe"));
         assert_eq!(stem("status"), "status");
         assert_eq!(stem("class"), "class");
+    }
+
+    #[test]
+    fn columns_say_less_than_tables_and_fields_of_code() {
+        let mut builder = Builder::default();
+        for (path, kind) in [("a.sql", "struct"), ("b.sql", "field"), ("c.rs", "field")] {
+            builder.symbol(path, kind, "invoice", None, None);
+        }
+        let words = builder.finish();
+        let uses = |path: &str| {
+            let file = words.files.iter().position(|f| f.0 == path).unwrap();
+            let mut found = words.postings[&stem("invoice")].iter();
+            found.find(|p| p.file as usize == file).unwrap().uses
+        };
+        assert_eq!(
+            [uses("a.sql"), uses("b.sql"), uses("c.rs")],
+            [1.0, COLUMN, 1.0]
+        );
     }
 
     #[test]
