@@ -43,6 +43,7 @@
 //!   reads a `value` field; rust's field is `type`).
 //! - An `attribute_item` between a doc comment and its item breaks the
 //!   docstring sibling chain (`#[derive(..)]` kills the docstring).
+//!
 //! Files with parse errors defer to wasm.
 
 use crate::walkers::buffers::{
