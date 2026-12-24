@@ -960,6 +960,6 @@ and distinct as expected. This measures extraction only.
 
 ### Threads and memory
 
-`value::Value` stores decoded files instead of `serde_json::Value`: 16 bytes a value, short strings inline, equal strings and key lists of a file shared. The cached text is unchanged.
+`value::Value` stores decoded files instead of `serde_json::Value`: 16 bytes a value, short strings inline, equal strings and key lists of a file shared. Lists and objects read from the cache are in one block each, and the first change gives them the form that can grow. The cached text is unchanged.
 
 `resolve::links` runs on several threads. Files of a language without memory between sites run in small groups. A resolver that remembers types runs on one thread, because its limits can make a result depend on what it already knew. Rust is the exception. It records whether an evaluation met itself or a limit. Sites in a cycle are resolved again in order, and any limit repeats the whole language on one thread. A new resolver with a memo belongs in `Engine` unless it gives the same guarantee.
