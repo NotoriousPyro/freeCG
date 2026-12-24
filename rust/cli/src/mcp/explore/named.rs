@@ -640,6 +640,19 @@ fn users(g: &Graph, targets: &[Node]) -> Outcome<Vec<String>> {
     Ok(out)
 }
 
+/// Names of a query that nothing in the project defines.
+pub fn lost(g: &Graph, query: &str) -> Outcome<Vec<String>> {
+    let mut out = Vec::new();
+    for name in words(query, |_| None).names {
+        let last = name.rsplit(['.', ':']).next().unwrap_or(&name);
+        let defined = |n: &Node| !matches!(n.kind.as_str(), "import" | "export" | "file");
+        if spelled(&name) && !g.named(last)?.iter().any(defined) {
+            out.push(name);
+        }
+    }
+    Ok(out)
+}
+
 /// None when the query does not name enough symbols of this project.
 pub fn answer(
     g: &Graph,

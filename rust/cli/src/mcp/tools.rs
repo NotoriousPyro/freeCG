@@ -12,6 +12,7 @@ use crate::workspace::Workspace;
 use freecg_contracts::{Direction, Edge, Error, Node};
 use freecg_overlay::catalog::{Filter, Symbol};
 use freecg_sqlite::{callees, callers, impact};
+use freecg_worktrees::inventory;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -185,7 +186,7 @@ pub fn run(work: &Workspace, name: &str, args: &Value, cancel: &AtomicBool) -> O
             for name in explore::named_in(string(args, "query")?) {
                 named.extend(work.catalog.named(name)?);
             }
-            Ok(text + &c.run_time_note(&named))
+            Ok(left_out(work, string(args, "query")?) + &text + &c.run_time_note(&named))
         }
         "search" => c.search(args),
         "callers" => c.calls(args, true),
@@ -196,6 +197,31 @@ pub fn run(work: &Workspace, name: &str, args: &Value, cancel: &AtomicBool) -> O
         "files" => Ok(truncate(files::list(work.catalog.files(), args))),
         _ => Err(Failure::Message("Unknown tool".into())),
     }
+}
+
+/// Says why a file that a query names is not in the answer although it exists.
+fn left_out(work: &Workspace, query: &str) -> String {
+    let words = query.split(|c: char| c.is_whitespace() || ",;`'\"()<>".contains(c));
+    let mut out = String::new();
+    for word in words.take(200) {
+        let path = word.replace('\\', "/");
+        let path = path.trim_start_matches("./").trim_end_matches(['.', ':']);
+        let Some(folder) = inventory::left_out(path) else {
+            continue;
+        };
+        let inside = (std::path::Path::new(path).components())
+            .all(|part| matches!(part, std::path::Component::Normal(_)));
+        if inside
+            && inventory::language(path).is_some()
+            && !work.catalog.files().iter().any(|f| f.path == path)
+            && work.root.join(path).is_file()
+        {
+            out += &format!(
+                "`{path}` exists but is not in the index, because folders named `{folder}` are left out. Read it, or add `!{folder}/` to the `.gitignore` at the root to index them.\n\n"
+            );
+        }
+    }
+    out
 }
 
 /// Longest prefix within `max` UTF-16 units.

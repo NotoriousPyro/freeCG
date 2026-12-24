@@ -56,6 +56,16 @@ fn matches(rules: &Gitignore, path: &str) -> bool {
         || rules.matched(path, false).is_ignore()
 }
 
+/// The folder in a path that no index looks into, unless the root `.gitignore` opts it in.
+pub fn left_out(path: &str) -> Option<&str> {
+    let mut folders = path.split('/').rev().skip(1);
+    folders.find(|folder| {
+        DIRECTORIES
+            .split_whitespace()
+            .any(|name| name.eq_ignore_ascii_case(folder))
+    })
+}
+
 /// Files that a project wants to see last, such as an old implementation.
 pub struct Aside(Gitignore);
 
@@ -176,6 +186,8 @@ mod tests {
         ] {
             assert!(!scope.excludes(path), "{path}");
         }
+        assert_eq!(left_out("src/Build/a.rs"), Some("Build"));
+        assert_eq!(left_out("src/build.rs"), None);
         assert!(scope.excludes(&"x/".repeat(600)));
         let scope = Scope::new(b"!vendor/\r\n[\n/local/\n*.gen.ts\n", &Project::default()).unwrap();
         assert!(!scope.excludes("vendor/a.go"));

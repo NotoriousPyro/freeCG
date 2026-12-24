@@ -45,7 +45,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 pub use project::{Project, FILES as PROJECT_FILES};
-pub use scope::Aside;
+pub use scope::{left_out, Aside};
 use scope::{Scope, MAX_FILE_SIZE};
 
 /// Directory names excluded from the slice in any path component.
@@ -105,8 +105,9 @@ fn package(path: &[u8]) -> Option<String> {
     matches!(name, "lakefile.toml" | "lakefile.lean").then(|| directory.to_owned())
 }
 
-/// Blob IDs of the committed source files by path.
-pub struct Tree(BTreeMap<String, String>, BTreeSet<String>);
+/// Blob IDs of the committed source files by path, the directories that Lake builds, and
+/// the number of files whose content a partial clone has not downloaded.
+pub struct Tree(BTreeMap<String, String>, BTreeSet<String>, usize);
 
 impl Tree {
     pub fn len(&self) -> usize {
@@ -131,6 +132,11 @@ impl Tree {
     /// Directories that Lake builds.
     pub fn packages(&self) -> &BTreeSet<String> {
         &self.1
+    }
+
+    /// Committed files that this clone does not hold, so that they are not in the tree.
+    pub fn absent(&self) -> usize {
+        self.2
     }
 
     /// Number of paths that only one of the trees has or whose content differs.
@@ -189,15 +195,25 @@ impl Tree {
             return Err(Error::Cancelled);
         }
         if git.status == crate::Status::Unborn {
-            return Ok(Self(BTreeMap::new(), BTreeSet::new()));
+            return Ok(Self(BTreeMap::new(), BTreeSet::new(), 0));
         }
+        // Older versions of Git end when they are asked for the size of a file that a
+        // partial clone has not downloaded.
+        let held = git.partial().then(|| held(git)).transpose()?;
         let output = command(&git.checkout_root)
-            .args(["ls-tree", "-r", "-l", "-z", &git.head])
+            .args(["ls-tree", "-r", "-z"])
+            .args(held.is_none().then_some("-l"))
+            .arg(&git.head)
             .output()
             .map_err(|e| io("git ls-tree", e))?;
         if !output.status.success() {
-            return Err(Error::WrongView);
+            return Err(Error::Storage(format!(
+                "git ls-tree failed ({}): {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr).trim()
+            )));
         }
+        let mut absent = 0;
         let ignore = command(&git.checkout_root)
             .args(["cat-file", "blob", &format!("{}:.gitignore", git.head)])
             .stderr(Stdio::null())
@@ -242,10 +258,17 @@ impl Tree {
             if id.len() != git.head.len() || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
                 return Err(Error::Corrupt);
             }
-            let size: u64 = parts
-                .next()
-                .and_then(|n| n.parse().ok())
-                .ok_or(Error::Corrupt)?;
+            let size = match &held {
+                // If the file is checked out, the scan of the disk finds it.
+                Some(held) => match held.get(id) {
+                    Some(size) => *size,
+                    None => {
+                        absent += 1;
+                        continue;
+                    }
+                },
+                None => (parts.next().and_then(|n| n.parse().ok())).ok_or(Error::Corrupt)?,
+            };
             if size > MAX_FILE_SIZE {
                 continue;
             }
@@ -263,8 +286,27 @@ impl Tree {
                 Ok(())
             })?;
         }
-        Ok(Self(tree, packages))
+        Ok(Self(tree, packages, absent))
     }
+}
+
+/// The size of every object that this clone holds.
+fn held(git: &GitIdentity) -> Result<HashMap<String, u64>> {
+    let output = command(&git.checkout_root)
+        .args(["cat-file", "--batch-all-objects", "--unordered"])
+        .arg("--batch-check=%(objectname) %(objectsize)")
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|e| io("git cat-file", e))?;
+    if !output.status.success() {
+        return Err(Error::Corrupt);
+    }
+    let text = std::str::from_utf8(&output.stdout).map_err(|_| Error::Corrupt)?;
+    let object = |line: &str| {
+        let (id, size) = line.split_once(' ')?;
+        Some((id.to_owned(), size.parse().ok()?))
+    };
+    Ok(text.lines().filter_map(object).collect())
 }
 
 /// Read one blob at a time and release the Git process on every exit path.
