@@ -53,7 +53,7 @@ The [command line guide](rust/cli/README.md) lists every command, tool and setti
 
 freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosystem/spannercg), which itself grew out of [CodeGraph](https://github.com/colbymchenry/codegraph). The tables below compare them.
 
-**The links are right.** freeCG follows imports, scopes and types. We checked the links of all three tools against the compiler or type checker of each language, on 137 projects and with the same rule for each:
+**The links are right.** freeCG follows imports, scopes and types. We checked the links of all three tools against the compiler or type checker of each language, on 186 projects and with the same rule for each:
 
 | Language (projects) | Judge | freeCG correct | SpannerCG correct | CodeGraph correct | freeCG found | SpannerCG found | CodeGraph found |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -73,15 +73,15 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 | Objective-C (2) | clang | **99.7%** | 86.5% | 94.6% | **96.3%** | 61.6% | 63.2% |
 | PHP (5) | PHPStan | **99.9%** | 94.9% | 99.2% | **99.5%** | 79.6% | 85.8% |
 | Ruby (5) | calls seen while its tests run | **99.9%** | 85.3% | 96.6% | **96.2%** | 26.3% | 25.1% |
-| Lua (4, not in the 137) | lua-language-server | **99.8%** | 86.8% | 98.4% | **95.9%** | 69.0% | 69.0% |
-| Luau (5, not in the 137) | luau-lsp | **99.6%** | 64.8% | 69.1% | **99.1%** | 28.9% | 28.9% |
-| Elixir (5, not in the 137) | Elixir compiler | **99.9%** | not indexed | not indexed | **98.8%** | not indexed | not indexed |
-| Haskell (5, not in the 137) | GHC | **99.6%** | not indexed | not indexed | **98.6%** | not indexed | not indexed |
-| PowerShell (5, not in the 137) | parser and `Get-Command` of PowerShell | **99.9%** | not indexed | not indexed | **99.4%** | not indexed | not indexed |
-| Bash (5, not in the 137) | calls seen while its tests run | **99.5%** | not indexed | not indexed | **97.5%** | not indexed | not indexed |
-| Jupyter notebooks (5, not in the 137) | pyright on the cells | **99.9%** | not indexed | not indexed | **99.5%** | not indexed | not indexed |
-| HTML and CSS (6, not in the 137) | parsers of pages, sheets and scripts | **99.96%** | not indexed | not indexed | **99.2%** | not indexed | not indexed |
-| Lean 4 (9, not in the 137) | Lean compiler | **99.3%** | not indexed | not indexed | **88.7%** | not indexed | not indexed |
+| Lua (4) | lua-language-server | **99.8%** | 86.8% | 98.4% | **95.9%** | 69.0% | 69.0% |
+| Luau (5) | luau-lsp | **99.6%** | 64.8% | 69.1% | **99.1%** | 28.9% | 28.9% |
+| Elixir (5) | Elixir compiler | **99.9%** | not indexed | not indexed | **98.8%** | not indexed | not indexed |
+| Haskell (5) | GHC | **99.6%** | not indexed | not indexed | **98.6%** | not indexed | not indexed |
+| PowerShell (5) | parser and `Get-Command` of PowerShell | **99.9%** | not indexed | not indexed | **99.4%** | not indexed | not indexed |
+| Bash (5) | calls seen while its tests run | **99.5%** | not indexed | not indexed | **97.5%** | not indexed | not indexed |
+| Jupyter notebooks (5) | pyright on the cells | **99.9%** | not indexed | not indexed | **99.5%** | not indexed | not indexed |
+| HTML and CSS (6) | parsers of pages, sheets and scripts | **99.96%** | not indexed | not indexed | **99.2%** | not indexed | not indexed |
+| Lean 4 (9) | Lean compiler | **99.3%** | not indexed | not indexed | **88.7%** | not indexed | not indexed |
 
 Also compared: [CodeGraphContext](baseline/codegraphcontext/README.md), by the same rule, and [Egent Code Plexus](baseline/ecp/README.md), by an easier one because its links have no line.
 
