@@ -64,6 +64,14 @@ impl Symbol {
             .unwrap_or(&self.kind)
     }
 
+    /// Whether an attribute of Lean makes a declaration of this name from this one, as
+    /// `@[to_additive]` makes `sum_x` from `prod_x`.
+    pub fn makes(&self, name: &str) -> bool {
+        self.detail.language == "lean"
+            && (self.detail.docstring.as_deref())
+                .is_some_and(|doc| doc.contains(&format!("Also makes `{name}` (`@[")))
+    }
+
     /// The qualified name as the language writes it.
     pub fn shown_name(&self) -> Cow<'_, str> {
         let name = &self.detail.qualified_name;
@@ -478,6 +486,12 @@ impl Catalog {
     /// Exact name, by path, line, kind and ID.
     pub fn named(&self, name: &str) -> Result<Vec<Symbol>> {
         let mut rows = self.select("n.name=?1", "n.rowid", name)?;
+        if rows.is_empty() && self.files.iter().any(|f| f.language == "lean") {
+            let phrase = format!("docstring : \"{}\"", name.replace('"', ""));
+            let made = "n.rowid IN (SELECT rowid FROM nodes_fts WHERE nodes_fts MATCH ?1)";
+            rows = self.select(made, "n.rowid", &phrase)?;
+            rows.retain(|n| n.makes(name));
+        }
         rows.sort_by(|a, b| {
             (&a.file, a.line, &a.kind, &a.id).cmp(&(&b.file, b.line, &b.kind, &b.id))
         });
