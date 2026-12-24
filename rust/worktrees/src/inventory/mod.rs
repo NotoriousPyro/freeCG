@@ -115,7 +115,7 @@ fn build_file(path: &[u8]) -> Option<String> {
     ) || path.ends_with("gradle/verification-metadata.xml")
         || [".versions.toml", ".gradle", ".gradle.kts", ".sbt", ".mill"]
             .iter()
-            .any(|e| ends(e))
+            .any(ends)
         || name.ends_with(".scala") && path.rsplit('/').nth(1) == Some("project");
     own.then(|| path.to_owned())
 }

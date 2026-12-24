@@ -1544,6 +1544,12 @@ impl<'a> Index<'a> {
     fn extends(&self, found: &Found, ty: &Ty) -> Fit {
         let member = self.member(found.member);
         let receiver = self.ty((found.member.0, member.receiver));
+        if self.language(found.member.0) == "kotlin" {
+            // A `Byte` is no `Int` here, as it is as an argument in Java.
+            if let (Some(own), Some(given)) = (self.unboxed(&receiver), self.unboxed(ty)) {
+                return if own == given { Fit::Yes } else { Fit::No };
+            }
+        }
         self.fit(&self.opened(found, &receiver), ty, true)
     }
 
@@ -1876,6 +1882,15 @@ impl<'a> Index<'a> {
             return levels;
         }
         let ty = if java { ty } else { self.boxed(ty) };
+        if self.language(call.id.0) == "kotlin" && matches!(call.name, "and" | "or" | "xor") {
+            // Members of `Int` and `Long`, which count before every extension.
+            let own = self.unboxed(&ty).filter(|n| matches!(&**n, "int" | "long"));
+            if let (Some(own), [only]) = (own, call.arguments) {
+                if self.unboxed(&self.ty((call.id.0, *only))) == Some(own) {
+                    return levels;
+                }
+            }
+        }
         let (mut found, open) = self.members(&ty, call.name, "method");
         if self.language(call.id.0) == "kotlin" {
             found.retain(|f| !self.foreign(f));

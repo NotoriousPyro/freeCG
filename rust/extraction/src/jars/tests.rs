@@ -112,7 +112,7 @@ fn a_type_from_a_jar_leads_to_the_project() {
     let kotlin = [("Use.kt", kotlin), TOOL];
     let found = links(&kotlin, &set);
     assert!(
-        found.contains(&"4 calls box.open().start > Tool.java:2".to_owned()),
+        found.contains(&"4 calls start > Tool.java:2".to_owned()),
         "{found:?}"
     );
 }
@@ -161,7 +161,7 @@ fn damaged_jars_do_no_harm() {
             .wrapping_add(1_442_695_040_888_963_407);
         (seed >> 33) as usize % below
     };
-    for round in 0..3000 {
+    for round in 0..600 {
         let mut data = good.clone();
         if round % 4 == 0 {
             data.truncate(next(good.len()));

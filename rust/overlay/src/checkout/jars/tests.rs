@@ -128,17 +128,17 @@ impl Project {
 
     /// The same from a cache that knows nothing but the jars.
     fn fresh(&self) -> Vec<String> {
-        let kept = self.root.join("kept");
-        let _ = fs::remove_dir_all(self.root.join("old"));
-        fs::create_dir_all(self.root.join("old")).unwrap();
-        fs::rename(&self.cache, &kept).unwrap();
-        fs::create_dir(&self.cache).unwrap();
-        fs::rename(kept.join("test-maven"), self.cache.join("test-maven")).unwrap();
-        let found = self.cold();
-        fs::rename(self.cache.join("test-maven"), kept.join("test-maven")).unwrap();
-        fs::remove_dir_all(&self.cache).unwrap();
-        fs::rename(&kept, &self.cache).unwrap();
-        found
+        let cache = self.root.join("fresh");
+        let _ = fs::remove_dir_all(&cache);
+        for version in ["1.0", "2.0"] {
+            let from = self.jar(version);
+            let to = cache.join(from.strip_prefix(&self.cache).unwrap());
+            fs::create_dir_all(to.parent().unwrap()).unwrap();
+            if from.is_file() {
+                fs::copy(from, to).unwrap();
+            }
+        }
+        links(&self.attach(&cache).0.sync(&GO).unwrap())
     }
 }
 
