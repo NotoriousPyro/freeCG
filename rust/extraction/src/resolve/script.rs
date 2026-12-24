@@ -31,7 +31,7 @@ fn plain(shape: &str) -> bool {
 
 pub(crate) fn annotate(
     file: &mut Value,
-    found: Vec<codegraph_kernel::Use>,
+    found: Vec<crate::walkers::Use>,
     language: &str,
     source: &str,
 ) {

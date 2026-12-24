@@ -41,7 +41,7 @@ fn binary(source: &str) -> bool {
 
 fn recover(path: &str, language: &str, source: &str) -> Value {
     // Walkers are only proven on clean trees, so a recovered one may panic.
-    let (result, used) = codegraph_kernel::recovering(|| {
+    let (result, used) = crate::walkers::recovering(|| {
         std::panic::catch_unwind(|| {
             if binary(source) {
                 return Err("binary file".into());
@@ -207,12 +207,12 @@ impl Extractor {
             }
             if language == "kotlin" {
                 let code = crate::resolve::mend_kotlin(source);
-                let raw = codegraph_kernel::extract_kotlin(path, source, &code)?;
+                let raw = crate::walkers::extract_kotlin(path, source, &code)?;
                 return crate::decode::decode(path, language, &raw);
             }
             if language == "scala" {
                 let code = crate::resolve::mend_scala(source);
-                let raw = codegraph_kernel::extract_scala(path, source, &code)?;
+                let raw = crate::walkers::extract_scala(path, source, &code)?;
                 return crate::decode::decode(path, language, &raw);
             }
             if language == "objc" {
@@ -234,8 +234,8 @@ impl Extractor {
             if !hints || !matches!(language, "typescript" | "tsx" | "javascript" | "jsx") {
                 return crate::extract_native(path, language, source, hints);
             }
-            let mut sites = codegraph_kernel::ScriptHints::default();
-            let raw = codegraph_kernel::extract_script_with_hints(
+            let mut sites = crate::walkers::ScriptHints::default();
+            let raw = crate::walkers::extract_script_with_hints(
                 path,
                 source,
                 language,

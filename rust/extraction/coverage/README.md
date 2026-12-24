@@ -18,8 +18,8 @@ Evidence sources (read-only):
   `isFileLevelOnlyLanguage()`, `getSupportedLanguages()`, special-path helpers
   (`isPlayRoutesFile`, `isShopifyLiquidJson`, `isErlangAppFile`), and
   `detectLanguage()` content sniffing.
-- `codegraph-kernel/src/langs.rs` - native `LANGUAGES` (20 languages) and
-  `grammar_for()` mapping.
+- `rust/extraction/src/walkers/langs.rs` - native `grammar_for()` mapping. At commit 52b80f8 it was
+  `codegraph-kernel/src/langs.rs`, with the list of its 20 languages.
 - `src/extraction/languages/index.ts` - TS `EXTRACTORS` registry (31 grammar-backed
   extractor configs; cfml handled by a separate custom extractor).
 

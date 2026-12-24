@@ -5,10 +5,10 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Decode ABI v2 as defined in codegraph-kernel/src/buffers.rs and layout.ts.
+//! Decode ABI v2 as defined in walkers/buffers.rs.
 
 use crate::value::{json, Map, Value};
-use codegraph_kernel::EmitOut;
+use crate::walkers::{EmitOut, EDGE_KINDS, NODE_KINDS};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const NONE: u32 = u32::MAX;
@@ -82,10 +82,10 @@ impl<'a> Arena<'a> {
     }
 }
 
-fn kind(names: &[String], code: u8) -> Result<&str, String> {
+fn kind(names: &[&'static str], code: u8) -> Result<&'static str, String> {
     names
         .get(code as usize)
-        .map(String::as_str)
+        .copied()
         .ok_or_else(|| format!("invalid kind {code}"))
 }
 
@@ -101,7 +101,6 @@ pub fn decode(file: &str, language: &str, raw: &EmitOut) -> Result<Value, String
         return Err("kernel arena length mismatch".into());
     }
     let arena = Arena(&raw.arena);
-    let contract = codegraph_kernel::contract_info();
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?
@@ -112,7 +111,7 @@ pub fn decode(file: &str, language: &str, raw: &EmitOut) -> Result<Value, String
         let id = arena.required(row, 36)?;
         ids.push(id);
         let mut node = json!({
-            "id": id, "kind": kind(&contract.node_kinds, row[0])?,
+            "id": id, "kind": kind(&NODE_KINDS, row[0])?,
             "name": arena.required(row, 20)?, "qualifiedName": arena.required(row, 28)?,
             "filePath": file, "language": language, "updatedAt": now,
             "startLine": word(row, 4), "endLine": word(row, 8),
@@ -155,7 +154,7 @@ pub fn decode(file: &str, language: &str, raw: &EmitOut) -> Result<Value, String
         let mut edge = json!({
             "source": arena.endpoint(&ids, word(row, 0), row, 28)?,
             "target": arena.endpoint(&ids, word(row, 4), row, 36)?,
-            "kind": kind(&contract.edge_kinds, row[8])?,
+            "kind": kind(&EDGE_KINDS, row[8])?,
         });
         for (at, key) in [(12, "line"), (16, "column")] {
             let value = word(row, at);
@@ -178,7 +177,7 @@ pub fn decode(file: &str, language: &str, raw: &EmitOut) -> Result<Value, String
     for row in ref_rows {
         let reference_kind = match row[4] {
             FUNCTION_REF => "function_ref",
-            code => kind(&contract.edge_kinds, code)?,
+            code => kind(&EDGE_KINDS, code)?,
         };
         let mut reference = json!({
             "fromNodeId": arena.endpoint(&ids, word(row, 0), row, 32)?,

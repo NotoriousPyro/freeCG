@@ -491,7 +491,7 @@ pub fn extract(path: &str, source: &str, hints: bool) -> Result<Value, String> {
     };
     let tree = parse(&[])?;
     let root = tree.root_node();
-    if codegraph_kernel::rejects(root) {
+    if crate::walkers::rejects(root) {
         return Err("defer: malformed bash source".into());
     }
     let mut reader = Reader {

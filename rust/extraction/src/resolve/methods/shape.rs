@@ -4,7 +4,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Evaluate call shapes from codegraph-kernel/src/tsjs/factory/shape.rs.
+//! Evaluate call shapes from walkers/tsjs/factory/shape.rs.
 //! Every step needs a declaration in the snapshot. A value without one, or
 //! alternatives that disagree, leave the call unresolved.
 use super::super::{

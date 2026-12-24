@@ -98,7 +98,7 @@ fn whole(out: &mut [String], cells: &[Vec<Line>]) -> String {
 
 fn broken(code: &str) -> bool {
     let mut parser = tree_sitter::Parser::new();
-    let Some(grammar) = codegraph_kernel::grammar_for("python") else {
+    let Some(grammar) = crate::walkers::grammar_for("python") else {
         return false;
     };
     let ready = parser.set_language(&grammar).is_ok();

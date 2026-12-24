@@ -75,7 +75,7 @@ pub(crate) fn annotate(file: &mut Value, src: &str, raw: &str, language: &str) {
     let grammar = if language == "objc" {
         Some(crate::objc_language())
     } else {
-        codegraph_kernel::grammar_for(language)
+        crate::walkers::grammar_for(language)
     };
     let mut parser = tree_sitter::Parser::new();
     let tree = grammar

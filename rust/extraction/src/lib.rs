@@ -45,6 +45,7 @@ mod sql;
 mod terraform;
 pub mod value;
 mod vbnet;
+mod walkers;
 mod web;
 
 pub fn cfml_language() -> tree_sitter::Language {
@@ -220,7 +221,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
                 .parse(mended.as_deref().unwrap_or(content), None)
                 .ok_or("defer: parser cancelled")?;
             let root = tree.root_node();
-            if codegraph_kernel::rejects(root) {
+            if crate::walkers::rejects(root) {
                 return Err(format!("defer: malformed {language} source"));
             }
             return match language {
@@ -233,7 +234,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
                     Ok(result)
                 }
                 "arkts" => {
-                    let raw = codegraph_kernel::extract_arkts(path, content, &tree)?;
+                    let raw = crate::walkers::extract_arkts(path, content, &tree)?;
                     let mut data = decode::decode(path, language, &raw)?;
                     if hints {
                         resolve::annotate_arkts(&mut data, content, root);
@@ -271,7 +272,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
         "html" => return page::html::extract(path, content, hints),
         "css" => return page::css::extract(path, content, hints),
         "powershell" => return powershell::extract(path, content, hints),
-        "lua" | "luau" if hints => return lua::extract(path, content, language),
+        "lua" | "luau" => return lua::extract(path, content, language),
         "xml" => return mybatis::extract(path, content),
         "liquid" => return liquid::extract(path, content),
         "razor" => return razor::extract(path, content),
@@ -283,14 +284,10 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
         }
         _ => {}
     }
-    if !codegraph_kernel::contract_info()
-        .languages
-        .iter()
-        .any(|l| l == language)
-    {
+    if walkers::grammar_for(language).is_none() {
         return Err(format!("defer: no native grammar for {language}"));
     }
-    let raw = codegraph_kernel::extract(path, content, language)?;
+    let raw = crate::walkers::extract(path, content, language)?;
     decode::decode(path, language, &raw)
 }
 pub mod scip;

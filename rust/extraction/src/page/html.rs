@@ -424,7 +424,7 @@ fn close(source: &str, from: usize, tag: &str) -> usize {
 
 fn broken(code: &str) -> bool {
     let mut parser = tree_sitter::Parser::new();
-    let ready = codegraph_kernel::grammar_for("javascript")
+    let ready = crate::walkers::grammar_for("javascript")
         .is_some_and(|grammar| parser.set_language(&grammar).is_ok());
     let tree = ready.then(|| parser.parse(code, None)).flatten();
     tree.is_none_or(|tree| tree.root_node().has_error())
@@ -455,7 +455,7 @@ pub fn extract(path: &str, source: &str, hints: bool) -> Result<Value, String> {
 
 /// Read the scripts with the extractor of JavaScript.
 fn scripts(path: &str, code: &str, reader: &mut Reader) -> Result<(), String> {
-    let raw = codegraph_kernel::extract(path, code, "javascript")?;
+    let raw = crate::walkers::extract(path, code, "javascript")?;
     let found = crate::decode::decode(path, "javascript", &raw)?;
     let list = |key: &str| found[key].as_array().into_iter().flatten();
     let first = reader.sheet.nodes.len();

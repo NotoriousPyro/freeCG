@@ -1629,7 +1629,7 @@ pub fn extract(path: &str, source: &str, language: &str) -> Result<Value, String
     };
     reader.block();
     reader.annotations();
-    if codegraph_kernel::rejects_source(!reader.clean) {
+    if crate::walkers::rejects_source(!reader.clean) {
         return Err(format!("defer: malformed {language} source"));
     }
     let uses = reader.uses();

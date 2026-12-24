@@ -13,7 +13,7 @@ use crate::value::{json, Value};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-pub fn annotate_factories(file: &mut Value, hints: Vec<codegraph_kernel::FactorySite>) {
+pub fn annotate_factories(file: &mut Value, hints: Vec<crate::walkers::FactorySite>) {
     if hints.is_empty() {
         return;
     }
