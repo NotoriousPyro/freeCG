@@ -220,8 +220,8 @@ which counted as a rare word.
 
 The length and lower limit of the list were chosen on these three sets, so none of them is a fair
 test. The third held-out set was not run. Worse: answers are 6 to 12% longer, `share` falls by
-about 1 point, and junit-framework goes from 1.000 to 0.950 `named`, because the old list had a
-file that only links lead to. On the nine queries of [agent-queries](../agent-queries/README.md)
+about 1 point, and junit-framework goes from 1.000 to 0.950 `named`, because links had
+led the old list to one file whose words are not among the next 20. On the nine queries of [agent-queries](../agent-queries/README.md)
 `named` goes from 0.685 to 0.815 and the median time from 61 to 66 ms, on a PC in use. The words
 alone changed one question of the 400. Not tested: whether agents use the list.
 
