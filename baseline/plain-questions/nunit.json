@@ -1,0 +1,128 @@
+{
+ "repository": "nunit",
+ "url": "https://github.com/nunit/nunit",
+ "commit": "8fb7470e6c6e4e19ed8b5e5e9c39137cdb65357a",
+ "languages": [
+  "csharp"
+ ],
+ "split": "held-out",
+ "questions": [
+  {
+   "id": "nunit-01",
+   "style": "mixed",
+   "question": "nint, nuint and char operands throw InvalidCastException in numeric comparisons",
+   "expected": [
+    "src/NUnitFramework/framework/Constraints/Numerics.cs"
+   ],
+   "issue": "https://github.com/nunit/nunit/issues/5535",
+   "pull": "https://github.com/nunit/nunit/pull/5536"
+  },
+  {
+   "id": "nunit-02",
+   "style": "plain",
+   "question": "Remove \"ROTOR\" and \"SSCLI\" from list of explicitly targetable platforms",
+   "expected": [
+    "src/NUnitFramework/framework/Attributes/PlatformNames.cs",
+    "src/NUnitFramework/framework/Internal/PlatformHelper.cs",
+    "src/NUnitFramework/framework/Internal/RuntimeType.cs"
+   ],
+   "issue": "https://github.com/nunit/nunit/issues/5597",
+   "pull": "https://github.com/nunit/nunit/pull/5603"
+  },
+  {
+   "id": "nunit-03",
+   "style": "mixed",
+   "question": "Add support for C#15 Unions in Is.InstanceOf and Is.TypeOf",
+   "expected": [
+    "src/NUnitFramework/framework/Constraints/ExactTypeConstraint.cs",
+    "src/NUnitFramework/framework/Constraints/InstanceOfTypeConstraint.cs",
+    "src/NUnitFramework/framework/Constraints/TypeConstraint.cs"
+   ],
+   "issue": "https://github.com/nunit/nunit/issues/5583",
+   "pull": "https://github.com/nunit/nunit/pull/5594"
+  },
+  {
+   "id": "nunit-04",
+   "style": "mixed",
+   "question": "Is.Unique ignores IgnoreCase and collection equality for tuple parts",
+   "expected": [
+    "src/NUnitFramework/framework/Constraints/UniqueItemsConstraint.cs",
+    "src/NUnitFramework/framework/Internal/TypeHelper.cs"
+   ],
+   "issue": "https://github.com/nunit/nunit/issues/5615",
+   "pull": "https://github.com/nunit/nunit/pull/5606"
+  },
+  {
+   "id": "nunit-05",
+   "style": "mixed",
+   "question": "`Is.EqualTo` fails for `IEquatable<T>` types under NativeAOT",
+   "expected": [
+    "src/NUnitFramework/framework/Constraints/Comparers/EquatablesComparer.cs"
+   ],
+   "issue": "https://github.com/nunit/nunit/issues/5646",
+   "pull": "https://github.com/nunit/nunit/pull/5645"
+  },
+  {
+   "id": "nunit-06",
+   "style": "plain",
+   "question": "Assertion messages show 1E+20.0d for doubles and floats with an exponent",
+   "expected": [
+    "src/NUnitFramework/framework/Constraints/MsgUtils.cs"
+   ],
+   "issue": "https://github.com/nunit/nunit/issues/5641",
+   "pull": "https://github.com/nunit/nunit/pull/5653"
+  },
+  {
+   "id": "nunit-07",
+   "style": "plain",
+   "question": "NUnit 5 discovers an unannotated nested generic helper as a fixture",
+   "expected": [
+    "src/NUnitFramework/framework/Internal/Builders/DefaultSuiteBuilder.cs"
+   ],
+   "issue": "https://github.com/nunit/nunit/issues/5660",
+   "pull": "https://github.com/nunit/nunit/pull/5661"
+  },
+  {
+   "id": "nunit-08",
+   "style": "mixed",
+   "question": "ParameterizedMethod fullname does not contain TestFixtureSource parameters",
+   "expected": [
+    "src/NUnitFramework/framework/Internal/Builders/DefaultTestCaseBuilder.cs"
+   ],
+   "issue": "https://github.com/nunit/nunit/issues/2363",
+   "pull": "https://github.com/nunit/nunit/pull/5627"
+  },
+  {
+   "id": "nunit-09",
+   "style": "plain",
+   "question": "Assertion Doesn't Handle Non-printible Characters Correctly in Message",
+   "expected": [
+    "src/NUnitFramework/framework/Constraints/MsgUtils.cs",
+    "src/NUnitFramework/framework/Internal/Execution/TextMessageWriter.cs"
+   ],
+   "issue": "https://github.com/nunit/nunit/issues/3678",
+   "pull": "https://github.com/nunit/nunit/pull/5633"
+  },
+  {
+   "id": "nunit-10",
+   "style": "plain",
+   "question": "Assertion messages format some value types with the current culture",
+   "expected": [
+    "src/NUnitFramework/framework/Constraints/MsgUtils.cs",
+    "src/NUnitFramework/framework/Internal/Execution/TextMessageWriter.cs"
+   ],
+   "issue": "https://github.com/nunit/nunit/issues/5642",
+   "pull": "https://github.com/nunit/nunit/pull/5668"
+  },
+  {
+   "id": "nunit-11",
+   "style": "plain",
+   "question": "Discovery regression: NUnit accepts a top-level open generic fixture without type arguments",
+   "expected": [
+    "src/NUnitFramework/framework/Internal/Builders/DefaultSuiteBuilder.cs"
+   ],
+   "issue": "https://github.com/nunit/nunit/issues/5673",
+   "pull": "https://github.com/nunit/nunit/pull/5680"
+  }
+ ]
+}

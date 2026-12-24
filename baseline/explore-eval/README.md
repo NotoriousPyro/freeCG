@@ -52,6 +52,19 @@ freecg-15 and hono-02. The reference is better on the same six.
 The freecg commit must be reachable from its remote, or clone it by hand from a
 local checkout.
 
-Known misses: words with no counterpart in a name, comment or path, such as
-"what happens when a file changes while an agent is asking". Only paths, names
-and doc comments are read, not the text of the files.
+## With the words of the whole text
+
+`results-words.json`, 1.2.2 against commit 5593cc0, whose ranking was tuned on
+[plain-questions](../plain-questions/README.md). `cut` is the recall in as much text as the
+answer of the first server.
+
+| | recall | cut | first | share | size |
+| --- | --- | --- | --- | --- | --- |
+| tuning, 1.2.2 | 0.759 | 0.759 | 0.660 | 0.427 | 15578 |
+| tuning, new | 0.879 | 0.869 | 0.617 | 0.378 | 13589 |
+| held-out, 1.2.2 | 0.859 | 0.859 | 0.745 | 0.488 | 12947 |
+| held-out, new | 0.879 | 0.859 | 0.745 | 0.475 | 11261 |
+
+Worse: the first file on the tuning half, and the share on both. Over all 98 questions `cut` is
+10 up and 2 down, first file 5 up and 7 down. Of the 22 recorded agent calls, 8 no longer show
+one to three files that they showed before.

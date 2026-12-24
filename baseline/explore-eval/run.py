@@ -7,10 +7,13 @@
 """Ask the questions of this directory and compare the files shown with the expected ones.
 
 python baseline/explore-eval/run.py CLONES WORK [--native NAME=FREECG_EXE]... [--reference CLI.js]
-    [--split tuning|held-out] [--repeat N] [--calls FILE] [--out FILE] [--show]
+    [--questions DIR] [--split tuning|held-out] [--repeat N] [--calls FILE] [--out FILE] [--show]
 
 The last commit with the TypeScript reference is
 81d52de1b65946a29bb6f006cddd33e96178d35c. Build it there.
+
+--questions reads another folder, such as baseline/plain-questions. The style of
+a question is its class there.
 
 CLONES holds one disposable clone per question file, at the commit that the
 file names. Missing clones are made. The reference writes .spannercg into them.
@@ -21,7 +24,8 @@ up and is not timed when N is above 1.
 
 --calls takes a JSON list of [tool, arguments] for the freecg clone, such as
 baseline/agent-sessions/a.json. It prints the files that the first server shows
-and another does not. --show prints the files of each question.
+and another does not. `cut` is the recall in as much text as the answer of the
+first server has, so that a longer answer gains nothing. --show prints the files of each question.
 """
 import argparse, collections, concurrent.futures, glob, json, os, re, statistics, subprocess, sys, time
 
@@ -31,6 +35,7 @@ args.add_argument("clones", type=os.path.abspath)
 args.add_argument("work", type=os.path.abspath)
 args.add_argument("--native", action="append", default=[])
 args.add_argument("--reference", type=os.path.abspath)
+args.add_argument("--questions", default=HERE)
 args.add_argument("--split")
 args.add_argument("--repeat", type=int, default=1)
 args.add_argument("--calls", action="append", default=[])
@@ -113,7 +118,7 @@ def servers(path):
 
 def run(repo):
     path = clone(repo)
-    running, rows = servers(path), []
+    running, rows, lengths, texts = servers(path), [], {}, {}
     for server in running:
         server.ask(dict(query="warm up"))
     for turn in range(args.repeat):
@@ -125,6 +130,9 @@ def run(repo):
                 if turn == 0:
                     shown, expected, also = sections(text), set(q["expected"]), set(q.get("also", []))
                     first = next(iter(shown), None)
+                    if server is running[0]:
+                        lengths[q["id"]] = len(text)
+                    texts[key] = text
                     rows.append(dict(server=server.name, id=q["id"], repository=repo["repository"], split=repo["split"],
                                      style=q["style"], recall=len(expected & set(shown)) / max(1, len(expected)),
                                      first=first in expected, first_related=first in expected | also,
@@ -136,13 +144,16 @@ def run(repo):
                     row["times"].append(round(elapsed, 2))
     for server in running:
         server.close()
+    for row, q in ((r, q) for r in rows for q in repo["questions"] if q["id"] == r["id"]):
+        shown = sections(texts[row["server"], q["id"]][:lengths[q["id"]]])
+        row["cut"] = len(set(q["expected"]) & set(shown)) / max(1, len(q["expected"]))
     return rows
 
 
 def summary(rows):
     mean = lambda key: statistics.mean(float(r[key]) for r in rows)
     times = sorted(t for r in rows for t in r["times"])
-    return dict(questions=len(rows), recall=round(mean("recall"), 3), first=round(mean("first"), 3),
+    return dict(questions=len(rows), recall=round(mean("recall"), 3), cut=round(mean("cut"), 3), first=round(mean("first"), 3),
                 first_related=round(mean("first_related"), 3), share=round(mean("share"), 3),
                 share_related=round(mean("share_related"), 3), size=round(mean("size")),
                 p50=round(statistics.median(times), 1), p95=round(times[int(len(times) * .95)], 1))
@@ -151,17 +162,17 @@ def summary(rows):
 def report(rows):
     names = list(dict.fromkeys(r["server"] for r in rows))
     out = {}
-    print("%-28s %3s %6s %6s %6s %6s %6s %6s %7s %7s" % ("", "n", "recall", "first", "+rel", "share", "+rel", "size", "p50", "p95"))
+    print("%-28s %3s %6s %6s %6s %6s %6s %6s %6s %7s %7s" % ("", "n", "recall", "cut", "first", "+rel", "share", "+rel", "size", "p50", "p95"))
     for field in ("split", "repository", "style"):
         for value in dict.fromkeys(r[field] for r in rows):
             for name in names:
                 s = summary([r for r in rows if r[field] == value and r["server"] == name])
                 out.setdefault(value, {})[name] = s
-                print("%-28s %3d %6.3f %6.3f %6.3f %6.3f %6.3f %6d %7.1f %7.1f" % ("%s %s" % (value, name), *s.values()))
+                print("%-28s %3d %6.3f %6.3f %6.3f %6.3f %6.3f %6.3f %6d %7.1f %7.1f" % ("%s %s" % (value, name), *s.values()))
     return out
 
 
-repos = [json.load(open(p, encoding="utf8")) for p in sorted(glob.glob(os.path.join(HERE, "*.json"))) if not os.path.basename(p).startswith("results")]
+repos = [json.load(open(p, encoding="utf8")) for p in sorted(glob.glob(os.path.join(args.questions, "*.json"))) if not os.path.basename(p).startswith("results")]
 if args.calls:
     repo = next(r for r in repos if r["repository"] == "freecg")
     calls = [c for f in args.calls for c in json.load(open(f, encoding="utf8")) if c[0] == "explore"]

@@ -1,0 +1,149 @@
+{
+ "repository": "prismlauncher",
+ "url": "https://github.com/PrismLauncher/PrismLauncher",
+ "commit": "18fc2af8e55d533df1bd621e5e29c1d23f9f2b69",
+ "languages": [
+  "cpp"
+ ],
+ "split": "tuning",
+ "questions": [
+  {
+   "id": "prismlauncher-01",
+   "style": "plain",
+   "question": "add multi selection support to worlds and servers",
+   "expected": [
+    "launcher/ui/pages/instance/ServersPage.cpp",
+    "launcher/ui/pages/instance/ServersPage.h"
+   ],
+   "issue": "https://github.com/PrismLauncher/PrismLauncher/issues/6222",
+   "pull": "https://github.com/PrismLauncher/PrismLauncher/pull/6229"
+  },
+  {
+   "id": "prismlauncher-02",
+   "style": "plain",
+   "question": "Automatically select the new added icon for an instance",
+   "expected": [
+    "launcher/ui/dialogs/IconPickerDialog.cpp"
+   ],
+   "issue": "https://github.com/PrismLauncher/PrismLauncher/issues/5401",
+   "pull": "https://github.com/PrismLauncher/PrismLauncher/pull/6305"
+  },
+  {
+   "id": "prismlauncher-03",
+   "style": "plain",
+   "question": "The scrollbar does not appear when the columns are enabled",
+   "expected": [
+    "launcher/minecraft/mod/ResourceFolderModel.cpp"
+   ],
+   "issue": "https://github.com/PrismLauncher/PrismLauncher/issues/6248",
+   "pull": "https://github.com/PrismLauncher/PrismLauncher/pull/6365"
+  },
+  {
+   "id": "prismlauncher-04",
+   "style": "plain",
+   "question": "Have \"Edit\" button for instance show the instance console window if it is minimized",
+   "expected": [
+    "launcher/Application.cpp"
+   ],
+   "issue": "https://github.com/PrismLauncher/PrismLauncher/issues/736",
+   "pull": "https://github.com/PrismLauncher/PrismLauncher/pull/6556"
+  },
+  {
+   "id": "prismlauncher-05",
+   "style": "plain",
+   "question": "Modrinth Advanced Exclusions Should Be Saved",
+   "expected": [
+    "launcher/Application.cpp",
+    "launcher/ui/widgets/ModFilterWidget.cpp"
+   ],
+   "issue": "https://github.com/PrismLauncher/PrismLauncher/issues/6310",
+   "pull": "https://github.com/PrismLauncher/PrismLauncher/pull/6342"
+  },
+  {
+   "id": "prismlauncher-06",
+   "style": "plain",
+   "question": "The minimal width of Prism Launcher's main window depends on the width of the text “Minecraft xxx, last played on xxx for xxx, total player for xxx” and “Total playtime: xxx”",
+   "expected": [
+    "launcher/ui/MainWindow.cpp"
+   ],
+   "issue": "https://github.com/PrismLauncher/PrismLauncher/issues/3387",
+   "pull": "https://github.com/PrismLauncher/PrismLauncher/pull/6618"
+  },
+  {
+   "id": "prismlauncher-07",
+   "style": "plain",
+   "question": "CurseForge: Prism installs datapacks to the resourcepacks folder, causing them not to apply",
+   "expected": [
+    "launcher/modplatform/flame/FileResolvingTask.cpp",
+    "launcher/modplatform/flame/FlameInstanceCreationTask.cpp"
+   ],
+   "issue": "https://github.com/PrismLauncher/PrismLauncher/issues/6417",
+   "pull": "https://github.com/PrismLauncher/PrismLauncher/pull/6456"
+  },
+  {
+   "id": "prismlauncher-08",
+   "style": "plain",
+   "question": "Buttons to open instance folders (and folders such as configs, mods, resourcepacks) for the selected instance in the \"Folders\" dropdown of the Tool Bar",
+   "expected": [
+    "launcher/ui/MainWindow.cpp",
+    "launcher/ui/MainWindow.h"
+   ],
+   "issue": "https://github.com/PrismLauncher/PrismLauncher/issues/144",
+   "pull": "https://github.com/PrismLauncher/PrismLauncher/pull/6574"
+  },
+  {
+   "id": "prismlauncher-09",
+   "style": "plain",
+   "question": "Re-add Instance Specific List Sorting Preference Saving",
+   "expected": [
+    "launcher/minecraft/mod/ResourceFolderModel.cpp",
+    "launcher/ui/pages/instance/ExternalResourcesPage.cpp",
+    "launcher/ui/pages/instance/ExternalResourcesPage.h"
+   ],
+   "issue": "https://github.com/PrismLauncher/PrismLauncher/issues/6616",
+   "pull": "https://github.com/PrismLauncher/PrismLauncher/pull/6620"
+  },
+  {
+   "id": "prismlauncher-10",
+   "style": "plain",
+   "question": "Crash when Qt widget theme fails to load",
+   "expected": [
+    "launcher/ui/themes/SystemTheme.cpp",
+    "launcher/ui/themes/SystemTheme.h"
+   ],
+   "issue": "https://github.com/PrismLauncher/PrismLauncher/issues/4187",
+   "pull": "https://github.com/PrismLauncher/PrismLauncher/pull/6652"
+  },
+  {
+   "id": "prismlauncher-11",
+   "style": "plain",
+   "question": "Instance window should reopen after updating modpack",
+   "expected": [
+    "launcher/ui/pages/instance/ManagedPackPage.cpp"
+   ],
+   "issue": "https://github.com/PrismLauncher/PrismLauncher/issues/669",
+   "pull": "https://github.com/PrismLauncher/PrismLauncher/pull/6668"
+  },
+  {
+   "id": "prismlauncher-12",
+   "style": "mixed",
+   "question": "NeoForge iconFile is not shown as the Mod icon",
+   "expected": [
+    "launcher/minecraft/mod/tasks/LocalModParseTask.cpp"
+   ],
+   "issue": "https://github.com/PrismLauncher/PrismLauncher/issues/6594",
+   "pull": "https://github.com/PrismLauncher/PrismLauncher/pull/6698"
+  },
+  {
+   "id": "prismlauncher-13",
+   "style": "plain",
+   "question": "Can't use version selector if Forge mod loader is used",
+   "expected": [
+    "launcher/ui/widgets/ModFilterWidget.cpp",
+    "launcher/ui/widgets/ModFilterWidget.h"
+   ],
+   "issue": "https://github.com/PrismLauncher/PrismLauncher/issues/6637",
+   "pull": "https://github.com/PrismLauncher/PrismLauncher/pull/6701"
+  }
+ ]
+}

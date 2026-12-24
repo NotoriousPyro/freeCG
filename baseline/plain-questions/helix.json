@@ -1,0 +1,157 @@
+{
+ "repository": "helix",
+ "url": "https://github.com/helix-editor/helix",
+ "commit": "3335c7f9dafe36d0259a47b9723d5fc4e26b0a42",
+ "languages": [
+  "rust"
+ ],
+ "split": "held-out",
+ "questions": [
+  {
+   "id": "helix-01",
+   "style": "mixed",
+   "question": "Panic due to partial jumplist sync in jump_view_*",
+   "expected": [
+    "helix-term/src/commands.rs",
+    "helix-view/src/editor.rs",
+    "helix-view/src/view.rs"
+   ],
+   "issue": "https://github.com/helix-editor/helix/issues/9833",
+   "pull": "https://github.com/helix-editor/helix/pull/15246"
+  },
+  {
+   "id": "helix-02",
+   "style": "mixed",
+   "question": "add `:mv!` for moving into a directory that doesn't exist yet",
+   "expected": [
+    "helix-term/src/commands/typed.rs"
+   ],
+   "issue": "https://github.com/helix-editor/helix/issues/15268",
+   "pull": "https://github.com/helix-editor/helix/pull/15001"
+  },
+  {
+   "id": "helix-03",
+   "style": "plain",
+   "question": "Rust closure matching highlight",
+   "expected": [
+    "helix-core/src/match_brackets.rs"
+   ],
+   "issue": "https://github.com/helix-editor/helix/issues/15305",
+   "pull": "https://github.com/helix-editor/helix/pull/15380"
+  },
+  {
+   "id": "helix-04",
+   "style": "plain",
+   "question": "Global search doesn't support newlines",
+   "expected": [
+    "helix-term/src/commands.rs"
+   ],
+   "issue": "https://github.com/helix-editor/helix/issues/13183",
+   "pull": "https://github.com/helix-editor/helix/pull/15365"
+  },
+  {
+   "id": "helix-05",
+   "style": "plain",
+   "question": "Freeze and max CPU usage when match selecting in markdown files",
+   "expected": [
+    "helix-core/src/match_brackets.rs"
+   ],
+   "issue": "https://github.com/helix-editor/helix/issues/15119",
+   "pull": "https://github.com/helix-editor/helix/pull/15351"
+  },
+  {
+   "id": "helix-06",
+   "style": "mixed",
+   "question": "Command preview: `Aliases` not shown when `doc` length is 81-90 characters",
+   "expected": [
+    "helix-term/src/ui/prompt.rs"
+   ],
+   "issue": "https://github.com/helix-editor/helix/issues/15330",
+   "pull": "https://github.com/helix-editor/helix/pull/15333"
+  },
+  {
+   "id": "helix-07",
+   "style": "plain",
+   "question": "Helix resets terminal background color previously set by escape sequence",
+   "expected": [
+    "helix-term/src/application.rs",
+    "helix-tui/src/backend/termina.rs"
+   ],
+   "issue": "https://github.com/helix-editor/helix/issues/15498",
+   "pull": "https://github.com/helix-editor/helix/pull/15527"
+  },
+  {
+   "id": "helix-08",
+   "style": "mixed",
+   "question": "align_selections breaks for varying number of selections",
+   "expected": [
+    "helix-term/src/commands.rs"
+   ],
+   "issue": "https://github.com/helix-editor/helix/issues/15340",
+   "pull": "https://github.com/helix-editor/helix/pull/15342"
+  },
+  {
+   "id": "helix-09",
+   "style": "plain",
+   "question": "Can’t save an file inside mounted from smb windows folder (os error 45)",
+   "expected": [
+    "helix-view/src/document.rs"
+   ],
+   "issue": "https://github.com/helix-editor/helix/issues/12723",
+   "pull": "https://github.com/helix-editor/helix/pull/13997"
+  },
+  {
+   "id": "helix-10",
+   "style": "plain",
+   "question": "helix panics if started in non-existent dir",
+   "expected": [
+    "helix-term/src/main.rs"
+   ],
+   "issue": "https://github.com/helix-editor/helix/issues/8068",
+   "pull": "https://github.com/helix-editor/helix/pull/15732"
+  },
+  {
+   "id": "helix-11",
+   "style": "mixed",
+   "question": "LSP showDocument incorrect window behavior",
+   "expected": [
+    "helix-term/src/application.rs",
+    "helix-term/src/compositor.rs"
+   ],
+   "issue": "https://github.com/helix-editor/helix/issues/15429",
+   "pull": "https://github.com/helix-editor/helix/pull/15490"
+  },
+  {
+   "id": "helix-12",
+   "style": "mixed",
+   "question": "Log during `hx --grammar {fetch, build}`",
+   "expected": [
+    "helix-loader/src/grammar.rs"
+   ],
+   "issue": "https://github.com/helix-editor/helix/issues/15386",
+   "pull": "https://github.com/helix-editor/helix/pull/15515"
+  },
+  {
+   "id": "helix-13",
+   "style": "plain",
+   "question": "Panick when editing a python file with a decorated function",
+   "expected": [
+    "helix-core/src/syntax.rs",
+    "helix-term/src/commands/syntax.rs"
+   ],
+   "issue": "https://github.com/helix-editor/helix/issues/14751",
+   "pull": "https://github.com/helix-editor/helix/pull/15825"
+  },
+  {
+   "id": "helix-14",
+   "style": "plain",
+   "question": "Diagnostics from roslyn-language-server don't appear until an edit",
+   "expected": [
+    "helix-term/src/application.rs",
+    "helix-term/src/handlers/diagnostics.rs"
+   ],
+   "issue": "https://github.com/helix-editor/helix/issues/15779",
+   "pull": "https://github.com/helix-editor/helix/pull/15780"
+  }
+ ]
+}

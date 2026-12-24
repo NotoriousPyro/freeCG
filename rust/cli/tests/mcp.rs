@@ -440,6 +440,57 @@ fn explore_shows_the_file_that_a_query_names() {
 }
 
 #[test]
+fn a_question_finds_the_words_inside_of_functions() {
+    let root = std::env::temp_dir().join(format!("freecg-mcp-{}-words", std::process::id()));
+    let (repo, cache) = (root.join("repo"), root.join("cache"));
+    fs::create_dir_all(&repo).unwrap();
+    fs::create_dir(&cache).unwrap();
+    let run = |args: &[&str]| assert!(git(&repo, &cache, args), "{args:?}");
+    let source = |name: &str, text: &str| {
+        format!("export function {name}(x: number) {{\n  if (x > 1) throw new Error('{text}');\n  return x;\n}}\n")
+    };
+    let put = |file: &str, name: &str, text: &str| {
+        fs::write(repo.join(file), source(name, text)).unwrap();
+    };
+    let message = "the parcel is too heavy for a drone";
+    put("a.ts", "first", message);
+    put("b.ts", "second", "nothing here");
+    put("c.ts", "third", "nothing there");
+    run(&["init", "-q", "-b", "main"]);
+    run(&["config", "--local", "user.name", "Test"]);
+    run(&["config", "--local", "user.email", "test@example.com"]);
+    run(&["add", "-A"]);
+    run(&["commit", "-qm", "one"]);
+
+    let mut mcp = Client::start(&repo, &cache, "direct");
+    mcp.request("initialize", json!({"capabilities": {}}));
+    let mut shown = || {
+        let question = json!({"query": "why are heavy parcels refused by drones"});
+        let answer = mcp.ok("explore", question);
+        let shown = ["a.ts", "b.ts", "c.ts", "d.ts"].into_iter();
+        let shown: Vec<_> = shown
+            .filter(|file| answer.contains(&format!("**`{file}`**")))
+            .collect();
+        shown
+    };
+    assert_eq!(shown(), ["a.ts"]);
+    // An edit moves the words to another file, and a new file has them too.
+    put("a.ts", "first", "nothing here");
+    put("b.ts", "second", message);
+    assert_eq!(shown(), ["b.ts"]);
+    put("d.ts", "fourth", message);
+    assert_eq!(shown(), ["b.ts", "d.ts"]);
+    // The next edit keeps the words of the files changed before.
+    put("c.ts", "third", "nothing at all");
+    assert_eq!(shown(), ["b.ts", "d.ts"]);
+    fs::remove_file(repo.join("d.ts")).unwrap();
+    run(&["checkout", "-q", "--", "."]);
+    assert_eq!(shown(), ["a.ts"]);
+    drop(mcp);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn files_set_aside_give_way_to_the_rest() {
     let root = std::env::temp_dir().join(format!("freecg-aside-{}", std::process::id()));
     let (repo, cache) = (root.join("main"), root.join("cache"));

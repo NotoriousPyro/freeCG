@@ -1,0 +1,142 @@
+{
+ "repository": "sphinx",
+ "url": "https://github.com/sphinx-doc/sphinx",
+ "commit": "b9641ae82d968d4348bfee06b42c69764c1024bc",
+ "languages": [
+  "python"
+ ],
+ "split": "held-out",
+ "questions": [
+  {
+   "id": "sphinx-01",
+   "style": "mixed",
+   "question": "`gettext` incorrectly escapes trailing backslashes",
+   "expected": [
+    "sphinx/util/nodes.py"
+   ],
+   "issue": "https://github.com/sphinx-doc/sphinx/issues/13685",
+   "pull": "https://github.com/sphinx-doc/sphinx/pull/13686"
+  },
+  {
+   "id": "sphinx-02",
+   "style": "mixed",
+   "question": "`autodoc`-documented type aliases can't be referenced from type annotations",
+   "expected": [
+    "sphinx/domains/python/__init__.py"
+   ],
+   "issue": "https://github.com/sphinx-doc/sphinx/issues/10785",
+   "pull": "https://github.com/sphinx-doc/sphinx/pull/13808"
+  },
+  {
+   "id": "sphinx-03",
+   "style": "mixed",
+   "question": "Possible regression in linkcheck_allowed_redirects default",
+   "expected": [
+    "sphinx/builders/linkcheck.py"
+   ],
+   "issue": "https://github.com/sphinx-doc/sphinx/issues/13462",
+   "pull": "https://github.com/sphinx-doc/sphinx/pull/13483"
+  },
+  {
+   "id": "sphinx-04",
+   "style": "mixed",
+   "question": "autodoc fails to render C++ methods signatures, while functions are ok",
+   "expected": [
+    "sphinx/util/inspect.py"
+   ],
+   "issue": "https://github.com/sphinx-doc/sphinx/issues/13823",
+   "pull": "https://github.com/sphinx-doc/sphinx/pull/13836"
+  },
+  {
+   "id": "sphinx-05",
+   "style": "mixed",
+   "question": "Failure to resolve signature when TypeAliasForwardRef appears in union expressions",
+   "expected": [
+    "sphinx/util/inspect.py"
+   ],
+   "issue": "https://github.com/sphinx-doc/sphinx/issues/14004",
+   "pull": "https://github.com/sphinx-doc/sphinx/pull/14007"
+  },
+  {
+   "id": "sphinx-06",
+   "style": "plain",
+   "question": "MathJax: allow passing custom JS config",
+   "expected": [
+    "sphinx/ext/mathjax.py"
+   ],
+   "issue": "https://github.com/sphinx-doc/sphinx/issues/14023",
+   "pull": "https://github.com/sphinx-doc/sphinx/pull/14025"
+  },
+  {
+   "id": "sphinx-07",
+   "style": "plain",
+   "question": "Text builder hangs with multiple different CSV tables",
+   "expected": [
+    "sphinx/writers/text.py"
+   ],
+   "issue": "https://github.com/sphinx-doc/sphinx/issues/13741",
+   "pull": "https://github.com/sphinx-doc/sphinx/pull/13762"
+  },
+  {
+   "id": "sphinx-08",
+   "style": "plain",
+   "question": "Titles in search index can contain HTML and escaped characters",
+   "expected": [
+    "sphinx/builders/html/__init__.py",
+    "sphinx/themes/basic/static/searchtools.js"
+   ],
+   "issue": "https://github.com/sphinx-doc/sphinx/issues/13355",
+   "pull": "https://github.com/sphinx-doc/sphinx/pull/13356"
+  },
+  {
+   "id": "sphinx-09",
+   "style": "plain",
+   "question": "Parameter types in the JavaScript domain have erroneous brackets",
+   "expected": [
+    "sphinx/domains/javascript.py"
+   ],
+   "issue": "https://github.com/sphinx-doc/sphinx/issues/13217",
+   "pull": "https://github.com/sphinx-doc/sphinx/pull/13569"
+  },
+  {
+   "id": "sphinx-10",
+   "style": "plain",
+   "question": "i18n: False positive warnings for reordered refs and translated display text",
+   "expected": [
+    "sphinx/transforms/i18n.py"
+   ],
+   "issue": "https://github.com/sphinx-doc/sphinx/issues/14143",
+   "pull": "https://github.com/sphinx-doc/sphinx/pull/14144"
+  },
+  {
+   "id": "sphinx-11",
+   "style": "mixed",
+   "question": "LaTeXTranslator fails to build documents using the \"acronym\" standard role.",
+   "expected": [
+    "sphinx/writers/latex.py"
+   ],
+   "issue": "https://github.com/sphinx-doc/sphinx/issues/14050",
+   "pull": "https://github.com/sphinx-doc/sphinx/pull/14202"
+  },
+  {
+   "id": "sphinx-12",
+   "style": "mixed",
+   "question": "literalinclude xml: TeX capacity exceeded, sorry",
+   "expected": [
+    "sphinx/writers/latex.py"
+   ],
+   "issue": "https://github.com/sphinx-doc/sphinx/issues/3099",
+   "pull": "https://github.com/sphinx-doc/sphinx/pull/14213"
+  },
+  {
+   "id": "sphinx-13",
+   "style": "names",
+   "question": "add_object_type's parse_node doesn't take the good number of arguments",
+   "expected": [
+    "sphinx/application.py"
+   ],
+   "issue": "https://github.com/sphinx-doc/sphinx/issues/10991",
+   "pull": "https://github.com/sphinx-doc/sphinx/pull/14639"
+  }
+ ]
+}

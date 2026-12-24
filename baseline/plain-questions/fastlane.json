@@ -1,0 +1,160 @@
+{
+ "repository": "fastlane",
+ "url": "https://github.com/fastlane/fastlane",
+ "commit": "4c22a2cf4e7ff89efc4f3b77ff0096cb1b9c5768",
+ "languages": [
+  "ruby"
+ ],
+ "split": "held-out",
+ "questions": [
+  {
+   "id": "fastlane-01",
+   "style": "mixed",
+   "question": "fastlane upload_to_app_store precheck fails",
+   "expected": [
+    "deliver/lib/deliver/runner.rb"
+   ],
+   "issue": "https://github.com/fastlane/fastlane/issues/30741",
+   "pull": "https://github.com/fastlane/fastlane/pull/30753"
+  },
+  {
+   "id": "fastlane-02",
+   "style": "mixed",
+   "question": "fastlane supply sync_image_upload improve log messages",
+   "expected": [
+    "supply/lib/supply/uploader.rb"
+   ],
+   "issue": "https://github.com/fastlane/fastlane/issues/30737",
+   "pull": "https://github.com/fastlane/fastlane/pull/30758"
+  },
+  {
+   "id": "fastlane-03",
+   "style": "mixed",
+   "question": "[produce][spaceship] capability types: outdated DriverKit IDs, and most types fail with an API key",
+   "expected": [
+    "produce/lib/produce/developer_center.rb",
+    "produce/lib/produce/service.rb"
+   ],
+   "issue": "https://github.com/fastlane/fastlane/issues/30702",
+   "pull": "https://github.com/fastlane/fastlane/pull/30739"
+  },
+  {
+   "id": "fastlane-04",
+   "style": "mixed",
+   "question": "bundle supply sync_image_upload delete delete screenshots that are not present locally",
+   "expected": [
+    "supply/lib/supply/options.rb",
+    "supply/lib/supply/uploader.rb"
+   ],
+   "issue": "https://github.com/fastlane/fastlane/issues/30738",
+   "pull": "https://github.com/fastlane/fastlane/pull/30759"
+  },
+  {
+   "id": "fastlane-05",
+   "style": "mixed",
+   "question": "fastlane frameit deterministic screenshots generation",
+   "expected": [
+    "frameit/lib/frameit/editor.rb"
+   ],
+   "issue": "https://github.com/fastlane/fastlane/issues/30762",
+   "pull": "https://github.com/fastlane/fastlane/pull/30765"
+  },
+  {
+   "id": "fastlane-06",
+   "style": "mixed",
+   "question": "fastlane frameit Framefile Performance Improvements",
+   "expected": [
+    "fastlane/lib/fastlane/actions/frame_screenshots.rb",
+    "frameit/lib/frameit/options.rb",
+    "frameit/lib/frameit/runner.rb"
+   ],
+   "issue": "https://github.com/fastlane/fastlane/issues/30709",
+   "pull": "https://github.com/fastlane/fastlane/pull/30734"
+  },
+  {
+   "id": "fastlane-07",
+   "style": "mixed",
+   "question": "fastlane snapshot incorrectly retries successful devices",
+   "expected": [
+    "snapshot/lib/snapshot/simulator_launchers/simulator_launcher.rb"
+   ],
+   "issue": "https://github.com/fastlane/fastlane/issues/30464",
+   "pull": "https://github.com/fastlane/fastlane/pull/30764"
+  },
+  {
+   "id": "fastlane-08",
+   "style": "mixed",
+   "question": "fastlane frameit title and keyword are not 100% centered correctly",
+   "expected": [
+    "frameit/lib/frameit/editor.rb"
+   ],
+   "issue": "https://github.com/fastlane/fastlane/issues/30783",
+   "pull": "https://github.com/fastlane/fastlane/pull/30784"
+  },
+  {
+   "id": "fastlane-09",
+   "style": "mixed",
+   "question": "fastlane snaspshot/screengrab framed / unframed toggle",
+   "expected": [
+    "screengrab/lib/screengrab/reports_generator.rb",
+    "snapshot/lib/snapshot/reports_generator.rb"
+   ],
+   "issue": "https://github.com/fastlane/fastlane/issues/30751",
+   "pull": "https://github.com/fastlane/fastlane/pull/30787"
+  },
+  {
+   "id": "fastlane-10",
+   "style": "mixed",
+   "question": "`trainer` creates a JUnit file with nested `<testsuite>` tags",
+   "expected": [
+    "scan/lib/scan/options.rb",
+    "scan/lib/scan/runner.rb",
+    "trainer/lib/trainer/options.rb",
+    "trainer/lib/trainer/xcresult.rb"
+   ],
+   "issue": "https://github.com/fastlane/fastlane/issues/29615",
+   "pull": "https://github.com/fastlane/fastlane/pull/30789"
+  },
+  {
+   "id": "fastlane-11",
+   "style": "mixed",
+   "question": "fastlane screengrab infer device type if none is passed",
+   "expected": [
+    "screengrab/lib/screengrab/options.rb",
+    "screengrab/lib/screengrab/runner.rb"
+   ],
+   "issue": "https://github.com/fastlane/fastlane/issues/30774",
+   "pull": "https://github.com/fastlane/fastlane/pull/30797"
+  },
+  {
+   "id": "fastlane-12",
+   "style": "mixed",
+   "question": "fastlane frameit ios support iPad Pro 13-inch (M5)",
+   "expected": [
+    "frameit/lib/frameit/device_types.rb"
+   ],
+   "issue": "https://github.com/fastlane/fastlane/issues/30721",
+   "pull": "https://github.com/fastlane/fastlane/pull/30807"
+  },
+  {
+   "id": "fastlane-13",
+   "style": "mixed",
+   "question": "[spaceship] App Preview upload fails setting the frame time code: \"Asset Not in Complete state! can't update Image!\"",
+   "expected": [
+    "spaceship/lib/spaceship/connect_api/models/app_preview.rb"
+   ],
+   "issue": "https://github.com/fastlane/fastlane/issues/30894",
+   "pull": "https://github.com/fastlane/fastlane/pull/30895"
+  },
+  {
+   "id": "fastlane-14",
+   "style": "plain",
+   "question": "Cannot set changelog containing accent character",
+   "expected": [
+    "pilot/lib/pilot/build_manager.rb"
+   ],
+   "issue": "https://github.com/fastlane/fastlane/issues/21776",
+   "pull": "https://github.com/fastlane/fastlane/pull/30904"
+  }
+ ]
+}

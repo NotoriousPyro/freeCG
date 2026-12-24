@@ -190,8 +190,10 @@ pub fn rank(
             1
         };
     }
+    // With a topic, the score below decides which files are good enough.
+    let on_topic = |file: &str| topic.is_some_and(|t| t.score(file) > 0.0);
     let mut order: Vec<usize> = (0..out.groups.len())
-        .filter(|i| out.groups[*i].score >= 3)
+        .filter(|i| out.groups[*i].score >= 3 || on_topic(&out.groups[*i].file))
         .collect();
     // What the query names stays, wherever it is.
     let asked: HashSet<&str> = (seeds.first.iter())
@@ -292,7 +294,7 @@ pub fn rank(
         }
     }
 
-    if most > 0.0 {
+    if most > 0.0 && topic.is_none() {
         let keep = |i: &usize| {
             let file = &out.groups[*i].file;
             weight(file) >= most * 0.06

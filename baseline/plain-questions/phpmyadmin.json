@@ -1,0 +1,155 @@
+{
+ "repository": "phpmyadmin",
+ "url": "https://github.com/phpmyadmin/phpmyadmin",
+ "commit": "ca64c7ce18be2a1791a0d401f36b3d2bb74d4c9f",
+ "languages": [
+  "php",
+  "typescript"
+ ],
+ "split": "tuning",
+ "questions": [
+  {
+   "id": "phpmyadmin-01",
+   "style": "plain",
+   "question": "Drag and drop in ENUM/SET editor",
+   "expected": [
+    "resources/js/modules/functions.ts"
+   ],
+   "issue": "https://github.com/phpmyadmin/phpmyadmin/issues/19711",
+   "pull": "https://github.com/phpmyadmin/phpmyadmin/pull/19722"
+  },
+  {
+   "id": "phpmyadmin-02",
+   "style": "plain",
+   "question": "On search in the tree, all tables show up",
+   "expected": [
+    "src/Navigation/NavigationTree.php"
+   ],
+   "issue": "https://github.com/phpmyadmin/phpmyadmin/issues/19935",
+   "pull": "https://github.com/phpmyadmin/phpmyadmin/pull/19937"
+  },
+  {
+   "id": "phpmyadmin-03",
+   "style": "plain",
+   "question": "ODS doesn't export column names by default",
+   "expected": [
+    "src/Config/Settings/Export.php"
+   ],
+   "issue": "https://github.com/phpmyadmin/phpmyadmin/issues/19941",
+   "pull": "https://github.com/phpmyadmin/phpmyadmin/pull/19947"
+  },
+  {
+   "id": "phpmyadmin-04",
+   "style": "plain",
+   "question": "Allow resizing vertically for GIS Visualization",
+   "expected": [
+    "resources/js/table/gis_visualization.ts"
+   ],
+   "issue": "https://github.com/phpmyadmin/phpmyadmin/issues/18927",
+   "pull": "https://github.com/phpmyadmin/phpmyadmin/pull/20109"
+  },
+  {
+   "id": "phpmyadmin-05",
+   "style": "plain",
+   "question": "Exported event contains html entities",
+   "expected": [
+    "src/Controllers/Database/EventsController.php"
+   ],
+   "issue": "https://github.com/phpmyadmin/phpmyadmin/issues/20068",
+   "pull": "https://github.com/phpmyadmin/phpmyadmin/pull/20080"
+  },
+  {
+   "id": "phpmyadmin-06",
+   "style": "plain",
+   "question": "XML import fails when table has data",
+   "expected": [
+    "src/Plugins/Import/ImportXml.php"
+   ],
+   "issue": "https://github.com/phpmyadmin/phpmyadmin/issues/20152",
+   "pull": "https://github.com/phpmyadmin/phpmyadmin/pull/20166"
+  },
+  {
+   "id": "phpmyadmin-07",
+   "style": "plain",
+   "question": "Negative System Monitor chart values",
+   "expected": [
+    "resources/js/server/status/monitor.ts"
+   ],
+   "issue": "https://github.com/phpmyadmin/phpmyadmin/issues/19330",
+   "pull": "https://github.com/phpmyadmin/phpmyadmin/pull/20217"
+  },
+  {
+   "id": "phpmyadmin-08",
+   "style": "plain",
+   "question": "Columns are missing on Find and replace",
+   "expected": [
+    "src/Controllers/Table/FindReplaceController.php"
+   ],
+   "issue": "https://github.com/phpmyadmin/phpmyadmin/issues/20121",
+   "pull": "https://github.com/phpmyadmin/phpmyadmin/pull/20126"
+  },
+  {
+   "id": "phpmyadmin-09",
+   "style": "mixed",
+   "question": "$cfg['TablePrimaryKeyOrder'] = 'desc'. Are values required to be upper case here? I'd swear lowercase used to work too",
+   "expected": [
+    "src/Config/Settings.php"
+   ],
+   "issue": "https://github.com/phpmyadmin/phpmyadmin/issues/20212",
+   "pull": "https://github.com/phpmyadmin/phpmyadmin/pull/20257"
+  },
+  {
+   "id": "phpmyadmin-10",
+   "style": "plain",
+   "question": "Export raw query doesn't work due to missing db param in /table/export",
+   "expected": [
+    "src/Controllers/Table/ExportController.php",
+    "src/Display/Results.php"
+   ],
+   "issue": "https://github.com/phpmyadmin/phpmyadmin/issues/20041",
+   "pull": "https://github.com/phpmyadmin/phpmyadmin/pull/20266"
+  },
+  {
+   "id": "phpmyadmin-11",
+   "style": "plain",
+   "question": "'Please enter a valid length!' doesn't show up when changing existing column",
+   "expected": [
+    "src/Controllers/Table/Structure/ChangeController.php"
+   ],
+   "issue": "https://github.com/phpmyadmin/phpmyadmin/issues/19338",
+   "pull": "https://github.com/phpmyadmin/phpmyadmin/pull/20267"
+  },
+  {
+   "id": "phpmyadmin-12",
+   "style": "plain",
+   "question": "Make empty values NULL when importing a CSV file",
+   "expected": [
+    "src/Plugins/Import/ImportCsv.php"
+   ],
+   "issue": "https://github.com/phpmyadmin/phpmyadmin/issues/19381",
+   "pull": "https://github.com/phpmyadmin/phpmyadmin/pull/19802"
+  },
+  {
+   "id": "phpmyadmin-13",
+   "style": "plain",
+   "question": "Routines are duplicated when edited a few times",
+   "expected": [
+    "resources/js/database/events.ts",
+    "resources/js/database/routines.ts",
+    "resources/js/triggers.ts"
+   ],
+   "issue": "https://github.com/phpmyadmin/phpmyadmin/issues/20063",
+   "pull": "https://github.com/phpmyadmin/phpmyadmin/pull/20265"
+  },
+  {
+   "id": "phpmyadmin-14",
+   "style": "plain",
+   "question": "IP address is not quoted when searching in a field of type INET4",
+   "expected": [
+    "src/Table/Search.php"
+   ],
+   "issue": "https://github.com/phpmyadmin/phpmyadmin/issues/20395",
+   "pull": "https://github.com/phpmyadmin/phpmyadmin/pull/20398"
+  }
+ ]
+}

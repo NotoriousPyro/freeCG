@@ -1,0 +1,113 @@
+{
+ "repository": "metals",
+ "url": "https://github.com/scalameta/metals",
+ "commit": "34e625105325b471526dde5234b658949f2acf06",
+ "languages": [
+  "scala"
+ ],
+ "split": "held-out",
+ "questions": [
+  {
+   "id": "metals-01",
+   "style": "mixed",
+   "question": "Metals passes incorrect `scala_rules` name to `bazel-bsp` when using `rules_scala` with Bazel 7",
+   "expected": [
+    "metals/src/main/scala/scala/meta/internal/builds/BazelBuildTool.scala"
+   ],
+   "issue": "https://github.com/scalameta/metals/issues/8242",
+   "pull": "https://github.com/scalameta/metals/pull/8265"
+  },
+  {
+   "id": "metals-02",
+   "style": "plain",
+   "question": "LSP file watcher sends invalid glob pattern (file:///.../*.sbt) causing errors in Neovim 0.12",
+   "expected": [
+    "metals/src/main/scala/scala/meta/internal/metals/Configs.scala",
+    "metals/src/main/scala/scala/meta/internal/metals/MetalsServerConfig.scala"
+   ],
+   "issue": "https://github.com/scalameta/metals/issues/8292",
+   "pull": "https://github.com/scalameta/metals/pull/8295"
+  },
+  {
+   "id": "metals-03",
+   "style": "plain",
+   "question": "Java home has been updated. if I click the restart button, the thing will pop-up a minute later.",
+   "expected": [
+    "metals/src/main/scala/scala/meta/internal/builds/SbtBuildTool.scala"
+   ],
+   "issue": "https://github.com/scalameta/metals/issues/8312",
+   "pull": "https://github.com/scalameta/metals/pull/8325"
+  },
+  {
+   "id": "metals-04",
+   "style": "plain",
+   "question": "scala-metals in a new workspace defaults to bloop despite .bsp/xyz.json existing",
+   "expected": [
+    "metals/src/main/scala/scala/meta/internal/builds/BuildTools.scala"
+   ],
+   "issue": "https://github.com/scalameta/metals/issues/2420",
+   "pull": "https://github.com/scalameta/metals/pull/8465"
+  },
+  {
+   "id": "metals-05",
+   "style": "plain",
+   "question": "Output generated just before JVM shutdown is not printed in the console",
+   "expected": [
+    "metals/src/main/scala/scala/meta/internal/metals/debug/DebugProxy.scala"
+   ],
+   "issue": "https://github.com/scalameta/metals/issues/2043",
+   "pull": "https://github.com/scalameta/metals/pull/8463"
+  },
+  {
+   "id": "metals-06",
+   "style": "plain",
+   "question": "FileSytemNotFound for src.zip when debugging on windows",
+   "expected": [
+    "mtags/src/main/scala-2/scala/meta/internal/mtags/MtagsEnrichments.scala"
+   ],
+   "issue": "https://github.com/scalameta/metals/issues/3266",
+   "pull": "https://github.com/scalameta/metals/pull/8549"
+  },
+  {
+   "id": "metals-07",
+   "style": "plain",
+   "question": "Invalid override completions when dealing with recursive \"raw types\"",
+   "expected": [
+    "mtags/src/main/scala-2/scala/meta/internal/pc/MetalsGlobal.scala"
+   ],
+   "issue": "https://github.com/scalameta/metals/issues/2554",
+   "pull": "https://github.com/scalameta/metals/pull/8489"
+  },
+  {
+   "id": "metals-08",
+   "style": "plain",
+   "question": "Ignore / don't auto-start Scala CLI for URIs outside workspace folders",
+   "expected": [
+    "metals/src/main/scala/scala/meta/internal/metals/FallbackMetalsLspService.scala",
+    "metals/src/main/scala/scala/meta/internal/metals/WorkspaceLspService.scala"
+   ],
+   "issue": "https://github.com/scalameta/metals/issues/8736",
+   "pull": "https://github.com/scalameta/metals/pull/8737"
+  },
+  {
+   "id": "metals-09",
+   "style": "plain",
+   "question": "Semantic tokens: $ident at column 0 in a multi-line interpolated string shifts all following tokens up one line (Scala 3)",
+   "expected": [
+    "metals/src/main/scala/scala/meta/internal/metals/SemanticTokensProvider.scala"
+   ],
+   "issue": "https://github.com/scalameta/metals/issues/8887",
+   "pull": "https://github.com/scalameta/metals/pull/8895"
+  },
+  {
+   "id": "metals-10",
+   "style": "plain",
+   "question": "Cannot decompile the companion object of an opaque type in Scala 3",
+   "expected": [
+    "metals/src/main/scala/scala/meta/internal/parsing/ClassFinder.scala"
+   ],
+   "issue": "https://github.com/scalameta/metals/issues/3741",
+   "pull": "https://github.com/scalameta/metals/pull/9156"
+  }
+ ]
+}

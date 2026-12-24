@@ -23,6 +23,7 @@ use std::{
     sync::{atomic::AtomicBool, Mutex, OnceLock},
 };
 
+pub(crate) mod bodies;
 mod explore;
 pub mod rank;
 pub mod words;

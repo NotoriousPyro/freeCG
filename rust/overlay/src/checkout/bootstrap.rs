@@ -5,6 +5,7 @@
 // https://opensource.org/licenses/MIT.
 
 use super::*;
+use crate::catalog::bodies;
 use crate::projection::{Number, Numbering, Steps};
 use decode::Split;
 use freecg_extraction::{parallel, spill::Spill, value::Text};
@@ -267,14 +268,19 @@ pub(super) fn build(
     builds.map(Builds::lost);
     let mut inventory = Inventory::new();
     let mut sizes = BTreeMap::new();
+    let mut words = BTreeMap::new();
     let mut files: Files = decoded
         .into_iter()
         .map(|file| {
             sizes.insert(file.path.clone(), file.size);
+            words.insert(file.path.clone(), file.words);
             inventory.insert(file.path.clone(), file.digest);
             (file.path, file.doc)
         })
         .collect();
+    // In the order of the rows of `files`.
+    let mut lists = bodies::Lists::default();
+    words.into_values().for_each(|words| lists.add(&words));
     // A local checkout may hold nothing but uncommitted files.
     if files.is_empty() && !matches!(extractor, Extractor::Recovering) {
         return Err(Error::Unsupported);
@@ -328,7 +334,7 @@ pub(super) fn build(
     )?;
     phase("write references");
     let mut references = layout::References::new(tx);
-    for (path, digest) in &inventory {
+    for (row, (path, digest)) in (1..).zip(&inventory) {
         check(cancel)?;
         // Templates can have component roots, and file-only formats have no nodes.
         let known = project.language(path).ok_or(Error::Unsupported)?;
@@ -358,6 +364,9 @@ pub(super) fn build(
         )
         .map_err(storage)?;
         let file = tx.last_insert_rowid();
+        if file != row {
+            return Err(Error::Corrupt);
+        }
         for site in graph.unresolved.remove(path.as_str()).into_iter().flatten() {
             let name = site["referenceName"].as_str().ok_or(Error::Corrupt)?;
             let candidates = site
@@ -379,6 +388,8 @@ pub(super) fn build(
                 .map_err(storage)?;
         }
     }
+    phase("write words");
+    lists.write(tx).map_err(storage)?;
     phase("index references");
     create_indexes(
         tx,

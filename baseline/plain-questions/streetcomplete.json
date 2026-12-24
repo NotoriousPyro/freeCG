@@ -1,0 +1,128 @@
+{
+ "repository": "streetcomplete",
+ "url": "https://github.com/streetcomplete/StreetComplete",
+ "commit": "07e440ca84b93a491330b651a45260344aa7591a",
+ "languages": [
+  "kotlin"
+ ],
+ "split": "tuning",
+ "questions": [
+  {
+   "id": "streetcomplete-01",
+   "style": "plain",
+   "question": "Path smoothness quest incorrectly asks about \"this road\"",
+   "expected": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/smoothness/AddRoadSmoothness.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/smoothness/AddSmoothnessForm.kt"
+   ],
+   "issue": "https://github.com/streetcomplete/StreetComplete/issues/7087",
+   "pull": "https://github.com/streetcomplete/StreetComplete/pull/7091"
+  },
+  {
+   "id": "streetcomplete-02",
+   "style": "plain",
+   "question": "Add Grandstand and Stadium icons. the Grandstand and Stadium building types use the same sports-related icon that is also used for Sports Complex.",
+   "expected": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/osm/building/BuildingTypeItem.kt"
+   ],
+   "issue": "https://github.com/streetcomplete/StreetComplete/issues/7089",
+   "pull": "https://github.com/streetcomplete/StreetComplete/pull/7100"
+  },
+  {
+   "id": "streetcomplete-03",
+   "style": "mixed",
+   "question": "step_count can contradict steps= tags on stiles",
+   "expected": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/step_count/AddStepCount.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/step_count/AddStepCountStile.kt"
+   ],
+   "issue": "https://github.com/streetcomplete/StreetComplete/issues/7136",
+   "pull": "https://github.com/streetcomplete/StreetComplete/pull/7137"
+  },
+  {
+   "id": "streetcomplete-04",
+   "style": "plain",
+   "question": "Sidewalk surface quest overwrites ambiguous surface tagging on one-sided sidewalks",
+   "expected": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/osm/sidewalk_surface/SidewalksSurfaceCreator.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/osm/sidewalk_surface/SidewalksSurfaceParser.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/surface/AddSidewalkSurfaceForm.kt"
+   ],
+   "issue": "https://github.com/streetcomplete/StreetComplete/issues/7138",
+   "pull": "https://github.com/streetcomplete/StreetComplete/pull/7139"
+  },
+  {
+   "id": "streetcomplete-05",
+   "style": "mixed",
+   "question": "Make AddBarrierOpening ignore wheelchair=no and allow quest answer that sets it",
+   "expected": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/barrier_opening/AddBarrierOpening.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/width/AddWidthForm.kt"
+   ],
+   "issue": "https://github.com/streetcomplete/StreetComplete/issues/7127",
+   "pull": "https://github.com/streetcomplete/StreetComplete/pull/7149"
+  },
+  {
+   "id": "streetcomplete-06",
+   "style": "plain",
+   "question": "Yank in animation to changelog and credits screen",
+   "expected": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/ui/common/HtmlText.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/ui/util/Html.kt"
+   ],
+   "issue": "https://github.com/streetcomplete/StreetComplete/issues/7172",
+   "pull": "https://github.com/streetcomplete/StreetComplete/pull/7194"
+  },
+  {
+   "id": "streetcomplete-07",
+   "style": "plain",
+   "question": "Crash in building overlay. My guess is that it occurs if the value of a building height or levels is not a number.",
+   "expected": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/data/elementfilter/NumberWithUnitParser.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/osm/BuildingHeightUtils.kt"
+   ],
+   "issue": "https://github.com/streetcomplete/StreetComplete/issues/7211",
+   "pull": "https://github.com/streetcomplete/StreetComplete/pull/7214"
+  },
+  {
+   "id": "streetcomplete-08",
+   "style": "mixed",
+   "question": "Merge surface related quests into SurfaceOverlay for counting purposes",
+   "expected": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/data/user/achievements/EditTypeAliases.kt"
+   ],
+   "issue": "https://github.com/streetcomplete/StreetComplete/issues/7110",
+   "pull": "https://github.com/streetcomplete/StreetComplete/pull/7338"
+  },
+  {
+   "id": "streetcomplete-09",
+   "style": "plain",
+   "question": "Don't ask for the name of private saunas",
+   "expected": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/place_name/AddPlaceName.kt"
+   ],
+   "issue": "https://github.com/streetcomplete/StreetComplete/issues/7386",
+   "pull": "https://github.com/streetcomplete/StreetComplete/pull/7396"
+  },
+  {
+   "id": "streetcomplete-10",
+   "style": "plain",
+   "question": "Answer to a quest on a just-created element is silently dropped if the creation edit is uploaded while the quest form is open",
+   "expected": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/data/osm/edits/ElementEditsControllerImpl.kt"
+   ],
+   "issue": "https://github.com/streetcomplete/StreetComplete/issues/7429",
+   "pull": "https://github.com/streetcomplete/StreetComplete/pull/7431"
+  },
+  {
+   "id": "streetcomplete-11",
+   "style": "plain",
+   "question": "Resurvey invalid crossing combinations",
+   "expected": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/crossing/AddCrossing.kt"
+   ],
+   "issue": "https://github.com/streetcomplete/StreetComplete/issues/7435",
+   "pull": "https://github.com/streetcomplete/StreetComplete/pull/7456"
+  }
+ ]
+}

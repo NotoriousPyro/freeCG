@@ -1,0 +1,108 @@
+# Questions in the words of other people
+
+302 questions about 24 public repositories, taken from the issues that people
+opened there. Each question names the source files that the fix changed. It is
+for the ranking of `freecg_explore`. The author of the ranking wrote the
+questions of [explore-eval](../explore-eval/README.md), and those are used up.
+
+## How it was collected
+
+`collect.py` asks GitHub for merged pull requests that close exactly one issue
+and change 1 to 4 source files and at most 200 lines of them. Tests, docs and
+generated files do not count. It drops an issue whose text names a changed file.
+
+- The question is the title of the issue, sometimes with one or two sentences of
+  its text or without a tag or version. The script checks that no word was added.
+- `expected` is the changed files. Each repository has one pinned commit, the
+  parent of its oldest candidate fix. The script checks that every later fix
+  comes after it, that the changed code is there and that the fix is not.
+- An agent (Claude) read each question with the start of the issue and of the
+  diff, both cut (the diff to 900 to 1,500 characters). It dropped vague questions, fixes in
+  another place than described, new rules or quests that only touch a registry,
+  and changes to doc comments only, unless the issue is about those.
+- `choices.txt` has the choice. The class is `plain` (no name from the code, no
+  command or option), `mixed` (one or two) or `names` (mostly names).
+
+The split was made with a hash of the repository names, one of each language,
+before any run. The held-out half was first run when the ranking below was final.
+It is used up now: do not tune on it. micrometer took
+the place of mockito there, which had too few usable fixes.
+
+| Language | tuning | held-out |
+| --- | --- | --- |
+| TypeScript | vite 14 | excalidraw 14 |
+| Python | scrapy 12 | sphinx 13 |
+| Java | junit-framework 10 | micrometer 11 |
+| Go | cli 10 | hugo 13 |
+| Rust | nushell 11 | helix 14 |
+| C | valkey 13 | neovim 14 |
+| C++ | prismlauncher 13 | keepassxc 13 |
+| C# | jellyfin 16 | nunit 11 |
+| Ruby | mastodon 13 | fastlane 14 |
+| PHP | phpmyadmin 14 | composer 14 |
+| Kotlin | streetcomplete 11 | detekt 10 |
+| Swift, Scala | swift-package-manager 14 | metals 10 |
+| plain, mixed, names | 100, 49, 2 | 82, 65, 4 |
+
+## Known weaknesses
+
+- A fix is not the only right answer. Other files can explain the problem too.
+  Some fixes also touch a header or a caller that the question does not mention.
+- The halves differ: 66% of the tuning half is plain, 54% of the other. Compare
+  by class. fastlane and neovim are almost all `mixed`.
+- mastodon and phpmyadmin have many fixes in TypeScript, neovim some in Lua.
+- The issues are recent, and some were written with an AI tool.
+- One agent chose the questions and the classes. Nobody checked them again.
+
+## Run it
+
+```sh
+python baseline/explore-eval/run.py CLONES WORK --questions baseline/plain-questions \
+    --split tuning --native NAME=FREECG_EXE [--show] [--out FILE]
+```
+
+## Results
+
+"New" ranks files with the words of their whole text, prefers symbols whose text has
+the words of the question, and gives more files less room each. `cut` is the recall in as much
+text as the answer of 1.2.2. All rows are in `results-tuning.json` and `results-held-out.json`,
+made with `--native 1.2.2=EXE --native new=EXE` and commit 5593cc0.
+
+| | n | recall | cut | first | share | size |
+| --- | --- | --- | --- | --- | --- | --- |
+| tuning, 1.2.2 | 151 | 0.469 | 0.469 | 0.318 | 0.193 | 19984 |
+| tuning, new | 151 | 0.631 | 0.624 | 0.371 | 0.211 | 20521 |
+| **held-out, 1.2.2** | 151 | 0.472 | 0.472 | 0.265 | 0.172 | 19642 |
+| **held-out, new** | 151 | 0.624 | 0.624 | 0.377 | 0.200 | 19198 |
+| held-out plain, 1.2.2 | 82 | 0.354 | 0.354 | 0.159 | 0.120 | 19676 |
+| held-out plain, new | 82 | 0.546 | 0.546 | 0.244 | 0.149 | 19484 |
+| held-out mixed, 1.2.2 | 65 | 0.588 | 0.588 | 0.385 | 0.232 | 19490 |
+| held-out mixed, new | 65 | 0.699 | 0.699 | 0.523 | 0.256 | 18844 |
+| held-out names, 1.2.2 | 4 | 1.000 | 1.000 | 0.500 | 0.273 | 21403 |
+| held-out names, new | 4 | 1.000 | 1.000 | 0.750 | 0.336 | 19075 |
+
+Held-out, paired: `cut` 36 questions up and 4 down, first file 21 up and 4 down (sign flips,
+p below 0.001 for both). For plain questions alone the first file is 9 up and 2 down (p 0.06).
+47 of the 151 still show no expected file, before 71.
+
+Why the tuning half missed files before (221 expected files, 93 shown): no entry point in the file 56,
+dropped by a filter 24, no word in common 20, below the score floor 15, no room 12, other 1.
+Variants on the tuning half, against the build before (`cut` 0.462, first 0.318):
+
+| | cut | first | share |
+| --- | --- | --- | --- |
+| words of the text, weight 0.3 | 0.500 | 0.331 | 0.205 |
+| words of the text, weight 1 | 0.562 | 0.318 | 0.213 |
+| words of the text, weight 2 | 0.584 | 0.351 | 0.227 |
+| words of the text, weight 3 | 0.571 | 0.331 | 0.213 |
+| weight 2, and words inside of symbols | 0.583 | 0.377 | 0.229 |
+| the same, and less room for each file (taken) | 0.627 | 0.377 | 0.212 |
+| the same with an entry point for the best 3 files | 0.632 | 0.371 | 0.209 |
+| the same with the best passage of 30 lines | 0.625 | 0.384 | 0.215 |
+
+Choosing among 22 variants on eleven repositories and scoring the twelfth gives `cut` 0.610 and
+first 0.364. Rarer words counting more, more entry points and a lower floor did not help.
+
+A model on top, not built: `jina-code` of the study on branch `t3/model-study`,
+with weight 0.25 gives `cut` 0.648 on the tuning half (6 up, 2 down, p 0.11) and the same first
+file. It took 16 minutes to read the 167,321 symbols of the twelve projects.

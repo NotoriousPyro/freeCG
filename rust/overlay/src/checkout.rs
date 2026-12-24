@@ -7,7 +7,9 @@
 //! Experimental local native source slice. Only the extraction
 //! cache is shared by writers. Every checkout has its own WAL database.
 use super::{
-    bind, check, digest, key,
+    bind,
+    catalog::bodies,
+    check, digest, key,
     projection::{
         delta::{changes, Baseline, Change},
         NativeGraph,
@@ -19,6 +21,7 @@ use freecg_csr::{Layer, Usage};
 pub use freecg_extraction::local::Extractor;
 use freecg_extraction::{
     files::{Doc, Files},
+    parallel,
     resolve::RUN_TIME_NAME,
     value::Value as Facts,
 };
@@ -824,6 +827,7 @@ impl Checkout {
                 tx.execute_batch("DROP TABLE IF EXISTS integrity;
                 CREATE TABLE integrity(id INTEGER PRIMARY KEY,checksum TEXT NOT NULL,unlinked INTEGER NOT NULL)").map_err(storage)?;
                 write(&tx, (self.base.view(), &view), &rows, cancel)?;
+                self.count_words(&tx, files, &replaced, cancel)?;
                 let sum = seal(&tx, &view, unlinked, cancel)?;
                 tx.execute(
                     "INSERT INTO integrity VALUES(1,?,?)",
@@ -857,6 +861,31 @@ impl Checkout {
             _pin: None,
             ids: OnceLock::new(),
         })
+    }
+
+    /// Keep the words in the text of the changed files.
+    fn count_words(
+        &self,
+        tx: &Connection,
+        files: &Inventory,
+        changed: &BTreeSet<String>,
+        cancel: &AtomicBool,
+    ) -> Result<()> {
+        let present = changed.iter().filter_map(|path| files.get_key_value(path));
+        let present = present.map(|(path, digest)| (path.as_str(), content(digest)));
+        let missing = bodies::missing(tx, present).map_err(storage)?;
+        for part in missing.chunks(512) {
+            check(cancel)?;
+            let found = parallel::map(part, |(path, digest)| {
+                let bytes =
+                    inventory::matching(self.bytes(path)?, digest).ok_or(Error::Conflict)?;
+                Ok(bodies::count(path, self.project.language(path), &bytes))
+            });
+            for ((path, digest), words) in part.iter().zip(found) {
+                bodies::keep(tx, path, digest, &words?).map_err(storage)?;
+            }
+        }
+        Ok(())
     }
 
     /// What the private database of a view holds, with the number of unresolved

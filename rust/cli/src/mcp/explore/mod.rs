@@ -230,11 +230,12 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
         }
         let source = &g.source(&group.file)?;
         let left = budget.total.saturating_sub(size + 200);
-        // The best file may take more, since the answer is most likely there.
+        // The best file may take more, since the answer is most likely there. The
+        // others take less, so that more of them fit.
         let (whole_most, limit) = match topic {
             None => (budget.per_file * 3, budget.per_file),
-            Some(_) if shown.is_empty() => (budget.per_file, budget.per_file * 2),
-            Some(_) => (budget.per_file, budget.per_file / 2),
+            Some(_) if shown.is_empty() => (budget.per_file / 2, budget.per_file * 3 / 2),
+            Some(_) => (budget.per_file / 2, budget.per_file * 7 / 20),
         };
         let (lines_most, units_most) = if ranked.central.contains(&group.file) {
             (280, left.min(budget.per_file * 3 / 2))
