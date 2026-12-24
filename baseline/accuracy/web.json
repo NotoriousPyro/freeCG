@@ -1,0 +1,547 @@
+{
+ "note": "Commands and rule: README.md, section Notebooks and pages.",
+ "projects": {
+  "LLMs-from-scratch": {
+   "kind": "notebook",
+   "revision": "5c08640",
+   "role": "tuned",
+   "correct": 100.0,
+   "found": 100.0,
+   "confirmed": 2730,
+   "wrong": 0,
+   "links": 1721,
+   "links_found": 1721,
+   "correct_exact_line": 100.0,
+   "found_exact_line": 100.0,
+   "correct_with_overloads_and_overrides": 100.0,
+   "found_outside_imports": 100.0,
+   "links_outside_imports": 1576,
+   "links_found_outside_imports": 1576,
+   "found_with_data": 49.88,
+   "unjudged": 141,
+   "unjudged_file": 0,
+   "unjudged_line": 23,
+   "unjudged_name": 118,
+   "unjudged_module": 0,
+   "wrong_overload": 0,
+   "wrong_override": 0,
+   "wrong_same_name_and_file": 0,
+   "wrong_name_not_on_line": 0,
+   "wrong_but_within_3_lines": 0,
+   "wrong_but_within_10_lines": 0,
+   "missed_no_node": 0,
+   "missed_file_not_indexed": 0,
+   "files_not_indexed": 0,
+   "synthesised_left_out": 0,
+   "own_import_nodes_left_out": 0,
+   "kinds": {
+    "call": {
+     "links": 1284,
+     "found": 1284,
+     "exact_line": 1284
+    },
+    "data": {
+     "links": 3796,
+     "found": 1031,
+     "exact_line": 1031,
+     "no_node": 0,
+     "file_not_indexed": 0
+    },
+    "file": {
+     "links": 58,
+     "found": 58,
+     "exact_line": 58
+    },
+    "type": {
+     "links": 379,
+     "found": 379,
+     "exact_line": 379
+    }
+   }
+  },
+  "ThinkDSP": {
+   "kind": "notebook",
+   "revision": "5191216",
+   "role": "tuned",
+   "correct": 100.0,
+   "found": 98.82,
+   "confirmed": 3315,
+   "wrong": 0,
+   "links": 3140,
+   "links_found": 3103,
+   "correct_exact_line": 100.0,
+   "found_exact_line": 98.82,
+   "correct_with_overloads_and_overrides": 100.0,
+   "found_outside_imports": 98.63,
+   "links_outside_imports": 2707,
+   "links_found_outside_imports": 2670,
+   "found_with_data": 52.53,
+   "unjudged": 2,
+   "unjudged_file": 0,
+   "unjudged_line": 0,
+   "unjudged_name": 2,
+   "unjudged_module": 0,
+   "wrong_overload": 0,
+   "wrong_override": 0,
+   "wrong_same_name_and_file": 0,
+   "wrong_name_not_on_line": 0,
+   "wrong_but_within_3_lines": 0,
+   "wrong_but_within_10_lines": 0,
+   "missed_no_node": 0,
+   "missed_file_not_indexed": 0,
+   "files_not_indexed": 0,
+   "synthesised_left_out": 0,
+   "own_import_nodes_left_out": 0,
+   "kinds": {
+    "call": {
+     "links": 2593,
+     "found": 2556,
+     "exact_line": 2556,
+     "no_node": 0,
+     "file_not_indexed": 0
+    },
+    "data": {
+     "links": 3180,
+     "found": 217,
+     "exact_line": 217,
+     "no_node": 0,
+     "file_not_indexed": 0
+    },
+    "file": {
+     "links": 216,
+     "found": 216,
+     "exact_line": 216
+    },
+    "type": {
+     "links": 331,
+     "found": 331,
+     "exact_line": 331
+    }
+   }
+  },
+  "segment-anything": {
+   "kind": "notebook",
+   "revision": "dca509f",
+   "role": "tuned",
+   "correct": 100.0,
+   "found": 100.0,
+   "confirmed": 50,
+   "wrong": 0,
+   "links": 18,
+   "links_found": 18,
+   "correct_exact_line": 100.0,
+   "found_exact_line": 100.0,
+   "correct_with_overloads_and_overrides": 100.0,
+   "found_outside_imports": 100.0,
+   "links_outside_imports": 14,
+   "links_found_outside_imports": 14,
+   "found_with_data": 45.45,
+   "unjudged": 0,
+   "unjudged_file": 0,
+   "unjudged_line": 0,
+   "unjudged_name": 0,
+   "unjudged_module": 0,
+   "wrong_overload": 0,
+   "wrong_override": 0,
+   "wrong_same_name_and_file": 0,
+   "wrong_name_not_on_line": 0,
+   "wrong_but_within_3_lines": 0,
+   "wrong_but_within_10_lines": 0,
+   "missed_no_node": 0,
+   "missed_file_not_indexed": 0,
+   "files_not_indexed": 0,
+   "synthesised_left_out": 0,
+   "own_import_nodes_left_out": 0,
+   "kinds": {
+    "call": {
+     "links": 12,
+     "found": 12,
+     "exact_line": 12
+    },
+    "data": {
+     "links": 92,
+     "found": 32,
+     "exact_line": 32,
+     "no_node": 0,
+     "file_not_indexed": 0
+    },
+    "file": {
+     "links": 2,
+     "found": 2,
+     "exact_line": 2
+    },
+    "type": {
+     "links": 4,
+     "found": 4,
+     "exact_line": 4
+    }
+   }
+  },
+  "pytudes": {
+   "kind": "notebook",
+   "revision": "c92eb6a",
+   "role": "held out",
+   "correct": 99.97,
+   "found": 99.71,
+   "confirmed": 10731,
+   "wrong": 3,
+   "links": 9075,
+   "links_found": 9049,
+   "correct_exact_line": 99.97,
+   "found_exact_line": 99.71,
+   "correct_with_overloads_and_overrides": 99.97,
+   "found_outside_imports": 99.77,
+   "links_outside_imports": 9056,
+   "links_found_outside_imports": 9035,
+   "found_with_data": 78.38,
+   "unjudged": 419,
+   "unjudged_file": 142,
+   "unjudged_line": 236,
+   "unjudged_name": 41,
+   "unjudged_module": 0,
+   "wrong_overload": 0,
+   "wrong_override": 0,
+   "wrong_same_name_and_file": 3,
+   "wrong_name_not_on_line": 0,
+   "wrong_but_within_3_lines": 0,
+   "wrong_but_within_10_lines": 0,
+   "missed_no_node": 0,
+   "missed_file_not_indexed": 0,
+   "files_not_indexed": 0,
+   "synthesised_left_out": 0,
+   "own_import_nodes_left_out": 0,
+   "kinds": {
+    "call": {
+     "links": 8003,
+     "found": 7980,
+     "exact_line": 7980,
+     "no_node": 0,
+     "file_not_indexed": 0
+    },
+    "data": {
+     "links": 4634,
+     "found": 1696,
+     "exact_line": 1696,
+     "no_node": 0,
+     "file_not_indexed": 0
+    },
+    "file": {
+     "links": 4,
+     "found": 4,
+     "exact_line": 4
+    },
+    "type": {
+     "links": 1068,
+     "found": 1065,
+     "exact_line": 1065,
+     "no_node": 0,
+     "file_not_indexed": 0
+    }
+   }
+  },
+  "nlp-recipes": {
+   "kind": "notebook",
+   "revision": "7db6d20",
+   "role": "held out",
+   "correct": 100.0,
+   "found": 98.43,
+   "confirmed": 1171,
+   "wrong": 0,
+   "links": 510,
+   "links_found": 502,
+   "correct_exact_line": 100.0,
+   "found_exact_line": 98.43,
+   "correct_with_overloads_and_overrides": 100.0,
+   "found_outside_imports": 97.49,
+   "links_outside_imports": 319,
+   "links_found_outside_imports": 311,
+   "found_with_data": 51.42,
+   "unjudged": 9,
+   "unjudged_file": 0,
+   "unjudged_line": 2,
+   "unjudged_name": 7,
+   "unjudged_module": 0,
+   "wrong_overload": 0,
+   "wrong_override": 0,
+   "wrong_same_name_and_file": 0,
+   "wrong_name_not_on_line": 0,
+   "wrong_but_within_3_lines": 0,
+   "wrong_but_within_10_lines": 0,
+   "missed_no_node": 0,
+   "missed_file_not_indexed": 0,
+   "files_not_indexed": 0,
+   "synthesised_left_out": 0,
+   "own_import_nodes_left_out": 0,
+   "kinds": {
+    "call": {
+     "links": 301,
+     "found": 293,
+     "exact_line": 293,
+     "no_node": 0,
+     "file_not_indexed": 0
+    },
+    "data": {
+     "links": 1748,
+     "found": 659,
+     "exact_line": 659,
+     "no_node": 0,
+     "file_not_indexed": 0
+    },
+    "file": {
+     "links": 90,
+     "found": 90,
+     "exact_line": 90
+    },
+    "type": {
+     "links": 119,
+     "found": 119,
+     "exact_line": 119
+    }
+   }
+  },
+  "dom-examples": {
+   "kind": "web",
+   "revision": "142834e",
+   "role": "tuned",
+   "links": 1634,
+   "confirmed": 1598,
+   "unjudged": 36,
+   "judged": 97.8,
+   "correct": 100.0,
+   "uses": 1598,
+   "found": 99.94,
+   "several": 0,
+   "found_one": 99.94,
+   "matched": 100.0,
+   "left out": 0,
+   "sorts": {
+    "?": {
+     "unjudged": 36
+    },
+    "class": {
+     "confirmed": 595,
+     "uses": 595,
+     "found": 595
+    },
+    "element": {
+     "confirmed": 342,
+     "uses": 342,
+     "found": 342
+    },
+    "file": {
+     "confirmed": 318,
+     "uses": 317,
+     "found": 317
+    },
+    "frames": {
+     "confirmed": 37,
+     "uses": 37,
+     "found": 37
+    },
+    "function": {
+     "confirmed": 160,
+     "uses": 161,
+     "found": 160
+    },
+    "id": {
+     "confirmed": 92,
+     "uses": 92,
+     "found": 92
+    },
+    "var": {
+     "confirmed": 54,
+     "uses": 54,
+     "found": 54
+    }
+   }
+  },
+  "bakerydemo": {
+   "kind": "web",
+   "revision": "2d39302",
+   "role": "tuned",
+   "links": 503,
+   "confirmed": 503,
+   "judged": 100.0,
+   "correct": 100.0,
+   "uses": 503,
+   "found": 100.0,
+   "several": 0,
+   "found_one": 100.0,
+   "matched": 100.0,
+   "left out": 1,
+   "sorts": {
+    "class": {
+     "confirmed": 257,
+     "uses": 257,
+     "found": 257
+    },
+    "custom": {
+     "confirmed": 1,
+     "uses": 1,
+     "found": 1
+    },
+    "element": {
+     "confirmed": 4,
+     "uses": 4,
+     "found": 4
+    },
+    "file": {
+     "confirmed": 53,
+     "uses": 53,
+     "found": 53
+    },
+    "var": {
+     "confirmed": 188,
+     "uses": 188,
+     "found": 188
+    }
+   }
+  },
+  "jquery-ui": {
+   "kind": "web",
+   "revision": "dcf1055",
+   "role": "tuned",
+   "links": 2185,
+   "confirmed": 2185,
+   "judged": 100.0,
+   "correct": 100.0,
+   "uses": 2360,
+   "found": 92.58,
+   "several": 175,
+   "found_one": 100.0,
+   "matched": 99.35,
+   "left out": 5,
+   "sorts": {
+    "class": {
+     "confirmed": 623,
+     "uses": 795,
+     "found": 623
+    },
+    "element": {
+     "confirmed": 265,
+     "uses": 268,
+     "found": 265
+    },
+    "file": {
+     "confirmed": 1099,
+     "uses": 1099,
+     "found": 1099
+    },
+    "function": {
+     "confirmed": 1,
+     "uses": 1,
+     "found": 1
+    },
+    "id": {
+     "confirmed": 197,
+     "uses": 197,
+     "found": 197
+    }
+   }
+  },
+  "healthchecks": {
+   "kind": "web",
+   "revision": "54c16e9",
+   "role": "held out",
+   "links": 2907,
+   "confirmed": 2893,
+   "unjudged": 14,
+   "judged": 99.52,
+   "correct": 100.0,
+   "uses": 4038,
+   "found": 71.64,
+   "several": 1145,
+   "found_one": 100.0,
+   "matched": 90.91,
+   "left out": 2,
+   "sorts": {
+    "?": {
+     "unjudged": 7
+    },
+    "class": {
+     "confirmed": 1944,
+     "unjudged": 7,
+     "uses": 3063,
+     "found": 1944
+    },
+    "element": {
+     "confirmed": 359,
+     "uses": 377,
+     "found": 359
+    },
+    "file": {
+     "confirmed": 254,
+     "uses": 254,
+     "found": 254
+    },
+    "frames": {
+     "confirmed": 4,
+     "uses": 4,
+     "found": 4
+    },
+    "function": {
+     "confirmed": 4,
+     "uses": 4,
+     "found": 4
+    },
+    "id": {
+     "confirmed": 96,
+     "uses": 104,
+     "found": 96
+    },
+    "var": {
+     "confirmed": 232,
+     "uses": 232,
+     "found": 232
+    }
+   }
+  },
+  "50projects50days": {
+   "kind": "web",
+   "revision": "c92b0bc",
+   "role": "held out",
+   "links": 690,
+   "confirmed": 690,
+   "judged": 100.0,
+   "correct": 100.0,
+   "uses": 690,
+   "found": 100.0,
+   "several": 0,
+   "found_one": 100.0,
+   "matched": 98.69,
+   "left out": 0,
+   "sorts": {
+    "class": {
+     "confirmed": 436,
+     "uses": 436,
+     "found": 436
+    },
+    "element": {
+     "confirmed": 98,
+     "uses": 98,
+     "found": 98
+    },
+    "file": {
+     "confirmed": 102,
+     "uses": 102,
+     "found": 102
+    },
+    "frames": {
+     "confirmed": 12,
+     "uses": 12,
+     "found": 12
+    },
+    "id": {
+     "confirmed": 5,
+     "uses": 5,
+     "found": 5
+    },
+    "var": {
+     "confirmed": 37,
+     "uses": 37,
+     "found": 37
+    }
+   }
+  }
+ }
+}

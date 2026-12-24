@@ -16,7 +16,7 @@ and is left out. `rows` gives the rows of the first copy the name of the noteboo
 This does not share code with freeCG. json.loads reads the notebook, and the lines are found
 by searching the text for each string.
 """
-import ast, json, os, shutil, subprocess, sys, warnings
+import ast, json, os, subprocess, sys, warnings
 
 LIMIT = 2 * 1024 * 1024  # freeCG does not read larger files
 
@@ -92,18 +92,24 @@ def convert(data, count):
 
 def view(repo, target):
     import collections
-    count = collections.Counter()
+    count, seen = collections.Counter(), set()
     names = subprocess.check_output(["git", "-C", repo, "ls-files", "-z", "*.py", "*.pyw", "*.ipynb"], text=True, encoding="utf-8").split("\0")
     for name in filter(None, names):
         full = os.path.join(target, name)
         os.makedirs(os.path.dirname(full), exist_ok=True)
+        # The commit, since a disk that ignores letter case has only one of `a.ipynb` and `A.ipynb`.
+        raw = subprocess.check_output(["git", "-C", repo, "show", "HEAD:" + name])
+        if name.lower() in seen:
+            count["names that differ only in letter case"] += 1
+            continue
+        seen.add(name.lower())
         if not name.endswith(".ipynb"):
-            shutil.copy(os.path.join(repo, name), full)
+            with open(full, "wb") as f:
+                f.write(raw)
             continue
         count["notebooks"] += 1
-        with open(os.path.join(repo, name), encoding="utf-8", newline="") as f:
-            data = f.read()
-        if len(data.encode()) > LIMIT:
+        data = raw.decode("utf-8", "replace")
+        if len(raw) > LIMIT:
             count["over 2 MB"] += 1
             continue
         try:
