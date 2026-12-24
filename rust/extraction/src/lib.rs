@@ -21,6 +21,7 @@ mod forms;
 mod haskell;
 mod hcl;
 pub mod header;
+pub mod jars;
 pub mod lean;
 mod liquid;
 pub mod local;

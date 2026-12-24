@@ -1,0 +1,114 @@
+{
+ "repository": "jabref",
+ "url": "https://github.com/JabRef/jabref",
+ "commit": "0d2519201b696c1746fbfc37cb25effc34cfbfa1",
+ "languages": [
+  "java"
+ ],
+ "split": "fresh",
+ "questions": [
+  {
+   "id": "jabref-01",
+   "style": "plain",
+   "question": "Improve parsing of currupted BibTeX",
+   "expected": [
+    "jablib/src/main/java/org/jabref/logic/importer/fileformat/BibtexParser.java"
+   ],
+   "issue": "https://github.com/JabRef/jabref/issues/17549",
+   "pull": "https://github.com/JabRef/jabref/pull/17736"
+  },
+  {
+   "id": "jabref-02",
+   "style": "plain",
+   "question": "Improve buttons in citations tab",
+   "expected": [
+    "jabgui/src/main/java/org/jabref/gui/entryeditor/citationrelationtab/CitationComponents.java",
+    "jabgui/src/main/java/org/jabref/gui/entryeditor/citationrelationtab/CitationRelationsTab.java"
+   ],
+   "issue": "https://github.com/JabRef/jabref/issues/17847",
+   "pull": "https://github.com/JabRef/jabref/pull/17852"
+  },
+  {
+   "id": "jabref-03",
+   "style": "plain",
+   "question": "Add \"Get more JStyles\" to JStyles tab of OpenOffice Select Style dialog",
+   "expected": [
+    "jabgui/src/main/java/org/jabref/gui/openoffice/StyleSelectDialogView.java",
+    "jabgui/src/main/java/org/jabref/gui/openoffice/StyleSelectDialogViewModel.java"
+   ],
+   "issue": "https://github.com/JabRef/jabref/issues/17882",
+   "pull": "https://github.com/JabRef/jabref/pull/17886"
+  },
+  {
+   "id": "jabref-04",
+   "style": "plain",
+   "question": "the RIS import overwrites the journal issue number with the accession number",
+   "expected": [
+    "jablib/src/main/java/org/jabref/logic/importer/fileformat/RisImporter.java"
+   ],
+   "issue": "https://github.com/JabRef/jabref/issues/17817",
+   "pull": "https://github.com/JabRef/jabref/pull/17838"
+  },
+  {
+   "id": "jabref-05",
+   "style": "plain",
+   "question": "Add subgroup broken via right click in new library",
+   "expected": [
+    "jabgui/src/main/java/org/jabref/gui/groups/GroupTreeViewModel.java"
+   ],
+   "issue": "https://github.com/JabRef/jabref/issues/17764",
+   "pull": "https://github.com/JabRef/jabref/pull/17803"
+  },
+  {
+   "id": "jabref-06",
+   "style": "plain",
+   "question": "Wrong library marked changed on backup found",
+   "expected": [
+    "jabgui/src/main/java/org/jabref/gui/dialogs/BackupUIManager.java",
+    "jablib/src/main/java/org/jabref/logic/importer/ParserResult.java"
+   ],
+   "issue": "https://github.com/JabRef/jabref/issues/15846",
+   "pull": "https://github.com/JabRef/jabref/pull/17493"
+  },
+  {
+   "id": "jabref-07",
+   "style": "plain",
+   "question": "Generate citation keys toolbar button stops working after canceling an overwrite",
+   "expected": [
+    "jabgui/src/main/java/org/jabref/gui/citationkeypattern/GenerateCitationKeyAction.java"
+   ],
+   "issue": "https://github.com/JabRef/jabref/issues/17748",
+   "pull": "https://github.com/JabRef/jabref/pull/17787"
+  },
+  {
+   "id": "jabref-08",
+   "style": "plain",
+   "question": "Icon Picker in group editor is not styled correctly",
+   "expected": [
+    "jabgui/src/main/java/org/jabref/gui/groups/GroupDialogView.java"
+   ],
+   "issue": "https://github.com/JabRef/jabref/issues/17887",
+   "pull": "https://github.com/JabRef/jabref/pull/17920"
+  },
+  {
+   "id": "jabref-09",
+   "style": "plain",
+   "question": "RIS import stores a book’s ISBN in the ISSN field",
+   "expected": [
+    "jablib/src/main/java/org/jabref/logic/importer/fileformat/RisImporter.java"
+   ],
+   "issue": "https://github.com/JabRef/jabref/issues/17889",
+   "pull": "https://github.com/JabRef/jabref/pull/17891"
+  },
+  {
+   "id": "jabref-10",
+   "style": "plain",
+   "question": "RDF export uses bad URI for namespace 'bibo'",
+   "expected": [
+    "jablib/src/main/java/org/jabref/logic/layout/format/CreateBibORDFAuthors.java"
+   ],
+   "issue": "https://github.com/JabRef/jabref/issues/8920",
+   "pull": "https://github.com/JabRef/jabref/pull/17842"
+  }
+ ]
+}

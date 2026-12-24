@@ -1,0 +1,119 @@
+{
+ "repository": "mixxx",
+ "url": "https://github.com/mixxxdj/mixxx",
+ "commit": "2e915935faaf4e27a95e2727cc6b12c23ba0d4f9",
+ "languages": [
+  "cpp"
+ ],
+ "split": "fresh",
+ "questions": [
+  {
+   "id": "mixxx-01",
+   "style": "plain",
+   "question": "Align track export replace dialog with the file managers",
+   "expected": [
+    "src/library/export/trackexportdlg.cpp"
+   ],
+   "issue": "https://github.com/mixxxdj/mixxx/issues/13613",
+   "pull": "https://github.com/mixxxdj/mixxx/pull/13614"
+  },
+  {
+   "id": "mixxx-02",
+   "style": "plain",
+   "question": "Add slip mode waveform animation on all waveform types",
+   "expected": [
+    "src/waveform/renderers/allshader/waveformrenderertextured.cpp",
+    "src/waveform/renderers/allshader/waveformrenderertextured.h"
+   ],
+   "issue": "https://github.com/mixxxdj/mixxx/issues/13499",
+   "pull": "https://github.com/mixxxdj/mixxx/pull/14039"
+  },
+  {
+   "id": "mixxx-03",
+   "style": "plain",
+   "question": "can't use hotkeys while dragging hotcue button",
+   "expected": [
+    "src/widget/whotcuebutton.cpp"
+   ],
+   "issue": "https://github.com/mixxxdj/mixxx/issues/14365",
+   "pull": "https://github.com/mixxxdj/mixxx/pull/14367"
+  },
+  {
+   "id": "mixxx-04",
+   "style": "plain",
+   "question": "Deere: Wrong waveform cue marker position",
+   "expected": [
+    "src/waveform/renderers/waveformmark.cpp"
+   ],
+   "issue": "https://github.com/mixxxdj/mixxx/issues/14037",
+   "pull": "https://github.com/mixxxdj/mixxx/pull/14656"
+  },
+  {
+   "id": "mixxx-05",
+   "style": "plain",
+   "question": "Filter for searching tracks where BPM is locked or unlocked",
+   "expected": [
+    "src/library/searchquery.cpp",
+    "src/library/searchquery.h"
+   ],
+   "issue": "https://github.com/mixxxdj/mixxx/issues/14583",
+   "pull": "https://github.com/mixxxdj/mixxx/pull/14590"
+  },
+  {
+   "id": "mixxx-06",
+   "style": "mixed",
+   "question": "false-positive \"Mixxx must be restarted\" warning, uninitialized checkbox `checkBoxForceHardwareAcceleration`?",
+   "expected": [
+    "src/preferences/dialog/dlgprefinterface.cpp"
+   ],
+   "issue": "https://github.com/mixxxdj/mixxx/issues/14826",
+   "pull": "https://github.com/mixxxdj/mixxx/pull/14830"
+  },
+  {
+   "id": "mixxx-07",
+   "style": "names",
+   "question": "Memleak on `WaveformMarkNodeGraphics`",
+   "expected": [
+    "src/waveform/renderers/waveformmark.h"
+   ],
+   "issue": "https://github.com/mixxxdj/mixxx/issues/15211",
+   "pull": "https://github.com/mixxxdj/mixxx/pull/15213"
+  },
+  {
+   "id": "mixxx-08",
+   "style": "plain",
+   "question": "skin prefs; show theme dir path right-aligned and faded in dropdown?",
+   "expected": [
+    "src/preferences/dialog/dlgprefinterface.cpp",
+    "src/preferences/dialog/dlgprefinterface.h",
+    "src/skin/skinloader.cpp",
+    "src/skin/skinloader.h"
+   ],
+   "issue": "https://github.com/mixxxdj/mixxx/issues/15545",
+   "pull": "https://github.com/mixxxdj/mixxx/pull/15548"
+  },
+  {
+   "id": "mixxx-09",
+   "style": "plain",
+   "question": "Add VU-Meter COs for STEMs",
+   "expected": [
+    "src/engine/channels/enginedeck.cpp",
+    "src/engine/channels/enginedeck.h",
+    "src/engine/enginevumeter.cpp",
+    "src/engine/enginevumeter.h"
+   ],
+   "issue": "https://github.com/mixxxdj/mixxx/issues/13699",
+   "pull": "https://github.com/mixxxdj/mixxx/pull/15887"
+  },
+  {
+   "id": "mixxx-10",
+   "style": "plain",
+   "question": "analysis: display percentage of total number on tracks done?",
+   "expected": [
+    "src/library/analysis/dlganalysis.cpp"
+   ],
+   "issue": "https://github.com/mixxxdj/mixxx/issues/14796",
+   "pull": "https://github.com/mixxxdj/mixxx/pull/15861"
+  }
+ ]
+}

@@ -1,0 +1,125 @@
+{
+ "repository": "lazygit",
+ "url": "https://github.com/jesseduffield/lazygit",
+ "commit": "d241ec4ee19efeaeb173929a1768fe10a6bc7227",
+ "languages": [
+  "go"
+ ],
+ "split": "fresh",
+ "questions": [
+  {
+   "id": "lazygit-01",
+   "style": "plain",
+   "question": "Discard changes can be very slow",
+   "expected": [
+    "pkg/commands/git_commands/git_command_builder.go",
+    "pkg/commands/git_commands/working_tree.go",
+    "pkg/gui/controllers/files_controller.go",
+    "pkg/gui/filetree/node.go"
+   ],
+   "issue": "https://github.com/jesseduffield/lazygit/issues/4581",
+   "pull": "https://github.com/jesseduffield/lazygit/pull/5407"
+  },
+  {
+   "id": "lazygit-02",
+   "style": "plain",
+   "question": "Command history lacks detail when deleting a branch",
+   "expected": [
+    "pkg/gui/controllers/helpers/branches_helper.go",
+    "pkg/gui/controllers/stash_controller.go",
+    "pkg/i18n/english.go"
+   ],
+   "issue": "https://github.com/jesseduffield/lazygit/issues/2468",
+   "pull": "https://github.com/jesseduffield/lazygit/pull/5441"
+  },
+  {
+   "id": "lazygit-03",
+   "style": "mixed",
+   "question": "Performance of showDivergenceFromBaseBranch",
+   "expected": [
+    "pkg/commands/git_commands/branch_loader.go"
+   ],
+   "issue": "https://github.com/jesseduffield/lazygit/issues/5532",
+   "pull": "https://github.com/jesseduffield/lazygit/pull/5536"
+  },
+  {
+   "id": "lazygit-04",
+   "style": "plain",
+   "question": "Changes from origin/main appear as staged changed files in my working copy",
+   "expected": [
+    "pkg/gui/background.go",
+    "pkg/gui/controllers/files_controller.go",
+    "pkg/gui/controllers/helpers/branches_helper.go",
+    "pkg/gui/controllers/helpers/refresh_helper.go"
+   ],
+   "issue": "https://github.com/jesseduffield/lazygit/issues/5020",
+   "pull": "https://github.com/jesseduffield/lazygit/pull/5621"
+  },
+  {
+   "id": "lazygit-05",
+   "style": "plain",
+   "question": "Switching pager when not focused on commits tab doesn't work",
+   "expected": [
+    "pkg/gui/controllers/global_controller.go"
+   ],
+   "issue": "https://github.com/jesseduffield/lazygit/issues/5638",
+   "pull": "https://github.com/jesseduffield/lazygit/pull/5639"
+  },
+  {
+   "id": "lazygit-06",
+   "style": "mixed",
+   "question": "`merge.conflictStyle diff3` makes [b] \"pick both\" also add the deleted merge-base lines",
+   "expected": [
+    "pkg/gui/controllers/merge_conflicts_controller.go",
+    "pkg/gui/mergeconflicts/merge_conflict.go",
+    "pkg/i18n/english.go"
+   ],
+   "issue": "https://github.com/jesseduffield/lazygit/issues/5486",
+   "pull": "https://github.com/jesseduffield/lazygit/pull/5747"
+  },
+  {
+   "id": "lazygit-07",
+   "style": "plain",
+   "question": "Provide a way to override platform map keyboards globally.",
+   "expected": [
+    "pkg/app/entry_point.go",
+    "pkg/config/app_config.go"
+   ],
+   "issue": "https://github.com/jesseduffield/lazygit/issues/5668",
+   "pull": "https://github.com/jesseduffield/lazygit/pull/5671"
+  },
+  {
+   "id": "lazygit-08",
+   "style": "mixed",
+   "question": "absolute path in `EDITOR` not matched to standard preset",
+   "expected": [
+    "pkg/commands/git_commands/file.go"
+   ],
+   "issue": "https://github.com/jesseduffield/lazygit/issues/5875",
+   "pull": "https://github.com/jesseduffield/lazygit/pull/5876"
+  },
+  {
+   "id": "lazygit-09",
+   "style": "plain",
+   "question": "Redo after undoing cherry-pick, merge or revert does not restore the action commit",
+   "expected": [
+    "pkg/gui/controllers/undo_controller.go",
+    "pkg/integration/components/shell.go"
+   ],
+   "issue": "https://github.com/jesseduffield/lazygit/issues/6147",
+   "pull": "https://github.com/jesseduffield/lazygit/pull/6269"
+  },
+  {
+   "id": "lazygit-10",
+   "style": "plain",
+   "question": "Allow copying multiple commit hashes with <c-o>",
+   "expected": [
+    "pkg/gui/global_handlers.go",
+    "pkg/gui/keybindings.go",
+    "pkg/i18n/english.go"
+   ],
+   "issue": "https://github.com/jesseduffield/lazygit/issues/6074",
+   "pull": "https://github.com/jesseduffield/lazygit/pull/6335"
+  }
+ ]
+}

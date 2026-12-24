@@ -78,6 +78,19 @@ Lake still writes: only after a minute without a new trace. The view of a commit
 (`committed`) uses no facts, so it is the same everywhere. In a built project it needs a
 baseline of its own.
 
+### Library jars
+
+[Jars of Java, Kotlin and Scala libraries](../extraction/README.md#library-jars) change links
+too. The first file of these languages in the inventory gets the mark `^` and a hash of what
+all jars declare. A new jar is then a change like an edit of that file, and a baseline with
+jars has the hash in its identity. Without jars all keys are the ones of before.
+
+A scan looks at the size and time of the jars in use, and reads a changed build file at once.
+It looks for jars that were missing every 10 seconds at most, so links can come that much
+later than a download. What a jar declares is kept in `jars/*.sig` in the cache and removed
+after 60 days without use. The view of a commit and a team server use no jars: their graph
+must follow from the commit alone.
+
 | TypeORM, 3,660 files | Before | After |
 |---|---:|---:|
 | First index | 392 MB written | 277 MB |

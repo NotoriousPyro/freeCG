@@ -99,6 +99,8 @@ pub struct Snapshot {
     pub degraded: BTreeMap<String, String>,
     /// Files with links from what the Lean compiler wrote.
     pub compiled: usize,
+    /// Jars of libraries that gave types to Java, Kotlin and Scala.
+    pub libraries: usize,
     /// Content digests of every indexed file in this view, with a mark if there is
     /// compiler output for it.
     pub files: Inventory,
@@ -135,6 +137,7 @@ impl Snapshot {
             volatile: false,
             degraded: BTreeMap::new(),
             compiled: 0,
+            libraries: 0,
             files,
             base: Arc::new(base),
             csr: None,
@@ -268,6 +271,7 @@ mod builds;
 mod commits;
 mod compiler;
 mod decode;
+mod jars;
 mod nodes;
 mod part;
 mod places;
@@ -526,9 +530,15 @@ impl Checkout {
     fn scan(&self, cancel: &AtomicBool) -> Result<Inventory> {
         let mut files = self.sources(cancel)?;
         if let Some(builds) = &self.builds {
-            let packages = self.seen.lock().map_err(storage)?.packages.clone();
-            builds.update(files.keys().map(String::as_str), &packages, false)?;
+            let (packages, named) = {
+                let seen = self.seen.lock().map_err(storage)?;
+                (seen.packages.clone(), seen.builds.clone())
+            };
+            let paths = || files.keys().map(String::as_str);
+            builds.update(paths(), &packages, false)?;
+            builds.jars.update(paths(), &named)?;
             builds.mark(&mut files, &self.inventory)?;
+            builds.jars.mark(&mut files)?;
         }
         Ok(files)
     }
@@ -653,6 +663,9 @@ impl Checkout {
         changed.extend(data.into_iter().map(|(path, doc)| (path, Some(doc))));
         warm.decoded.change(changed);
         warm.files.clone_from(files);
+        if let Some(builds) = &self.builds {
+            warm.decoded.set_libraries(builds.jars.set(files)?);
+        }
         Ok((warm.decoded.clone(), parsed))
     }
 
@@ -712,9 +725,15 @@ impl Checkout {
         degraded(&self.root, &self.git, &self.extractor, files)
     }
 
+    /// How many jars gave types to this view.
+    fn libraries(&self, files: &Inventory) -> usize {
+        let builds = self.builds.as_ref();
+        builds.map_or(0, |builds| builds.jars.count(files))
+    }
+
     /// How many of these files have facts from the compiler that hold.
     fn compiled(&self, files: &Inventory) -> Result<usize> {
-        let marked = || (files.iter()).filter(|(_, digest)| content(digest) != digest.as_str());
+        let marked = || (files.iter()).filter(|(_, digest)| inventory::compiled(digest));
         let count = marked().count();
         if count == 0 {
             return Ok(0);
@@ -781,6 +800,7 @@ impl Checkout {
                 unlinked: None,
                 degraded: self.degraded(files)?,
                 compiled: self.compiled(files)?,
+                libraries: self.libraries(files),
                 files: files.clone(),
                 base: self.base.clone(),
                 csr: self.csr.clone(),
@@ -854,6 +874,7 @@ impl Checkout {
             unlinked: Some(unlinked),
             degraded: self.degraded(files)?,
             compiled: self.compiled(files)?,
+            libraries: self.libraries(files),
             files: files.clone(),
             base: self.base.clone(),
             csr: self.csr.clone(),
@@ -929,6 +950,7 @@ impl Checkout {
             if huge {
                 // The next edit seldom needs them, and they take gigabytes.
                 *self.warm.lock().map_err(storage)? = Warm::default();
+                self.builds.iter().for_each(|builds| builds.jars.close());
             }
             Ok((rows, unlinked, parsed))
         })

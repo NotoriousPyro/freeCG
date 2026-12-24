@@ -63,3 +63,5 @@ pub fn edges(files: &Files) -> Vec<Link> {
     poms.links.append(&mut scripts.links);
     poms.links
 }
+
+pub(crate) use maven::libraries as maven_libraries;

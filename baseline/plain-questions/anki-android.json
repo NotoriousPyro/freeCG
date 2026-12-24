@@ -1,0 +1,115 @@
+{
+ "repository": "anki-android",
+ "url": "https://github.com/ankidroid/Anki-Android",
+ "commit": "c538856ef0d47fa3fa757cd8e953c0122ce729d3",
+ "languages": [
+  "kotlin"
+ ],
+ "split": "fresh",
+ "questions": [
+  {
+   "id": "anki-android-01",
+   "style": "plain",
+   "question": "[pages] Browser request launches after the page stops again",
+   "expected": [
+    "AnkiDroid/src/main/java/com/ichi2/anki/BackendImporting.kt"
+   ],
+   "issue": "https://github.com/ankidroid/Anki-Android/issues/23022",
+   "pull": "https://github.com/ankidroid/Anki-Android/pull/23091"
+  },
+  {
+   "id": "anki-android-02",
+   "style": "plain",
+   "question": "Card browser is not edge-to-edge",
+   "expected": [
+    "AnkiDroid/src/main/java/com/ichi2/anki/browser/CardBrowserFragment.kt",
+    "AnkiDroid/src/main/java/com/ichi2/anki/utils/ext/RecyclerView.kt"
+   ],
+   "issue": "https://github.com/ankidroid/Anki-Android/issues/23264",
+   "pull": "https://github.com/ankidroid/Anki-Android/pull/23307"
+  },
+  {
+   "id": "anki-android-03",
+   "style": "plain",
+   "question": "Stepper: consider scaling up +/- icons to match text field height on wide viewports",
+   "expected": [
+    "AnkiDroid/src/main/java/com/ichi2/anki/preferences/components/PreferenceCards.kt"
+   ],
+   "issue": "https://github.com/ankidroid/Anki-Android/issues/23075",
+   "pull": "https://github.com/ankidroid/Anki-Android/pull/23319"
+  },
+  {
+   "id": "anki-android-04",
+   "style": "plain",
+   "question": "Retain chips in 'Search tools'",
+   "expected": [
+    "AnkiDroid/src/main/java/com/ichi2/anki/browser/CardBrowserFragment.kt",
+    "AnkiDroid/src/main/java/com/ichi2/anki/browser/search/StandardSearchFragment.kt",
+    "AnkiDroid/src/main/java/com/ichi2/anki/utils/ext/FragmentManager.kt"
+   ],
+   "issue": "https://github.com/ankidroid/Anki-Android/issues/23116",
+   "pull": "https://github.com/ankidroid/Anki-Android/pull/23179"
+  },
+  {
+   "id": "anki-android-05",
+   "style": "plain",
+   "question": "Choosing an attachment option does nothing while the collection is busy",
+   "expected": [
+    "AnkiDroid/src/main/java/com/ichi2/anki/multimedia/MultimediaViewModel.kt",
+    "AnkiDroid/src/main/java/com/ichi2/anki/noteeditor/NoteEditorMultimediaController.kt"
+   ],
+   "issue": "https://github.com/ankidroid/Anki-Android/issues/23183",
+   "pull": "https://github.com/ankidroid/Anki-Android/pull/23200"
+  },
+  {
+   "id": "anki-android-06",
+   "style": "plain",
+   "question": "[Card browser] The 3 do menu doesn't update when unselecting",
+   "expected": [
+    "AnkiDroid/src/main/java/com/ichi2/anki/browser/CardBrowserFragment.kt"
+   ],
+   "issue": "https://github.com/ankidroid/Anki-Android/issues/23269",
+   "pull": "https://github.com/ankidroid/Anki-Android/pull/23342"
+  },
+  {
+   "id": "anki-android-07",
+   "style": "plain",
+   "question": "Deck Picker crashes when a deck read fails while filtering decks",
+   "expected": [
+    "AnkiDroid/src/main/java/com/ichi2/anki/deckpicker/DeckPickerViewModel.kt"
+   ],
+   "issue": "https://github.com/ankidroid/Anki-Android/issues/23578",
+   "pull": "https://github.com/ankidroid/Anki-Android/pull/23588"
+  },
+  {
+   "id": "anki-android-08",
+   "style": "plain",
+   "question": "Back abandons downloads without confirmation",
+   "expected": [
+    "AnkiDroid/src/main/java/com/ichi2/anki/shareddeck/SharedDecksDownloadFragment.kt"
+   ],
+   "issue": "https://github.com/ankidroid/Anki-Android/issues/23459",
+   "pull": "https://github.com/ankidroid/Anki-Android/pull/23461"
+  },
+  {
+   "id": "anki-android-09",
+   "style": "plain",
+   "question": "Hard and Good buttons are slightly shorter now",
+   "expected": [
+    "AnkiDroid/src/main/java/com/ichi2/anki/ui/windows/reviewer/AnswerArea.kt"
+   ],
+   "issue": "https://github.com/ankidroid/Anki-Android/issues/23517",
+   "pull": "https://github.com/ankidroid/Anki-Android/pull/23566"
+  },
+  {
+   "id": "anki-android-10",
+   "style": "plain",
+   "question": "Text wrap on shared deck download screen creates uneven container sizes",
+   "expected": [
+    "AnkiDroid/src/main/java/com/ichi2/anki/shareddeck/SharedDecksDownloadScreen.kt"
+   ],
+   "issue": "https://github.com/ankidroid/Anki-Android/issues/23385",
+   "pull": "https://github.com/ankidroid/Anki-Android/pull/23612"
+  }
+ ]
+}

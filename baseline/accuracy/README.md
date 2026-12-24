@@ -182,7 +182,8 @@ Both rounds were on the build of commit 39fe8245, before freeCG recorded uses ou
 - The Rust crates are the newest versions on crates.io, because the ones of the earlier audit were not recorded.
 - Files above 1 MB are not indexed by SpannerCG, above 2 MB not by freeCG: one in picocli and one in http (Dart) are between. They count as missed for SpannerCG.
 - Index times are from one run on a busy machine.
-- VB.NET was added later. Six projects were used to improve freeCG, three were not looked at before. Their first result was 100.00 / 99.8 (WinNUT-Client), 99.79 / 97.7 (Owl) and 99.91 / 99.0 (DiskImageTool), see [summary.json](../dotnet-audit/summary.json) of the .NET audit. freeCG leaves out most links to VB.NET values: with them it finds 9% to 60% per project, CodeGraph 49% to 89%. Nobody has read a sample by hand.
+- VB.NET was added later. Six projects were used to improve freeCG, three were not looked at before. Their first result was 100.00 / 99.8 (WinNUT-Client), 99.79 / 97.7 (Owl) and 99.91 / 99.0 (DiskImageTool), see [summary.json](../dotnet-audit/summary.json) of the .NET audit. freeCG leaves out most links to VB.NET values: with them it finds 9% to 62% per project, CodeGraph 49% to 89%. Nobody has read a sample by hand.
+- Since v70, a VB.NET constant is linked to the declarations of its own file that use it, as in C#. `python baseline/accuracy/constants.py vbnet REPO rows.jsonl freecg.sqlite` compares these links with Roslyn. On the 9 projects 1,230 are correct, none is wrong, and 99.4% are found. DiskImageTool was scored once, at the end: 859 correct, none wrong, 99.3% found. Uses in other files are left out on purpose, 1,283 of them. The other links did not change.
 
 ## Lua and Luau
 
@@ -608,6 +609,33 @@ Correct / found in percent before and after v57, with the number of wrong links.
 | VS Code | 27.8 s, 2,283 MiB | 38.4 s, 2,548 MiB |
 
 The processor time of VS Code rose from 164 to 262 s. The largest part, 33 s, is that each file is parsed a second time.
+
+## Library jars for Java, Kotlin and Scala
+
+The tables at the top are for a machine without library jars. If a build has downloaded them, freeCG takes [types from them](../../rust/extraction/README.md#library-jars). Below are the same projects, judge and rule, with the jars that their build files name and that Maven Central or Google's repository has (263 of 320 libraries). Without jars the new build gives the "before" figures exactly.
+
+| | Links | Correct / found before | Missed | Correct / found with jars | Missed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Java (9) | 287,351 | 99.95 / 98.66 | 3,856 | 99.95 / **98.71** | 3,721 |
+| Kotlin (5) | 78,861 | 99.96 / 96.98 | 2,383 | 99.97 / **98.94** | 834 |
+| Scala (5) | 11,376 | 99.67 / 96.05 | 449 | 99.67 / 96.05 | 449 |
+| ktlint 21c3b05, held out | 13,552 | 100.00 / 97.44 | 347 | 100.00 / **99.42** | 78 |
+| jimfs 00c9adc, held out | 7,538 | 99.99 / 97.43 | 194 | 99.99 / **99.71** | 22 |
+| clikt 90522c5, held out | 4,365 | 99.89 / 98.88 | 49 | 99.89 / 98.88 | 49 |
+
+The held-out projects were scored once, and extraction and linking were not changed after that.
+
+- **Few projects gain much.** Kotlin gains 1.96 points, nearly all in detekt (93.0 to 98.7), whose tests use AssertJ and whose rules use the Kotlin compiler. Most code calls its own methods on its own types, so Java gains 0.05 points and Scala nothing.
+- No project has more missed links than before. In all there are 1,838 new links, and 3 are gone. Two of those were wrong. The third, `getParams(symbol)` after `symbol as KaFunctionSymbol` in detekt, is right and now missed: a cast that stands alone does not change a type in freeCG.
+- **New "wrong" links:** 2 in HikariCP and 1 in KotlinPoet. They are right by the source, but the judge ran without javassist and jimfs and could not see them.
+- 30 random new links were read beside the source. None looked wrong.
+
+```sh
+freecg index --cache EMPTY --repo REPO
+python baseline/accuracy/score.py kotlin REPO rows.jsonl freecg=baseline.sqlite --out kotlin-detekt.json
+```
+
+With an empty home folder for "before" and one with the jars in `.m2/repository` for "with jars" (`USERPROFILE` on Windows, `HOME` elsewhere).
 
 ## Emacs Lisp
 

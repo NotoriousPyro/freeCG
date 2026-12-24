@@ -1,0 +1,118 @@
+{
+ "repository": "duplicati",
+ "url": "https://github.com/duplicati/duplicati",
+ "commit": "bd172650c0fe576489a84e94af67993da3afff55",
+ "languages": [
+  "csharp"
+ ],
+ "split": "fresh",
+ "questions": [
+  {
+   "id": "duplicati-01",
+   "style": "plain",
+   "question": "Backup of wsl filesystem should respect hidden files",
+   "expected": [
+    "Duplicati/Library/Main/Operation/Backup/FileEnumerationProcess.cs"
+   ],
+   "issue": "https://github.com/duplicati/duplicati/issues/5590",
+   "pull": "https://github.com/duplicati/duplicati/pull/8091"
+  },
+  {
+   "id": "duplicati-02",
+   "style": "plain",
+   "question": "Add fallback to OAuth code. It appears that some firewalls strip the `X-AuthID` header used to transport the AuthID to the server.",
+   "expected": [
+    "Duplicati/Library/Backend/OAuthHelper/OAuthHelperHttpClient.cs"
+   ],
+   "issue": "https://github.com/duplicati/duplicati/issues/2072",
+   "pull": "https://github.com/duplicati/duplicati/pull/8097"
+  },
+  {
+   "id": "duplicati-03",
+   "style": "plain",
+   "question": "Cannot restore database with asymmetric encryption",
+   "expected": [
+    "Duplicati/Library/Encryption/GPGEncryption.cs",
+    "Duplicati/Library/Encryption/Strings.cs"
+   ],
+   "issue": "https://github.com/duplicati/duplicati/issues/3533",
+   "pull": "https://github.com/duplicati/duplicati/pull/8117"
+  },
+  {
+   "id": "duplicati-04",
+   "style": "plain",
+   "question": "Portable mode and command-line arguments are not respected when using preload.json",
+   "expected": [
+    "Duplicati/Library/AutoUpdater/DataFolderManager.cs",
+    "Duplicati/Library/AutoUpdater/PreloadSettingsLoader.cs"
+   ],
+   "issue": "https://github.com/duplicati/duplicati/issues/8106",
+   "pull": "https://github.com/duplicati/duplicati/pull/8125"
+  },
+  {
+   "id": "duplicati-05",
+   "style": "plain",
+   "question": "Cloudflare R2 destinations fail with \"You can only specify one non-default checksum at a time.\"",
+   "expected": [
+    "Duplicati/Library/Backend/S3/S3AwsClient.cs"
+   ],
+   "issue": "https://github.com/duplicati/duplicati/issues/8137",
+   "pull": "https://github.com/duplicati/duplicati/pull/8140"
+  },
+  {
+   "id": "duplicati-06",
+   "style": "plain",
+   "question": "[s3][minio] Feature request : authentication using OpenID",
+   "expected": [
+    "Duplicati/Library/Backend/S3/S3AssumeRoleCredentials.cs",
+    "Duplicati/Library/Backend/S3/S3AwsClient.cs",
+    "Duplicati/Library/Backend/S3/S3Backend.cs",
+    "Duplicati/Library/Backend/S3/Strings.cs"
+   ],
+   "issue": "https://github.com/duplicati/duplicati/issues/4199",
+   "pull": "https://github.com/duplicati/duplicati/pull/8196"
+  },
+  {
+   "id": "duplicati-07",
+   "style": "plain",
+   "question": "Notify user of eminent backup",
+   "expected": [
+    "Duplicati/Library/RestAPI/Scheduler.cs",
+    "Duplicati/Library/RestAPI/Strings.cs",
+    "Duplicati/WebserverCore/DuplicatiWebserver.cs"
+   ],
+   "issue": "https://github.com/duplicati/duplicati/issues/3551",
+   "pull": "https://github.com/duplicati/duplicati/pull/8252"
+  },
+  {
+   "id": "duplicati-08",
+   "style": "mixed",
+   "question": "ExtraRemoteFiles with an out-of-date local DB advises repair, which would delete newer backups",
+   "expected": [
+    "Duplicati/Library/Main/Operation/FilelistProcessor.cs"
+   ],
+   "issue": "https://github.com/duplicati/duplicati/issues/8251",
+   "pull": "https://github.com/duplicati/duplicati/pull/8256"
+  },
+  {
+   "id": "duplicati-09",
+   "style": "mixed",
+   "question": "Recreate once ended with no blocks, and the advice was purge-broken-files",
+   "expected": [
+    "Duplicati/Library/Main/Operation/RecreateDatabaseHandler.cs"
+   ],
+   "issue": "https://github.com/duplicati/duplicati/issues/8255",
+   "pull": "https://github.com/duplicati/duplicati/pull/8257"
+  },
+  {
+   "id": "duplicati-10",
+   "style": "plain",
+   "question": "Queue manager / ability to sort and cancel jobs in queue?",
+   "expected": [
+    "Duplicati/Server/webroot/ngax/scripts/controllers/HomeController.js"
+   ],
+   "issue": "https://github.com/duplicati/duplicati/issues/3710",
+   "pull": "https://github.com/duplicati/duplicati/pull/8302"
+  }
+ ]
+}

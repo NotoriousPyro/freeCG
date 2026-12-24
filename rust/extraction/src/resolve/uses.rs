@@ -149,6 +149,35 @@ pub(super) struct Seen<'a> {
     hows: Vec<(Key, Arc<How>)>,
 }
 
+/// Links to a constant of the same file, one per declaration that uses it and without a
+/// line. The extractor of C# makes the same ones.
+fn constant(site: &Value, target: &Value, seen: &mut Seen<'_>, out: &mut Vec<Link>) {
+    if !target.as_str().is_some_and(|id| seen.ids.contains_key(id)) {
+        return;
+    }
+    let how = Arc::new(How {
+        kind: "references".into(),
+        metadata: json!({"valueRef": true}),
+        provenance: Value::Null,
+    });
+    for part in site["at"].as_array().into_iter().flatten() {
+        let Some(id) = part.as_str().filter(|_| part != target) else {
+            continue;
+        };
+        let source = seen.ids.get(id).copied().unwrap_or(part);
+        // No other link has line 0.
+        if seen.places.insert((source.clone(), target.clone(), 0)) {
+            out.push(Link {
+                source: source.clone(),
+                target: target.clone(),
+                line: Value::Null,
+                column: Value::Null,
+                how: how.clone(),
+            });
+        }
+    }
+}
+
 /// Edges of one site of `file["uses"]`, except where one from the same source to the same
 /// target is already on the line.
 pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen<'_>, out: &mut Vec<Link>) {
@@ -156,6 +185,9 @@ pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen<'_>, out: &mut V
     let Some(kind) = hit.node["kind"].as_str().filter(|_| target.is_string()) else {
         return;
     };
+    if kind == "constant" && hit.node["language"] == "vbnet" {
+        return constant(site, target, seen, out);
+    }
     let called = matches!(kind, "function" | "method");
     let lean = hit.node["language"] == "lean";
     let sql = hit.node["language"] == "sql";

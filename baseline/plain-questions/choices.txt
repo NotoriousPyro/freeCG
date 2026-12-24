@@ -324,3 +324,135 @@
 8737 p
 8895 p
 9156 p
+@ actualbudget/actual fresh typescript
+9695 p ios - swipe right to go back. Swipe right to go back (available in PWA, browser, various apps) does not work.
+9640 p "Lock transactions" after reconciling does nothing
+9749 m Enable Banking: existing accounts stuck with an old startDate and permanently fail with INVALID_INPUT
+9735 p Custom report cards on the dashboard have a different header layout than native cards
+9565 p
+9404 p When rearranging cards shortens a report, it scrolls suddenly
+9745 p Account linking process with Gocardless times out before completion
+9840 p Some custom report graphs unnecessarily apply a left margin in dashboard display
+9852 p Schedule template / Cover schedule ("save up") budgets $0 in the due month when the schedule has a linked transaction
+9895 m Sync Error (`invalid fileid`)
+@ beetbox/beets fresh python
+7062 p
+7065 m
+7092 p
+7087 p
+7076 p
+7110 m
+7112 m
+6893 m
+7052 p
+7053 p
+@ JabRef/jabref fresh java
+17736 p
+17852 p
+17886 p
+17838 p
+17803 p
+17493 p
+17787 p
+17920 p
+17891 p
+17842 p
+@ jesseduffield/lazygit fresh go
+5407 p
+5441 p
+5536 m
+5621 p Changes from origin/main appear as staged changed files in my working copy
+5639 p
+5747 m
+5671 p
+5876 m
+6269 p
+6335 p
+@ typst/typst fresh rust
+8295 m
+8693 m
+8763 m
+8556 p
+8789 m
+8353 m
+8736 m
+8810 p
+8851 p
+8806 p
+@ radareorg/radare2 fresh c
+26920 m
+27048 m
+27066 m
+27167 p There is an issue when debugging ARM binaries using the software step, which does not implement support for POP instructions.
+27203 m
+27204 m
+27308 m
+27314 m
+27328 p
+27337 m
+@ mixxxdj/mixxx fresh cpp
+13614 p
+14039 p
+14367 p can't use hotkeys while dragging hotcue button
+14656 p
+14590 p
+14830 m
+15213 n
+15548 p
+15887 p
+15861 p
+@ duplicati/duplicati fresh csharp
+8091 p
+8097 p Add fallback to OAuth code. It appears that some firewalls strip the `X-AuthID` header used to transport the AuthID to the server.
+8117 p
+8125 p
+8140 p
+8196 p
+8252 p
+8256 m
+8257 m
+8302 p
+@ openfoodfoundation/openfoodnetwork fresh ruby
+14772 p
+14812 p
+14811 p
+14834 p
+14828 p
+14771 p
+14777 p
+14838 p
+14925 p
+14849 m
+@ librenms/librenms fresh php
+20350 p
+20381 p
+20399 m
+20421 m
+20440 p
+20487 p
+20506 p
+20533 p
+20518 p
+20738 m
+@ ankidroid/Anki-Android fresh kotlin
+23091 p
+23307 p
+23319 p
+23179 p
+23200 p
+23342 p
+23588 p
+23461 p
+23566 p
+23612 p
+@ scala-steward-org/scala-steward fresh scala
+2986 p
+3097 p
+3207 m
+3219 p
+3188 p
+3328 p
+3416 m
+3372 m
+3349 m
+3466 p

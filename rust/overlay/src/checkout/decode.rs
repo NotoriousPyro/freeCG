@@ -153,6 +153,7 @@ fn file(
             let mut digest = hash(&bytes);
             if let Some(builds) = builds {
                 digest = builds.marked(&path, digest, &bytes);
+                digest = builds.jars.marked(&path, digest);
             }
             let key = extract_key(extraction_key, &path, &digest);
             (digest, key, Some(bytes))

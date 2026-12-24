@@ -385,3 +385,56 @@ fn long_expressions_end() {
     );
     assert_eq!(links(&source), ["3 F > A.vb:M::F"]);
 }
+
+#[test]
+fn constants_link_to_the_declarations_that_use_them_in_the_same_file() {
+    let main = "\
+Class Main
+  Private Const Limit As Integer = 3, Other As Integer = LIMIT + 1
+  Shared ReadOnly Names As String() = {\"a\"}
+  ReadOnly Own As Integer = Limit
+  Sub Run(d As Main)
+    Dim x = limit + Me.Limit
+    Dim y = Names
+    ' An element of it is not linked.
+    Hides(Names(0).Length)
+    Dim z = Own + Far.Edge
+  End Sub
+  Sub Hides(limit As Integer)
+    Dim names = limit
+    Dim y = names
+  End Sub
+  Sub Foreign(limit As Far)
+    Dim z = Far.Limit
+  End Sub
+End Class
+Module Tools
+  ReadOnly Kept As Integer = 1
+  Function Count() As Integer
+    Return Kept
+  End Function
+End Module
+";
+    let far = "\
+Class Far
+  Public Const Edge As Integer = 1
+  Public Const Limit As Integer = 1
+End Class
+";
+    let files = index(&[("Main.vb", main), ("Far.vb", far)]);
+    let result = super::super::resolve(&files);
+    let mut edges = result.edges.iter().filter(|e| e["line"].is_null());
+    assert!(edges.all(|e| e["kind"] == "references" && e["metadata"]["valueRef"] == true));
+    let found = super::super::uses::tests::links(&files, "Main.vb");
+    let found: Vec<_> = found.iter().filter(|l| l.starts_with("null")).collect();
+    assert_eq!(
+        found,
+        [
+            "null Count > Main.vb:Tools::Kept",
+            "null Other > Main.vb:Main::Limit",
+            "null Own > Main.vb:Main::Limit",
+            "null Run > Main.vb:Main::Limit",
+            "null Run > Main.vb:Main::Names",
+        ]
+    );
+}

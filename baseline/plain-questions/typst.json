@@ -1,0 +1,118 @@
+{
+ "repository": "typst",
+ "url": "https://github.com/typst/typst",
+ "commit": "226843799b23afc6746da31daf99f781c3c9a5d8",
+ "languages": [
+  "rust"
+ ],
+ "split": "fresh",
+ "questions": [
+  {
+   "id": "typst-01",
+   "style": "mixed",
+   "question": "`typst eval`: Support `--format raw`",
+   "expected": [
+    "crates/typst-cli/src/args.rs",
+    "crates/typst-cli/src/eval.rs"
+   ],
+   "issue": "https://github.com/typst/typst/issues/7768",
+   "pull": "https://github.com/typst/typst/pull/8295"
+  },
+  {
+   "id": "typst-02",
+   "style": "mixed",
+   "question": "`luma` function accepts invalid arguments",
+   "expected": [
+    "crates/typst-library/src/foundations/args.rs",
+    "crates/typst-library/src/visualize/color.rs"
+   ],
+   "issue": "https://github.com/typst/typst/issues/8679",
+   "pull": "https://github.com/typst/typst/pull/8693"
+  },
+  {
+   "id": "typst-03",
+   "style": "mixed",
+   "question": "`watch --open` taking an argument makes it harder to use in the common case",
+   "expected": [
+    "crates/typst-cli/src/args.rs"
+   ],
+   "issue": "https://github.com/typst/typst/issues/8734",
+   "pull": "https://github.com/typst/typst/pull/8763"
+  },
+  {
+   "id": "typst-04",
+   "style": "plain",
+   "question": "Inconsistent CJK Bracket Spacing Behavior",
+   "expected": [
+    "crates/typst-layout/src/inline/shaping.rs"
+   ],
+   "issue": "https://github.com/typst/typst/issues/8555",
+   "pull": "https://github.com/typst/typst/pull/8556"
+  },
+  {
+   "id": "typst-05",
+   "style": "mixed",
+   "question": "Relative `dy` and vertical alignment of `place` are ignored inside `layout`",
+   "expected": [
+    "crates/typst-layout/src/flow/collect.rs"
+   ],
+   "issue": "https://github.com/typst/typst/issues/6822",
+   "pull": "https://github.com/typst/typst/pull/8789"
+  },
+  {
+   "id": "typst-06",
+   "style": "mixed",
+   "question": "Add Column Separator Option to `columns` Function",
+   "expected": [
+    "crates/typst-layout/src/flow/compose.rs",
+    "crates/typst-layout/src/flow/mod.rs",
+    "crates/typst-layout/src/pages/run.rs",
+    "crates/typst-library/src/layout/columns.rs"
+   ],
+   "issue": "https://github.com/typst/typst/issues/5448",
+   "pull": "https://github.com/typst/typst/pull/8353"
+  },
+  {
+   "id": "typst-07",
+   "style": "mixed",
+   "question": "Short option for `--open`",
+   "expected": [
+    "crates/typst-cli/src/args.rs"
+   ],
+   "issue": "https://github.com/typst/typst/issues/8735",
+   "pull": "https://github.com/typst/typst/pull/8736"
+  },
+  {
+   "id": "typst-08",
+   "style": "plain",
+   "question": "Shell completions for nushell",
+   "expected": [
+    "crates/typst-cli/build.rs",
+    "crates/typst-cli/src/args.rs"
+   ],
+   "issue": "https://github.com/typst/typst/issues/7447",
+   "pull": "https://github.com/typst/typst/pull/8810"
+  },
+  {
+   "id": "typst-09",
+   "style": "plain",
+   "question": "Matrix/vector element spacing in multiline equations in MathML output",
+   "expected": [
+    "crates/typst-html/src/mathml.rs"
+   ],
+   "issue": "https://github.com/typst/typst/issues/8850",
+   "pull": "https://github.com/typst/typst/pull/8851"
+  },
+  {
+   "id": "typst-10",
+   "style": "plain",
+   "question": "Error when giving an empty list of extra font paths",
+   "expected": [
+    "crates/typst-cli/src/args.rs",
+    "crates/typst-cli/src/fonts.rs"
+   ],
+   "issue": "https://github.com/typst/typst/issues/6183",
+   "pull": "https://github.com/typst/typst/pull/8806"
+  }
+ ]
+}
