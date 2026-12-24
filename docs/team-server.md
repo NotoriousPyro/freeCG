@@ -21,7 +21,7 @@ The steps were run on Linux and Windows, those with PostgreSQL 17.12 on Linux, o
 
 ## Deploy
 
-Create an empty directory for the store that only the account of the server and the publisher can read. Set these for the server and start it. Only its account may read them.
+Create an empty directory for the store that only the account of the server and the publisher can read. It holds the graph and, for each word, how often it is in which file. Clients never receive these counts. YAML, JSON and properties files are not counted. Set these for the server and start it. Only its account may read them.
 
 | Variable | Value |
 | --- | --- |
