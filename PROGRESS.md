@@ -31,8 +31,16 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 ### Current results
 
 - **Extraction** matched [218/218 pinned files](baseline/source-parity.json) natively. Restart parsed zero files.
-- **Coverage** includes 50 languages in the [inventory](rust/extraction/coverage/coverage.json). All inventory samples ran natively. Elixir, Haskell, Lean, SQL, HCL, PowerShell, Bash, HTML and CSS are not in the reference. Across the full suite 206 matched natively and 15 matched through fallback.
+- **Coverage** includes 51 languages in the [inventory](rust/extraction/coverage/coverage.json). All inventory samples ran natively. Elixir, Haskell, Lean, SQL, HCL, PowerShell, Bash, HTML, CSS and Emacs Lisp are not in the reference. Across the full suite 206 matched natively and 15 matched through fallback.
 - **Lean 4** has its own scanner, because its syntax is not fixed. On projects not looked at before, 99.2% of its links were correct and 88% were found, from 67% to 92% per project ([accuracy](baseline/accuracy/README.md#lean)). It is below the 90% of the other languages.
+- **Emacs Lisp** is in from v64 on, with a reader of its own. Emacs judges it. Two projects were scored once and not used for a fix: 99.71% of their links are correct and 97.4% are found. All five projects have 99.84% and 89.2%, below the goal of 90%. The missed links of dash are the cause: they are in one file of examples, inside a macro that does not say if its arguments are code. The other four have 98.5% found ([accuracy](baseline/accuracy/README.md#emacs-lisp)). In 42 projects all nodes and links of other languages are the same as before. What got worse: the program is 0.28 MB larger (109.89 to 110.17 MB, all features), and a repository with Emacs Lisp takes the time and memory to read it. Medians of 5 alternating rounds of `freecg index --cache EMPTY --repo REPO` on 6 threads of a Windows PC in use:
+
+  | | Before | After |
+  | --- | --- | --- |
+  | lsp-mode, 183 Emacs Lisp files | 0.47 s, 60 MiB, none of them read | 0.51 s, 88 MiB |
+  | Magit, 49 Emacs Lisp files | 0.28 s, 21 MiB, none of them read | 0.32 s, 49 MiB |
+  | TypeORM, no Emacs Lisp | 2.57 s, 264 MiB | 2.54 s, 264 MiB |
+
 - **Notebooks, HTML and CSS** are in from v63 on. The Python of a Jupyter notebook goes through the Python extractor, with lines of the `.ipynb` file. On five projects 99.98% of its links are correct and 99.5% are found. For pages and style sheets of six projects 99.96% are correct and 99.2% are found. ArchiveBox, not looked at before and scored once, has 99.88% and 99.2%. A name that several loaded sheets declare has a link to each ([results and commands](baseline/accuracy/README.md#notebooks-and-pages)).
   - What got worse: the program grew by 0.30 MB. Projects with pages or notebooks take more time and space. Medians of five runs of `freecg index --cache EMPTY --repo REPO`, before and after: TypeORM 2.43 s and 2.45 s, 27.77 MB and 27.84 MB. picocli with 699 pages of documentation 1.65 s and 1.81 s, 16.51 MB and 17.02 MB. healthchecks 0.79 s and 0.88 s, 5.50 MB and 6.55 MB. pytudes with 124 notebooks 0.38 s and 0.92 s, 0.50 MB and 4.07 MB, and memory from 51 to 168 MiB.
   - All rows outside these formats are the same as before in 173 of 174 projects. In pugixml only the end column of 11 XML files in UTF-16 and UTF-32 differs, which now count as binary. Names of a notebook are no rivals for those of a module.
