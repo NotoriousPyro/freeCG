@@ -18,7 +18,7 @@ import argparse, itertools, json, os, pathlib, random, sqlite3, statistics, subp
 
 from cluster import MIGRATIONS, ROLES, Client, Cluster, Folder, Publisher, Rejected, Server, once
 from common import SUFFIX, WINDOWS, Report, fresh, must
-from store import commit
+from store import Session, commit
 
 NAME = "project"
 
@@ -59,21 +59,23 @@ def agree(report, servers, token, publish, revoke):
 
     def client(port):
         reads = refused = before = 0
+        session = Session(port, token)
         try:
             while not done.is_set():
                 try:
-                    (now,) = once(port, token, "list")
+                    (now,) = session.ask("list")
                     generation = now["generation"]
                     assert generation >= before, "went back"
                     before = generation
-                    found = once(port, token, "search", repository=NAME, generation=generation, query=f"drillState{generation}", limit=1)
-                    (node,) = once(port, token, "nodes", repository=NAME, generation=generation, ids=[found[0]["id"]])
+                    found = session.ask("search", repository=NAME, generation=generation, query=f"drillState{generation}", limit=1)
+                    (node,) = session.ask("nodes", repository=NAME, generation=generation, ids=[found[0]["id"]])
                     assert node["name"] == f"drillState{generation}", (generation, node)
                     reads += 1
                 except Rejected:
                     refused += 1
         except Exception as error:
             faults.append(repr(error))
+        session.close()
         counts.append((reads, refused, before))
 
     crowd = [threading.Thread(target=client, args=(s.port,)) for s in servers for _ in range(2)]

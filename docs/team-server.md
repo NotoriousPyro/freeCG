@@ -164,7 +164,29 @@ Both kinds of store, with the same clients on one PC that also did other work. 4
 | 20 more generations, each with one new file | 417 MB | 0.1 MB |
 
 - **Files need more disk.** Plan the size of one graph (21 MB here, 29 MB for TypeORM) times the generations that you keep, and as much again for a moment while you publish.
-- Repeat it with `baseline/drills/store.py`. We did not find a load that files cannot take, but tested no more than eight clients, which is what one server takes at a time.
+- Repeat it with `baseline/drills/store.py`. We did not find a load that files cannot take, and [64 clients](#many-clients-and-tls) only waited longer.
+
+### Many clients and TLS
+
+A store of files with this repository, `FREECG_CONNECTIONS=64`. Server and clients shared six threads of a Windows PC in use, so compare the rows with each other and not with the tables above. Medians of five rounds, made with `baseline/drills/servers.py`. Rounds of the same row differed by up to a factor of three.
+
+| Clients | | Answers per second | Median | 95th percentile | Peak memory |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 8 | without TLS | 906 | 1.1 ms | 32 ms | 70 MB |
+| | with TLS | 773 | 1.4 ms | 38 ms | 71 MB |
+| 32 | without TLS | 906 | 32 ms | 67 ms | 122 MB |
+| | with TLS | 932 | 31 ms | 67 ms | 104 MB |
+| 64 | without TLS | 941 | 65 ms | 103 ms | 97 MB |
+| | with TLS | 877 | 70 ms | 105 ms | 94 MB |
+| 8, a new connection for each question | without TLS | 724 | 4.3 ms | 33 ms | 51 MB |
+| | with TLS | 532 | 9.5 ms | 35 ms | 52 MB |
+| 32, the same | without TLS | 682 | 44 ms | 77 ms | 82 MB |
+| | with TLS | 500 | 60 ms | 100 ms | 56 MB |
+| 64, the same | without TLS | 594 | 100 ms | 147 ms | 98 MB |
+| | with TLS | 549 | 112 ms | 200 ms | 57 MB |
+
+- More clients do not get more answers once the processors are busy. They wait longer. Nobody was turned away.
+- TLS costs most for a new connection, which is what each `freecg` command opens.
 
 ### PostgreSQL alone
 

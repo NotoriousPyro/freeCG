@@ -10,11 +10,13 @@
 //!
 //! WORK.json has `ids` and `words` of the graph, and FREECG_TOKEN the token.
 //! 40% of the requests are searches, 30% read 20 symbols and 30% read links.
-//! `fresh` opens a connection for each request, as the freecg command does.
+//! `fresh` opens a connection for each request, as the freecg command does. It
+//! ends after 300, since the system keeps their ports for a while.
 use freecg_sync::client::{Server, Session};
 use serde_json::{json, Value};
 use std::{
     path::Path,
+    sync::atomic::{AtomicUsize, Ordering},
     time::{Duration, Instant},
 };
 
@@ -43,12 +45,15 @@ fn main() {
     let (ids, words) = (list("ids"), list("words"));
     let time = Duration::from_secs(seconds.parse().unwrap());
     let clients: u64 = clients.parse().unwrap();
+    let opened = AtomicUsize::new(0);
     let started = Instant::now();
     let run = |seed: u64| {
         let mut chance = Chance((seed + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let mut session = Session::new(&server).unwrap();
         let (mut times, mut failed) = (Vec::new(), 0);
-        while started.elapsed() < time {
+        while started.elapsed() < time
+            && (mode != "fresh" || opened.fetch_add(1, Ordering::Relaxed) < 300)
+        {
             let pick = |chance: &mut Chance, n| -> Vec<&String> {
                 (0..n).map(|_| &ids[chance.below(ids.len())]).collect()
             };
@@ -70,7 +75,9 @@ fn main() {
             let from = Instant::now();
             match session.request(request, &mut 0) {
                 Ok(_) => times.push(from.elapsed()),
-                Err(_) => failed += 1,
+                // The server refuses more than 256 links, and nothing else here.
+                Err(e) if e.to_string() == "request rejected" => failed += 1,
+                Err(e) => panic!("{e}"),
             }
         }
         (times, failed)
