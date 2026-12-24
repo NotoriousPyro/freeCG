@@ -215,6 +215,28 @@ fn deep_and_endless_classes_do_no_harm() {
 }
 
 #[test]
+fn members_that_share_a_long_signature_do_no_harm() {
+    let long = format!("({})V", "I".repeat(8000));
+    let mut data = vec![0xCA, 0xFE, 0xBA, 0xBE, 0, 0, 0, 61, 0, 5, 7, 0, 2];
+    for text in ["A", "f", &long] {
+        data.push(1);
+        data.extend((text.len() as u16).to_be_bytes());
+        data.extend(text.as_bytes());
+    }
+    // Public, class 1, without a base, interfaces and fields.
+    data.extend([0, 1, 0, 1, 0, 0, 0, 0, 0, 0]);
+    let read = |count: u16| {
+        let methods = [0, 1, 0, 3, 0, 4, 0, 0].repeat(count.into());
+        let data = [&data[..], &count.to_be_bytes(), &methods, &[0, 0]].concat();
+        let mut text = String::new();
+        (super::class::read(&data, &mut text), text.len())
+    };
+    assert!(matches!(read(2), (Some(()), 16_000..)));
+    let (all, len) = read(60_000);
+    assert!(all.is_none() && len < 9 << 20);
+}
+
+#[test]
 fn a_jar_is_read_once() {
     let folder = Folder::new();
     let path = folder.write("lib.jar", &jar_of(&library()));
@@ -264,6 +286,9 @@ c = "org.c:c:4.0"
 d = { module = "org.d:d", version.ref = "rich" }
 e = { module = "org.e:e", version.ref = "range" }
 f = { module = "org.f:f" }
+g = { group = '\\server\share', name = "g", version = "1" }
+h = { group = "C:/other", name = "h", version = "1" }
+i = { module = "org.i:x/y", version = "1" }
 "#;
     assert_eq!(
         named(&[("gradle/libs.versions.toml", catalog)]),

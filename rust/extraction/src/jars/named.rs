@@ -81,9 +81,13 @@ fn exact(version: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'))
 }
 
-/// A part of a path in a cache. The dots of `..` must not lead out of it.
+/// A part of a path in a cache. It must not lead out of it, as `..`, `C:` or `\\server` do.
 fn part(text: &str) -> bool {
-    !text.is_empty() && text.len() < 256 && text.split('.').all(|p| !p.is_empty())
+    let plain = |c: char| c.is_alphanumeric() || matches!(c, '-' | '_' | '+');
+    text.len() < 256
+        && text
+            .split('.')
+            .all(|p| !p.is_empty() && p.chars().all(plain))
 }
 
 #[derive(Default)]

@@ -13,6 +13,9 @@
 
 use super::signature;
 
+/// Bytes of text for one class. Many members can share one long signature.
+const MAX_TEXT: usize = 8 << 20;
+
 struct Bytes<'a>(&'a [u8]);
 
 impl<'a> Bytes<'a> {
@@ -194,6 +197,7 @@ struct Member<'a> {
 
 /// Add the lines of a class. `None` if it is damaged, or if no other class can use it.
 pub(super) fn read(bytes: &[u8], out: &mut String) -> Option<()> {
+    let most = out.len() + MAX_TEXT;
     let mut bytes = Bytes(bytes);
     if bytes.u4()? != 0xCAFE_BABE {
         return None;
@@ -282,6 +286,9 @@ pub(super) fn read(bytes: &[u8], out: &mut String) -> Option<()> {
         .collect();
     let file = sorts == "f";
     for member in &members {
+        if out.len() > most {
+            return None;
+        }
         let inline = file && !member.name.contains('$');
         let shown = member.flags & (PUBLIC | PROTECTED) != 0;
         if !shown || member.flags & SYNTHETIC != 0 && !inline {
