@@ -239,13 +239,7 @@ impl Tree {
             .arg(&git.head)
             .output()
             .map_err(|e| io("git ls-tree", e))?;
-        if !output.status.success() {
-            return Err(Error::Storage(format!(
-                "git ls-tree failed ({}): {}",
-                output.status,
-                String::from_utf8_lossy(&output.stderr).trim()
-            )));
-        }
+        succeeded("git ls-tree", &output)?;
         let mut absent = 0;
         let ignore = command(&git.checkout_root)
             .args(["cat-file", "blob", &format!("{}:.gitignore", git.head)])
@@ -325,17 +319,27 @@ impl Tree {
     }
 }
 
+/// What Git said about a failure, such as a folder of another user that it refuses to
+/// read. That is no fault of the cache.
+fn succeeded(what: &str, output: &std::process::Output) -> Result<()> {
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(Error::Storage(format!(
+        "{what} failed ({}): {}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr).trim()
+    )))
+}
+
 /// The size of every object that this clone holds.
 fn held(git: &GitIdentity) -> Result<HashMap<String, u64>> {
     let output = command(&git.checkout_root)
         .args(["cat-file", "--batch-all-objects", "--unordered"])
         .arg("--batch-check=%(objectname) %(objectsize)")
-        .stderr(Stdio::null())
         .output()
         .map_err(|e| io("git cat-file", e))?;
-    if !output.status.success() {
-        return Err(Error::Corrupt);
-    }
+    succeeded("git cat-file", &output)?;
     let text = std::str::from_utf8(&output.stdout).map_err(|_| Error::Corrupt)?;
     let object = |line: &str| {
         let (id, size) = line.split_once(' ')?;

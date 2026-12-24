@@ -37,6 +37,18 @@ The [command line guide](rust/cli/README.md) lists every command, tool and setti
 [Install, upgrade and roll back](docs/upgrading.md) also explains the cache.
 [Run a team server](docs/team-server.md) covers deployment, backup and rollback.
 
+## Where the index is stored
+
+In SQLite files in a folder of your user account, never in your project:
+
+| System | Folder |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\freecg` |
+| macOS | `~/Library/Caches/freecg` |
+| Linux and WSL | `$XDG_CACHE_HOME/freecg`, or `~/.cache/freecg` if that is not set |
+
+`--cache DIR` chooses another existing folder outside of the checkout. It holds names, signatures and comments from your code, so keep it private. You can delete it when no `freecg` process runs, and freeCG builds the index again. Only copies from a team server have to be fetched again. [The cache](docs/upgrading.md#the-cache) says what each file is.
+
 ## See it in a browser
 
 `freecg dashboard` prints an address for a page on your own machine. It starts with an overview of your repositories: when each was last updated, its size and its languages. Pick one, then a branch or tag, and search it. A result shows its source, what uses it and what it uses. Names in the source link to their definitions, and each use links to its exact line.

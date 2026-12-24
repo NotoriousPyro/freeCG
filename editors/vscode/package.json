@@ -1,0 +1,103 @@
+{
+  "name": "freecg",
+  "displayName": "freeCG",
+  "description": "Go to definition, references and call hierarchy across languages, from the local freeCG code graph.",
+  "version": "0.1.0",
+  "publisher": "getfreecg",
+  "license": "MIT",
+  "icon": "icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/getfreecg/freeCG.git",
+    "directory": "editors/vscode"
+  },
+  "bugs": "https://github.com/getfreecg/freeCG/issues",
+  "homepage": "https://github.com/getfreecg/freeCG/tree/main/editors/vscode#readme",
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "keywords": [
+    "code graph",
+    "call hierarchy",
+    "language server",
+    "go to definition",
+    "references"
+  ],
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "freeCG starts a program and Git in the folder."
+    },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "freeCG reads the files on disk."
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "freecg.restart",
+        "title": "Restart Language Server",
+        "category": "freeCG"
+      },
+      {
+        "command": "freecg.showLog",
+        "title": "Show Log",
+        "category": "freeCG"
+      }
+    ],
+    "configuration": {
+      "title": "freeCG",
+      "properties": {
+        "freecg.path": {
+          "type": "string",
+          "default": "freecg",
+          "scope": "machine",
+          "markdownDescription": "The `freecg` program, version 2.0.0 or later. A name is looked up in `PATH`."
+        },
+        "freecg.cacheDirectory": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "An existing folder for the index. Empty uses the same one as `freecg mcp`."
+        },
+        "freecg.skipLanguages": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "default": null,
+          "scope": "window",
+          "markdownDescription": "[Language identifiers](https://code.visualstudio.com/docs/languages/identifiers) that freeCG leaves to other extensions. `null` leaves out JavaScript and TypeScript, and languages for which a known extension is installed. `[]` leaves out none."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "package": "vsce package --no-dependencies",
+    "vscode:prepublish": "npm run build",
+    "test": "node test/run.mjs"
+  },
+  "dependencies": {
+    "vscode-languageclient": "12.0.0"
+  },
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2"
+  }
+}
