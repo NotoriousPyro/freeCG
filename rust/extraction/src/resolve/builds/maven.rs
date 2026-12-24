@@ -366,6 +366,36 @@ impl<'a> Index<'a> {
     }
 }
 
+/// Group, artifact and version of all dependencies whose version is known for sure.
+pub(crate) fn libraries(files: &Files) -> Vec<[String; 3]> {
+    let index = Index::new(files);
+    let mut all = Vec::new();
+    for at in 0..index.poms.len() {
+        for row in rows(index.poms[at].facts, "needs") {
+            let inside = row[6].as_u64().map(|at| at as usize);
+            let fill = |text: &str| index.fill(at, text, inside, 0);
+            let (Some(how), Some(group), Some(artifact)) = (
+                row[0].as_str(),
+                row[1].as_str().and_then(fill),
+                row[2].as_str().and_then(fill),
+            ) else {
+                continue;
+            };
+            if how != "dependency" {
+                continue;
+            }
+            let version = match row[3].as_str() {
+                Some(version) => fill(version),
+                None => index
+                    .managed(at, how, &group, &artifact)
+                    .and_then(|v| fill(v.as_str()?)),
+            };
+            all.extend(version.map(|version| [group, artifact, version]));
+        }
+    }
+    all
+}
+
 pub(super) fn link(files: &Files, out: &mut Out) {
     let index = Index::new(files);
     for (at, pom) in index.poms.iter().enumerate() {

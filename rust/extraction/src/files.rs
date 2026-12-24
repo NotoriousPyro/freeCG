@@ -315,6 +315,7 @@ pub struct Files {
     list: Vec<(Arc<str>, Arc<Doc>)>,
     by: FastMap<Arc<str>, usize>,
     values: FastMap<usize, usize>,
+    libraries: crate::jars::Set,
 }
 
 fn address(value: &Value) -> usize {
@@ -324,6 +325,15 @@ fn address(value: &Value) -> usize {
 impl Files {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The jars that give types to Java, Kotlin and Scala.
+    pub fn libraries(&self) -> &crate::jars::Set {
+        &self.libraries
+    }
+
+    pub fn set_libraries(&mut self, libraries: crate::jars::Set) {
+        self.libraries = libraries;
     }
 
     pub fn len(&self) -> usize {

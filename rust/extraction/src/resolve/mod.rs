@@ -465,7 +465,14 @@ mod java;
 mod kotlin;
 pub(crate) use kotlin::mend as mend_kotlin;
 mod scala;
+pub(crate) use builds::maven_libraries;
 pub(crate) use java::annotate as annotate_jvm;
+/// The form in which the readers of Java, Kotlin and Scala keep a file.
+pub(crate) mod jvm {
+    pub(crate) use super::java::facts::{Builder, Facts, Member, Op, Parameter, Type};
+    #[cfg(test)]
+    pub(crate) use super::java::tests::resolved_with;
+}
 pub mod lean;
 pub(crate) use lua::annotate as annotate_lua;
 pub(crate) use scala::mend as mend_scala;

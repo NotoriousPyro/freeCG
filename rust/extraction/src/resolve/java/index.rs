@@ -7,6 +7,7 @@
 //! Types, supertypes, members and names of all JVM sources in a snapshot.
 
 use super::facts::{Facts, Import, Member, Row, Scope, Type};
+use crate::jars::Sort;
 use crate::value::Value;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -74,6 +75,8 @@ pub(super) struct File<'a> {
     pub language: &'a str,
     /// Comes from the tables of the JDK or a standard library.
     pub library: bool,
+    /// Comes from a jar, of which only a part is here.
+    pub jar: bool,
     pub facts: Cow<'a, Facts>,
     pub nodes: HashMap<((u64, u64), &'a str), &'a Value>,
 }
@@ -250,6 +253,21 @@ impl<'a> Index<'a> {
         }
         self.own().numbers.insert(file.path, number);
         self.own().files.push(file);
+    }
+
+    /// Whether the project declares a type outside of others with this name.
+    pub(super) fn is_own(&self, package: &str, name: &str) -> bool {
+        let known = self.packages.get(package).and_then(|p| p.get(name));
+        known.is_some_and(|all| all.iter().any(|id| !self.files[id.0].library))
+    }
+
+    /// Whether a package has a type or a function of this name.
+    pub(super) fn knows(&self, package: &str, name: &str, sort: Sort) -> bool {
+        let all = match sort {
+            Sort::Type => &self.packages,
+            Sort::Function => &self.top,
+        };
+        all.get(package).is_some_and(|p| p.contains_key(name))
     }
 
     /// Package whose direct members a scope holds.
@@ -827,7 +845,8 @@ impl<'a> Index<'a> {
         for base in supers {
             let Ty::Own(id, arguments) = &base else {
                 // The tables leave out types that programs hardly name.
-                result.open |= !self.files[ty.0].library;
+                let file = &self.files[ty.0];
+                result.open |= !file.library || file.jar;
                 result.vague |= base == Ty::Unknown;
                 continue;
             };

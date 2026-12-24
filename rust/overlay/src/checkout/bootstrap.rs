@@ -278,6 +278,9 @@ pub(super) fn build(
             (file.path, file.doc)
         })
         .collect();
+    if let Some(builds) = builds {
+        files.set_libraries(builds.jars.set(&inventory)?);
+    }
     // In the order of the rows of `files`.
     let mut lists = bodies::Lists::default();
     words.into_values().for_each(|words| lists.add(&words));

@@ -10,6 +10,7 @@ serde = "1"
 serde_json = "1"
 sha2 = "0.10"
 regex = "1"
+miniz_oxide = {version="0.9", default-features=false, features=["with-alloc"]}
 tree-sitter = "0.25"
 tree-sitter-language = "0.1"
 # A new version of a grammar can change trees and so the graph. Change one only with a comparison.

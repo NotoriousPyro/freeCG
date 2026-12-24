@@ -78,6 +78,8 @@ pub(super) struct Builds {
     moved: AtomicBool,
     /// Whether an `.ilean` was not the one of its trace.
     lost: AtomicBool,
+    /// What gives types to the JVM languages.
+    pub jars: jars::Jars,
 }
 
 /// The hash that Lake gives a file: MurmurHash64A of its bytes.
@@ -214,6 +216,7 @@ impl Builds {
             rows: Mutex::new(rows.unwrap_or_default()),
             moved: AtomicBool::new(false),
             lost: AtomicBool::new(false),
+            jars: jars::Jars::of(root, git)?,
         })
     }
 
