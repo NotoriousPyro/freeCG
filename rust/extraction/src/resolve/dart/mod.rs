@@ -20,7 +20,6 @@ pub(crate) use mend::mend;
 use super::csharp::nominal::{is_type, rows, shared, text, Cand, Id, Index, Rules, Ty, Val, ANY};
 use super::{nodes, Files, Hit, Names};
 use crate::value::{json, Value};
-use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::LazyLock;
@@ -73,15 +72,10 @@ struct Libraries<'a> {
     of: Vec<usize>,
     all: HashMap<usize, Library<'a>>,
     extensions: HashMap<&'a str, Vec<Id>>,
-    /// Libraries whose exports a library can see, itself included.
-    seen: RefCell<HashMap<usize, Rc<HashSet<usize>>>>,
 }
 
-pub(super) struct Dart<'a> {
-    index: Index<'a>,
-    /// Directory of `lib` by package name.
-    packages: HashMap<&'a str, Vec<String>>,
-}
+/// Directory of `lib` by package name.
+pub(super) type Packages<'a> = HashMap<&'a str, Vec<String>>;
 
 fn folder(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |p| p.0)
@@ -101,8 +95,8 @@ fn join(folder: &str, path: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
-fn packages(files: &Files) -> HashMap<&str, Vec<String>> {
-    let mut found: HashMap<&str, Vec<String>> = HashMap::new();
+fn packages(files: &Files) -> Packages<'_> {
+    let mut found: Packages<'_> = HashMap::new();
     for (path, file) in files {
         if let Some(name) = file["package"]
             .as_str()
@@ -126,12 +120,7 @@ fn packages(files: &Files) -> HashMap<&str, Vec<String>> {
 }
 
 /// The project file that a URI in `path` means.
-fn locate(
-    files: &Files,
-    packages: &HashMap<&str, Vec<String>>,
-    path: &str,
-    uri: &str,
-) -> Option<String> {
+fn locate(files: &Files, packages: &Packages<'_>, path: &str, uri: &str) -> Option<String> {
     let Some(rest) = uri.strip_prefix("package:") else {
         let local = !uri.is_empty() && !uri.contains(':');
         return local
@@ -147,7 +136,7 @@ fn locate(
         .max_by_key(|p| shared(path, p))
 }
 
-pub(super) fn index(files: &Files) -> Dart<'_> {
+pub(super) fn index(files: &Files) -> (Index<'_>, Packages<'_>) {
     let packages = packages(files);
     let index = Index::new(files, "dart", &STUB, |_, _| None);
     let numbers: HashMap<&str, usize> = index
@@ -214,35 +203,31 @@ pub(super) fn index(files: &Files) -> Dart<'_> {
             }
         }
     }
-    Dart {
-        index: index.with(libraries),
-        packages,
-    }
+    (index.with(libraries), packages)
 }
 
-impl<'a> Dart<'a> {
-    pub fn resolve(
-        &self,
-        files: &'a Files,
-        names: &Names<'a>,
-        path: &str,
-        site: &Value,
-    ) -> Option<Hit<'a>> {
-        if site["referenceKind"] != "imports" {
-            return self.index.resolve(files, names, path, site);
-        }
-        let uri = site["referenceName"].as_str()?;
-        let file = files.get(&locate(files, &self.packages, path, uri)?)?;
-        Some(Hit {
-            node: nodes(file).find(|n| n["kind"] == "file")?,
-            strategy: "file-path",
-            confidence: if uri.starts_with("package:") {
-                0.7
-            } else {
-                0.85
-            },
-        })
+pub(super) fn resolve<'a>(
+    index: &Index<'a>,
+    packages: &Packages<'a>,
+    files: &'a Files,
+    names: &Names<'a>,
+    path: &str,
+    site: &Value,
+) -> Option<Hit<'a>> {
+    if site["referenceKind"] != "imports" {
+        return index.resolve(files, names, path, site);
     }
+    let uri = site["referenceName"].as_str()?;
+    let file = files.get(&locate(files, packages, path, uri)?)?;
+    Some(Hit {
+        node: nodes(file).find(|n| n["kind"] == "file")?,
+        strategy: "file-path",
+        confidence: if uri.starts_with("package:") {
+            0.7
+        } else {
+            0.85
+        },
+    })
 }
 
 impl<'a> Libraries<'a> {
@@ -291,8 +276,8 @@ impl<'a> Libraries<'a> {
     }
 
     /// The library, its imports, and all that those export.
-    fn visible(&self, library: usize) -> Rc<HashSet<usize>> {
-        if let Some(found) = self.seen.borrow().get(&library) {
+    fn visible(&self, index: &Index<'a>, library: usize) -> Rc<HashSet<usize>> {
+        if let Some(found) = index.state.seen.borrow().get(&library) {
             return found.clone();
         }
         let mut found = HashSet::from([library]);
@@ -307,7 +292,7 @@ impl<'a> Libraries<'a> {
             }
         }
         let found = Rc::new(found);
-        self.seen.borrow_mut().insert(library, found.clone());
+        index.state.seen.borrow_mut().insert(library, found.clone());
         found
     }
 }
@@ -379,11 +364,11 @@ impl<'a> Rules<'a> for Libraries<'a> {
         }
     }
 
-    fn extensions(&self, _: &Index<'a>, at: Id, name: &str) -> Vec<Id> {
+    fn extensions(&self, index: &Index<'a>, at: Id, name: &str) -> Vec<Id> {
         let Some(all) = self.extensions.get(name) else {
             return vec![];
         };
-        let seen = self.visible(self.of[at.0]);
+        let seen = self.visible(index, self.of[at.0]);
         let visible = |id: &&Id| id.0 == 0 || seen.contains(&self.of[id.0]);
         all.iter().filter(visible).copied().collect()
     }

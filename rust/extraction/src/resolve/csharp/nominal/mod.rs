@@ -14,11 +14,13 @@
 //! to it. Whatever stays open is unresolved: unknown receivers, external names and
 //! overloads that the known argument types do not separate.
 
-use super::super::{nodes, ranked, Files, Hit, Names};
+use super::super::{nodes, ranked, Files, Hit, Names, Resolver, Turn};
 use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use std::sync::Arc;
 
 pub(in crate::resolve) mod build;
 use build::{NAMED, OPTIONAL, RECEIVER, VARIADIC};
@@ -120,7 +122,7 @@ pub(in crate::resolve) struct Type<'a> {
 }
 
 /// How a language finds names.
-pub(in crate::resolve) trait Rules<'a> {
+pub(in crate::resolve) trait Rules<'a>: Send + Sync {
     /// A name in the scope of a declaration. With `types`, only types and namespaces.
     fn name(
         &self,
@@ -160,7 +162,8 @@ pub(in crate::resolve) trait Rules<'a> {
     }
 }
 
-pub(in crate::resolve) struct Index<'a> {
+/// What the project declares.
+pub(in crate::resolve) struct Tables<'a> {
     pub files: Vec<File<'a>>,
     paths: HashMap<&'a str, usize>,
     pub types: Vec<Type<'a>>,
@@ -172,19 +175,90 @@ pub(in crate::resolve) struct Index<'a> {
     /// Names of members in the project that are no extensions.
     declared: HashSet<&'a str>,
     rules: Option<Box<dyn Rules<'a> + 'a>>,
-    values: RefCell<HashMap<Id, Val>>,
+    /// Direct base types with the type's own parameters.
+    supers: Vec<Vec<Ty>>,
+}
+
+type Values = HashMap<Id, (Val, bool, Turn)>;
+
+/// What one thread found out.
+#[derive(Default)]
+pub(in crate::resolve) struct State {
+    /// With whether they met a cycle, and the site that found them.
+    values: RefCell<Values>,
+    /// The site that is resolved, and its values that met no cycle.
+    site: Cell<Turn>,
+    fresh: RefCell<Vec<Id>>,
+    /// Values of the threads. Those of earlier sites are known.
+    before: Vec<Values>,
     /// Results of the current evaluation that a cycle has cut short. They are only
     /// used once it takes many steps.
     drafts: RefCell<HashMap<Id, Val>>,
     steps: Cell<usize>,
     active: RefCell<HashSet<Id>>,
-    /// Direct base types with the type's own parameters.
-    supers: Vec<Vec<Ty>>,
     /// Counts evaluations that were cut short. Their results are not kept.
     cuts: Cell<usize>,
     nesting: Cell<usize>,
+    /// Fields whose type is being read, each with the nesting it was asked at.
+    reading: RefCell<Vec<(Id, usize)>>,
     /// Base lists are being read, so inherited names do not count.
     bare: Cell<bool>,
+    /// For Dart: libraries whose exports a library can see, itself included.
+    pub seen: RefCell<HashMap<usize, Rc<HashSet<usize>>>>,
+}
+
+pub(in crate::resolve) type Index<'a> = Resolver<Tables<'a>, State>;
+
+impl crate::resolve::State for State {
+    /// A value that met no cycle is known from the first site on that needs it.
+    const EXACT: bool = true;
+    type Kept = Values;
+
+    fn kept(self) -> Values {
+        self.values.into_inner()
+    }
+
+    fn start(&self, site: Turn) {
+        self.site.set(site);
+        self.fresh.borrow_mut().clear();
+    }
+
+    fn forget(&self) {
+        let mut values = self.values.borrow_mut();
+        for id in self.fresh.borrow_mut().drain(..) {
+            values.remove(&id);
+        }
+    }
+
+    fn recall(&mut self, kept: Vec<Values>) {
+        self.before = kept;
+    }
+}
+
+impl State {
+    /// A known value, and whether it met a cycle.
+    fn known(&self, id: Id) -> Option<(Val, bool)> {
+        if let Some((value, cyclic, _)) = self.values.borrow().get(&id) {
+            return Some((value.clone(), *cyclic));
+        }
+        let mut before = self.before.iter().filter_map(|values| values.get(&id));
+        let (value, ..) = before.find(|(_, cyclic, site)| !cyclic && *site < self.site.get())?;
+        self.keep(id, value.clone(), false);
+        Some((value.clone(), false))
+    }
+
+    fn knows(&self, id: Id) -> bool {
+        self.values.borrow().contains_key(&id)
+            || !self.before.is_empty() && self.known(id).is_some()
+    }
+
+    fn keep(&self, id: Id, value: Val, cyclic: bool) {
+        if !cyclic {
+            self.fresh.borrow_mut().push(id);
+        }
+        let known = (value, cyclic, self.site.get());
+        self.values.borrow_mut().insert(id, known);
+    }
 }
 
 pub(in crate::resolve) fn rows(value: &Value) -> impl Iterator<Item = &Value> {
@@ -222,7 +296,7 @@ impl<'a> Index<'a> {
         stub: &'a Value,
         merge: impl Fn(&Index<'a>, Id) -> Option<String>,
     ) -> Self {
-        let mut index = Self {
+        let mut index = Self::over(Arc::new(Tables {
             files: vec![File {
                 path: "",
                 facts: &stub["nominal"],
@@ -235,21 +309,15 @@ impl<'a> Index<'a> {
             known: HashMap::new(),
             declared: HashSet::new(),
             rules: None,
-            values: RefCell::default(),
-            drafts: RefCell::default(),
-            steps: Cell::default(),
-            active: RefCell::default(),
             supers: Vec::new(),
-            cuts: Cell::default(),
-            nesting: Cell::default(),
-            bare: Cell::default(),
-        };
+        }));
         for (path, file) in files {
             let facts = &file["nominal"];
             if !facts.is_object() || nodes(file).next().is_none_or(|n| n["language"] != language) {
                 continue;
             }
-            index.paths.insert(path, index.files.len());
+            let next = index.files.len();
+            index.paths.insert(path, next);
             index.files.push(File {
                 path,
                 facts,
@@ -320,7 +388,7 @@ impl<'a> Index<'a> {
     pub fn with(mut self, rules: impl Rules<'a> + 'a) -> Self {
         self.rules = Some(Box::new(rules));
         // Later lookups go through supertypes, so read them all first.
-        self.bare.set(true);
+        self.state.bare.set(true);
         for ty in 0..self.types.len() {
             let mut found = Vec::new();
             for &(file, part) in &self.types[ty].parts {
@@ -330,7 +398,7 @@ impl<'a> Index<'a> {
             }
             self.supers.push(found);
         }
-        self.bare.set(false);
+        self.state.bare.set(false);
         self
     }
 
@@ -350,7 +418,7 @@ impl<'a> Index<'a> {
 
     /// Whether base lists are being read, so that inherited names do not count.
     pub fn bare(&self) -> bool {
-        self.bare.get()
+        self.state.bare.get()
     }
 
     /// Members that the type itself declares.
@@ -483,7 +551,15 @@ impl<'a> Index<'a> {
         let def = self.def(cand.def);
         match text(&def["k"]) {
             "field" | "case" => {
+                // `var a = b` and `var b = a` stand for each other without any
+                // evaluation in between that could notice it.
+                let asked = (cand.def, self.state.nesting.get());
+                if self.state.reading.borrow().contains(&asked) {
+                    return Val::None;
+                }
+                self.state.reading.borrow_mut().push(asked);
                 let ty = self.ty(cand.def.0, number(&def["t"]));
+                self.state.reading.borrow_mut().pop();
                 Val::Inst(apply(ty, &cand.bind))
             }
             kind if is_type(kind) => match self.type_at(cand.def) {
@@ -941,7 +1017,7 @@ impl<'a> Index<'a> {
                 row if matches!(text(&row[0]), "C" | "M" | "I" | "V") => number(&row[1]),
                 _ => 0,
             };
-            if next == 0 || self.values.borrow().contains_key(&(file, next)) || chain.len() > 2000 {
+            if next == 0 || self.state.knows((file, next)) || chain.len() > 2000 {
                 break;
             }
             chain.push((file, next));
@@ -954,34 +1030,45 @@ impl<'a> Index<'a> {
     }
 
     fn step(&self, id: Id) -> Val {
-        if let Some(value) = self.values.borrow().get(&id) {
-            return value.clone();
+        if let Some((value, cyclic)) = self.state.known(id) {
+            self.meets(cyclic);
+            return value;
         }
-        if self.nesting.get() == 0 {
-            self.steps.set(0);
-            self.drafts.borrow_mut().clear();
+        if self.state.nesting.get() == 0 {
+            self.state.steps.set(0);
+            self.state.drafts.borrow_mut().clear();
         }
-        self.steps.set(self.steps.get() + 1);
-        if self.steps.get() > MAX_STEPS {
-            if let Some(value) = self.drafts.borrow().get(&id) {
-                self.cuts.set(self.cuts.get() + 1);
+        self.state.steps.set(self.state.steps.get() + 1);
+        if self.state.steps.get() > MAX_STEPS {
+            if let Some(value) = self.state.drafts.borrow().get(&id) {
+                self.state.cuts.set(self.state.cuts.get() + 1);
+                self.ordered.set(true);
+                self.meets(true);
                 return value.clone();
             }
         }
-        let cut = || self.cuts.set(self.cuts.get() + 1);
-        if self.nesting.get() >= MAX_NESTING || !self.active.borrow_mut().insert(id) {
+        let cut = || self.state.cuts.set(self.state.cuts.get() + 1);
+        if self.state.nesting.get() >= MAX_NESTING {
+            self.ordered.set(true);
             cut();
             return Val::None;
         }
-        self.nesting.set(self.nesting.get() + 1);
-        let before = self.cuts.get();
-        let value = self.compute(id);
-        self.nesting.set(self.nesting.get() - 1);
-        self.active.borrow_mut().remove(&id);
-        if !self.bare.get() && (self.cuts.get() == before || self.nesting.get() == 0) {
-            self.values.borrow_mut().insert(id, value.clone());
-        } else if !self.bare.get() {
-            self.drafts.borrow_mut().insert(id, value.clone());
+        if !self.state.active.borrow_mut().insert(id) {
+            self.meets(true);
+            cut();
+            return Val::None;
+        }
+        self.state.nesting.set(self.state.nesting.get() + 1);
+        let before = self.state.cuts.get();
+        let (value, cyclic) = self.watched(|| self.compute(id));
+        self.state.nesting.set(self.state.nesting.get() - 1);
+        self.state.active.borrow_mut().remove(&id);
+        if !self.state.bare.get()
+            && (self.state.cuts.get() == before || self.state.nesting.get() == 0)
+        {
+            self.state.keep(id, value.clone(), cyclic);
+        } else if !self.state.bare.get() {
+            self.state.drafts.borrow_mut().insert(id, value.clone());
         }
         value
     }

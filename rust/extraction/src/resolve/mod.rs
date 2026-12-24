@@ -13,9 +13,14 @@ use crate::value::{json, Text, Value};
 use freecg_contracts::phase;
 use std::{
     borrow::Cow,
+    cell::Cell,
     collections::{BTreeMap, BTreeSet},
     marker::PhantomData,
-    sync::Arc,
+    ops::{Deref, DerefMut},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
 };
 
 use crate::files::FastMap;
@@ -113,6 +118,11 @@ struct Hit<'a> {
 }
 
 impl<'a> Hit<'a> {
+    fn same(&self, other: &Self) -> bool {
+        std::ptr::eq(self.node, other.node)
+            && (self.strategy, self.confidence) == (other.strategy, other.confidence)
+    }
+
     fn imported(node: &'a Value) -> Self {
         Self {
             node,
@@ -1238,6 +1248,9 @@ impl Engine {
 /// Edges and open sites of one file.
 type Resolved<'a> = (Vec<Link>, Vec<Cow<'a, Value>>);
 
+/// The same with what each site gave, if one met a cycle, and the language.
+type FirstTry<'a> = (Resolved<'a>, Vec<(Option<Hit<'a>>, bool)>, Option<&'a str>);
+
 /// The file of a site. A site from `Files::uses` can live shorter than the snapshot.
 #[derive(Clone, Copy)]
 struct Within<'s, 'a> {
@@ -1245,6 +1258,103 @@ struct Within<'s, 'a> {
     file: &'a Value,
     language: Option<&'a str>,
     lives: PhantomData<&'s &'a ()>,
+}
+
+/// Files that share what a resolver found out. See `Snapshot::jvm`.
+const GROUP: usize = 32;
+
+/// Tables that threads share, and what one thread found out from them. A result does
+/// not depend on what was known before it, with two exceptions. If its evaluation
+/// meets itself, it depends on where the cycle was entered: `cyclic`. If a limit cut
+/// it short, it depends on all that was known: `ordered`. A thread that takes its
+/// files in order never knows more at a site than one thread for all files, so it
+/// meets every limit that this one does.
+struct Resolver<T, S> {
+    tables: Arc<T>,
+    state: S,
+    cyclic: Cell<bool>,
+    ordered: Cell<bool>,
+}
+
+/// A site by its file and its place there. Sites are resolved in this order.
+type Turn = (usize, usize);
+
+/// What a thread found out.
+trait State: Default {
+    /// Whether `kept` tells what one thread would have known at any site. Then only
+    /// the sites that met a limit are resolved again, not all.
+    const EXACT: bool = false;
+    /// Results with the sites that found them.
+    type Kept: Send;
+    fn kept(self) -> Self::Kept;
+    /// The next site.
+    fn start(&self, _site: Turn) {}
+    /// The last site has to be resolved again, so its results do not count.
+    fn forget(&self) {}
+    /// What threads found out before.
+    fn recall(&mut self, _kept: Vec<Self::Kept>) {}
+}
+
+/// Hands over what a thread found out when the thread is done.
+struct Lent<'l, T, S: State>(Resolver<T, S>, &'l Mutex<Vec<S::Kept>>);
+
+impl<T, S: State> Drop for Lent<'_, T, S> {
+    fn drop(&mut self) {
+        if let (true, Ok(mut kept)) = (S::EXACT, self.1.lock()) {
+            kept.push(std::mem::take(&mut self.0.state).kept());
+        }
+    }
+}
+
+impl<T, S: State> Resolver<T, S> {
+    fn over(tables: Arc<T>) -> Self {
+        Self {
+            tables,
+            state: S::default(),
+            cyclic: Cell::default(),
+            ordered: Cell::default(),
+        }
+    }
+
+    /// Whether the site that was just resolved has to be resolved again in order.
+    fn again(&self) -> bool {
+        self.cyclic.get() || S::EXACT && self.ordered.get()
+    }
+
+    /// Prepare for a site.
+    fn start(&self, site: Turn) {
+        self.cyclic.set(false);
+        if S::EXACT {
+            self.ordered.set(false);
+        }
+        self.state.start(site);
+    }
+
+    /// Note that a known result was used.
+    fn meets(&self, cyclic: bool) {
+        self.cyclic.set(self.cyclic.get() || cyclic);
+    }
+
+    /// The result, and whether it met a cycle.
+    fn watched<R>(&self, run: impl FnOnce() -> R) -> (R, bool) {
+        let before = self.cyclic.replace(false);
+        let result = run();
+        (result, self.cyclic.replace(before || self.cyclic.get()))
+    }
+}
+
+impl<T, S> Deref for Resolver<T, S> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.tables
+    }
+}
+
+/// Only while `new` builds the tables.
+impl<T, S> DerefMut for Resolver<T, S> {
+    fn deref_mut(&mut self) -> &mut T {
+        Arc::get_mut(&mut self.tables).expect("threads do not share the tables yet")
+    }
 }
 
 /// What the resolvers of all languages share.
@@ -1256,6 +1366,8 @@ struct Snapshot<'a> {
     /// Declarations of other languages.
     indexes: BTreeMap<&'a str, Names<'a>>,
     empty: Names<'a>,
+    /// Use one thread for each engine, to compare in tests.
+    alone: bool,
 }
 
 impl<'a> Snapshot<'a> {
@@ -1348,8 +1460,8 @@ impl<'a> Snapshot<'a> {
         (edges, open)
     }
 
-    /// Resolve all files of one engine in order. Limits on its work can make a
-    /// result depend on what it already knows.
+    /// Resolve all files of one engine. The result is that of one thread that takes
+    /// them in order.
     fn engine(
         &self,
         web: &web::Index<'_, 'a>,
@@ -1357,89 +1469,220 @@ impl<'a> Snapshot<'a> {
         list: &[usize],
     ) -> Vec<Resolved<'a>> {
         let files = self.files;
-        let run = |find: &dyn Fn(&Names<'a>, &str, &Value) -> Option<Hit<'a>>| {
-            list.iter()
-                .map(|position| {
-                    self.file(web, *position, |within, site| {
-                        let language = within.language.unwrap_or_default();
-                        find(self.of(language), within.path, site)
-                    })
-                })
-                .collect()
-        };
         match engine {
             Engine::ObjC => {
                 let index = objc::Index::new(files);
-                run(&|local, path, site| index.resolve(files, local, path, site))
+                self.threads(web, list, index, |own, local, path, site| {
+                    own.resolve(files, local, path, site)
+                })
             }
-            Engine::CSharp => {
-                let index = csharp::index(files);
-                run(&|local, path, site| index.resolve(files, local, path, site))
+            Engine::CSharp | Engine::Swift => {
+                let index = match engine {
+                    Engine::Swift => swift::index(files),
+                    _ => csharp::index(files),
+                };
+                self.threads(web, list, index, |own, local, path, site| {
+                    own.resolve(files, local, path, site)
+                })
             }
             Engine::Cc => {
                 let index = ccpp::Index::new(files);
-                run(&|local, path, site| index.resolve(files, local, path, site))
+                self.threads(web, list, index, |own, local, path, site| {
+                    own.resolve(files, local, path, site)
+                })
             }
-            Engine::Jvm => {
-                let index = java::Index::new(files);
-                let mut found = run(&|local, path, site| index.resolve(local, path, site));
-                for (position, (edges, _)) in list.iter().zip(&mut found) {
-                    let (path, file) = files.at(*position);
-                    for site in self::list(&file["unresolvedReferences"]) {
-                        let more = index.overloads(path, site).into_iter();
-                        edges.extend(more.filter_map(|hit| hit.edge(file, site)));
-                    }
-                    let uses = files.uses(*position);
-                    let references = self::list(&file["unresolvedReferences"]);
-                    for site in references.chain(self::list(&uses)) {
-                        let Some(hit) = index.applied_object(path, site) else {
-                            continue;
-                        };
-                        let mut site = site.clone();
-                        site["referenceKind"] = "references".into();
-                        edges.extend(hit.edge(file, &site));
-                    }
-                }
-                found
-            }
+            Engine::Jvm => self.jvm(web, list),
             Engine::Rust => self.rust(web, list),
             Engine::Python => {
+                // On one thread. A file does not find itself by name, so who asks first
+                // decides for others, and projects where that happens gain nothing.
                 let index = python::Index::new(files);
-                run(&|local, path, site| index.resolve(files, local, path, site))
+                self.in_order(web, list, |local, path, site| {
+                    index.resolve(files, local, path, site)
+                })
             }
             Engine::Go => {
                 let index = go::Index::new(files, &self.go);
-                run(&|_, path, site| index.resolve(path, site))
+                self.threads(web, list, index, |own, _, path, site| {
+                    own.resolve(path, site)
+                })
             }
             Engine::Dart => {
-                let index = dart::index(files);
-                run(&|local, path, site| index.resolve(files, local, path, site))
-            }
-            Engine::Swift => {
-                let index = swift::index(files);
-                run(&|local, path, site| index.resolve(files, local, path, site))
+                let (index, packages) = dart::index(files);
+                self.threads(web, list, index, |own, local, path, site| {
+                    dart::resolve(own, &packages, files, local, path, site)
+                })
             }
             Engine::Php => {
+                // On one thread, since several were no faster.
                 let index = php::Index::new(files);
-                run(&|local, path, site| index.resolve(files, local, path, site))
+                self.in_order(web, list, |local, path, site| {
+                    index.resolve(files, local, path, site)
+                })
             }
             Engine::Basic => {
                 let index = vbnet::index(files);
-                run(&|local, path, site| vbnet::resolve(&index, files, local, path, site))
+                self.threads(web, list, index, |own, local, path, site| {
+                    vbnet::resolve(own, files, local, path, site)
+                })
             }
             Engine::Lua => {
+                // On one thread. Nearly every project meets a limit, and what threads find
+                // out cannot be put together, since each numbers its values itself.
                 let index = lua::Index::new(files);
-                run(&|_, path, site| index.resolve(path, site))
+                self.in_order(web, list, |_, path, site| index.resolve(path, site))
             }
             Engine::Ruby => {
+                // On one thread, since several were no faster.
                 let index = ruby::Index::new(files);
-                run(&|local, path, site| index.resolve(files, local, path, site))
+                self.in_order(web, list, |local, path, site| {
+                    index.resolve(files, local, path, site)
+                })
             }
         }
+    }
+
+    /// Resolve files on this thread, with one index for all.
+    fn in_order(
+        &self,
+        web: &web::Index<'_, 'a>,
+        positions: &[usize],
+        find: impl Fn(&Names<'a>, &str, &Value) -> Option<Hit<'a>>,
+    ) -> Vec<Resolved<'a>> {
+        let each = positions.iter().map(|position| {
+            self.file(web, *position, |within, site| {
+                find(
+                    self.of(within.language.unwrap_or_default()),
+                    within.path,
+                    site,
+                )
+            })
+        });
+        each.collect()
+    }
+
+    /// Resolve files on several threads. The sites that met a cycle are then resolved
+    /// again in order, and all of them if there was a limit. See `Resolver`.
+    fn threads<T: Send + Sync, S: State>(
+        &self,
+        web: &web::Index<'_, 'a>,
+        positions: &[usize],
+        index: Resolver<T, S>,
+        find: impl Fn(&Resolver<T, S>, &Names<'a>, &str, &Value) -> Option<Hit<'a>> + Sync,
+    ) -> Vec<Resolved<'a>> {
+        let tables = index.tables;
+        let new = || Resolver::over(tables.clone());
+        let limit = AtomicBool::new(self.alone);
+        let kept = Mutex::new(Vec::new());
+        let lend = || Lent(new(), &kept);
+        let done = parallel::map_with(positions, lend, |Lent(index, _), position| {
+            if limit.load(Ordering::Relaxed) {
+                return None;
+            }
+            let mut hits = Vec::new();
+            let mut language = None;
+            let done = self.file(web, *position, |within, site| {
+                language = within.language;
+                index.start((*position, hits.len()));
+                let local = self.of(language.unwrap_or_default());
+                let hit = find(index, local, within.path, site);
+                if index.again() {
+                    index.state.forget();
+                }
+                hits.push((hit, index.again()));
+                hit
+            });
+            limit.fetch_or(!S::EXACT && index.ordered.get(), Ordering::Relaxed);
+            if !hits.iter().any(|(_, again)| *again) {
+                hits = Vec::new();
+            }
+            Some((done, hits, language))
+        });
+        let mut index = new();
+        index.state.recall(kept.into_inner().unwrap_or_default());
+        let again = |(position, done): (&usize, Option<FirstTry<'a>>)| {
+            let (done, mut hits, language) = done?;
+            if hits.is_empty() {
+                return Some((done, hits));
+            }
+            let (path, file) = self.files.at(*position);
+            let local = self.of(language.unwrap_or_default());
+            let uses = self.files.uses(*position);
+            let sites = list(&file["unresolvedReferences"]).chain(list(&uses));
+            let mut same = true;
+            for (at, (site, (hit, again))) in sites.zip(&mut hits).enumerate() {
+                if !*again {
+                    continue;
+                }
+                index.start((*position, at));
+                let next = find(&index, local, path, site);
+                same &= match (&next, &*hit) {
+                    (Some(a), Some(b)) => a.same(b),
+                    (a, b) => a.is_none() && b.is_none(),
+                };
+                *hit = next;
+            }
+            if same {
+                hits = Vec::new();
+            }
+            (S::EXACT || !index.ordered.get()).then_some((done, hits))
+        };
+        let done: Option<Vec<_>> = positions.iter().zip(done).map(again).collect();
+        if let Some(done) = done.filter(|_| !limit.into_inner()) {
+            let done = done.into_iter().zip(positions).collect();
+            return parallel::map_owned(done, |_, ((done, hits), position)| {
+                if hits.is_empty() {
+                    return done;
+                }
+                let mut hits = hits.into_iter();
+                self.file(web, *position, |_, _| hits.next()?.0)
+            });
+        }
+        let index = new();
+        self.in_order(web, positions, |local, path, site| {
+            find(&index, local, path, site)
+        })
     }
 }
 
 impl<'a> Snapshot<'a> {
+    /// As `engine`, on several threads. What an index knows can decide a type in a
+    /// cycle, so each group of files starts with one that knows nothing. The groups
+    /// depend only on the files, never on the threads.
+    fn jvm(&self, web: &web::Index<'_, 'a>, positions: &[usize]) -> Vec<Resolved<'a>> {
+        let files = self.files;
+        let first = java::Index::new(files);
+        let tables = first.tables();
+        let groups: Vec<_> = positions.chunks(GROUP).collect();
+        let found = parallel::map(&groups, |group| {
+            let index = java::Index::over(tables.clone());
+            let each = group.iter().map(|position| {
+                let (path, file) = files.at(*position);
+                let (mut edges, open) = self.file(web, *position, |within, site| {
+                    let language = within.language.unwrap_or_default();
+                    index.resolve(self.of(language), within.path, site)
+                });
+                for site in list(&file["unresolvedReferences"]) {
+                    let more = index.overloads(path, site).into_iter();
+                    edges.extend(more.filter_map(|hit| hit.edge(file, site)));
+                }
+                let uses = files.uses(*position);
+                let references = list(&file["unresolvedReferences"]);
+                for site in references.chain(list(&uses)) {
+                    let Some(hit) = index.applied_object(path, site) else {
+                        continue;
+                    };
+                    let mut site = site.clone();
+                    site["referenceKind"] = "references".into();
+                    edges.extend(hit.edge(file, &site));
+                }
+                (edges, open)
+            });
+            each.collect::<Vec<_>>()
+        });
+        found.into_iter().flatten().collect()
+    }
+
     /// As `engine`, on several threads. Only the sites whose types depend on
     /// what was known before are then resolved in order.
     fn rust(&self, web: &web::Index<'_, 'a>, positions: &[usize]) -> Vec<Resolved<'a>> {
@@ -1486,6 +1729,29 @@ impl<'a> Snapshot<'a> {
     }
 }
 
+/// What an engine finds by file, with several threads or `alone`.
+#[cfg(test)]
+fn engine_with(files: &Files, engine: Engine, alone: bool) -> Vec<Vec<Link>> {
+    let snapshot = Snapshot {
+        files,
+        names: Names::of(files, indexed),
+        go: go::names(files),
+        indexes: language_indexes(files),
+        empty: Names::default(),
+        alone,
+    };
+    let modules = Modules::new(files);
+    let web = web::Index::new(&modules, &snapshot.names, &snapshot.indexes);
+    let of = |file: &Value| {
+        let node = unique(nodes(file).filter(|n| n["kind"] == "file"));
+        Engine::of(node.and_then(|n| n["language"].as_str()))
+    };
+    let own = |position: &usize| of(files.at(*position).1) == Some(engine);
+    let list: Vec<_> = (0..files.len()).filter(own).collect();
+    let found = snapshot.engine(&web, engine, &list).into_iter();
+    found.map(|(edges, _)| edges).collect()
+}
+
 /// Rust links by file, found by several threads and by one.
 #[cfg(test)]
 fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
@@ -1495,6 +1761,7 @@ fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
         go: Names::default(),
         indexes: language_indexes(files),
         empty: Names::default(),
+        alone: false,
     };
     let modules = Modules::new(files);
     let web = web::Index::new(&modules, &snapshot.names, &snapshot.indexes);
@@ -1561,6 +1828,7 @@ pub fn links_of<'a>(
         go: go::names(files),
         indexes: language_indexes(files),
         empty: Names::default(),
+        alone: false,
     };
     let Snapshot { names, indexes, .. } = &snapshot;
     let modules = Modules::new(files);
@@ -2026,3 +2294,6 @@ mod tests {
         assert_eq!(lookup("lib"), None);
     }
 }
+
+#[cfg(test)]
+mod threads_tests;

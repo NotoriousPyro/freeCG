@@ -160,7 +160,7 @@ impl<'a> Index<'a> {
                 node["startLine"].as_u64().unwrap_or_default(),
                 node["startColumn"].as_u64().unwrap_or_default(),
             );
-            let facts = self.files[number].facts.to_mut();
+            let facts = self.own().files[number].facts.to_mut();
             let class = &facts.types[owner];
             let fields = class.members.iter().map(|&m| &facts.members[m]);
             let field = fields
@@ -185,7 +185,7 @@ impl<'a> Index<'a> {
             let at = facts.members.len();
             facts.members.push(member);
             facts.types[owner].members.push(at);
-            self.owners.insert((number, at), (number, owner));
+            self.own().owners.insert((number, at), (number, owner));
         }
     }
 
