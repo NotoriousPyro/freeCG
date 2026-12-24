@@ -153,7 +153,7 @@ fn compare(old: &Path, new: &Path, root: &Path) {
 /// The graph of a database in the tables of the reference.
 fn reference(from: &Path, to: &Path) {
     let db = Connection::open(to).unwrap();
-    db.execute_batch(include_str!("../../../src/db/schema.sql"))
+    db.execute_batch(include_str!("../../sqlite/schema.sql"))
         .unwrap();
     db.execute("ATTACH ? AS compact", [from.to_str().unwrap()])
         .unwrap();

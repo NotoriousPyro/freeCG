@@ -7,7 +7,7 @@
 
 //! Symbol lookup over one snapshot: the shared baseline's own indexes plus an
 //! in-memory index of the checkout's private nodes. Ranking follows
-//! `searchNodes` in src/db/queries.ts. With no private changes the results
+//! `searchNodes` in SpannerCG's src/db/queries.ts. With no private changes the results
 //! come from one full-text index, as in the reference. Otherwise private rows
 //! are scored with the baseline's corpus statistics.
 use crate::{check, checkout::Snapshot, node_of, storage, OverlayReader};
@@ -772,7 +772,7 @@ fn private(
     nodes.sort_by_cached_key(place);
     let mut db = Connection::open_in_memory().map_err(storage)?;
     let tx = db.transaction().map_err(storage)?;
-    tx.execute_batch(include_str!("../../../../src/db/schema.sql"))
+    tx.execute_batch(include_str!("../../../sqlite/schema.sql"))
         .map_err(storage)?;
     // With many nodes, the indexes are much faster to build at the end.
     let indexes: Vec<(String, String, String)> = tx
@@ -906,7 +906,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
         let db = Connection::open(&path).unwrap();
         db.execute_batch("PRAGMA synchronous=OFF; BEGIN").unwrap();
-        db.execute_batch(include_str!("../../../../src/db/schema.sql"))
+        db.execute_batch(include_str!("../../../sqlite/schema.sql"))
             .unwrap();
         // Enough for threads. Many names are equally good.
         db.execute_batch(
@@ -965,7 +965,7 @@ mod tests {
     #[test]
     fn private_scores_match_fts5() {
         let db = Connection::open_in_memory().unwrap();
-        db.execute_batch(include_str!("../../../../src/db/schema.sql"))
+        db.execute_batch(include_str!("../../../sqlite/schema.sql"))
             .unwrap();
         for (i, (name, docs)) in [
             ("target", "runs the target again"),
