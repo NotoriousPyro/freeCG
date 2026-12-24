@@ -191,6 +191,8 @@ fn a_folder_that_git_refuses_is_no_damaged_cache() {
             .arg("--cache")
             .arg(&cache)
             .env("GIT_TEST_ASSUME_DIFFERENT_OWNER", refused)
+            // The settings of a machine can allow every folder.
+            .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_CONFIG_GLOBAL", root.join("none"))
             .output()
             .unwrap();
