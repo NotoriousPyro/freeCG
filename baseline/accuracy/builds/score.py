@@ -15,7 +15,9 @@ use of a property is found in the text, and Maven says what the name means in th
 
 Gradle gives the line of a dependency by its stack. It has no line for other facts. For these the
 text of the line must name the target, and Gradle must have it: a project with that path, an alias
-of the catalog, a task with that relation, a plugin of that ID. A link is wrong if Gradle has the
+of the catalog, a task with that relation, a plugin of that ID. A dependency whose lines do not name
+the project comes from a loop over projects. Its sort is `loop`, and "found" is without those,
+"found_with_loops" with them. A link is wrong if Gradle has the
 place or the name with another meaning, and unjudged if it never read that file or project.
 """
 import argparse, collections, json, os, posixpath, random, re, sqlite3, subprocess, sys, tomllib
@@ -255,8 +257,12 @@ def gradle():
                 if own_plugins.get(id):
                     want("plugin", file, number, id)
     for (file, line), targets in deps.items():
+        near = " ".join(lines(file)[line - 1:line + 2])
         for target in targets:
-            want("project", file, line, by_folder.get(target, (None, target))[1])
+            path = by_folder.get(target, (None, target))[1]
+            last = path.rsplit(":", 1)[-1]
+            named = path == ":" or re.search(r"(?<![\w-])(?:%s|%s)(?![\w-])" % (re.escape(last), re.escape(camel(last))), near)
+            want("project" if named else "loop", file, line, path)
     for file in scripts:
         if file in files and file not in build_files.values() and not posixpath.basename(file).startswith("settings.gradle"):
             want("script", file)
@@ -361,7 +367,7 @@ percent = lambda a, b: round(100 * a / b, 2) if b else None
 
 
 def figures(sort=None):
-    fits = lambda s: sort is None or s == sort
+    fits = lambda s: sort is None and s != "loop" or s == sort
     good, bad, open_ = (sum(fits(s) for s, _ in part) for part in (confirmed, wrong, unjudged))
     uses, hits = sum(fits(k[0]) for k in wanted), sum(fits(k[0]) and k in found for k in wanted)
     return {"links": good + bad + open_, "confirmed": good, "wrong": bad, "unjudged": open_, "correct": percent(good, good + bad), "facts": uses, "found_facts": hits, "found": percent(hits, uses)}
@@ -369,6 +375,9 @@ def figures(sort=None):
 
 result = {**figures(), "judged": percent(len(confirmed) + len(wrong), len(links)), "sorts": {s: figures(s) for s in sorts}}
 print({k: v for k, v in result.items() if k != "sorts"})
+if "loop" in sorts:
+    result["found_with_loops"] = percent(sum(k in found for k in wanted), len(wanted))
+    print("  with loops", result["found_with_loops"])
 for sort in sorts:
     print(f"  {sort:9}", result["sorts"][sort])
 if args.out:

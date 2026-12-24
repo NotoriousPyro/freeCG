@@ -476,6 +476,17 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 - **Several sheets.** A class, id, custom property or animation leads to its declaration in each sheet that the page loads, since all of them apply. A sheet that no page loads has only those that it imports.
 - **Left out:** any other name that several files declare, such as an id that a script looks up in several pages. Also calls of methods in scripts of a page, `className` of JSX, and sheets that a bundler adds.
 
+### Maven and Gradle
+
+- v64 reads the builds of Maven and Gradle: `pom.xml`, `*.gradle`, `*.gradle.kts`, `*.versions.toml` and `gradle.properties`, with [scanners of their own](src/build/mod.rs) and no grammar. No build runs. A `pom.xml` keeps its file node and a `.gradle.kts` all that the Kotlin extractor finds. The nodes of the build are added to them.
+- **[Maven](src/build/maven.rs)** declares a `module` with the name `artifact` and the qualified name `group:artifact`, and its properties. The group can come from the parent. `callers` of a module answers what depends on it, by either name.
+- **[Links of Maven](src/resolve/build/maven.rs)** go to modules of the same repository: parents by path or by name, `<module>`, dependencies, `dependencyManagement`, imported BOMs, plugins, and the same in profiles. `${...}` leads to the property in the pom or its nearest parent. If a dependency has a version that the module does not have, Maven takes a release from elsewhere, so there is no link.
+- **[Gradle](src/build/gradle.rs)** declares a `module` for each project in the settings (`:a:b`), a `function` for a task that a script registers or creates, a node for a `project(":a") { }` block, and a `constant` for each alias of a [version catalog](src/build/toml.rs), such as `libs.versions.okio`.
+- **[Links of Gradle](src/resolve/build/gradle.rs)** follow `project(":a")`, `projects.a.b`, `dependsOn`, `finalizedBy`, `mustRunAfter`, `apply from:` with a fixed path, `includeBuild`, convention plugins and classes of plugins by their ID, `libs.a.b` also inside of a text, and `gradle.properties`. Modules with a changed name, folder or build file are followed.
+- **Which kind.** What a module needs is `imports`. Lists such as `<module>` or `dependencyManagement`, properties, aliases and mentions outside of `dependencies` are `references`. A task that runs another one `calls` it.
+- **Secrets.** The keys of `gradle.properties` are nodes, their values stay out of the graph.
+- **Left out:** libraries from outside, names that are computed, loops over modules, what plugins do in code, and names that could mean several things. A `project(":a")` in a script links from the script or the block, not from the module in the settings.
+
 ### PowerShell
 
 - v62 adds `.ps1`, `.psm1` and `.psd1`, read with a [parser of its own](src/powershell/mod.rs). The public grammar failed on `{}`, on one-line `switch`, on `??` and on others. See the [accuracy](../../baseline/accuracy/README.md#powershell-and-bash).
