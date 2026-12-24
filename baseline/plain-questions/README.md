@@ -102,3 +102,7 @@ Variants on the tuning half, against the build before (`cut` 0.462, first 0.318)
 
 Choosing among 22 variants on eleven repositories and scoring the twelfth gives `cut` 0.610 and
 first 0.364. Rarer words counting more, more entry points and a lower floor did not help.
+
+A model on top, not built: `jina-code` of the study on branch `t3/model-study`,
+with weight 0.25 gives `cut` 0.648 on the tuning half (6 up, 2 down, p 0.11) and the same first
+file. It took 16 minutes to read the 167,321 symbols of the twelve projects.
