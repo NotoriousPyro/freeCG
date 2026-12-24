@@ -1,0 +1,529 @@
+{
+ "note": "Commands and rule: README.md, section Builds of Maven and Gradle. found leaves out dependencies that a loop over projects adds, found_with_loops has them.",
+ "projects": {
+  "dubbo": {
+   "kind": "maven",
+   "revision": "aa20c9b",
+   "role": "tuned",
+   "links": 1454,
+   "confirmed": 1447,
+   "wrong": 3,
+   "unjudged": 4,
+   "correct": 99.79,
+   "facts": 1450,
+   "found_facts": 1447,
+   "found": 99.79,
+   "judged": 99.72,
+   "sorts": {
+    "child": {
+     "links": 138,
+     "confirmed": 138,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 138,
+     "found_facts": 138,
+     "found": 100.0
+    },
+    "need": {
+     "links": 781,
+     "confirmed": 777,
+     "wrong": 0,
+     "unjudged": 4,
+     "correct": 100.0,
+     "facts": 777,
+     "found_facts": 777,
+     "found": 100.0
+    },
+    "parent": {
+     "links": 127,
+     "confirmed": 127,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 127,
+     "found_facts": 127,
+     "found": 100.0
+    },
+    "property": {
+     "links": 408,
+     "confirmed": 405,
+     "wrong": 3,
+     "unjudged": 0,
+     "correct": 99.26,
+     "facts": 408,
+     "found_facts": 405,
+     "found": 99.26
+    }
+   }
+  },
+  "maven": {
+   "kind": "maven",
+   "revision": "8e8579a",
+   "role": "tuned",
+   "links": 404,
+   "confirmed": 119,
+   "wrong": 0,
+   "unjudged": 285,
+   "correct": 100.0,
+   "facts": 119,
+   "found_facts": 119,
+   "found": 100.0,
+   "judged": 29.46,
+   "sorts": {
+    "child": {
+     "links": 14,
+     "confirmed": 14,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 14,
+     "found_facts": 14,
+     "found": 100.0
+    },
+    "fixture": {
+     "links": 285,
+     "confirmed": 0,
+     "wrong": 0,
+     "unjudged": 285,
+     "correct": null,
+     "facts": 0,
+     "found_facts": 0,
+     "found": null
+    },
+    "need": {
+     "links": 51,
+     "confirmed": 51,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 51,
+     "found_facts": 51,
+     "found": 100.0
+    },
+    "parent": {
+     "links": 14,
+     "confirmed": 14,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 14,
+     "found_facts": 14,
+     "found": 100.0
+    },
+    "property": {
+     "links": 40,
+     "confirmed": 40,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 40,
+     "found_facts": 40,
+     "found": 100.0
+    }
+   }
+  },
+  "flink": {
+   "kind": "maven",
+   "revision": "b1fe7b4",
+   "role": "held out",
+   "links": 1729,
+   "confirmed": 1676,
+   "wrong": 23,
+   "unjudged": 30,
+   "correct": 98.65,
+   "facts": 1770,
+   "found_facts": 1676,
+   "found": 94.69,
+   "judged": 98.26,
+   "sorts": {
+    "child": {
+     "links": 180,
+     "confirmed": 180,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 180,
+     "found_facts": 180,
+     "found": 100.0
+    },
+    "fixture": {
+     "links": 29,
+     "confirmed": 0,
+     "wrong": 0,
+     "unjudged": 29,
+     "correct": null,
+     "facts": 0,
+     "found_facts": 0,
+     "found": null
+    },
+    "need": {
+     "links": 817,
+     "confirmed": 816,
+     "wrong": 0,
+     "unjudged": 1,
+     "correct": 100.0,
+     "facts": 888,
+     "found_facts": 816,
+     "found": 91.89
+    },
+    "parent": {
+     "links": 179,
+     "confirmed": 179,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 179,
+     "found_facts": 179,
+     "found": 100.0
+    },
+    "property": {
+     "links": 524,
+     "confirmed": 501,
+     "wrong": 23,
+     "unjudged": 0,
+     "correct": 95.61,
+     "facts": 523,
+     "found_facts": 501,
+     "found": 95.79
+    }
+   }
+  },
+  "junit5": {
+   "kind": "gradle",
+   "revision": "6430ba4",
+   "role": "tuned",
+   "links": 443,
+   "confirmed": 437,
+   "wrong": 0,
+   "unjudged": 6,
+   "correct": 100.0,
+   "facts": 411,
+   "found_facts": 410,
+   "found": 99.76,
+   "judged": 98.65,
+   "sorts": {
+    "build": {
+     "links": 3,
+     "confirmed": 3,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 2,
+     "found_facts": 2,
+     "found": 100.0
+    },
+    "catalog": {
+     "links": 99,
+     "confirmed": 99,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 99,
+     "found_facts": 99,
+     "found": 100.0
+    },
+    "inside": {
+     "links": 34,
+     "confirmed": 34,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 33,
+     "found_facts": 33,
+     "found": 100.0
+    },
+    "loop": {
+     "links": 0,
+     "confirmed": 0,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": null,
+     "facts": 61,
+     "found_facts": 0,
+     "found": 0.0
+    },
+    "module": {
+     "links": 36,
+     "confirmed": 30,
+     "wrong": 0,
+     "unjudged": 6,
+     "correct": 100.0,
+     "facts": 30,
+     "found_facts": 30,
+     "found": 100.0
+    },
+    "plugin": {
+     "links": 64,
+     "confirmed": 64,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 64,
+     "found_facts": 64,
+     "found": 100.0
+    },
+    "project": {
+     "links": 166,
+     "confirmed": 166,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 165,
+     "found_facts": 164,
+     "found": 99.39
+    },
+    "property": {
+     "links": 8,
+     "confirmed": 8,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 0,
+     "found_facts": 0,
+     "found": null
+    },
+    "task": {
+     "links": 32,
+     "confirmed": 32,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 18,
+     "found_facts": 18,
+     "found": 100.0
+    },
+    "toml": {
+     "links": 1,
+     "confirmed": 1,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 0,
+     "found_facts": 0,
+     "found": null
+    }
+   },
+   "found_with_loops": 86.86
+  },
+  "kafka": {
+   "kind": "gradle",
+   "revision": "84caaa6",
+   "role": "tuned",
+   "links": 397,
+   "confirmed": 397,
+   "wrong": 0,
+   "unjudged": 0,
+   "correct": 100.0,
+   "facts": 375,
+   "found_facts": 375,
+   "found": 100.0,
+   "judged": 100.0,
+   "sorts": {
+    "module": {
+     "links": 1,
+     "confirmed": 1,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 1,
+     "found_facts": 1,
+     "found": 100.0
+    },
+    "project": {
+     "links": 295,
+     "confirmed": 295,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 295,
+     "found_facts": 295,
+     "found": 100.0
+    },
+    "property": {
+     "links": 1,
+     "confirmed": 1,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 0,
+     "found_facts": 0,
+     "found": null
+    },
+    "script": {
+     "links": 2,
+     "confirmed": 2,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 2,
+     "found_facts": 2,
+     "found": 100.0
+    },
+    "task": {
+     "links": 98,
+     "confirmed": 98,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 77,
+     "found_facts": 77,
+     "found": 100.0
+    }
+   }
+  },
+  "detekt": {
+   "kind": "gradle",
+   "revision": "f951808",
+   "role": "held out",
+   "links": 367,
+   "confirmed": 365,
+   "wrong": 0,
+   "unjudged": 2,
+   "correct": 100.0,
+   "facts": 366,
+   "found_facts": 357,
+   "found": 97.54,
+   "judged": 99.46,
+   "sorts": {
+    "build": {
+     "links": 3,
+     "confirmed": 3,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 2,
+     "found_facts": 2,
+     "found": 100.0
+    },
+    "catalog": {
+     "links": 99,
+     "confirmed": 99,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 96,
+     "found_facts": 96,
+     "found": 100.0
+    },
+    "file": {
+     "links": 1,
+     "confirmed": 0,
+     "wrong": 0,
+     "unjudged": 1,
+     "correct": null,
+     "facts": 0,
+     "found_facts": 0,
+     "found": null
+    },
+    "inside": {
+     "links": 12,
+     "confirmed": 12,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 12,
+     "found_facts": 12,
+     "found": 100.0
+    },
+    "loop": {
+     "links": 0,
+     "confirmed": 0,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": null,
+     "facts": 127,
+     "found_facts": 0,
+     "found": 0.0
+    },
+    "module": {
+     "links": 36,
+     "confirmed": 35,
+     "wrong": 0,
+     "unjudged": 1,
+     "correct": 100.0,
+     "facts": 35,
+     "found_facts": 35,
+     "found": 100.0
+    },
+    "plugin": {
+     "links": 37,
+     "confirmed": 37,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 37,
+     "found_facts": 37,
+     "found": 100.0
+    },
+    "project": {
+     "links": 167,
+     "confirmed": 167,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 173,
+     "found_facts": 167,
+     "found": 96.53
+    },
+    "property": {
+     "links": 2,
+     "confirmed": 2,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 0,
+     "found_facts": 0,
+     "found": null
+    },
+    "task": {
+     "links": 8,
+     "confirmed": 8,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 11,
+     "found_facts": 8,
+     "found": 72.73
+    },
+    "toml": {
+     "links": 2,
+     "confirmed": 2,
+     "wrong": 0,
+     "unjudged": 0,
+     "correct": 100.0,
+     "facts": 0,
+     "found_facts": 0,
+     "found": null
+    }
+   },
+   "found_with_loops": 72.41
+  }
+ },
+ "together": {
+  "maven": {
+   "links": 3587,
+   "confirmed": 3242,
+   "wrong": 26,
+   "unjudged": 319,
+   "correct": 99.2,
+   "facts": 3339,
+   "found_facts": 3242,
+   "found": 97.09,
+   "found_with_loops": 97.09,
+   "judged": 91.11
+  },
+  "gradle": {
+   "links": 1207,
+   "confirmed": 1199,
+   "wrong": 0,
+   "unjudged": 8,
+   "correct": 100.0,
+   "facts": 1152,
+   "found_facts": 1142,
+   "found": 99.13,
+   "found_with_loops": 85.22,
+   "judged": 99.34
+  }
+ }
+}
