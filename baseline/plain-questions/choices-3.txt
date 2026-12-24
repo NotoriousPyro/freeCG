@@ -1,0 +1,132 @@
+@ withastro/astro held-out-3 typescript
+18935 m
+18943 m
+19017 m
+18867 m
+19014 m
+19070 m
+19041 p
+19048 m
+19050 p
+19090 m
+@ pylint-dev/pylint held-out-3 python
+11693 p False-positive unreachable code. No warning should be emitted, because the "unreachable" code is actually called when executed.
+11808 m
+11682 m
+11782 m
+11811 m
+11746 m
+11903 m
+11675 n
+11816 m
+11905 m
+@ keycloak/keycloak held-out-3 java
+56222 n
+56285 p Privilege escalation: "impersonation" role can impersonate administrators of other realms
+56147 p
+56281 p Link-only identity provider bypass via legacy external-to-internal token exchange
+56022 p Disabled client redirect URI configuration still respected for post-logout redirect URIs, leading to open redirects
+56227 p
+56349 p
+56319 p Client registration accepts bearer tokens after realm revocation, user disable, and client disable
+56397 m
+56322 p Client policy flow replacement can inherit an earlier LoA
+@ go-gitea/gitea held-out-3 go,typescript
+40826 p
+40851 p
+40777 p
+40745 p
+40616 p `.just` isn’t recognized as a justfile. Justfile highlighting should be supported in the editor
+40843 p
+40773 p
+41005 p
+40881 m
+41025 p
+@ mpv-player/mpv held-out-3 c,lua
+18457 p Player closes unexpectedly on Twitch low-latency streaming with ffmpeg 9.0.1, passing data to mpv through stdin (the default)
+18460 p
+18572 p
+18574 m
+18519 p
+18585 p
+17886 m Media key controls behavior with multiples mpv processes. Set those options in a profile doesn't work: input-media-keys=no media-controls=no
+18593 p
+18701 m
+18679 p
+@ qbittorrent/qBittorrent held-out-3 cpp
+25037 p
+25013 p Inconsistent behavior of property buttons. now these buttons don't remain pressed after activation and releases when focus lost.
+25042 p
+25135 p
+25038 p
+25107 m
+25091 p
+25172 p
+25197 p
+25214 p
+@ PowerShell/PowerShell held-out-3 csharp
+26479 n
+26469 m
+26472 n
+26482 m
+26424 m
+26235 m
+26512 p
+26565 p
+26618 m
+26669 m
+@ rubocop/rubocop held-out-3 ruby
+15762 m
+15856 p Fails to trigger when expression karatesized ... ehm ... parenthesized. `Use self-assignment shorthand` should trigger for `a = (a | 2)` too.
+15890 p
+15580 m
+16081 m
+16090 m
+16121 m
+16122 m
+16151 m
+15794 p
+@ nextcloud/server held-out-3 php
+66572 p Stale remember-me cookies cause repeated “Could not find the session token to renew” errors
+66625 p Explicitly expired permanent auth tokens remain listed and retained
+66050 p
+66988 p Flow app not blocking requests coming from Android and iOS Web views
+66974 p iMIP REPLY does not update attendee status when email address contains uppercase letters
+65721 p
+67498 p Use the email index for user lookups in apps
+65234 p
+64333 m
+64573 m Setup check for `X-Robot-Tag` expects exact match, resulting in a warning
+@ thunderbird/thunderbird-android held-out-3 kotlin
+11594 p
+11558 p
+11587 p
+11666 p Add Push Default On to QR-Imported Accounts
+11721 p
+11834 p
+11820 p Sync icon in navigation drawer rotates in reverse / against arrowheads
+11829 p
+11821 p
+11713 p
+@ realm/SwiftLint held-out-3 swift
+6631 m
+6544 m
+6673 m
+6677 m
+6749 m
+6747 m
+6759 m
+6760 m
+6775 m
+6681 m
+@ astral-sh/uv held-out-3 rust
+22815 m
+22836 m
+21464 m
+22907 m
+22990 m
+23013 m
+23123 m
+23152 m
+23304 m
+23517 p

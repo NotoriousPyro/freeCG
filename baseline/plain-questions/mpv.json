@@ -1,0 +1,117 @@
+{
+ "repository": "mpv",
+ "url": "https://github.com/mpv-player/mpv",
+ "commit": "87b8d352d2b637960495ed41f942ec45ce36dd0d",
+ "languages": [
+  "c",
+  "lua"
+ ],
+ "split": "held-out-3",
+ "questions": [
+  {
+   "id": "mpv-01",
+   "style": "plain",
+   "question": "Player closes unexpectedly on Twitch low-latency streaming with ffmpeg 9.0.1, passing data to mpv through stdin (the default)",
+   "expected": [
+    "stream/stream_file.c"
+   ],
+   "issue": "https://github.com/mpv-player/mpv/issues/18405",
+   "pull": "https://github.com/mpv-player/mpv/pull/18457"
+  },
+  {
+   "id": "mpv-02",
+   "style": "plain",
+   "question": "mpv no longer loads FFmetadata chapters",
+   "expected": [
+    "demux/demux.c",
+    "player/loadfile.c"
+   ],
+   "issue": "https://github.com/mpv-player/mpv/issues/18459",
+   "pull": "https://github.com/mpv-player/mpv/pull/18460"
+  },
+  {
+   "id": "mpv-03",
+   "style": "plain",
+   "question": "Revert seeking when cursor is on a seekbar",
+   "expected": [
+    "player/lua/osc.lua"
+   ],
+   "issue": "https://github.com/mpv-player/mpv/issues/18562",
+   "pull": "https://github.com/mpv-player/mpv/pull/18572"
+  },
+  {
+   "id": "mpv-04",
+   "style": "mixed",
+   "question": "no-video (audio-only) seek reads from start of file if Cues are at end",
+   "expected": [
+    "demux/demux_mkv.c"
+   ],
+   "issue": "https://github.com/mpv-player/mpv/issues/18554",
+   "pull": "https://github.com/mpv-player/mpv/pull/18574"
+  },
+  {
+   "id": "mpv-05",
+   "style": "plain",
+   "question": "OSC: Topbar does not recognize clicks on seek bar when cursor at top edge",
+   "expected": [
+    "player/lua/osc.lua"
+   ],
+   "issue": "https://github.com/mpv-player/mpv/issues/18513",
+   "pull": "https://github.com/mpv-player/mpv/pull/18519"
+  },
+  {
+   "id": "mpv-06",
+   "style": "plain",
+   "question": "Screenshot files have mode 600 now",
+   "expected": [
+    "osdep/io.c"
+   ],
+   "issue": "https://github.com/mpv-player/mpv/issues/18510",
+   "pull": "https://github.com/mpv-player/mpv/pull/18585"
+  },
+  {
+   "id": "mpv-07",
+   "style": "mixed",
+   "question": "Media key controls behavior with multiples mpv processes. Set those options in a profile doesn't work: input-media-keys=no media-controls=no",
+   "expected": [
+    "audio/out/ao_wasapi.c",
+    "audio/out/ao_wasapi.h",
+    "osdep/win32/smtc.cpp",
+    "player/main.c"
+   ],
+   "issue": "https://github.com/mpv-player/mpv/issues/17885",
+   "pull": "https://github.com/mpv-player/mpv/pull/17886"
+  },
+  {
+   "id": "mpv-08",
+   "style": "plain",
+   "question": "macOS virtual keyboard cannot detect keyup after long pressing",
+   "expected": [
+    "osdep/mac/input_helper.swift"
+   ],
+   "issue": "https://github.com/mpv-player/mpv/issues/18575",
+   "pull": "https://github.com/mpv-player/mpv/pull/18593"
+  },
+  {
+   "id": "mpv-09",
+   "style": "mixed",
+   "question": "The Active Key Bindings menu doesn't remove entries set to `ignore`",
+   "expected": [
+    "player/lua/stats.lua"
+   ],
+   "issue": "https://github.com/mpv-player/mpv/issues/18694",
+   "pull": "https://github.com/mpv-player/mpv/pull/18701"
+  },
+  {
+   "id": "mpv-10",
+   "style": "plain",
+   "question": "unable to set the input channel layout on coreaudio and macOS 27",
+   "expected": [
+    "audio/out/ao_coreaudio.c",
+    "audio/out/ao_coreaudio_chmap.c"
+   ],
+   "issue": "https://github.com/mpv-player/mpv/issues/18384",
+   "pull": "https://github.com/mpv-player/mpv/pull/18679"
+  }
+ ]
+}

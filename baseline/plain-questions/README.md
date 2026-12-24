@@ -60,6 +60,51 @@ and before the questions were chosen. The choice followed the order of the merge
 Scored once on 2026-12-24, with the ranking of "More files with less room" below. It is
 used up now.
 
+## The third held-out set
+
+120 more questions (`"split": "held-out-3"`) from twelve other repositories, for the ranking of
+3.0. Collected on 2026-12-24 with the same script and rules. **Not used yet.** No version of
+freeCG was run on it.
+
+| Language | repository | plain | mixed | names |
+| --- | --- | --- | --- | --- |
+| TypeScript | withastro/astro | 2 | 8 | 0 |
+| Python | pylint-dev/pylint | 1 | 8 | 1 |
+| Java | keycloak/keycloak | 8 | 1 | 1 |
+| Go | go-gitea/gitea | 9 | 1 | 0 |
+| Rust | astral-sh/uv | 1 | 9 | 0 |
+| C | mpv-player/mpv | 7 | 3 | 0 |
+| C++ | qbittorrent/qBittorrent | 9 | 1 | 0 |
+| C# | PowerShell/PowerShell | 2 | 6 | 2 |
+| Ruby | rubocop/rubocop | 3 | 7 | 0 |
+| PHP | nextcloud/server (`server.json`) | 8 | 2 | 0 |
+| Kotlin | thunderbird/thunderbird-android | 10 | 0 | 0 |
+| Swift | realm/SwiftLint | 0 | 10 | 0 |
+| all | | 60 | 56 | 4 |
+
+The first 10 usable fixes of each, in the order of their merge. The choices are in
+`choices-3.txt`. `patches` got the 24 latest fixes of each repository, but 17 for uv: with 24 only
+11 were left, because uv had moved its crates. It dropped 35 of these 281, because the code at the
+pinned commit was missing, too different or already fixed.
+
+Going through the rest in order, 126 fixes gave the 120. These 6 were left out:
+
+- The fix is in another place than described, or only changes a help text: mpv 18475 and 18582,
+  nextcloud 66110.
+- The changed files only list or call a new file: gitea 40603, nextcloud 66686.
+- Only build files: thunderbird-android 11843.
+
+ktorio/ktor had too few usable fixes (15), so thunderbird-android took its place.
+
+To know when reading results:
+
+- Compare by class. uv, SwiftLint, astro and pylint are mostly `mixed`, others mostly `plain`.
+- 5 expected files of SwiftLint are `*RuleExamples.swift`. They hold the examples of a rule.
+- Some fixes are in another language than the repository: Lua, Swift and C++ in mpv, JavaScript
+  in qBittorrent, TypeScript in gitea, Java in thunderbird-android.
+- The agent (Claude) that chose did not read the ranking code or the result files. It did read
+  this README, with the results and the description of the ranking.
+
 ## Known weaknesses
 
 - A fix is not the only right answer. Other files can explain the problem too.

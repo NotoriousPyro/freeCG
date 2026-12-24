@@ -1,0 +1,114 @@
+{
+ "repository": "qbittorrent",
+ "url": "https://github.com/qbittorrent/qBittorrent",
+ "commit": "93aa6551863b29f25536c9244d574a67b3f88ff7",
+ "languages": [
+  "cpp"
+ ],
+ "split": "held-out-3",
+ "questions": [
+  {
+   "id": "qbittorrent-01",
+   "style": "plain",
+   "question": "Sorting on progress in content tab doesn't update automatically",
+   "expected": [
+    "src/gui/torrentcontentmodel.cpp"
+   ],
+   "issue": "https://github.com/qbittorrent/qBittorrent/issues/13169",
+   "pull": "https://github.com/qbittorrent/qBittorrent/pull/25037"
+  },
+  {
+   "id": "qbittorrent-02",
+   "style": "plain",
+   "question": "Inconsistent behavior of property buttons. now these buttons don't remain pressed after activation and releases when focus lost.",
+   "expected": [
+    "src/gui/properties/proptabbar.cpp"
+   ],
+   "issue": "https://github.com/qbittorrent/qBittorrent/issues/25006",
+   "pull": "https://github.com/qbittorrent/qBittorrent/pull/25013"
+  },
+  {
+   "id": "qbittorrent-03",
+   "style": "plain",
+   "question": "Alternate Rate Limits Still Used When Scheduled Unchecked During Alternate Hours",
+   "expected": [
+    "src/base/bittorrent/bandwidthscheduler.cpp",
+    "src/base/bittorrent/bandwidthscheduler.h",
+    "src/base/bittorrent/sessionimpl.cpp"
+   ],
+   "issue": "https://github.com/qbittorrent/qBittorrent/issues/18062",
+   "pull": "https://github.com/qbittorrent/qBittorrent/pull/25042"
+  },
+  {
+   "id": "qbittorrent-04",
+   "style": "plain",
+   "question": "5.3.x crash on payload folder rename",
+   "expected": [
+    "src/gui/torrentcontentmodel.cpp",
+    "src/gui/torrentcontentmodel.h"
+   ],
+   "issue": "https://github.com/qbittorrent/qBittorrent/issues/25109",
+   "pull": "https://github.com/qbittorrent/qBittorrent/pull/25135"
+  },
+  {
+   "id": "qbittorrent-05",
+   "style": "plain",
+   "question": "[regression]: 5.0.X Doesn't let anymore force reannounce to DHT",
+   "expected": [
+    "src/gui/trackerlist/trackerlistwidget.cpp"
+   ],
+   "issue": "https://github.com/qbittorrent/qBittorrent/issues/22587",
+   "pull": "https://github.com/qbittorrent/qBittorrent/pull/25038"
+  },
+  {
+   "id": "qbittorrent-06",
+   "style": "mixed",
+   "question": "WebUI: adding a search plugin result fails with 400 \"filePriorities may only be specified when metadata has already been fetched\"",
+   "expected": [
+    "src/webui/www/private/scripts/search.js"
+   ],
+   "issue": "https://github.com/qbittorrent/qBittorrent/issues/25139",
+   "pull": "https://github.com/qbittorrent/qBittorrent/pull/25107"
+  },
+  {
+   "id": "qbittorrent-07",
+   "style": "plain",
+   "question": "Alternative speed schedule is on all day on non-selected days when it crosses midnight",
+   "expected": [
+    "src/base/bittorrent/bandwidthscheduler.cpp"
+   ],
+   "issue": "https://github.com/qbittorrent/qBittorrent/issues/25090",
+   "pull": "https://github.com/qbittorrent/qBittorrent/pull/25091"
+  },
+  {
+   "id": "qbittorrent-08",
+   "style": "plain",
+   "question": "Torrent download dialog doesn't show centered on the screen on first load",
+   "expected": [
+    "src/gui/guiaddtorrentmanager.cpp"
+   ],
+   "issue": "https://github.com/qbittorrent/qBittorrent/issues/12933",
+   "pull": "https://github.com/qbittorrent/qBittorrent/pull/25172"
+  },
+  {
+   "id": "qbittorrent-09",
+   "style": "plain",
+   "question": "cannot rename file with illegal character, either when adding torrent or after adding torrent",
+   "expected": [
+    "src/base/bittorrent/torrentcontenthandler.cpp"
+   ],
+   "issue": "https://github.com/qbittorrent/qBittorrent/issues/23834",
+   "pull": "https://github.com/qbittorrent/qBittorrent/pull/25197"
+  },
+  {
+   "id": "qbittorrent-10",
+   "style": "plain",
+   "question": "WebUI: `Remember Multi-Rename settings` doesn't remember file selection",
+   "expected": [
+    "src/webui/www/private/scripts/mocha-init.js"
+   ],
+   "issue": "https://github.com/qbittorrent/qBittorrent/issues/22851",
+   "pull": "https://github.com/qbittorrent/qBittorrent/pull/25214"
+  }
+ ]
+}
