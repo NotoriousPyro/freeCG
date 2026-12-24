@@ -219,7 +219,7 @@ fn file(
             None => lost = true,
         }
     }
-    if lossy {
+    if lossy && data["degraded"] != "binary file" {
         data["degraded"] = "not valid UTF-8".into();
     }
     // The time of the extraction. Nothing reads it.
