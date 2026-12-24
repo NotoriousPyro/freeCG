@@ -119,6 +119,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             Project::committed(&git).map_err(|_| "source")?,
         ),
     };
+    // A shared graph has to be whole.
+    if git.partial() {
+        let tree = freecg_worktrees::inventory::Tree::read(&git, &project, &AtomicBool::new(false));
+        if tree.map_err(|_| "source")?.absent() > 0 {
+            return Err("the checkout is a partial clone that lacks files of the commit".into());
+        }
+    }
     let scope = match &index {
         Some(index) => index.config(),
         None => checkout::config(&extractor, &project),
