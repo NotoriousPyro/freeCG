@@ -503,6 +503,18 @@ fn a_question_finds_the_words_inside_of_functions() {
     for i in 0..7 {
         assert!(answer.contains(&format!("**`more{i}.ts`**")), "{answer}");
     }
+    // What has no room is named with its best symbols.
+    for i in 7..12 {
+        put(&format!("more{i}.ts"), &format!("more{i}"), message);
+    }
+    let question = json!({"query": "why are heavy parcels refused by drones"});
+    let answer = mcp.ok("explore", question);
+    let (source, list) = answer.split_once("**Not shown above").expect(&answer);
+    for i in 0..12 {
+        let shown = source.contains(&format!("**`more{i}.ts`**"));
+        let listed = (list.lines()).any(|l| l == format!("- more{i}.ts: more{i}:1"));
+        assert!(shown != listed, "{i}: {answer}");
+    }
     drop(mcp.input.take());
     mcp.child.wait().unwrap();
     fs::remove_dir_all(root).unwrap();

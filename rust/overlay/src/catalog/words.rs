@@ -189,10 +189,31 @@ pub(super) fn split(text: &str, mut add: impl FnMut(&str)) {
     }
 }
 
+/// A question without words such as "doesn't" and the ends of "we'll" and "it's",
+/// which `split` would cut into words that no other text has.
+fn without_contractions(query: &str) -> String {
+    let word = |c: char| c.is_alphanumeric() || c == '\'' || c == '’';
+    let mut out = String::new();
+    for part in query.split_inclusive(|c| !word(c)) {
+        let text = part.trim_end_matches(|c| !word(c));
+        let kept = match text.rsplit_once(['\'', '’']) {
+            Some((start, end)) if !start.is_empty() => match end.to_ascii_lowercase().as_str() {
+                "t" if start.ends_with(['n', 'N']) => "",
+                "s" | "d" | "m" | "ll" | "re" | "ve" => start,
+                _ => text,
+            },
+            _ => text,
+        };
+        out.push_str(kept);
+        out.push_str(&part[text.len()..]);
+    }
+    out
+}
+
 /// Stems of the words that carry the meaning of a question.
 pub fn subject(query: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    split(query, |word| {
+    split(&without_contractions(query), |word| {
         if !rank::stop_word(word) && !FILLER.split_whitespace().any(|f| f == word) {
             let stem = stem(word);
             if !out.contains(&stem) {
@@ -741,6 +762,10 @@ mod tests {
             ["rout", "compil"]
         );
         assert!(subject("how does it work").is_empty());
+        assert_eq!(
+            subject("Don't we'll it’s the user's cache, isn’t 'don' a name?"),
+            [stem("user"), stem("cache"), stem("don"), stem("name")]
+        );
     }
 
     #[test]

@@ -1,0 +1,118 @@
+{
+ "repository": "gitea",
+ "url": "https://github.com/go-gitea/gitea",
+ "commit": "afef36df3f26e8119531f78700b409325178e1d6",
+ "languages": [
+  "go",
+  "typescript"
+ ],
+ "split": "held-out-3",
+ "questions": [
+  {
+   "id": "gitea-01",
+   "style": "plain",
+   "question": "Pushing a new branch with many commits is very slow when its protection rule has file patterns",
+   "expected": [
+    "modules/git/repo_commit.go"
+   ],
+   "issue": "https://github.com/go-gitea/gitea/issues/40825",
+   "pull": "https://github.com/go-gitea/gitea/pull/40826"
+  },
+  {
+   "id": "gitea-02",
+   "style": "plain",
+   "question": "\"View Raw\" link below a large CSV file returns 404 when the file is in a subdirectory",
+   "expected": [
+    "modules/markup/csv/csv.go"
+   ],
+   "issue": "https://github.com/go-gitea/gitea/issues/40850",
+   "pull": "https://github.com/go-gitea/gitea/pull/40851"
+  },
+  {
+   "id": "gitea-03",
+   "style": "plain",
+   "question": "Force push that removes unsigned commits is rejected on a branch that requires signed commits",
+   "expected": [
+    "routers/private/hook_verification.go"
+   ],
+   "issue": "https://github.com/go-gitea/gitea/issues/40776",
+   "pull": "https://github.com/go-gitea/gitea/pull/40777"
+  },
+  {
+   "id": "gitea-04",
+   "style": "plain",
+   "question": "Mirror upstream default branch change not recognized in gitea",
+   "expected": [
+    "services/mirror/mirror_pull.go",
+    "services/repository/branch.go"
+   ],
+   "issue": "https://github.com/go-gitea/gitea/issues/15764",
+   "pull": "https://github.com/go-gitea/gitea/pull/40745"
+  },
+  {
+   "id": "gitea-05",
+   "style": "plain",
+   "question": "`.just` isn’t recognized as a justfile. Justfile highlighting should be supported in the editor",
+   "expected": [
+    "web_src/js/modules/codeeditor/main.ts"
+   ],
+   "issue": "https://github.com/go-gitea/gitea/issues/40611",
+   "pull": "https://github.com/go-gitea/gitea/pull/40616"
+  },
+  {
+   "id": "gitea-06",
+   "style": "plain",
+   "question": "Bot email addresses are missing from the admin email management page",
+   "expected": [
+    "models/user/email_address.go",
+    "routers/api/v1/admin/email.go",
+    "routers/web/admin/emails.go"
+   ],
+   "issue": "https://github.com/go-gitea/gitea/issues/40821",
+   "pull": "https://github.com/go-gitea/gitea/pull/40843"
+  },
+  {
+   "id": "gitea-07",
+   "style": "plain",
+   "question": "tag created timestamp is a negative value in some cases",
+   "expected": [
+    "modules/git/fastimport.go",
+    "modules/repository/repo.go"
+   ],
+   "issue": "https://github.com/go-gitea/gitea/issues/29993",
+   "pull": "https://github.com/go-gitea/gitea/pull/40773"
+  },
+  {
+   "id": "gitea-08",
+   "style": "plain",
+   "question": "Indicate when newline has been added/removed from end of file",
+   "expected": [
+    "services/gitdiff/gitdiff.go"
+   ],
+   "issue": "https://github.com/go-gitea/gitea/issues/18428",
+   "pull": "https://github.com/go-gitea/gitea/pull/41005"
+  },
+  {
+   "id": "gitea-09",
+   "style": "mixed",
+   "question": "RESET_PASSWD_CODE_LIVE_MINUTES has no effect on how long password reset links work",
+   "expected": [
+    "models/user/user.go"
+   ],
+   "issue": "https://github.com/go-gitea/gitea/issues/40880",
+   "pull": "https://github.com/go-gitea/gitea/pull/40881"
+  },
+  {
+   "id": "gitea-10",
+   "style": "plain",
+   "question": "500 error when signing in with a password to an account whose authentication source is disabled",
+   "expected": [
+    "routers/web/user/setting/account.go",
+    "services/auth/source/oauth2/providers.go",
+    "services/auth/source/smtp/auth.go"
+   ],
+   "issue": "https://github.com/go-gitea/gitea/issues/41024",
+   "pull": "https://github.com/go-gitea/gitea/pull/41025"
+  }
+ ]
+}

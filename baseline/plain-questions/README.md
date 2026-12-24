@@ -60,6 +60,51 @@ and before the questions were chosen. The choice followed the order of the merge
 Scored once on 2026-12-24, with the ranking of "More files with less room" below. It is
 used up now.
 
+## The third held-out set
+
+120 more questions (`"split": "held-out-3"`) from twelve other repositories, for the ranking of
+3.0. Collected on 2026-12-24 with the same script and rules. **Not used yet.** No version of
+freeCG was run on it.
+
+| Language | repository | plain | mixed | names |
+| --- | --- | --- | --- | --- |
+| TypeScript | withastro/astro | 2 | 8 | 0 |
+| Python | pylint-dev/pylint | 1 | 8 | 1 |
+| Java | keycloak/keycloak | 8 | 1 | 1 |
+| Go | go-gitea/gitea | 9 | 1 | 0 |
+| Rust | astral-sh/uv | 1 | 9 | 0 |
+| C | mpv-player/mpv | 7 | 3 | 0 |
+| C++ | qbittorrent/qBittorrent | 9 | 1 | 0 |
+| C# | PowerShell/PowerShell | 2 | 6 | 2 |
+| Ruby | rubocop/rubocop | 3 | 7 | 0 |
+| PHP | nextcloud/server (`server.json`) | 8 | 2 | 0 |
+| Kotlin | thunderbird/thunderbird-android | 10 | 0 | 0 |
+| Swift | realm/SwiftLint | 0 | 10 | 0 |
+| all | | 60 | 56 | 4 |
+
+The first 10 usable fixes of each, in the order of their merge. The choices are in
+`choices-3.txt`. `patches` got the 24 latest fixes of each repository, but 17 for uv: with 24 only
+11 were left, because uv had moved its crates. It dropped 35 of these 281, because the code at the
+pinned commit was missing, too different or already fixed.
+
+Going through the rest in order, 126 fixes gave the 120. These 6 were left out:
+
+- The fix is in another place than described, or only changes a help text: mpv 18475 and 18582,
+  nextcloud 66110.
+- The changed files only list or call a new file: gitea 40603, nextcloud 66686.
+- Only build files: thunderbird-android 11843.
+
+ktorio/ktor had too few usable fixes (15), so thunderbird-android took its place.
+
+To know when reading results:
+
+- Compare by class. uv, SwiftLint, astro and pylint are mostly `mixed`, others mostly `plain`.
+- 5 expected files of SwiftLint are `*RuleExamples.swift`. They hold the examples of a rule.
+- Some fixes are in another language than the repository: Lua, Swift and C++ in mpv, JavaScript
+  in qBittorrent, TypeScript in gitea, Java in thunderbird-android.
+- The agent (Claude) that chose did not read the ranking code or the result files. It did read
+  this README, with the results and the description of the ranking.
+
 ## Known weaknesses
 
 - A fix is not the only right answer. Other files can explain the problem too.
@@ -153,6 +198,32 @@ study with the same measures.
 Worse: less text of each file, so an agent may have to ask again for the rest of one. `share`
 falls by 1 to 2 points. This was not tested with agents. The answers to 22 recorded agent calls
 took 36.7 ms instead of 35.5 ms (medians).
+
+## Where to look next
+
+Work for 3.0. An answer to a question now ends with the names of up to 20 more files, those whose
+words fit best after the files shown, with three symbols each. Before it listed up to 10 files
+that the links had led to, and only in projects of 500 files or more. The list takes only room
+that is left, so it removes no source. A word such as "doesn't" is no longer cut into "doesn",
+which counted as a rare word.
+
+`named` counts the expected files that are shown or in the list.
+
+| | n | recall | first | named | size |
+| --- | --- | --- | --- | --- | --- |
+| tuning, 2.0.0 | 151 | 0.714 | 0.377 | 0.766 | 19280 |
+| tuning, new | 151 | 0.714 | 0.377 | 0.846 | 20500 |
+| old held-out, 2.0.0 | 151 | 0.693 | 0.377 | 0.720 | 18063 |
+| old held-out, new | 151 | 0.696 | 0.377 | 0.843 | 19378 |
+| explore-eval, 2.0.0 | 98 | 0.918 | 0.684 | 0.918 | 11209 |
+| explore-eval, new | 98 | 0.918 | 0.684 | 0.985 | 12575 |
+
+The length and lower limit of the list were chosen on these three sets, so none of them is a fair
+test. The third held-out set was not run. Worse: answers are 6 to 12% longer, `share` falls by
+about 1 point, and junit-framework goes from 1.000 to 0.950 `named`, because links had
+led the old list to one file whose words are not among the next 20. On the nine queries of [agent-queries](../agent-queries/README.md)
+`named` goes from 0.685 to 0.815 and the median time from 61 to 66 ms, on a PC in use. The words
+alone changed one question of the 400. Not tested: whether agents use the list.
 
 Not solved: the question of [#61](https://github.com/getfreecg/freeCG/issues/61) still does not
 show `node_id`.

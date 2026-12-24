@@ -1,0 +1,113 @@
+{
+ "repository": "rubocop",
+ "url": "https://github.com/rubocop/rubocop",
+ "commit": "d81da9e7363d01b83034e4eb6d3b0a95fe69938e",
+ "languages": [
+  "ruby"
+ ],
+ "split": "held-out-3",
+ "questions": [
+  {
+   "id": "rubocop-01",
+   "style": "mixed",
+   "question": "Layout/MultilineMethodCallIndentation: false positive and broken autocorrect for a method chain inside a block body within a hash pair value",
+   "expected": [
+    "lib/rubocop/cop/layout/multiline_method_call_indentation.rb"
+   ],
+   "issue": "https://github.com/rubocop/rubocop/issues/15761",
+   "pull": "https://github.com/rubocop/rubocop/pull/15762"
+  },
+  {
+   "id": "rubocop-02",
+   "style": "plain",
+   "question": "Fails to trigger when expression karatesized ... ehm ... parenthesized. `Use self-assignment shorthand` should trigger for `a = (a | 2)` too.",
+   "expected": [
+    "lib/rubocop/cop/style/self_assignment.rb"
+   ],
+   "issue": "https://github.com/rubocop/rubocop/issues/15836",
+   "pull": "https://github.com/rubocop/rubocop/pull/15856"
+  },
+  {
+   "id": "rubocop-03",
+   "style": "plain",
+   "question": "Warn about variables that have no actual effect",
+   "expected": [
+    "lib/rubocop/cop/variable_force/assignment.rb"
+   ],
+   "issue": "https://github.com/rubocop/rubocop/issues/14666",
+   "pull": "https://github.com/rubocop/rubocop/pull/15890"
+  },
+  {
+   "id": "rubocop-04",
+   "style": "mixed",
+   "question": "Incorrect advice for changing the code when `Style/CollectionQuerying` occurs",
+   "expected": [
+    "lib/rubocop/cop/style/collection_querying.rb"
+   ],
+   "issue": "https://github.com/rubocop/rubocop/issues/15067",
+   "pull": "https://github.com/rubocop/rubocop/pull/15580"
+  },
+  {
+   "id": "rubocop-05",
+   "style": "mixed",
+   "question": "False negative in `Layout/SpaceInsideReferenceBrackets` with chained brackets",
+   "expected": [
+    "lib/rubocop/cop/layout/space_inside_reference_brackets.rb"
+   ],
+   "issue": "https://github.com/rubocop/rubocop/issues/16070",
+   "pull": "https://github.com/rubocop/rubocop/pull/16081"
+  },
+  {
+   "id": "rubocop-06",
+   "style": "mixed",
+   "question": "Lint/SafeNavigationConsistency: false positive on `a && x&.foo || b && x&.foo`",
+   "expected": [
+    "lib/rubocop/cop/lint/safe_navigation_consistency.rb"
+   ],
+   "issue": "https://github.com/rubocop/rubocop/issues/16083",
+   "pull": "https://github.com/rubocop/rubocop/pull/16090"
+  },
+  {
+   "id": "rubocop-07",
+   "style": "mixed",
+   "question": "`Style/ItBlockParameter` autocorrect changes behavior when a local variable named `it` is in scope",
+   "expected": [
+    "lib/rubocop/cop/style/it_block_parameter.rb"
+   ],
+   "issue": "https://github.com/rubocop/rubocop/issues/16119",
+   "pull": "https://github.com/rubocop/rubocop/pull/16121"
+  },
+  {
+   "id": "rubocop-08",
+   "style": "mixed",
+   "question": "`Style/ItBlockParameter` autocorrect changes behavior when the block reassigns its parameter",
+   "expected": [
+    "lib/rubocop/cop/style/it_block_parameter.rb"
+   ],
+   "issue": "https://github.com/rubocop/rubocop/issues/16120",
+   "pull": "https://github.com/rubocop/rubocop/pull/16122"
+  },
+  {
+   "id": "rubocop-09",
+   "style": "mixed",
+   "question": "Style/RedundantSelf: False positive for splat assignment",
+   "expected": [
+    "lib/rubocop/cop/style/redundant_self.rb"
+   ],
+   "issue": "https://github.com/rubocop/rubocop/issues/16149",
+   "pull": "https://github.com/rubocop/rubocop/pull/16151"
+  },
+  {
+   "id": "rubocop-10",
+   "style": "plain",
+   "question": "The new deprecated cop warning is confusing when triggered in plugins",
+   "expected": [
+    "lib/rubocop/config.rb",
+    "lib/rubocop/config_obsoletion.rb",
+    "lib/rubocop/plugin/configuration_integrator.rb"
+   ],
+   "issue": "https://github.com/rubocop/rubocop/issues/14045",
+   "pull": "https://github.com/rubocop/rubocop/pull/15794"
+  }
+ ]
+}

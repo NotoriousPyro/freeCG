@@ -1,0 +1,122 @@
+{
+ "repository": "swiftlint",
+ "url": "https://github.com/realm/SwiftLint",
+ "commit": "767d780c599ccb179a330149d24e0d95920f82db",
+ "languages": [
+  "swift"
+ ],
+ "split": "held-out-3",
+ "questions": [
+  {
+   "id": "swiftlint-01",
+   "style": "mixed",
+   "question": "`unused_import` seems to work only for public imports",
+   "expected": [
+    "Source/SwiftLintBuiltInRules/Rules/Lint/UnusedImportRule.swift",
+    "Source/SwiftLintBuiltInRules/Rules/Lint/UnusedImportRuleExamples.swift"
+   ],
+   "issue": "https://github.com/realm/SwiftLint/issues/6620",
+   "pull": "https://github.com/realm/SwiftLint/pull/6631"
+  },
+  {
+   "id": "swiftlint-02",
+   "style": "mixed",
+   "question": "False positive for  `unused_enumerated`",
+   "expected": [
+    "Source/SwiftLintBuiltInRules/Rules/Idiomatic/UnusedEnumeratedRule.swift"
+   ],
+   "issue": "https://github.com/realm/SwiftLint/issues/5881",
+   "pull": "https://github.com/realm/SwiftLint/pull/6544"
+  },
+  {
+   "id": "swiftlint-03",
+   "style": "mixed",
+   "question": "`allow_implicit_init` for `optional_data_string_conversion ` should be renamed",
+   "expected": [
+    "Source/SwiftLintBuiltInRules/Rules/Lint/OptionalDataStringConversionRule.swift",
+    "Source/SwiftLintBuiltInRules/Rules/RuleConfigurations/OptionalDataStringConversionConfiguration.swift"
+   ],
+   "issue": "https://github.com/realm/SwiftLint/issues/6670",
+   "pull": "https://github.com/realm/SwiftLint/pull/6673"
+  },
+  {
+   "id": "swiftlint-04",
+   "style": "mixed",
+   "question": "force_unwrapping:  provide opt-out  for default `ignored_literal_argument_functions` exemptions",
+   "expected": [
+    "Source/SwiftLintBuiltInRules/Rules/Idiomatic/ForceUnwrappingRule.swift",
+    "Source/SwiftLintBuiltInRules/Rules/RuleConfigurations/ForceUnwrappingConfiguration.swift"
+   ],
+   "issue": "https://github.com/realm/SwiftLint/issues/6675",
+   "pull": "https://github.com/realm/SwiftLint/pull/6677"
+  },
+  {
+   "id": "swiftlint-05",
+   "style": "mixed",
+   "question": "prefer_self_in_static_references rewrites composition/existential types to `Self` in extensions (e.g. `any A & B` → `any Self & B`)",
+   "expected": [
+    "Source/SwiftLintBuiltInRules/Rules/Style/PreferSelfInStaticReferencesRule.swift",
+    "Source/SwiftLintBuiltInRules/Rules/Style/PreferSelfInStaticReferencesRuleExamples.swift"
+   ],
+   "issue": "https://github.com/realm/SwiftLint/issues/6748",
+   "pull": "https://github.com/realm/SwiftLint/pull/6749"
+  },
+  {
+   "id": "swiftlint-06",
+   "style": "mixed",
+   "question": "False positive: vertical_parameter_alignment with specific function name",
+   "expected": [
+    "Source/SwiftLintBuiltInRules/Rules/Style/VerticalParameterAlignmentRule.swift",
+    "Source/SwiftLintBuiltInRules/Rules/Style/VerticalParameterAlignmentRuleExamples.swift"
+   ],
+   "issue": "https://github.com/realm/SwiftLint/issues/5037",
+   "pull": "https://github.com/realm/SwiftLint/pull/6747"
+  },
+  {
+   "id": "swiftlint-07",
+   "style": "mixed",
+   "question": "isolation parameter for modifier_order rule",
+   "expected": [
+    "Source/SwiftLintBuiltInRules/Rules/Style/ModifierOrderRule.swift"
+   ],
+   "issue": "https://github.com/realm/SwiftLint/issues/6164",
+   "pull": "https://github.com/realm/SwiftLint/pull/6759"
+  },
+  {
+   "id": "swiftlint-08",
+   "style": "mixed",
+   "question": "Macro exclusion for line_length missing",
+   "expected": [
+    "Source/SwiftLintBuiltInRules/Rules/Metrics/LineLengthRule.swift"
+   ],
+   "issue": "https://github.com/realm/SwiftLint/issues/5648",
+   "pull": "https://github.com/realm/SwiftLint/pull/6760"
+  },
+  {
+   "id": "swiftlint-09",
+   "style": "mixed",
+   "question": "Add option for disabling `identifier_name` and `type_name` for raw identifiers",
+   "expected": [
+    "Source/SwiftLintBuiltInRules/Rules/Idiomatic/GenericTypeNameRule.swift",
+    "Source/SwiftLintBuiltInRules/Rules/Idiomatic/TypeNameRuleExamples.swift",
+    "Source/SwiftLintBuiltInRules/Rules/Style/IdentifierNameRule.swift",
+    "Source/SwiftLintBuiltInRules/Rules/Style/IdentifierNameRuleExamples.swift"
+   ],
+   "issue": "https://github.com/realm/SwiftLint/issues/6767",
+   "pull": "https://github.com/realm/SwiftLint/pull/6775"
+  },
+  {
+   "id": "swiftlint-10",
+   "style": "mixed",
+   "question": "`additional_code_points` for `invisible_character` is logically unsound as documented",
+   "expected": [
+    "Source/SwiftLintBuiltInRules/Rules/Lint/InvisibleCharacterRule.swift",
+    "Source/SwiftLintBuiltInRules/Rules/RuleConfigurations/IdentifierNameConfiguration.swift",
+    "Source/SwiftLintBuiltInRules/Rules/RuleConfigurations/InvisibleCharacterConfiguration.swift",
+    "Source/SwiftLintCore/Models/RuleConfigurationDescription.swift"
+   ],
+   "issue": "https://github.com/realm/SwiftLint/issues/6672",
+   "pull": "https://github.com/realm/SwiftLint/pull/6681"
+  }
+ ]
+}

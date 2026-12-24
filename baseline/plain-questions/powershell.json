@@ -1,0 +1,114 @@
+{
+ "repository": "powershell",
+ "url": "https://github.com/PowerShell/PowerShell",
+ "commit": "108eb857bb2beed653556857f1fb551bdbdd1f0a",
+ "languages": [
+  "csharp"
+ ],
+ "split": "held-out-3",
+ "questions": [
+  {
+   "id": "powershell-01",
+   "style": "names",
+   "question": "-Repeat/-MtuSize/-Traceroute:$false not respected in Test-Connection",
+   "expected": [
+    "src/Microsoft.PowerShell.Commands.Management/commands/management/TestConnectionCommand.cs"
+   ],
+   "issue": "https://github.com/PowerShell/PowerShell/issues/26475",
+   "pull": "https://github.com/PowerShell/PowerShell/pull/26479"
+  },
+  {
+   "id": "powershell-02",
+   "style": "mixed",
+   "question": "-UseWindowsPowerShell:$false not respected in New-PSSession",
+   "expected": [
+    "src/System.Management.Automation/engine/remoting/commands/newrunspacecommand.cs"
+   ],
+   "issue": "https://github.com/PowerShell/PowerShell/issues/26464",
+   "pull": "https://github.com/PowerShell/PowerShell/pull/26469"
+  },
+  {
+   "id": "powershell-03",
+   "style": "names",
+   "question": "`Export-Csv`: `-Append` should be mutually exclusive with `-NoHeader`",
+   "expected": [
+    "src/Microsoft.PowerShell.Commands.Utility/commands/utility/CsvCommands.cs"
+   ],
+   "issue": "https://github.com/PowerShell/PowerShell/issues/25820",
+   "pull": "https://github.com/PowerShell/PowerShell/pull/26472"
+  },
+  {
+   "id": "powershell-04",
+   "style": "mixed",
+   "question": "Join-Path -Extension <string> parameter",
+   "expected": [
+    "src/Microsoft.PowerShell.Commands.Management/commands/management/CombinePathCommand.cs"
+   ],
+   "issue": "https://github.com/PowerShell/PowerShell/issues/20724",
+   "pull": "https://github.com/PowerShell/PowerShell/pull/26482"
+  },
+  {
+   "id": "powershell-05",
+   "style": "mixed",
+   "question": "Select-String emphasis improperly highlights spaces in matching lines as wide or wider than [console]::WindowWidth",
+   "expected": [
+    "src/System.Management.Automation/FormatAndOutput/common/ComplexWriter.cs",
+    "src/System.Management.Automation/FormatAndOutput/common/ListWriter.cs"
+   ],
+   "issue": "https://github.com/PowerShell/PowerShell/issues/25833",
+   "pull": "https://github.com/PowerShell/PowerShell/pull/26424"
+  },
+  {
+   "id": "powershell-06",
+   "style": "mixed",
+   "question": "__PSDumpAMSILogContent debug logging sent to stdout",
+   "expected": [
+    "src/System.Management.Automation/engine/runtime/Operations/MiscOps.cs"
+   ],
+   "issue": "https://github.com/PowerShell/PowerShell/issues/21497",
+   "pull": "https://github.com/PowerShell/PowerShell/pull/26235"
+  },
+  {
+   "id": "powershell-07",
+   "style": "plain",
+   "question": "Comment-based help NOTES gets extra blank lines and double indenting",
+   "expected": [
+    "src/System.Management.Automation/FormatAndOutput/DefaultFormatters/Help_format_ps1xml.cs"
+   ],
+   "issue": "https://github.com/PowerShell/PowerShell/issues/26102",
+   "pull": "https://github.com/PowerShell/PowerShell/pull/26512"
+  },
+  {
+   "id": "powershell-08",
+   "style": "plain",
+   "question": "Error when starting powershell 7.4, 7.5 or 7.6; \"Index was out of range. Must be non-negative and less than or equal to the size of the collection. (Parameter “startIndex”)\"",
+   "expected": [
+    "src/Microsoft.PowerShell.ConsoleHost/host/msh/ConsoleHost.cs",
+    "src/System.Management.Automation/engine/Modules/ModuleIntrinsics.cs"
+   ],
+   "issue": "https://github.com/PowerShell/PowerShell/issues/26536",
+   "pull": "https://github.com/PowerShell/PowerShell/pull/26565"
+  },
+  {
+   "id": "powershell-09",
+   "style": "mixed",
+   "question": "Test-Json has false positives when using anyof and allof statements in JSON schema",
+   "expected": [
+    "src/Microsoft.PowerShell.Commands.Utility/commands/utility/TestJsonCommand.cs"
+   ],
+   "issue": "https://github.com/PowerShell/PowerShell/issues/21471",
+   "pull": "https://github.com/PowerShell/PowerShell/pull/26618"
+  },
+  {
+   "id": "powershell-10",
+   "style": "mixed",
+   "question": "Powershell SDK - Fatal ExecutionEngineException when executing Show-Command on .NET 10",
+   "expected": [
+    "src/Microsoft.Management.UI.Internal/commandHelpers/ShowCommandHelper.cs",
+    "src/System.Management.Automation/utils/GraphicalHostReflectionWrapper.cs"
+   ],
+   "issue": "https://github.com/PowerShell/PowerShell/issues/26665",
+   "pull": "https://github.com/PowerShell/PowerShell/pull/26669"
+  }
+ ]
+}
