@@ -99,7 +99,7 @@ tool_timeout_sec = 300
 
 ### Windows and WSL
 
-An agent inside WSL needs the Linux program, and an agent on Windows the Windows one. The Windows program cannot read repositories in the Linux file system.
+An agent inside WSL needs the Linux program, and an agent on Windows the Windows one. The Windows program is slow in the Linux file system, and Git for Windows refuses such a folder until you add it to `safe.directory`.
 
 ## Index after Git operations
 
