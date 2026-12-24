@@ -490,6 +490,35 @@ fn files_set_aside_give_way_to_the_rest() {
 }
 
 #[test]
+fn a_session_indexes_before_its_first_question() {
+    let root = std::env::temp_dir().join(format!("freecg-early-{}", std::process::id()));
+    let (repo, cache) = (root.join("main"), root.join("cache"));
+    fs::create_dir_all(&repo).unwrap();
+    fs::create_dir(&cache).unwrap();
+    assert!(git(&repo, &cache, &["init", "-q", "-b", "main"]));
+    fs::write(repo.join("a.ts"), "export function early() {}\n").unwrap();
+    let mut mcp = Client::start(&repo, &cache, "direct");
+    mcp.request("initialize", json!({"capabilities": {}}));
+    mcp.send(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#);
+    let index = cache.join("freecg-local-v1");
+    let began = std::time::Instant::now();
+    while !index.is_dir() {
+        assert!(began.elapsed().as_secs() < 60, "nothing was indexed");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    // It answers other requests meanwhile, and sees a later edit.
+    mcp.request("tools/list", json!({}));
+    fs::write(repo.join("b.ts"), "export function late() {}\n").unwrap();
+    for (name, file) in [("early", "a.ts"), ("late", "b.ts")] {
+        let found = mcp.ok("search", json!({ "query": name }));
+        assert!(found.contains(file), "{found}");
+    }
+    drop(mcp.input.take());
+    mcp.child.wait().unwrap();
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn a_plain_folder_names_its_checkouts() {
     let root = std::env::temp_dir().join(format!("freecg-folder-{}", std::process::id()));
     let (work, cache) = (root.join("work"), root.join("cache"));
