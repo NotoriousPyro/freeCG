@@ -151,6 +151,7 @@ impl Extractor {
         if language == "swift" {
             crate::resolve::annotate_swift(&mut data, path, source);
         }
+        crate::page::dom::annotate(&mut data, language, source);
         crate::resolve::annotate_jvm(&mut data, language, source);
         crate::web::annotate(&mut data, path, language, source);
         crate::server::annotate(&mut data, path, language, source);

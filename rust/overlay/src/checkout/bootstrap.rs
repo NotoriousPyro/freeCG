@@ -335,7 +335,7 @@ pub(super) fn build(
         let reason = files[path]["degraded"].as_str();
         let lang = match Some(known) {
             Some(
-                lang @ ("yaml" | "json" | "twig" | "properties" | "razor" | "astro" | "vue"
+                lang @ ("yaml" | "json" | "twig" | "properties" | "razor" | "astro" | "vue" | "html" | "css"
                 | "svelte"),
             ) => lang,
             _ => files[path]["nodes"]

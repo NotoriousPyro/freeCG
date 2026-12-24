@@ -470,6 +470,7 @@ mod cobol;
 pub(crate) use arkts::annotate as annotate_arkts;
 mod objc;
 pub(crate) use objc::{annotate as annotate_objc, prepare as prepare_objc};
+mod page;
 mod pascal;
 mod php;
 mod powershell;
@@ -1102,7 +1103,16 @@ fn quoted(text: &str) -> Option<&str> {
 }
 
 /// Languages with an index of their own. No name of another language can mean one of theirs.
-const APART: [&str; 6] = ["lean", "elixir", "haskell", "hcl", "powershell", "bash"];
+const APART: [&str; 8] = [
+    "lean",
+    "elixir",
+    "haskell",
+    "hcl",
+    "powershell",
+    "bash",
+    "html",
+    "css",
+];
 
 fn apart(node: &Value) -> bool {
     node["language"]
@@ -1148,6 +1158,8 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
                     | "hcl"
                     | "powershell"
                     | "bash"
+                    | "html"
+                    | "css"
             ) && !languages.contains(&(lang, i))
                 && named(node)
             {
@@ -1682,6 +1694,10 @@ pub fn links_of<'a>(
         result
             .edges
             .push(extra.into_iter().map(Link::from).collect());
+    }
+    let pages = page::edges(files);
+    if !pages.is_empty() {
+        result.edges.push(pages);
     }
     phase("synthesize");
     let asked = lean.filter(|_| only.is_some()).map(|lean| lean.asked());

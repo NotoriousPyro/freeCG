@@ -452,6 +452,8 @@ pub fn language(path: &str) -> Option<&'static str> {
         // A part of Libtool that projects keep a copy of.
         "sh" if path.rsplit('/').next() == Some("ltmain.sh") => None,
         "sh" | "bash" | "bats" => Some("bash"),
+        "html" | "htm" => Some("html"),
+        "css" => Some("css"),
         "ps1" | "psm1" | "psd1" => Some("powershell"),
         ext if ext.eq_ignore_ascii_case("app")
             || (ext.eq_ignore_ascii_case("src")
