@@ -225,5 +225,16 @@ led the old list to one file whose words are not among the next 20. On the nine 
 `named` goes from 0.685 to 0.815 and the median time from 61 to 66 ms, on a PC in use. The words
 alone changed one question of the 400. Not tested: whether agents use the list.
 
-Not solved: the question of [#61](https://github.com/getfreecg/freeCG/issues/61) still does not
-show `node_id`.
+Tried and not taken: a lift for files that define a symbol whose name two words of the question
+make up, such as `node_id` for "node id". Without it, recall and first are 0.714 and 0.377
+(tuning), 0.696 and 0.377 (old held-out), 0.918 and 0.684 (explore-eval).
+
+| lift | tuning | old held-out | explore-eval |
+| --- | --- | --- | --- |
+| 0.2 | 0.721, 0.371 | 0.696, 0.377 | 0.918, 0.673 |
+| 0.35 | 0.712, 0.371 | 0.696, 0.371 | 0.913, 0.673 |
+| 0.5 | 0.706, 0.371 | 0.696, 0.371 | 0.913, 0.663 |
+
+Not solved: the question of [#61](https://github.com/getfreecg/freeCG/issues/61) now shows
+`layout.rs` and `nodes.rs`, but still not `node_id`. Six functions of this repository have that
+name, and a pair with more than four matches is ignored.
