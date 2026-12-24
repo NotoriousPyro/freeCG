@@ -1,6 +1,6 @@
 # Collection resets in the pinned TypeScript graph
 
-The v34 guard rejected every direct assignment. These six sites were identified with the TypeScript compiler and a reconstruction of the guard in src/extraction/tree-sitter.ts.
+The v34 guard rejected every direct assignment. These six sites were identified with the TypeScript compiler and a reconstruction of the guard in SpannerCG's src/extraction/tree-sitter.ts.
 
 | Line | Call | Type | Reassignment that disables the guard |
 |---|---|---|---|

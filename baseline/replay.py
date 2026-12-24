@@ -65,22 +65,16 @@ def saved(folder, phase):
     return graph["nodes"], graph["edges"]
 
 
-# Luau links of the reference that freeCG leaves out. It does not follow `script.Parent` out of a
-# file in the top folder of a repository, and takes no module named without `./` or an alias.
-KNOWN = {"evidence": {("file:use.luau", "imports"), ("file:use.luau", "calls")}}
-KNOWN["language"] = {*KNOWN["evidence"], ("file:string.luau", "imports")}
-
-
 def compare(label, expected, actual):
     """Every row must be equal. Luau has a resolver of its own, with other metadata and
-    columns: it must have every link of the reference except KNOWN, and can have more."""
+    columns: it must have every link of the reference, and can have more."""
     assert r.rows(expected[0]) == r.rows(actual[0]), (label, "nodes")
     luau = {n["id"] for n in expected[0] if n["language"] == "luau"}
     rest = lambda edges: r.rows(e for e in edges if e["source"] not in luau)
     assert rest(expected[1]) == rest(actual[1]), (label, "edges", rest(expected[1])-rest(actual[1]), rest(actual[1])-rest(expected[1]))
     links = lambda edges: Counter((e["source"], e["target"], e["kind"], e["line"]) for e in edges if e["source"] in luau)
     lost = links(expected[1]).keys()-links(actual[1]).keys()
-    assert {(source, kind) for source, _, kind, _ in lost} == KNOWN[label.split()[0]], (label, lost)
+    assert not lost, (label, lost)
     print(label, len(actual[0]), "nodes", len(actual[1]), "edges, more in Luau:", len(links(actual[1]).keys()-links(expected[1]).keys()))
 
 
@@ -89,7 +83,10 @@ def native(root, mode):
     assert second["reused"] and second["parsed"] == 0
     assert all(first[k] == second[k] for k in ("nodes", "edges", "incoming", "key"))
     assert r.rows(first["edges"]) == r.rows(first["incoming"])
-    return r.normalize(first)
+    # normalize leaves out links without a refName, which those of Luau never have.
+    nodes, edges = r.normalize(first)
+    luau = {n["id"] for n in nodes if n["language"] == "luau"}
+    return nodes, edges + [e for e in first["edges"] if e["source"] in luau and r.added(e)]
 
 
 def start(root, make):

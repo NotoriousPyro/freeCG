@@ -32,7 +32,7 @@ npm installs only the TypeScript compiler, which judges links between the pinned
 
 - **evidence:** 50 cycles of 100 functions each, with one hub and one unused function per file. Seven more files cover Unicode, overloads, two calls in one line, Luau `require`, added, deleted and renamed files, and a definition that moves while its caller stays.
 - **language:** `rust/extraction/fixtures/initial` and its edits, with syntax errors. For files that the native parser rejects, the saved extraction is used.
-- Luau has a resolver of its own now. It must have every link of SpannerCG but the few that `replay.py` names, and can have more.
+- Luau has a resolver of its own now. It must have every link of SpannerCG and can have more.
 
 `databases.py` makes SQLite files from the same rows, for the tests of the reader, PostgreSQL and the search. `check-reader.py` compares each with what the Rust reader returns.
 
