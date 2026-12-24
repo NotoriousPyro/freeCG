@@ -494,7 +494,17 @@ fn a_question_finds_the_words_inside_of_functions() {
     fs::remove_file(repo.join("d.ts")).unwrap();
     run(&["checkout", "-q", "--", "."]);
     assert_eq!(shown(), ["a.ts"]);
-    drop(mcp);
+    // Many files share the room, so that all that fit the question are there.
+    for i in 0..7 {
+        put(&format!("more{i}.ts"), &format!("more{i}"), message);
+    }
+    let question = json!({"query": "why are heavy parcels refused by drones"});
+    let answer = mcp.ok("explore", question);
+    for i in 0..7 {
+        assert!(answer.contains(&format!("**`more{i}.ts`**")), "{answer}");
+    }
+    drop(mcp.input.take());
+    mcp.child.wait().unwrap();
     fs::remove_dir_all(root).unwrap();
 }
 

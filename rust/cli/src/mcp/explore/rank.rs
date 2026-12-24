@@ -22,6 +22,11 @@ use std::{
     collections::{HashMap, HashSet},
 };
 
+/// The best files by their words are looked at even if no entry point is in them.
+const DIRECT: usize = 12;
+/// Such a file needs this share of the best score, and shows this many symbols.
+const DIRECT_MIN: f64 = 0.3;
+const DIRECT_NODES: usize = 3;
 /// The most that links add to the score of a file. The topic gives up to 1.
 const LINKS: f64 = 0.3;
 /// A file below this share of the best score is not shown.
@@ -141,6 +146,25 @@ fn signature_types(g: &Graph, graph: &Subgraph, seeds: &Seeds) -> Outcome<Vec<No
     Ok(out)
 }
 
+/// The symbols of a file that share most with a question.
+fn best_in(g: &Graph, file: &str, topic: &Topic) -> Outcome<Vec<Node>> {
+    // Without its source, the names have to do.
+    let lines = (g.source(file)).map_or_else(|_| vec![], |s| topic.lines(&s.text));
+    let mut found: Vec<(f64, Node)> = (g.catalog.in_file(file)?.into_iter())
+        .filter(|n| !matches!(n.kind.as_str(), "import" | "export" | "parameter"))
+        // The line of a configuration key holds its value, often a secret.
+        .filter(|n| n.kind != "constant" || !config(&n.detail.language))
+        .map(|n| {
+            let whole = f64::from(u8::from(n.kind == "file"));
+            let score = topic.covers(&n) + topic.covers_inside(&n, &lines) - whole;
+            (score, g.adopt(n))
+        })
+        .collect();
+    found.sort_by(|a, b| b.0.total_cmp(&a.0));
+    found.truncate(DIRECT_NODES);
+    Ok(found.into_iter().map(|(_, n)| n).collect())
+}
+
 pub fn rank(
     g: &Graph,
     query: &str,
@@ -189,6 +213,25 @@ pub fn rank(
         } else {
             1
         };
+    }
+    for (file, score) in topic.iter().flat_map(|t| t.files.iter().take(DIRECT)) {
+        if *score < DIRECT_MIN || at.contains_key(file) {
+            continue;
+        }
+        g.check()?;
+        let nodes = best_in(g, file, topic.expect("it has files"))?;
+        if nodes.is_empty() {
+            continue;
+        }
+        for n in &nodes {
+            graph.nodes.insert(n);
+        }
+        at.insert(file.clone(), out.groups.len());
+        out.groups.push(Group {
+            file: file.clone(),
+            nodes,
+            score: 1,
+        });
     }
     // With a topic, the score below decides which files are good enough.
     let on_topic = |file: &str| topic.is_some_and(|t| t.score(file) > 0.0);

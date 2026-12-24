@@ -96,14 +96,22 @@ pub fn spelled(token: &str) -> bool {
 }
 
 /// Whether a query lists symbols rather than asks about a subject. The links
-/// between the symbols then say more than the words do.
+/// between the symbols then say more than the words do. A few names among many
+/// plain words are details of a question.
 pub fn lists_symbols(query: &str) -> bool {
-    tokens(query).iter().filter(|t| spelled(t)).count() >= 3
+    let (names, others) = names_and_others(query);
+    tokens(query).iter().filter(|t| spelled(t)).count() >= 3 && others <= names * 2
 }
 
 /// Whether at least half of the words that carry meaning are spelled as
 /// symbols. That holds for a query without such words.
 pub fn mostly_symbols(query: &str) -> bool {
+    let (names, others) = names_and_others(query);
+    names >= others
+}
+
+/// How many of the words that carry meaning are spelled as symbols, and how many are not.
+fn names_and_others(query: &str) -> (usize, usize) {
     let words = query.split(|c: char| !(c.is_alphanumeric() || "_$.:".contains(c)));
     let words = words.map(|w| w.trim_matches(['.', ':']));
     let (mut names, mut others) = (0, 0);
@@ -113,7 +121,7 @@ pub fn mostly_symbols(query: &str) -> bool {
             false => others += 1,
         }
     }
-    names >= others
+    (names, others)
 }
 
 /// What V8 does for fewer than 64 items: a binary insertion sort after the
@@ -223,6 +231,8 @@ mod tests {
         for query in [
             "How does UserService call save_user?",
             "encode decode Layer",
+            "where is the row number made (hash of file, name and line), places of links, \
+             write_rows filling the table: order, made_at seen_at times",
         ] {
             assert!(!lists_symbols(query), "{query}");
         }

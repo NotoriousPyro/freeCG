@@ -40,6 +40,8 @@ use std::{collections::HashSet, sync::atomic::AtomicBool};
 
 /// Clients move longer results to a file, which costs another read.
 const CEILING: usize = 25_000;
+/// A shorter part of a file says too little.
+const LEAST: usize = 700;
 /// Stands for the summary until the last cut. It is as long as the marker of
 /// the reference, since lengths decide what fits.
 const SUMMARY: &str = "[[freecg-explore-summary---]]";
@@ -165,7 +167,8 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
     if graph.nodes.len() == 0 {
         return Ok(format!("No relevant code found for \"{query}\""));
     }
-    let most = asked.unwrap_or(budget.files);
+    // For a question, many files with less room each find more than a few long ones.
+    let most = asked.unwrap_or(budget.files * if topic.is_some() { 2 } else { 1 });
 
     let glue = &glue(g, &mut graph)?;
     let mut seeds = seeds::seed(g, &symbols, topic, &mut graph)?;
@@ -234,8 +237,9 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
         // others take less, so that more of them fit.
         let (whole_most, limit) = match topic {
             None => (budget.per_file * 3, budget.per_file),
-            Some(_) if shown.is_empty() => (budget.per_file / 2, budget.per_file * 3 / 2),
-            Some(_) => (budget.per_file / 2, budget.per_file * 7 / 20),
+            Some(_) if shown.is_empty() => (budget.per_file / 2, budget.per_file * 5 / 4),
+            Some(_) if shown.len() < 3 => (budget.per_file / 5, (budget.per_file / 5).max(LEAST)),
+            Some(_) => (budget.per_file / 5, (budget.per_file / 10).max(LEAST)),
         };
         let (lines_most, units_most) = if ranked.central.contains(&group.file) {
             (280, left.min(budget.per_file * 3 / 2))
