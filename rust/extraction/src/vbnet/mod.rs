@@ -288,6 +288,16 @@ impl<'a, 't> Extractor<'a, 't> {
         self.modifier(node, |m| m == "shared")
     }
 
+    /// `Const`, or `Shared ReadOnly` as `static readonly` in C#. All of a module is shared.
+    fn is_constant(&self, node: Node<'_>) -> bool {
+        let shared = || {
+            let body = node.parent();
+            self.is_static(node) || body.is_some_and(|p| p.kind() == "module_declaration")
+        };
+        self.modifier(node, |m| m == "const")
+            || self.modifier(node, |m| m == "readonly") && shared()
+    }
+
     /// The simple name of a declared return type, unless it is predefined, an
     /// array or has nested type arguments.
     fn return_type(&self, node: Node<'_>) -> Option<String> {
@@ -398,10 +408,14 @@ impl<'a, 't> Extractor<'a, 't> {
             self.declare("property", name, node, extra(name));
             return;
         }
+        let kind = match self.is_constant(node) {
+            true => "constant",
+            false => "field",
+        };
         for declarator in children {
             if declarator.kind() == "variable_declarator" {
                 let name = self.name(declarator);
-                self.declare("field", name, declarator, extra(name));
+                self.declare(kind, name, declarator, extra(name));
             }
         }
     }
@@ -822,7 +836,7 @@ End Interface"#;
                 "field C::b 4 32",
                 "field C::c% 5 6",
                 "field C::d 6 13",
-                "field C::K 7 15",
+                "constant C::K 7 15",
                 "property C::P 8 2",
                 "property C::Q 9 2",
                 "property C::R 14 2",

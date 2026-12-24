@@ -1,6 +1,6 @@
-# freeCG command line and MCP server
+# freeCG command line, MCP server and language server
 
-`freecg` indexes a Git checkout into a local SQLite graph and answers questions about it, on the command line or for an agent over MCP. It needs Git on PATH. It does not need Node, a database server or an account.
+`freecg` indexes a Git checkout into a local SQLite graph and answers questions about it, on the command line, for an agent over MCP or for an editor over LSP. It needs Git on PATH. It does not need Node, a database server or an account.
 
 The [progress tracker](../../PROGRESS.md) lists known differences from SpannerCG, the program that freeCG started from. This guide calls it the reference.
 
@@ -33,6 +33,53 @@ The server uses the client's workspace folder, or `--repo DIR`. Every tool also 
 `--traversal csr` is experimental. It reads the call graph of the committed baseline from a snapshot in memory, which costs memory and is not known to be faster overall. `freecg_status` shows how often it was used.
 
 Names map to the reference by prefix: `spannercg_search` is `freecg_search`. `freecg_explore` has no `repo` parameter, attached graphs or drift notices.
+
+## Use it from an editor
+
+`freecg lsp` is a language server over standard input and output, for all languages that freeCG indexes. It uses the same index as `freecg mcp` and brings it up to date before each answer.
+
+| Request | Answer |
+| --- | --- |
+| Go to definition | The declaration that the name under the cursor is linked to |
+| Find references | The places with a link to it |
+| Symbols of a document, or of the workspace | Declarations in a file, or up to 100 by name, ranked as in `search` |
+| Incoming and outgoing calls | Call hierarchy |
+
+The folder has to be in a Git checkout with a commit. The server takes the workspace folders of the editor, or `--repo DIR`. A file in another checkout is answered from the index of that one.
+
+**Neovim** 0.11 or later, in `init.lua`:
+
+```lua
+vim.lsp.config("freecg", {
+  cmd = { "freecg", "lsp" },
+  filetypes = { "typescript", "python", "rust", "vb" },
+  root_markers = { ".git" },
+})
+vim.lsp.enable("freecg")
+```
+
+**Helix**, in `languages.toml`. Name the servers that you want to keep for the language too:
+
+```toml
+[language-server.freecg]
+command = "freecg"
+args = ["lsp"]
+
+[[language]]
+name = "python"
+language-servers = ["pyright", "freecg"]
+```
+
+**Another client** starts `freecg` with the argument `lsp`, talks LSP 3.17 over its standard input and output, and sends its folder as `workspaceFolders` or `rootUri`. An added `--stdio` is accepted. There is no extension for VS Code.
+
+What to expect:
+
+- **It does not check types.** There are no diagnostics, completions or hover texts. freeCG leaves out a link that it is not sure of, so an empty answer means "not known", not "unused". For a language that has a server with its compiler, that one knows more. freeCG helps where there is none, where the project does not build, and across languages.
+- **Local variables and parameters have no answer.** Most uses of fields and properties have none either. Of 200 random names in TypeORM, 102 led to the right place, 1 to a wrong one and 97 had no answer.
+- **Unsaved changes.** The graph knows the files on disk. The server compares each open document with its file. A line without changes keeps its answers, also if it moved. There is no answer for a changed line, for a line that could be one of several between two changes, or for a declaration on such a line. New links appear when the file is saved.
+- **First index.** While it runs, a request waits for up to 1.5 seconds, then the answer is empty and the editor shows a message once. After a save, an answer waits for up to 10 seconds.
+- **Speed.** On Windows a file watcher lets an unchanged checkout skip the scan, and an answer takes a few milliseconds. On Linux and macOS each request scans the checkout first.
+- **No answers** in notebooks and in files that end lines with a lone carriage return. Files that Git ignores are not indexed.
 
 ## Use it from a shell
 
@@ -166,4 +213,4 @@ SpannerCG's sources left this repository after commit [81d52de](https://github.c
 
 ## Tests
 
-`cargo test --manifest-path rust/Cargo.toml --locked -p freecg-cli` drives the commands and the MCP server through edits, a merge conflict, linked worktrees and migration. `python baseline/mcp_compare.py` compares MCP output with the reference, built from that commit, from which `freecg_explore` differs on purpose. `python rust/smoke.py ARCHIVE REPOSITORY` installs a release archive into a clean directory with only Git on PATH.
+`cargo test --manifest-path rust/Cargo.toml --locked -p freecg-cli` drives the commands, the MCP server and the language server through edits, a merge conflict, linked worktrees and migration. `python baseline/mcp_compare.py` compares MCP output with the reference, built from that commit, from which `freecg_explore` differs on purpose. `python rust/smoke.py ARCHIVE REPOSITORY` installs a release archive into a clean directory with only Git on PATH.
