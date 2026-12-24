@@ -101,7 +101,7 @@ Only freeCG indexes Haskell. Two of its five projects were used to build it. The
 
 Only freeCG indexes shell scripts. For Bash the judge sees only the lines that the tests ran, so many links have no answer. One project per language was scored once and never used for a fix. They gave [100% correct and found for PowerShell, 100% and 99.8% for Bash](baseline/accuracy/README.md#powershell-and-bash).
 
-Only freeCG indexes Perl. Seven of its eight projects were used to build it. The eighth, Catalyst, was scored once and nothing was changed after that. It gave [98.9% correct and only 58% found](baseline/accuracy/README.md#perl), because the framework hands its context `$c` to the code without a class. Expect the same in other programs on such a framework. Subs that a program makes while it runs, such as the keywords of Dancer2, are not indexed and not counted.
+Only freeCG indexes Perl. Seven of its eight projects were used to build it. The eighth, Catalyst, was scored once before a last fix. It gave [98.9% correct and only 58% found](baseline/accuracy/README.md#perl), because the framework hands its context `$c` to the code without a class. Expect the same in other programs on such a framework. Subs that a program makes while it runs, such as the keywords of Dancer2, are not indexed and not counted.
 
 Only freeCG indexes Jupyter notebooks, HTML and CSS. A page links to the files that it loads and to the classes, ids and functions in them. If several style sheets of the page declare a class, it links to [each of them](baseline/accuracy/README.md#notebooks-and-pages). Generated pages and minified files stay out.
 

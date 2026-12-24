@@ -513,3 +513,26 @@ fn an_edit_moves_a_link() {
     all.insert("lib/B.pm".into(), edited.unwrap());
     assert_eq!(links(&all), with("run.pl -calls-> lib/A.pm#A::go"));
 }
+
+#[test]
+fn a_name_replaced_for_a_block_keeps_its_declaration() {
+    let source = "package A;
+sub setup { 1 }
+sub other { 2 }
+sub quiet {
+    no warnings 'redefine';
+    local *setup = sub { other() };
+    local *other = \\&setup;
+    setup();
+}
+1;
+";
+    let found = links(&files(&[("lib/A.pm", source)]));
+    // A call and a reference.
+    let to = |name: &str| (found.iter()).filter(|l| l.ends_with(name)).count();
+    assert_eq!((to("A::setup"), to("A::other")), (2, 1), "{found:?}");
+    let files = files(&[("lib/A.pm", source)]);
+    let subs = resolve::nodes(&files["lib/A.pm"]);
+    let subs = subs.into_iter().filter(|n| n["name"] == "setup");
+    assert_eq!(subs.count(), 1);
+}

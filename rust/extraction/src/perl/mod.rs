@@ -1412,11 +1412,15 @@ impl<'t, 'a> Reader<'t, 'a> {
         }
     }
 
-    /// `*name = sub { ... }` and `*name = \&other`.
+    /// `*name = sub { ... }` and `*name = \&other`. With `local` the name has its old meaning
+    /// again after the block, so that is no declaration.
     fn glob(&mut self, at: usize) {
         let token = &self.tokens[at];
         let name = tidy(&token.text[1..]);
         if !token.text.starts_with('*') || !self.op(at + 1, "=") || name.is_empty() {
+            return;
+        }
+        if self.back(at, 1).is_some_and(|t| t.word("local")) {
             return;
         }
         let Some(value) = self.get(at + 2) else {

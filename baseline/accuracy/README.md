@@ -370,10 +370,10 @@ Only freeCG indexes Perl. The file tables of SpannerCG and CodeGraph 1.6.7 have 
 
 **The judge is Perl itself**, with a small module in C, [Judge.xs](perl/Judge.xs). While Perl compiles a file, the module notes which sub each name is bound to. While the tests run, it notes which sub each method call reaches. `rows.py` only looks up the column in the source. Only code that compiled counts, and a method call only if a test ran it. In ExifTool that is 68% of the links, because the tests write few formats. All tests passed in the container without network: 3,884 for Mojolicious, 1,738 for Dancer2, 618 for ExifTool, 885 for ack, 6,837 for Perl::Critic and 502 for Dist::Zilla. Of the 1,475 tests of Plack 8 failed there, in six files, and of the 3,784 of Catalyst 10, in two.
 
-- **Held out:** Catalyst was scored once with the last build, and nothing was changed after that. **It misses both goals, with 98.91% correct and 58.3% found.**
+- **Held out:** Catalyst was scored once, and the table has that score. **It misses both goals, with 98.91% correct and 58.3% found.**
   - Two thirds of the 1,429 missed links are methods of the context, `$c`. The framework hands it to each action, and the code never says its class. Most subs call one or two methods with common names on it, such as `$c->res->body`. That is too little evidence for the rule below.
   - `use Catalyst` makes the package a child of Catalyst while it runs. So `MyApp->setup` and `MyApp->config` are missed.
-  - 18 of the 27 wrong links have one cause: `local *setup = sub { }` in a block of `Catalyst.pm` replaces the method for a moment, and freeCG takes it for the declaration. Without them 99.6% would be correct.
+  - 18 of the 27 wrong links have one cause: `local *setup = sub { }` in a block of `Catalyst.pm` replaces the method for a moment, and freeCG took it for the declaration. This was fixed after the score. Catalyst now has 99.59% and 59.0%, Dancer2 99.70%, and the other six differ by at most 0.06 points.
 - **Held out before:** each of these was scored once, and then used to improve freeCG. The first scores were:
 
   | | Correct | Found | What was missing |
