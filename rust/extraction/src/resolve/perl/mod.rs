@@ -117,6 +117,8 @@ pub(super) struct Index<'a> {
     /// Packages by the class or role that they name as a parent.
     below: FastMap<&'a str, Vec<Place>>,
     loads: Loads,
+    /// Names of methods that objects from outside of the project have.
+    foreign: FastSet<&'a str>,
     /// Where each name is declared as a method.
     methods: FastMap<&'a str, Vec<Seen<'a>>>,
 }
@@ -156,6 +158,7 @@ impl<'a> Index<'a> {
             closed: Vec::new(),
             below: FastMap::default(),
             loads: Loads::default(),
+            foreign: FastSet::default(),
             methods: FastMap::default(),
         };
         for (path, file) in files.iter() {
@@ -221,7 +224,33 @@ impl<'a> Index<'a> {
             }
             index.closed.push(closed);
         }
+        index.learn();
         index
+    }
+
+    /// Collect what is called on objects from outside: on a class that is not declared here,
+    /// or on a value with another method that nothing here declares.
+    fn learn(&mut self) {
+        let subs: FastSet<&str> = self.subs.keys().map(|key| key.1).collect();
+        let mut foreign = FastSet::default();
+        for file in &self.files {
+            for row in list(&file.facts["named"]) {
+                let (Some(class), Some(name)) = (row[0].as_str(), row[1].as_str()) else {
+                    continue;
+                };
+                if !self.packages.contains_key(class) && !subs.contains(class) {
+                    foreign.insert(name);
+                }
+            }
+            for names in list(&file.facts["called"]) {
+                let other = |n: &str| !EVERY.contains(&n) && !self.methods.contains_key(n);
+                if texts(names).any(other) {
+                    foreign.extend(texts(names));
+                }
+            }
+        }
+        foreign.retain(|name| self.methods.contains_key(name));
+        self.foreign = foreign;
     }
 
     /// The file that Perl would find under a relative path.
@@ -472,6 +501,13 @@ impl<'a> Index<'a> {
         let telling = |name: &&&str| !known(COMMON, name);
         let few = names.iter().filter(|name| !known(HANDLE, name)).count() < 1;
         if names.iter().filter(telling).count() == 0 && (few || !sure && !self.closed[from]) {
+            return Vec::new();
+        }
+        // The object can come from a library if the file loads one, unless a second method fits.
+        // It does if a library is known to have all of the names.
+        let real: Vec<_> = names.iter().filter(|n| !EVERY.contains(n)).collect();
+        let enough = self.closed[from] || real.len() >= 2 && names.iter().any(|n| telling(&n));
+        if !enough || real.iter().all(|n| self.foreign.contains(**n)) {
             return Vec::new();
         }
         let mut fit: Vec<Seen> = Vec::new();

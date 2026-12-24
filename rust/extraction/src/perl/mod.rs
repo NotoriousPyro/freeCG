@@ -108,6 +108,39 @@ struct Package {
     fluent: bool,
 }
 
+impl Package {
+    /// Put the names of a list in the place of the list in another one.
+    fn expand(&mut self) {
+        for _ in 0..4 {
+            let (default, allowed) = (self.default.clone(), self.allowed.clone());
+            let tags = self.tags.clone();
+            let own = |list: &mut Vec<String>| {
+                let mut names: Vec<String> = Vec::new();
+                for name in list.drain(..) {
+                    let more = match name.as_str() {
+                        "@EXPORT" => default.clone(),
+                        "@EXPORT_OK" => allowed.clone(),
+                        "%" => tags.values().flatten().cloned().collect(),
+                        _ => match name.strip_prefix(':') {
+                            Some(tag) => tags.get(tag).cloned().unwrap_or_default(),
+                            None => vec![name],
+                        },
+                    };
+                    for name in more {
+                        if !names.contains(&name) {
+                            names.push(name);
+                        }
+                    }
+                }
+                *list = names;
+            };
+            own(&mut self.default);
+            own(&mut self.allowed);
+            self.tags.values_mut().for_each(own);
+        }
+    }
+}
+
 /// A sub whose rows are written at the end.
 struct Sub {
     package: usize,
@@ -168,6 +201,8 @@ struct Reader<'t, 'a> {
     last: Returns,
     /// The methods called on each variable of an unknown class.
     called: Vec<Vec<String>>,
+    /// The methods called on a class by its name, or on what it gives.
+    named: FastSet<(String, String)>,
     /// The attributes that the current statement declares.
     attributes: Vec<usize>,
     /// Bodies of subs, by the token of their opening brace.
@@ -368,6 +403,9 @@ impl<'t, 'a> Reader<'t, 'a> {
         }
         let mut facts = self.facts("method");
         if let Some(class) = class {
+            if module(&class.base) {
+                self.named.insert((class.base.clone(), name.into()));
+            }
             facts["class"] = class.value();
         }
         self.sheet.add_use(self.owner, "calls", name, facts, at);
@@ -884,6 +922,18 @@ impl<'t, 'a> Reader<'t, 'a> {
             }
             _ => {}
         }
+        if module == "Sub::Exporter" {
+            // `use Sub::Exporter -setup => { exports => [...] }`
+            let end = self.statement_end(at);
+            let inside = (at..self.tokens.len()).take_while(|i| self.tokens[*i].at < end);
+            for i in inside.filter(|i| self.tokens[*i].word("exports")) {
+                if self.op(i + 1, "=>") && self.op(i + 2, "[") {
+                    let (listed, names) = self.exports_of(i + 2, self.tokens[i + 2].pair);
+                    self.own().allowed.extend(names);
+                    self.exported(&listed);
+                }
+            }
+        }
         let facts = json!({"want": "module"});
         let short = module.to_owned();
         self.sheet
@@ -1128,7 +1178,13 @@ impl<'t, 'a> Reader<'t, 'a> {
         while self.op(next, ")") {
             next += 1;
         }
-        if !pushed && !self.op(next, "=") {
+        // `Readonly::Array our @EXPORT_OK => ...`
+        let by = at - usize::from(self.back(at, 1).is_some_and(|t| t.word("our")));
+        let fixed = self.op(next, "=>")
+            && self.back(by, 1).is_some_and(|t| {
+                t.kind == Kind::Word && (t.text.starts_with("Readonly") || t.text == "const")
+            });
+        if !pushed && !fixed && !self.op(next, "=") {
             return;
         }
         let from = next + 1;
@@ -1152,10 +1208,9 @@ impl<'t, 'a> Reader<'t, 'a> {
             }
             "EXPORT_TAGS" => self.tags(index, from),
             _ => {
-                let names = listed
-                    .iter()
-                    .map(|(n, _)| n.trim_start_matches('&').to_owned());
-                let names: Vec<_> = names.collect();
+                let end = self.statement_end(at);
+                let end = (at..self.tokens.len()).find(|i| self.tokens[*i].at >= end - 1);
+                let (listed, names) = self.exports_of(from, end.unwrap_or(self.tokens.len()));
                 let own = &mut self.packages[index];
                 match name {
                     "EXPORT" => own.default.extend(names),
@@ -1164,6 +1219,36 @@ impl<'t, 'a> Reader<'t, 'a> {
                 self.exported(&listed);
             }
         }
+    }
+
+    /// The names between two tokens, and the same with the other lists that they take in:
+    /// `@EXPORT`, `:tag` and `%` for all tags.
+    fn exports_of(&self, from: usize, to: usize) -> (Vec<(&'a str, usize)>, Vec<String>) {
+        let (mut listed, mut names) = (Vec::new(), Vec::new());
+        for at in from..to.min(self.tokens.len()) {
+            let token = &self.tokens[at];
+            let start = listed.len();
+            match token.kind {
+                Kind::Text { plain: true } if !self.op(at + 1, "}") => {
+                    listed.push((token.text, token.at));
+                }
+                Kind::Words => listed.extend(words(token)),
+                Kind::Word if matches!(token.text, "if" | "unless" | "grep") => break,
+                Kind::Var => match token.text {
+                    "@EXPORT" | "@EXPORT_OK" => names.push(token.text.to_owned()),
+                    "%EXPORT_TAGS" => names.push("%".to_owned()),
+                    "$EXPORT_TAGS" if self.op(at + 1, "{") => {
+                        let tag = self.get(at + 2).map_or("", |t| t.text);
+                        names.push(format!(":{tag}"));
+                    }
+                    _ => {}
+                },
+                _ => {}
+            }
+            let own = listed[start..].iter();
+            names.extend(own.map(|(n, _)| n.trim_start_matches('&').to_owned()));
+        }
+        (listed, names)
     }
 
     /// Names of subs in an export list are uses of them.
@@ -1184,14 +1269,12 @@ impl<'t, 'a> Reader<'t, 'a> {
         while at + 2 < close {
             if self.op(at + 1, "=>") {
                 let name = self.tokens[at].text.to_owned();
-                let list = match self.op(at + 2, "[") {
-                    true => self.strings(at + 3),
-                    false => Vec::new(),
+                let end = match self.op(at + 2, "[") {
+                    true => self.tokens[at + 2].pair,
+                    false => at + 4,
                 };
-                let names = list
-                    .iter()
-                    .map(|(n, _)| n.trim_start_matches('&').to_owned());
-                self.packages[index].tags.insert(name, names.collect());
+                let (list, names) = self.exports_of(at + 2, end);
+                self.packages[index].tags.insert(name, names);
                 self.exported(&list);
                 at = self.tokens[at + 2].pair.min(close).max(at + 2);
             }
@@ -1258,6 +1341,18 @@ impl<'t, 'a> Reader<'t, 'a> {
             }
             b'*' => self.glob(at),
             b'@' | b'%' => self.special(at),
+            // `$EXPORT_TAGS{name} = [...]`
+            b'$' if token.text == "$EXPORT_TAGS" && self.op(at + 4, "=") => {
+                if let Some(name) = self.get(at + 2) {
+                    let end = self.statement_end(at);
+                    let end = (at..self.tokens.len()).find(|i| self.tokens[*i].at >= end - 1);
+                    let end = end.unwrap_or(self.tokens.len());
+                    let (listed, names) = self.exports_of(at + 5, end);
+                    let own = self.own();
+                    own.tags.insert(name.text.to_owned(), names);
+                    self.exported(&listed);
+                }
+            }
             _ => {}
         }
         let my =
@@ -1549,6 +1644,20 @@ impl<'t, 'a> Reader<'t, 'a> {
                 }
             }
             "use_ok" | "require_ok" => self.tested(at),
+            "Exporter::export_ok_tags" | "Exporter::export_tags" => {
+                let end = self
+                    .get(at + 1)
+                    .filter(|t| t.is("("))
+                    .map_or(at, |t| t.pair);
+                let (listed, mut names) = self.exports_of(at + 1, end);
+                names.retain(|n| n == "%");
+                names.extend(listed.iter().map(|(n, _)| format!(":{n}")));
+                let own = self.own();
+                match token.text {
+                    "Exporter::export_tags" => own.default.extend(names),
+                    _ => own.allowed.extend(names),
+                }
+            }
             _ => {}
         }
         if builtin(token.text) {
@@ -1694,6 +1803,7 @@ pub fn extract(path: &str, source: &str, hints: bool) -> Result<Value, String> {
         ends: FastMap::default(),
         last: Returns::new(),
         called: Vec::new(),
+        named: FastSet::default(),
         attributes: Vec::new(),
         bodies: FastMap::default(),
         end: source[..end].trim_end().len(),
@@ -1710,6 +1820,9 @@ pub fn extract(path: &str, source: &str, hints: bool) -> Result<Value, String> {
         .map(|s| s.package)
         .collect();
     let mut packages = Vec::new();
+    for own in &mut reader.packages {
+        own.expand();
+    }
     for (i, own) in reader.packages.iter().enumerate() {
         if let Some(node) = own.node.filter(|_| own.class || made.contains(&i)) {
             reader.sheet.nodes[node]["kind"] = "class".into();
@@ -1743,7 +1856,11 @@ pub fn extract(path: &str, source: &str, hints: bool) -> Result<Value, String> {
     });
     let mut facts = Map::new();
     facts.insert("packages".into(), packages.into());
+    let mut named: Vec<_> = reader.named.iter().collect();
+    named.sort();
+    let named = named.iter().map(|(c, n)| json!([c.as_str(), n.as_str()]));
     let lists = [
+        ("named", named.collect::<Vec<_>>()),
         ("subs", subs.collect::<Vec<_>>()),
         ("loads", reader.loads),
         ("libraries", reader.libraries),
