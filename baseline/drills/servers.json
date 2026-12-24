@@ -232,6 +232,57 @@
     }
    ],
    "seconds": 211.8
+  },
+  "2 two servers on files": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "two servers",
+     "publications": 8,
+     "answers": 41240,
+     "refused_at_a_switch": 24,
+     "wrong": 0,
+     "revoked_token": "refused by both"
+    }
+   ],
+   "seconds": 21.5
+  },
+  "3 on Linux: two servers on files": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "two servers",
+     "publications": 8,
+     "answers": 77832,
+     "refused_at_a_switch": 17,
+     "wrong": 0,
+     "revoked_token": "refused by both"
+    }
+   ],
+   "seconds": 30.0
+  },
+  "3 on Linux: two servers on PostgreSQL with TLS": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "a database that needs TLS",
+     "without_TLS": "did not start",
+     "another_authority": "did not start"
+    },
+    {
+     "step": "two servers",
+     "publications": 8,
+     "answers": 37705,
+     "refused_at_a_switch": 19,
+     "wrong": 0,
+     "revoked_token": "refused by both"
+    },
+    {
+     "step": "connections to the database",
+     "all_with_tls": true
+    }
+   ],
+   "seconds": 78.1
   }
  }
 }
