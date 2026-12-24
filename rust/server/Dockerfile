@@ -13,12 +13,12 @@ RUN install -d -o 65532 -g 65532 /data/store /data/work
 
 FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS publisher
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+# The checkout is mounted and belongs to another user.
+RUN git config --system safe.directory '*'
 COPY LICENSE THIRD-PARTY.txt /usr/share/doc/freecg/
 COPY freecg-ingest /usr/local/bin/
 COPY --from=folders --chown=65532:65532 /data /data
-# The checkout is mounted and belongs to another user.
-ENV FREECG_STORE=/data/store \
-    GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0=*
+ENV FREECG_STORE=/data/store
 USER 65532:65532
 ENTRYPOINT ["/usr/local/bin/freecg-ingest"]
 

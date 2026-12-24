@@ -67,7 +67,8 @@ def agree(report, servers, token, publish, revoke):
                     assert generation >= before, "went back"
                     before = generation
                     found = once(port, token, "search", repository=NAME, generation=generation, query=f"drillState{generation}", limit=1)
-                    assert found and found[0]["name"] == f"drillState{generation}", (generation, found)
+                    (node,) = once(port, token, "nodes", repository=NAME, generation=generation, ids=[found[0]["id"]])
+                    assert node["name"] == f"drillState{generation}", (generation, node)
                     reads += 1
                 except Rejected:
                     refused += 1
@@ -138,7 +139,8 @@ def main():
         for _ in range(a.rounds):
             for clients in a.clients:
                 for mode in ("keep", "fresh"):
-                    for name, folder, settings in kinds:
+                    # The old server takes eight clients at a time.
+                    for name, folder, settings in kinds if clients <= 8 else kinds[:2]:
                         # Each run has a new server, for its peak of memory.
                         server = Server(program("freecg-server", folder), store, work / "server")
                         token = server.allow("reader", NAME)
@@ -153,6 +155,8 @@ def main():
                         rows.setdefault((name, clients, mode), []).append(row)
         for (name, clients, mode), runs in rows.items():
             middle = {k: statistics.median(r[k] for r in runs) for k in ("per_second", "median_ms", "p95_ms", "failed", "peak_megabytes")}
+            speeds = [r["per_second"] for r in runs]
+            middle["slowest_and_fastest_round"] = [min(speeds), max(speeds)]
             report.note("load, medians", rounds=a.rounds, server=name, clients=clients, connections=mode, **middle)
 
     def pair(place, folder):

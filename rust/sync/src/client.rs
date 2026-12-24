@@ -396,6 +396,22 @@ mod tests {
     }
 
     #[test]
+    fn only_a_port_is_used_without_tls() {
+        let tls = |text: &str| Server::parse(text, None).map(|s| s.tls.is_some());
+        assert_eq!(tls("7000"), Ok(false));
+        for address in ["127.0.0.1:7000", "localhost:7000", "[::1]:7000", "a.example:1"] {
+            assert_eq!(tls(address), Ok(true), "{address}");
+        }
+        for wrong in ["", "0", "70000", "a.example", "a.example:0", ":7000", "http://a:7000"] {
+            let error = tls(wrong).unwrap_err();
+            assert!(wrong.len() < 2 || !error.contains(wrong));
+        }
+        let missing = Path::new("no-such-file.pem");
+        assert!(Server::parse("7000", Some(missing)).is_err());
+        assert!(Server::parse("a.example:7000", Some(missing)).is_err());
+    }
+
+    #[test]
     fn offline_is_read_only_and_rollback_switches_heads() {
         let root = env::temp_dir().join(format!("freecg-client-{}", std::process::id()));
         assert!(offline(&root, "repo").is_err());
