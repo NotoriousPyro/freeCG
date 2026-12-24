@@ -1,6 +1,6 @@
 [package]
 name = "freecg-cli"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 publish = false
 
@@ -10,6 +10,7 @@ path = "src/main.rs"
 
 [dependencies]
 freecg-contracts = { path = "../contracts" }
+freecg-extraction = { path = "../extraction" }
 freecg-overlay = { path = "../overlay", features = ["native"] }
 freecg-worktrees = { path = "../worktrees" }
 freecg-sqlite = { path = "../sqlite" }

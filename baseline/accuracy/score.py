@@ -21,7 +21,7 @@ STATE for --list is wrong, missed, unjudged or confirmed.
 import argparse, bisect, collections, json, os, random, re, sqlite3, sys
 
 EXTENSIONS = {"java": ".java", "kotlin": ".kt .kts", "scala": ".scala .sc", "c": ".c .h", "cpp": ".c .h .cc .cpp .cxx .hh .hpp .hxx .inl .ipp",
-              "objc": ".m .mm .h .c", "php": ".php", "ruby": ".rb", "go": ".go", "python": ".py .pyw", "csharp": ".cs", "vbnet": ".vb", "dart": ".dart",
+              "objc": ".m .mm .h .c", "php": ".php", "ruby": ".rb", "go": ".go", "python": ".py .pyw", "notebook": ".ipynb", "csharp": ".cs", "vbnet": ".vb", "dart": ".dart",
               "swift": ".swift", "rust": ".rs", "lean": ".lean", "elixir": ".ex .exs", "haskell": ".hs .lhs", "lua": ".lua .luau", "powershell": ".ps1 .psm1 .psd1", "bash": ".sh .bash .bats", "typescript": ".ts .tsx .js .jsx .mts .cts .mjs .cjs"}
 TYPES = {"class", "struct", "interface", "enum", "trait", "type_alias", "protocol", "union", "component", "module"}
 CALLS = {"function", "method"}
@@ -71,7 +71,7 @@ def blank(rows, annotations=False):
         text = re.sub(r"""(\$"(?:""|[^"\n])*")|"(?:""|[^"\n])*"|'[^\n]*""", lambda m: m[1] or " " * len(m[0]), "\n".join(rows))
         return ["" if annotations and re.match(r"\s*<", row) and not re.search(r"\b(class|sub|function)\b", row, re.I) else row for row in text.split("\n")]
     pattern = r'"(?:\\[^(]|[^"\\\n{$])*"|/\*.*?\*/|//[^\n]*'
-    if LANGUAGE in ("php", "python", "ruby", "typescript", "dart"):
+    if LANGUAGE in ("php", "python", "notebook", "ruby", "typescript", "dart"):
         # PHP calls functions by quoted names, so 'name' stays there.
         pattern = (r"'(?!\w+')" if LANGUAGE == "php" else "'") + r"(?:\\.|[^'\\\n{$])*'|" + pattern
     if LANGUAGE == "haskell":

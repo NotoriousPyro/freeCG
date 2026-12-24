@@ -452,6 +452,8 @@ pub fn language(path: &str) -> Option<&'static str> {
         "jsx" => Some("jsx"),
         "luau" => Some("luau"),
         "py" | "pyw" => Some("python"),
+        // Its cells, see `freecg_extraction::notebook`.
+        "ipynb" => Some("python"),
         "go" => Some("go"),
         "rs" => Some("rust"),
         "java" => Some("java"),
@@ -483,6 +485,8 @@ pub fn language(path: &str) -> Option<&'static str> {
         // A part of Libtool that projects keep a copy of.
         "sh" if path.rsplit('/').next() == Some("ltmain.sh") => None,
         "sh" | "bash" | "bats" => Some("bash"),
+        "html" | "htm" => Some("html"),
+        "css" => Some("css"),
         "ps1" | "psm1" | "psd1" => Some("powershell"),
         ext if ext.eq_ignore_ascii_case("app")
             || (ext.eq_ignore_ascii_case("src")
@@ -973,6 +977,10 @@ mod tests {
             ("unit/Editor.DFM", "pascal"),
             ("Palette.Fmx", "pascal"),
             ("one.py", "python"),
+            ("nb/One.ipynb", "python"),
+            ("a/index.html", "html"),
+            ("old.HTM", "html"),
+            ("site.css", "css"),
             ("gui.pyw", "python"),
             ("two.go", "go"),
             ("lib.rs", "rust"),

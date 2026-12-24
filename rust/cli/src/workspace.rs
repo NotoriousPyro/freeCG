@@ -9,6 +9,7 @@ use crate::cache;
 #[cfg(windows)]
 use crate::watch::Watch;
 use freecg_contracts::{phase, Error};
+use freecg_extraction::notebook;
 use freecg_overlay::{
     catalog::{Catalog, Symbol},
     checkout::{committed, config, Checkout, Extractor, RunTimeName, Snapshot},
@@ -201,7 +202,8 @@ impl Committed {
         let expected = self.catalog.snapshot().files.get(path)?;
         let raw = refs::blob(&self.git, path).ok()??;
         let bytes = inventory::matching(raw, expected)?;
-        Some(String::from_utf8_lossy(&bytes).replace("\r\n", "\n"))
+        let text = String::from_utf8_lossy(&bytes).replace("\r\n", "\n");
+        Some(notebook::readable(path, text))
     }
 }
 
@@ -412,7 +414,8 @@ impl Workspace {
         let expected = self.catalog.snapshot().files.get(path)?;
         let raw = fs::read(self.root.join(path)).ok()?;
         let bytes = inventory::matching(raw, expected)?;
-        Some(String::from_utf8_lossy(&bytes).replace("\r\n", "\n"))
+        let text = String::from_utf8_lossy(&bytes).replace("\r\n", "\n");
+        Some(notebook::readable(path, text))
     }
 }
 

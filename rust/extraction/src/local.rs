@@ -31,10 +31,21 @@ pub enum Extractor {
     },
 }
 
+/// Whether a file is binary: a zero byte near its start, as for Git, and bytes that are no UTF-8,
+/// since a string of a source can have a zero byte. A video of MPEG
+/// is named `.ts` too. It is one flat list of errors, and the walk of that takes the square of its
+/// length: over a minute for 1 MB.
+fn binary(source: &str) -> bool {
+    source.bytes().take(8000).any(|b| b == 0) && source.contains(char::REPLACEMENT_CHARACTER)
+}
+
 fn recover(path: &str, language: &str, source: &str) -> Value {
     // Walkers are only proven on clean trees, so a recovered one may panic.
     let (result, used) = codegraph_kernel::recovering(|| {
         std::panic::catch_unwind(|| {
+            if binary(source) {
+                return Err("binary file".into());
+            }
             Extractor::Native.extract_for_resolution(path, language, source)
         })
     });
@@ -104,7 +115,8 @@ impl Extractor {
         config
     }
     pub fn extract(&self, path: &str, language: &str, source: &str) -> Result<Value, String> {
-        self.extract_inner(path, language, source, false)
+        let code = crate::notebook::code(path, source);
+        self.extract_inner(path, language, &code, false)
     }
 
     pub fn extract_for_resolution(
@@ -116,6 +128,8 @@ impl Extractor {
         if matches!(self, Self::Recovering) {
             return Ok(recover(path, language, source));
         }
+        let code = crate::notebook::code(path, source);
+        let source = code.as_ref();
         let mut data = self.extract_inner(path, language, source, true)?;
         if language == "go" {
             crate::resolve::annotate_go(&mut data, source);
@@ -148,6 +162,7 @@ impl Extractor {
         if language == "swift" {
             crate::resolve::annotate_swift(&mut data, path, source);
         }
+        crate::page::dom::annotate(&mut data, language, source);
         crate::resolve::annotate_jvm(&mut data, language, source);
         crate::web::annotate(&mut data, path, language, source);
         crate::server::annotate(&mut data, path, language, source);
@@ -348,5 +363,28 @@ impl Extractor {
             return Err("wrong reference bundle".into());
         }
         Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Packets of a video whose name says TypeScript, and sources with one odd character.
+    #[test]
+    fn a_binary_file_keeps_only_its_own_node() {
+        let packet: String = ("G@\u{fffd}\u{0}".chars())
+            .chain((0..184u32).map(|i| char::from_u32(i * 7 % 251).unwrap()))
+            .collect();
+        for (source, count) in [
+            (packet.repeat(5000), 1),
+            ("function f() {}\n// \u{fffd}\n".into(), 2),
+            ("function f() { return '\u{0}' }\n".into(), 2),
+        ] {
+            let data = Extractor::Recovering.extract_for_resolution("a.ts", "typescript", &source);
+            let data = data.unwrap();
+            assert_eq!(data["nodes"].as_array().unwrap().len(), count);
+            assert_eq!(data["degraded"] == "binary file", count == 1);
+        }
     }
 }

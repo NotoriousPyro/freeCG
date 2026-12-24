@@ -402,3 +402,66 @@ fn circular_code_ends() {
     assert!(found.contains(&"125 f > 2".to_owned()), "{found:?}");
     assert!(!found.iter().any(|l| l.contains(" x ")));
 }
+
+/// A cell sees what earlier cells declare, and the modules of the project. A notebook is no
+/// module, and one that lies beside a file of the same name changes nothing.
+#[test]
+fn notebooks_are_read_as_one_module() {
+    let cell = |lines: &[&str]| {
+        let lines: Vec<_> = (lines.iter())
+            .map(|l| serde_json::to_string(&format!("{l}\n")).unwrap())
+            .collect();
+        let lines = lines.join(",\n");
+        format!("{{\"cell_type\": \"code\", \"source\": [\n{lines}\n]}}")
+    };
+    let book = |cells: &[String]| format!("{{\"cells\": [\n{}\n]}}", cells.join(",\n"));
+    let first = cell(&["%pylab", "import sys", "from tools.util import f"]);
+    let second = cell(&["def g(x=\"é\"):", "    !ls", "    return f(x)"]);
+    let text = book(&[
+        first,
+        cell(&["this is no code"]),
+        second,
+        cell(&["g()", "h()"]),
+    ]);
+    let found = links(&[
+        ("nb/a.ipynb", &text),
+        ("nb/a.py", "import b\nfrom b import h"),
+        ("nb/b.ipynb", &book(&[cell(&["def h(): pass"])])),
+        ("tools/util.py", "def f(x): pass"),
+    ]);
+    assert_eq!(
+        found,
+        [
+            "5 f > tools/util.py:1",
+            "5 tools.util > tools/util.py:1",
+            "13 f > tools/util.py:1",
+            "16 g > nb/a.ipynb:11",
+        ]
+    );
+}
+
+/// A notebook that declares the same names changes no link between modules.
+#[test]
+fn notebooks_are_no_rivals_of_modules() {
+    let app = "from b import h\ndef g(): pass\ng()\nh()";
+    let book = "{\"cells\": [\n{\"cell_type\": \"code\", \"source\": [\n\"def g(): pass\\n\",\n\"def h(): pass\\n\",\n\"g()\"\n]}\n]}";
+    let edges = |sources: &[(&str, &str)]| {
+        let files = sources.iter().map(|(path, source)| {
+            let data = Extractor::Native.extract_for_resolution(path, "python", source);
+            ((*path).to_owned(), data.unwrap())
+        });
+        let files: super::Files = files.collect();
+        let edges = super::super::resolve(&files).edges;
+        let own = |e: &&super::super::Link| !e["source"].as_str().unwrap().contains(".ipynb");
+        let mut out: Vec<_> = (edges.iter().filter(own))
+            .map(|e| serde_json::to_string(e).unwrap())
+            .collect();
+        out.sort();
+        (out, edges.len())
+    };
+    let alone = edges(&[("a.py", app), ("b.py", "def h(): pass")]);
+    let both = edges(&[("a.ipynb", book), ("a.py", app), ("b.py", "def h(): pass")]);
+    assert!(alone.0.iter().any(|e| e.contains("\"confidence\":0.9")));
+    assert_eq!(alone.0, both.0);
+    assert_eq!(both.1, alone.1 + 1);
+}

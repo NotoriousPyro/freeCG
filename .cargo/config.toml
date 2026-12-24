@@ -1,0 +1,11 @@
+# The scanners of tree-sitter grammars grow their lists through a pointer of another type.
+# GCC and Clang may then go on with the old address of a list that has moved, which overwrites
+# other memory. Some grammars come from crates with a build script of their own, so the option
+# is set here for all of them. MSVC does not optimise by type.
+[env]
+CFLAGS_x86_64_unknown_linux_gnu = "-fno-strict-aliasing"
+CFLAGS_aarch64_unknown_linux_gnu = "-fno-strict-aliasing"
+CFLAGS_x86_64_unknown_linux_musl = "-fno-strict-aliasing"
+CFLAGS_aarch64_unknown_linux_musl = "-fno-strict-aliasing"
+CFLAGS_x86_64_apple_darwin = "-fno-strict-aliasing"
+CFLAGS_aarch64_apple_darwin = "-fno-strict-aliasing"

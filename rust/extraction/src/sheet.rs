@@ -108,6 +108,18 @@ impl<'a> Sheet<'a> {
         self.nodes.len() - 1
     }
 
+    /// Take the nodes that the extractor of another language made for a part of this file.
+    pub fn adopt<'e>(&mut self, nodes: Vec<Value>, edges: impl Iterator<Item = &'e Value>) {
+        for mut node in nodes {
+            node["language"] = self.language.into();
+            self.nodes.push(node);
+        }
+        let known: FastSet<_> = self.nodes.iter().filter_map(|n| n["id"].as_str()).collect();
+        let has = |id: &Value| id.as_str().is_some_and(|id| known.contains(id));
+        let edges = edges.filter(|e| has(&e["source"]) && has(&e["target"]));
+        self.edges.extend(edges.cloned());
+    }
+
     /// Say where a node ends that was declared before its body was read.
     pub fn end(&mut self, node: usize, at: usize) {
         let (line, column) = self.place(at.min(self.source.len()));
