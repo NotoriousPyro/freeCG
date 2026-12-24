@@ -12,10 +12,11 @@
 //! Whatever the facts leave open stays unresolved: variants for several build
 //! targets, values of unknown type and names from outside the snapshot.
 
-use super::{nodes, ranking, Files, Hit, Names};
+use super::{nodes, ranking, Files, Hit, Names, Resolver};
 use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Arc;
 
 mod facts;
 mod modules;
@@ -98,12 +99,18 @@ struct Package<'a> {
     methods: HashMap<(&'a str, &'a str), Vec<Id>>,
 }
 
-pub(super) struct Index<'s, 'a> {
+/// What the project declares.
+pub(super) struct Tables<'s, 'a> {
     /// Nodes by name, for the ranking of the reference resolver.
     names: &'s Names<'a>,
     files: Vec<File<'a>>,
     paths: HashMap<&'a str, usize>,
     packages: Vec<Package<'a>>,
+}
+
+/// What one thread found out.
+#[derive(Default)]
+pub(super) struct State {
     known: RefCell<HashMap<Id, Res>>,
     /// Answers that hold only for the evaluation in progress.
     draft: RefCell<HashMap<Id, Res>>,
@@ -111,6 +118,13 @@ pub(super) struct Index<'s, 'a> {
     nesting: Cell<usize>,
     /// Set when a limit or cycle cut an evaluation short.
     cut: Cell<bool>,
+}
+
+pub(super) type Index<'s, 'a> = Resolver<Tables<'s, 'a>, State>;
+
+impl super::State for State {
+    type Kept = ();
+    fn kept(self) {}
 }
 
 fn rows(value: &Value) -> impl Iterator<Item = &Value> {
@@ -350,17 +364,12 @@ pub(super) fn names(files: &Files) -> Names<'_> {
 
 impl<'s, 'a> Index<'s, 'a> {
     pub(super) fn new(files: &'a Files, names: &'s Names<'a>) -> Self {
-        let mut index = Self {
+        let mut index = Self::over(Arc::new(Tables {
             names,
             files: Vec::new(),
             paths: HashMap::new(),
             packages: Vec::new(),
-            known: RefCell::default(),
-            draft: RefCell::default(),
-            active: RefCell::default(),
-            nesting: Cell::default(),
-            cut: Cell::default(),
-        };
+        }));
         let mut packages: BTreeMap<(&str, &str), usize> = BTreeMap::new();
         for (path, file) in files.iter().filter(|(p, _)| p.ends_with(".go")) {
             let facts = &file["go"];
@@ -508,29 +517,32 @@ impl<'s, 'a> Index<'s, 'a> {
         if id.1 == 0 {
             return Res::Unknown;
         }
-        let depth = self.nesting.get();
+        let depth = self.state.nesting.get();
         if depth == 0 {
-            self.cut.set(false);
-            self.draft.borrow_mut().clear();
+            self.state.cut.set(false);
+            self.state.draft.borrow_mut().clear();
         }
-        for known in [&self.known, &self.draft] {
+        for known in [&self.state.known, &self.state.draft] {
             if let Some(found) = known.borrow().get(&id) {
                 return found.clone();
             }
         }
-        if depth >= MAX_NESTING || !self.active.borrow_mut().insert(id) {
-            self.cut.set(true);
+        if depth >= MAX_NESTING {
+            self.ordered.set(true);
+        }
+        if depth >= MAX_NESTING || !self.state.active.borrow_mut().insert(id) {
+            self.state.cut.set(true);
             return Res::Unknown;
         }
-        self.nesting.set(depth + 1);
+        self.state.nesting.set(depth + 1);
         let found = self.compute(id);
-        self.nesting.set(depth);
-        self.active.borrow_mut().remove(&id);
+        self.state.nesting.set(depth);
+        self.state.active.borrow_mut().remove(&id);
         // A shortened answer depends on where evaluation began.
-        let known = if self.cut.get() {
-            &self.draft
+        let known = if self.state.cut.get() {
+            &self.state.draft
         } else {
-            &self.known
+            &self.state.known
         };
         known.borrow_mut().insert(id, found.clone());
         found

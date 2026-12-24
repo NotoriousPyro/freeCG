@@ -14,11 +14,12 @@
 //! unresolved: several matching definitions, unknown receivers, names that a
 //! visible macro replaces and names that only a library declares.
 
-use super::{nodes, ranked, unique, Files, Hit, Names};
+use super::{nodes, ranked, unique, Files, Hit, Names, Resolver};
 use crate::{files::FastSet, value::Value};
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 mod branches;
 mod facts;
@@ -115,7 +116,8 @@ struct Operands {
     outside: Vec<Id>,
 }
 
-pub(super) struct Index<'a> {
+/// What the project declares.
+pub(super) struct Tables<'a> {
     files: Vec<File<'a>>,
     paths: HashMap<&'a str, usize>,
     includers: Vec<Vec<usize>>,
@@ -126,7 +128,6 @@ pub(super) struct Index<'a> {
     inner: HashMap<Id, HashMap<&'a str, Vec<Id>>>,
     /// Functions defined with a qualified name, by last name.
     outside: HashMap<&'a str, Vec<Id>>,
-    by_owner: RefCell<HashMap<&'a str, Rc<Outside>>>,
     /// Scopes that take names from others, by namespace, in order.
     takers: HashMap<String, Vec<Id>>,
     macros: HashMap<&'a str, Vec<(usize, Option<&'a str>)>>,
@@ -134,14 +135,27 @@ pub(super) struct Index<'a> {
     openers: HashMap<&'a str, Vec<(usize, &'a str)>>,
     /// Every declared name.
     declared: HashSet<&'a str>,
+}
+
+/// What one thread found out.
+#[derive(Default)]
+pub(super) struct State<'a> {
+    by_owner: RefCell<HashMap<&'a str, (Rc<Outside>, bool)>>,
     reaches: RefCell<HashMap<usize, Reach>>,
     contexts: RefCell<HashMap<usize, Reach>>,
-    types: RefCell<HashMap<Id, Option<Ty>>>,
-    owners: RefCell<HashMap<Id, Option<Res>>>,
-    definitions: RefCell<HashMap<Id, Option<Id>>>,
+    types: RefCell<HashMap<Id, (Option<Ty>, bool)>>,
+    owners: RefCell<HashMap<Id, (Option<Res>, bool)>>,
+    definitions: RefCell<HashMap<Id, (Option<Id>, bool)>>,
     nesting: Cell<usize>,
     /// Calls of `owner` that are not done.
     owning: Cell<usize>,
+}
+
+pub(super) type Index<'a> = Resolver<Tables<'a>, State<'a>>;
+
+impl super::State for State<'_> {
+    type Kept = ();
+    fn kept(self) {}
 }
 
 fn rows(value: &Value) -> impl Iterator<Item = &Value> {
@@ -209,7 +223,7 @@ fn among(list: &[Id], reach: &FastSet<usize>) -> Vec<Id> {
 
 impl<'a> Index<'a> {
     pub(super) fn new(files: &'a Files) -> Self {
-        let mut index = Self {
+        let mut index = Self::over(Arc::new(Tables {
             files: Vec::new(),
             paths: HashMap::new(),
             includers: Vec::new(),
@@ -217,19 +231,11 @@ impl<'a> Index<'a> {
             spaces: HashSet::new(),
             inner: HashMap::new(),
             outside: HashMap::new(),
-            by_owner: RefCell::default(),
             takers: HashMap::new(),
             macros: HashMap::new(),
             openers: HashMap::new(),
             declared: HashSet::new(),
-            reaches: RefCell::default(),
-            contexts: RefCell::default(),
-            types: RefCell::default(),
-            owners: RefCell::default(),
-            definitions: RefCell::default(),
-            nesting: Cell::default(),
-            owning: Cell::default(),
-        };
+        }));
         for (path, file) in files {
             let facts = &file["cc"];
             if !facts.is_object() {
@@ -245,7 +251,8 @@ impl<'a> Index<'a> {
                     found.entry((line, column)).or_default().push(node);
                 }
             }
-            index.paths.insert(path, index.files.len());
+            let next = index.files.len();
+            index.paths.insert(path, next);
             index.files.push(File {
                 path,
                 facts,
@@ -274,10 +281,11 @@ impl<'a> Index<'a> {
             index.enter(file);
         }
         // Library types are those of 64-bit Unix, so its declarations count too.
-        let files = &index.files;
+        let tables = &mut *index;
+        let files = &tables.files;
         let def = |&(file, row): &Id| &files[file].facts["defs"][row];
-        let inner = index.inner.values_mut().flat_map(HashMap::values_mut);
-        for list in index.global.values_mut().chain(inner) {
+        let inner = tables.inner.values_mut().flat_map(HashMap::values_mut);
+        for list in tables.global.values_mut().chain(inner) {
             if !list.iter().any(|id| def(id)["win"] == true) {
                 continue;
             }
@@ -489,7 +497,7 @@ impl<'a> Index<'a> {
 
     /// Files that a file includes, directly or not, and itself.
     fn reach(&self, file: usize) -> Reach {
-        if let Some(found) = self.reaches.borrow().get(&file) {
+        if let Some(found) = self.state.reaches.borrow().get(&file) {
             return found.clone();
         }
         let mut seen = FastSet::from_iter([file]);
@@ -502,13 +510,13 @@ impl<'a> Index<'a> {
             }
         }
         let found = Rc::new(seen);
-        self.reaches.borrow_mut().insert(file, found.clone());
+        self.state.reaches.borrow_mut().insert(file, found.clone());
         found
     }
 
     /// Files that are visible where a file is included. A header can rely on them.
     fn context(&self, file: usize) -> Reach {
-        if let Some(found) = self.contexts.borrow().get(&file) {
+        if let Some(found) = self.state.contexts.borrow().get(&file) {
             return found.clone();
         }
         let mut seen = FastSet::from_iter([file]);
@@ -534,7 +542,7 @@ impl<'a> Index<'a> {
             }
         }
         let found = Rc::new(all);
-        self.contexts.borrow_mut().insert(file, found.clone());
+        self.state.contexts.borrow_mut().insert(file, found.clone());
         found
     }
 
@@ -796,45 +804,52 @@ impl<'a> Index<'a> {
 
     /// Class or namespace that qualifies a function definition.
     fn owner(&self, def: Id) -> Option<Res> {
-        if let Some(known) = self.owners.borrow().get(&def) {
+        if let Some((known, cyclic)) = self.state.owners.borrow().get(&def) {
+            self.meets(*cyclic);
             return known.clone();
         }
-        self.owners.borrow_mut().insert(def, None);
-        self.owning.set(self.owning.get() + 1);
+        self.state.owners.borrow_mut().insert(def, (None, true));
+        self.state.owning.set(self.state.owning.get() + 1);
         let own = self.scope((def.0, number(&self.def(def)["o"])));
         let outer = (def.0, number(&own["p"]));
-        let found = match self.path(outer, text(&own["q"]), Want::Type) {
-            Some(Res::Alias(list)) => match self.aliased(&list) {
-                Ty::Class(id, _) => Some(Res::Class(id)),
-                _ => None,
-            },
-            other => other,
-        };
-        self.owning.set(self.owning.get() - 1);
-        self.owners.borrow_mut().insert(def, found.clone());
+        let (found, cyclic) =
+            self.watched(|| match self.path(outer, text(&own["q"]), Want::Type) {
+                Some(Res::Alias(list)) => match self.aliased(&list) {
+                    Ty::Class(id, _) => Some(Res::Class(id)),
+                    _ => None,
+                },
+                other => other,
+            });
+        self.state.owning.set(self.state.owning.get() - 1);
+        let known = (found.clone(), cyclic);
+        self.state.owners.borrow_mut().insert(def, known);
         found
     }
 
     /// Functions with a name that are defined outside of their class or namespace.
     fn outside(&self, name: &str) -> Rc<Outside> {
-        if let Some(known) = self.by_owner.borrow().get(name) {
+        if let Some((known, cyclic)) = self.state.by_owner.borrow().get(name) {
+            self.meets(*cyclic);
             return known.clone();
         }
         let mut found = Outside::default();
         let Some((name, list)) = self.outside.get_key_value(name) else {
             return Rc::default();
         };
-        for &def in list {
-            match self.owner(def) {
-                Some(Res::Class(class)) => found.classes.entry(class).or_default().push(def),
-                Some(Res::Space(space)) => found.spaces.entry(space).or_default().push(def),
-                _ => {}
+        let ((), cyclic) = self.watched(|| {
+            for &def in list {
+                match self.owner(def) {
+                    Some(Res::Class(class)) => found.classes.entry(class).or_default().push(def),
+                    Some(Res::Space(space)) => found.spaces.entry(space).or_default().push(def),
+                    _ => {}
+                }
             }
-        }
+        });
         let found = Rc::new(found);
         // Otherwise an owner of them can still be unknown.
-        if self.owning.get() == 0 {
-            self.by_owner.borrow_mut().insert(name, found.clone());
+        if self.state.owning.get() == 0 {
+            let known = (found.clone(), cyclic);
+            self.state.by_owner.borrow_mut().insert(name, known);
         }
         found
     }
@@ -971,18 +986,21 @@ impl<'a> Index<'a> {
         if id.1 == 0 {
             return Ty::Unknown;
         }
-        if let Some(known) = self.types.borrow().get(&id) {
+        if let Some((known, cyclic)) = self.state.types.borrow().get(&id) {
+            self.meets(*cyclic);
             // None marks a type that is being computed.
             return known.clone().unwrap_or(Ty::Unknown);
         }
-        if self.nesting.get() > MAX_NESTING {
+        if self.state.nesting.get() > MAX_NESTING {
+            self.ordered.set(true);
             return Ty::Unknown;
         }
-        self.types.borrow_mut().insert(id, None);
-        self.nesting.set(self.nesting.get() + 1);
-        let ty = self.compute(id).unwrap_or(Ty::Unknown);
-        self.nesting.set(self.nesting.get() - 1);
-        self.types.borrow_mut().insert(id, Some(ty.clone()));
+        self.state.types.borrow_mut().insert(id, (None, true));
+        self.state.nesting.set(self.state.nesting.get() + 1);
+        let (ty, cyclic) = self.watched(|| self.compute(id).unwrap_or(Ty::Unknown));
+        self.state.nesting.set(self.state.nesting.get() - 1);
+        let known = (Some(ty.clone()), cyclic);
+        self.state.types.borrow_mut().insert(id, known);
         ty
     }
 
@@ -1700,9 +1718,22 @@ impl<'a> Index<'a> {
         if def["k"] != "proto" {
             return (def["k"] == "fn").then_some(id);
         }
-        if let Some(known) = self.definitions.borrow().get(&id) {
+        if let Some((known, cyclic)) = self.state.definitions.borrow().get(&id) {
+            self.meets(*cyclic);
             return *known;
         }
+        let (found, cyclic) = self.watched(|| self.defined(id));
+        let found = found?;
+        self.state
+            .definitions
+            .borrow_mut()
+            .insert(id, (found, cyclic));
+        found
+    }
+
+    /// As `definition` for a prototype. The outer `None` is for one in no namespace.
+    fn defined(&self, id: Id) -> Option<Option<Id>> {
+        let def = self.def(id);
         let name = text(&def["n"]);
         let mut found: Vec<Id> = match self.class_of(id) {
             Some(Res::Class(class)) => {
@@ -1755,9 +1786,7 @@ impl<'a> Index<'a> {
                 found = near;
             }
         }
-        let found = unique(found.into_iter());
-        self.definitions.borrow_mut().insert(id, found);
-        found
+        Some(unique(found.into_iter()))
     }
 
     /// Whether only its own translation unit sees a function.
@@ -2166,7 +2195,11 @@ impl<'a> Index<'a> {
 
     /// Conversion through a constructor of a class.
     fn converts(&self, value: &Ty, class: Id) -> Fit {
-        if self.casts(value) || self.nesting.get() > MAX_NESTING {
+        if self.casts(value) {
+            return Fit::Open;
+        }
+        if self.state.nesting.get() > MAX_NESTING {
+            self.ordered.set(true);
             return Fit::Open;
         }
         let name = text(&self.def(class)["n"])
@@ -2174,7 +2207,7 @@ impl<'a> Index<'a> {
             .next()
             .unwrap_or_default();
         let scope = (class.0, number(&self.def(class)["o"]));
-        self.nesting.set(self.nesting.get() + 16);
+        self.state.nesting.set(self.state.nesting.get() + 16);
         let list = self
             .inner
             .get(&scope)
@@ -2197,7 +2230,7 @@ impl<'a> Index<'a> {
                 _ => {}
             }
         }
-        self.nesting.set(self.nesting.get() - 16);
+        self.state.nesting.set(self.state.nesting.get() - 16);
         found
     }
 

@@ -13,10 +13,11 @@
 //! receiver with a known class: `self`, `super`, a class name, or a value with a
 //! declared type. Messages to `id` and selectors with two bodies stay unresolved.
 
-use super::{file_path_hit, nodes, ranked, Files, Hit, Names};
+use super::{file_path_hit, nodes, ranked, Files, Hit, Names, Resolver};
 use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 mod facts;
 mod prepare;
@@ -95,18 +96,31 @@ struct File<'a> {
     imports: HashSet<&'a str>,
 }
 
-pub(super) struct Index<'a> {
+/// What the project declares.
+pub(super) struct Tables<'a> {
     files: Vec<File<'a>>,
     paths: HashMap<&'a str, usize>,
     classes: HashMap<&'a str, Vec<Id>>,
     functions: HashMap<&'a str, Vec<Id>>,
     typedefs: HashMap<&'a str, Vec<Id>>,
-    types: RefCell<HashMap<Id, Ty<'a>>>,
-    nesting: Cell<usize>,
     /// Headers of all languages: one without a class counts as C.
     headers: Names<'a>,
     /// Names of macros with parameters.
     macros: HashSet<&'a str>,
+}
+
+/// What one thread found out.
+#[derive(Default)]
+pub(super) struct State<'a> {
+    types: RefCell<HashMap<Id, (Ty<'a>, bool)>>,
+    nesting: Cell<usize>,
+}
+
+pub(super) type Index<'a> = Resolver<Tables<'a>, State<'a>>;
+
+impl super::State for State<'_> {
+    type Kept = ();
+    fn kept(self) {}
 }
 
 fn rows(value: &Value) -> impl Iterator<Item = &Value> {
@@ -136,17 +150,15 @@ fn setter(name: &str) -> String {
 
 impl<'a> Index<'a> {
     pub(super) fn new(all: &'a Files) -> Self {
-        let mut index = Self {
+        let mut index = Self::over(Arc::new(Tables {
             files: Vec::new(),
             paths: HashMap::new(),
             classes: HashMap::new(),
             functions: HashMap::new(),
             typedefs: HashMap::new(),
-            types: RefCell::default(),
-            nesting: Cell::new(0),
             headers: Names::default(),
             macros: HashSet::new(),
-        };
+        }));
         for node in all.values().flat_map(nodes).filter(|n| n["kind"] == "file") {
             if let Some(name) = node["name"].as_str().filter(|name| name.ends_with(".h")) {
                 index.headers.slot(name).push(node);
@@ -345,17 +357,23 @@ impl<'a> Index<'a> {
         if id.1 == 0 {
             return Ty::Unknown;
         }
-        if let Some(known) = self.types.borrow().get(&id) {
+        if let Some((known, cyclic)) = self.state.types.borrow().get(&id) {
+            self.meets(*cyclic);
             return known.clone();
         }
-        if self.nesting.get() >= MAX_NESTING {
+        if self.state.nesting.get() >= MAX_NESTING {
+            self.ordered.set(true);
             return Ty::Unknown;
         }
-        self.types.borrow_mut().insert(id, Ty::Unknown);
-        self.nesting.set(self.nesting.get() + 1);
-        let ty = self.compute(id);
-        self.nesting.set(self.nesting.get() - 1);
-        self.types.borrow_mut().insert(id, ty.clone());
+        self.state
+            .types
+            .borrow_mut()
+            .insert(id, (Ty::Unknown, true));
+        self.state.nesting.set(self.state.nesting.get() + 1);
+        let (ty, cyclic) = self.watched(|| self.compute(id));
+        self.state.nesting.set(self.state.nesting.get() - 1);
+        let known = (ty.clone(), cyclic);
+        self.state.types.borrow_mut().insert(id, known);
         ty
     }
 
