@@ -188,7 +188,9 @@ fn plain(name: &str) -> bool {
 
 /// Whether a text is the name of a package.
 fn module(name: &str) -> bool {
-    !name.is_empty() && name.split("::").all(plain)
+    let part = |p: &str| !p.is_empty() && p.chars().all(|c| c.is_alphanumeric() || c == '_');
+    let mut parts = name.split("::");
+    parts.next().is_some_and(plain) && parts.all(part)
 }
 
 impl<'t, 'a> Reader<'t, 'a> {

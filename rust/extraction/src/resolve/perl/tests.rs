@@ -289,6 +289,24 @@ fn the_methods_called_on_a_value_can_tell_its_class() {
 }
 
 #[test]
+fn a_part_of_a_package_can_start_with_a_digit() {
+    let sources = [
+        (
+            "lib/My/7Z.pm",
+            "package My::7Z;\nsub open($) { 1 }\nsub list($$;$) { 2 }\n",
+        ),
+        ("a.pl", "use My::7Z;\nMy::7Z::list(1, 2);\n"),
+    ];
+    check(
+        &sources,
+        &[
+            "a.pl -calls-> lib/My/7Z.pm#My::7Z::list",
+            "a.pl -imports-> lib/My/7Z.pm",
+        ],
+    );
+}
+
+#[test]
 fn the_new_class_syntax_is_read() {
     let source = "use v5.38;
 use experimental 'class';
