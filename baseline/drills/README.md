@@ -7,6 +7,7 @@ Scripts that install, upgrade, damage, back up, restore and roll back freeCG, an
 | `local.py` | 1 clean install, 2 upgrade, 3 rollback, 4 backup, damage and kill, 5 migration | `local-windows.json`, `local-linux.json` |
 | `team.py` | 6 deployment, 7 schema upgrade, 8 backup and restore, 9 bad publication and revocation | `team.json` |
 | `store.py` | A server from files: deployment, rollback, backup, damage, killed publishers. With `--pg` the same answers, speed and size as with PostgreSQL | `store.json` |
+| `servers.py` | 8, 32 and 64 clients with and without TLS, and two servers on one store. With `--drills postgres --pg` also on PostgreSQL that is reached with TLS. Needs `load`, an example of `rust/server` | `servers.json` |
 | `load.py` | 10 load on 2 CPUs and 4 GB, Linux only | `load.json` |
 | `commits.py` | Time and space of commits of one file, not a pass or fail | Printed |
 | `plugin.py` | Marketplace and plugin in private homes | `plugin.json` |

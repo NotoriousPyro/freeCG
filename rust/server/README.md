@@ -12,9 +12,16 @@ directory can read all of its repositories.
 The database roles have cross-repository scope, so the server enforces the
 grants. Keep both database credentials on the host and give the query process
 only FREECG_DATABASE. Apply writer.sql only for the trusted publisher.
-Database connections use NoTls and assume a local PostgreSQL endpoint.
-The listener binds only 127.0.0.1 and has no TLS. Keep tokens out of logs.
-The loopback tests do not verify a tunnel or a public deployment.
+A database on another machine is only used with TLS and a checked certificate
+(`rust/postgres/src/connect.rs`).
+
+`--listen PORT` binds 127.0.0.1. `--listen IP:PORT` with an address other than
+loopback needs FREECG_TLS_CERT and FREECG_TLS_KEY, or the server does not
+start. With both set, every connection has to use TLS 1.2 or 1.3. The files are
+compared for each connection, and a new pair is used from then on. `rust/tls`
+has the shared code, with rustls and the ring provider.
+`tests/team.rs` checks certificates, silent clients, renewal and two servers on
+one store. All of it runs on loopback.
 
 Send one JSON object per line over the connection. Replace the example
 token with the assigned bearer credential. Clients need no checkout.
@@ -27,9 +34,18 @@ token with the assigned bearer credential. Clients need no checkout.
 {"token":"<token>","request":{"op":"source","repository":"project","generation":2,"path":"target.ts"}}
 ```
 
-The service accepts eight concurrent TCP connections, 256 frames per
-connection and 16 KiB per frame. Up to 32 more connections wait for one of
-these to end, first come first served, for at most three seconds. Each frame has ten seconds to arrive.
+The service serves 32 TCP connections at a time (FREECG_CONNECTIONS, 1 to 256),
+with 256 frames per connection and 16 KiB per frame. Each frame has ten seconds
+to arrive, the first one together with the TLS handshake, and each answer 30
+seconds to be taken. A connection takes one of the 32 turns only after its
+first frame has arrived, so silent clients do not hold up others. Up to 32 more
+connections may be arriving or waiting, for at most three seconds after their
+first frame. The rest are closed at once.
+
+The line `health` as the first frame is answered with `{"ok":true}`, without a
+token. `freecg-server health PORT` sends it. A server with TLS answers it with a
+TLS alert, which counts as well.
+
 Queries accept up to 50 search hits or 64 node IDs. Edge batches above
 256 rows fail rather than silently truncating. The response check is
 256 KiB after serialization. The five-second application deadline is

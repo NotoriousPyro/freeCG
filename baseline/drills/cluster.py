@@ -128,8 +128,8 @@ class Server:
         replace(self.folder / "tokens.json", {digest(t): p for p, t in self.tokens.items()})
         replace(self.folder / "grants.json", self.grants)
 
-    def start(self, port=0):
-        env = {**os.environ, **self.cluster.settings("freecg_reader"), "FREECG_BODIES": str(self.bodies),
+    def start(self, port=0, settings=()):
+        env = {**os.environ, **self.cluster.settings("freecg_reader"), **dict(settings), "FREECG_BODIES": str(self.bodies),
                "FREECG_TOKENS": str(self.folder / "tokens.json"), "FREECG_GRANTS": str(self.folder / "grants.json")}
         self.process = subprocess.Popen([*self.wrap, str(self.exe), "--listen", str(port)], env=env,
                                         stdout=subprocess.PIPE, encoding="utf8")
