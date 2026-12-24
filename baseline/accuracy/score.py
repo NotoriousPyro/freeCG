@@ -22,7 +22,7 @@ import argparse, bisect, collections, json, os, random, re, sqlite3, sys
 
 EXTENSIONS = {"java": ".java", "kotlin": ".kt .kts", "scala": ".scala .sc", "c": ".c .h", "cpp": ".c .h .cc .cpp .cxx .hh .hpp .hxx .inl .ipp",
               "objc": ".m .mm .h .c", "php": ".php", "ruby": ".rb", "go": ".go", "python": ".py .pyw", "notebook": ".ipynb", "csharp": ".cs", "vbnet": ".vb", "dart": ".dart",
-              "swift": ".swift", "rust": ".rs", "lean": ".lean", "elixir": ".ex .exs", "haskell": ".hs .lhs", "lua": ".lua .luau", "powershell": ".ps1 .psm1 .psd1", "bash": ".sh .bash .bats", "typescript": ".ts .tsx .js .jsx .mts .cts .mjs .cjs"}
+              "swift": ".swift", "rust": ".rs", "lean": ".lean", "elixir": ".ex .exs", "haskell": ".hs .lhs", "lua": ".lua .luau", "powershell": ".ps1 .psm1 .psd1", "bash": ".sh .bash .bats", "elisp": ".el", "typescript": ".ts .tsx .js .jsx .mts .cts .mjs .cjs"}
 TYPES = {"class", "struct", "interface", "enum", "trait", "type_alias", "protocol", "union", "component", "module"}
 CALLS = {"function", "method"}
 WHOLE = {"file", "module", "namespace"}
@@ -35,6 +35,7 @@ LANGUAGE = ""
 ANY_CASE = ("php", "vbnet", "powershell")
 HASKELL = r"(?<![!#$%%&*+./<=>?@\\^|~:-])%s(?![!#$%%&*+./<=>?@\\^|~:-])", r"(?<!\w)(?<!\w')%s(?![\w'])"  # operators and words
 SHELLS = ("powershell", "bash")  # a name can have a hyphen
+ELISP = r"(?<![^\s\"';()\[\]`,#@])%s(?![^\s\"';()\[\]`,#])"
 
 
 def covers(language, path):
@@ -48,7 +49,7 @@ def bare(name):
         return name
     if LANGUAGE == "elixir":  # `get` and `get!` are two functions
         return name.split(".")[-1] if name[:1].isupper() else name
-    if LANGUAGE == "bash":
+    if LANGUAGE in ("bash", "elisp"):
         return name
     if LANGUAGE in ANY_CASE:
         name = name.lower()  # PHP finds classes and methods in any letter case
@@ -82,6 +83,8 @@ def blank(rows, annotations=False):
         pattern = r"""--(?!\[\[@as)\[(=*)\[.*?\]\1\]|(?<!-)--(?!-\s*[@|]|\[\[@as)[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""
     if LANGUAGE == "powershell":
         pattern = r"<#.*?#>|(?<![\w`$])#[^\n]*"
+    if LANGUAGE == "elisp":
+        pattern = r'\?\\?.|"(?:\\.|[^"\\])*"|;[^\n]*'
     if LANGUAGE == "bash":
         pattern = r"(?<![\w$\\{])#[^\n]*"
     text = re.sub(pattern, lambda m: re.sub(r"[^\n]", " ", m.group()), "\n".join(rows), flags=re.S)
@@ -190,7 +193,7 @@ class Graph:
     def declares(self, file, row, line, column, name):
         """Not if the name is a parameter or variable inside a node of the same name."""
         first, _, kind, _, start = row
-        if self.language == "haskell":
+        if self.language in ("haskell", "elisp"):
             return True
         if kind not in CALLS | TYPES or first == line and column is None:
             return True
@@ -299,7 +302,7 @@ def main():
     wanted, macros = {}, 0
     unknown = collections.Counter()
     for use in uses:
-        if not use[4] or use[5] in ("local", "front", "implements") or made_up(use):
+        if not use[4] or use[5] in ("local", "front", "implements", "quoted") or made_up(use):
             continue
         if any(t[:2] == [use[0], use[2]] and t[3] == use[3] and t[2] in (None, use[6]) for t in use[4]):
             continue  # the declaration itself
@@ -365,6 +368,8 @@ def main():
         if any(c is None for _, c in spots):
             return False
         around = r"(?<![\w$@])(?<!(?<!:):)%s(?![\w$?!]|:(?!:))" if args.language == "elixir" else HASKELL[bool(re.match(r"\w", name))] if args.language == "haskell" else r"(?<![\w$])%s(?![\w$])"
+        if args.language == "elisp":
+            around = ELISP
         if args.language in SHELLS:
             around = r"(?<![\w$-])%s(?![\w-])"
         for number, row in enumerate(blank(text(file)[first - 1:last]), first):
