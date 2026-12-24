@@ -22,7 +22,7 @@ import argparse, bisect, collections, json, os, random, re, sqlite3, sys
 
 EXTENSIONS = {"java": ".java", "kotlin": ".kt .kts", "scala": ".scala .sc", "c": ".c .h", "cpp": ".c .h .cc .cpp .cxx .hh .hpp .hxx .inl .ipp",
               "objc": ".m .mm .h .c", "php": ".php", "ruby": ".rb", "go": ".go", "python": ".py .pyw", "notebook": ".ipynb", "csharp": ".cs", "vbnet": ".vb", "dart": ".dart",
-              "swift": ".swift", "rust": ".rs", "lean": ".lean", "elixir": ".ex .exs", "haskell": ".hs .lhs", "lua": ".lua .luau", "powershell": ".ps1 .psm1 .psd1", "bash": ".sh .bash .bats", "typescript": ".ts .tsx .js .jsx .mts .cts .mjs .cjs"}
+              "swift": ".swift", "rust": ".rs", "lean": ".lean", "elixir": ".ex .exs", "haskell": ".hs .lhs", "lua": ".lua .luau", "powershell": ".ps1 .psm1 .psd1", "bash": ".sh .bash .bats", "perl": ".pl .pm .t .psgi", "typescript": ".ts .tsx .js .jsx .mts .cts .mjs .cjs"}
 TYPES = {"class", "struct", "interface", "enum", "trait", "type_alias", "protocol", "union", "component", "module"}
 CALLS = {"function", "method"}
 WHOLE = {"file", "module", "namespace"}
@@ -38,8 +38,8 @@ SHELLS = ("powershell", "bash")  # a name can have a hyphen
 
 
 def covers(language, path):
-    """Whether a file can be of the language. A shell script needs no extension."""
-    return path.endswith(tuple(EXTENSIONS[language].split())) or language == "bash" and "." not in path.rsplit("/", 1)[-1]
+    """Whether a file can be of the language. A script of a shell or of Perl needs no extension."""
+    return path.endswith(tuple(EXTENSIONS[language].split())) or language in ("bash", "perl") and "." not in path.rsplit("/", 1)[-1]
 
 
 def bare(name):
@@ -82,6 +82,8 @@ def blank(rows, annotations=False):
         pattern = r"""--(?!\[\[@as)\[(=*)\[.*?\]\1\]|(?<!-)--(?!-\s*[@|]|\[\[@as)[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'"""
     if LANGUAGE == "powershell":
         pattern = r"<#.*?#>|(?<![\w`$])#[^\n]*"
+    if LANGUAGE == "perl":
+        pattern = r"(?<![\w$\\{&])#[^\n]*"
     if LANGUAGE == "bash":
         pattern = r"(?<![\w$\\{])#[^\n]*"
     text = re.sub(pattern, lambda m: re.sub(r"[^\n]", " ", m.group()), "\n".join(rows), flags=re.S)

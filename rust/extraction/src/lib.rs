@@ -29,6 +29,7 @@ mod objc;
 mod page;
 pub mod parallel;
 mod pascal;
+mod perl;
 mod powershell;
 mod razor;
 pub mod resolve;
@@ -259,6 +260,9 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
                 _ => terraform::extract(path, content, root),
             };
         }
+        "perl" => return perl::extract(path, content, hints),
+        // The name does not say of which language a script is.
+        "bash" if perl::is(path, content) => return perl::extract(path, content, hints),
         "bash" => return bash::extract(path, content, hints),
         "html" => return page::html::extract(path, content, hints),
         "css" => return page::css::extract(path, content, hints),

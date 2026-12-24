@@ -166,11 +166,13 @@ pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen<'_>, out: &mut V
         || matches!(hit.node["language"].as_str(), Some("powershell" | "bash")) && kind != "file";
     let elixir = hit.node["language"] == "elixir";
     let haskell = hit.node["language"] == "haskell";
-    // A module of Ruby is a type without instances.
+    let perl = hit.node["language"] == "perl";
+    // A module of Ruby or Perl is a type without instances.
     let is_type = matches!(
         kind,
         "class" | "struct" | "interface" | "enum" | "trait" | "protocol" | "type_alias" | "union"
-    ) || kind == "module" && (elixir || haskell || hit.node["language"] == "ruby");
+    ) || kind == "module"
+        && (elixir || haskell || perl || hit.node["language"] == "ruby");
     let kind = match site["referenceKind"].as_str() {
         // A property of Objective-C with a written accessor.
         // Fields and constructors of Lean are functions.
@@ -181,6 +183,9 @@ pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen<'_>, out: &mut V
         Some("calls") if kind == "property" && hit.node["language"] == "objc" => "calls",
         // A constructor of Haskell belongs to a type.
         Some("instantiates") if haskell && kind == "enum_member" => "instantiates",
+        // An attribute of a class of Perl is read by a method.
+        Some("calls") if perl && matches!(kind, "property" | "constant") => "calls",
+        Some("imports") if perl && kind == "constant" => "imports",
         Some("calls") if haskell && kind == "field" => "calls",
         Some("imports") if haskell => "imports",
         Some("calls" | "instantiates")
@@ -188,10 +193,11 @@ pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen<'_>, out: &mut V
         {
             "instantiates"
         }
+        Some("instantiates") if perl && is_type => "instantiates",
         Some("decorates") if is_type => "decorates",
         Some("imports") if called || is_type || value || kind == "file" => "imports",
         // The links to values and modules are left out to keep the graph small.
-        _ if called || is_type || lean || sql || haskell || value => "references",
+        _ if called || is_type || lean || sql || haskell || value || perl => "references",
         _ => return,
     };
     let key = (hit.confidence.to_bits(), hit.strategy, kind);
