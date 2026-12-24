@@ -38,6 +38,20 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - **Edits in more languages, after 1.2.0.** Java, Kotlin, Scala, C, C++, Objective-C, Go, C#, VB.NET, Dart and Swift are now resolved on several threads. The graphs of 157 projects stay the same, order included. After an edit, medians on 6 threads at idle priority: OkHttp 539 to 297 ms, Humanizer 378 to 243 ms, yaml-cpp 455 to 335 ms, Alamofire 244 to 214 ms, client_golang 105 to 97 ms. Worse: peak memory, by 42 MB in staxrip (218 to 260 MB) and by up to 10 MB in most others. Python, PHP, Ruby and Lua stay on one thread, where more gave no gain or another graph.
 - **Problems that agents logged, after 1.2.0.** A partial clone of Git, which lacks the contents of some files, was refused with "the Git checkout moved or changed" or as a damaged cache. freeCG now indexes what is there. When a commit is looked at without a checkout, it says how many files are missing, and the team server refuses such a clone. `freecg_explore` now says which of the named symbols have no definition in the index, and when a named file is left out because of its folder, such as `build`. Not solved: a question in plain words can still bring back unrelated code.
 - **Files that a question names, after 1.2.0.** `freecg_explore` read a path as words and symbols, so a file with dots in its name could be missing from an answer that asked for it. Paths are now recognised first, also with a line or as absolute paths, and the file leads the answer. On the 47 tuning questions of `baseline/explore-eval` recall (0.759) and first file (0.660) are as before. Worse: the share of the answer that is in expected files is 0.427, before 0.434. The 22 recorded agent calls lose no file. Few of these questions name a file, so they show that nothing got worse, not how much better it is.
+- **2.0.0 against the published 1.2.2**, commit 4db9229, both at idle priority on 6 of 24 threads of a Windows PC in use, medians of alternating rounds of `baseline/large_project.py measure` (3, for VS Code 2). Edits are asked for with `freecg_status` in one server (TypeORM 21 later edits, VS Code 5). Worse: VS Code answers 4% later after an edit, OkHttp takes 4% longer to index, and the Windows program grew from 110.4 to 113.1 MB.
+
+  | | 1.2.2 | 2.0.0 |
+  | --- | ---: | ---: |
+  | First index of TypeORM | 2.52 s, 273 MB | 2.50 s, 246 MB |
+  | Django | 4.33 s, 586 MB | 4.37 s, 524 MB |
+  | OkHttp | 1.40 s, 245 MB | 1.45 s, 236 MB |
+  | Tokio | 1.24 s, 157 MB | 1.24 s, 146 MB |
+  | VS Code | 51.9 s, 2,644 MB | 50.6 s, 2,041 MB |
+  | Cache of VS Code on disk | 1,109 MB | 1,119 MB |
+  | Later answers after an edit, TypeORM | 0.42 s | 0.42 s |
+  | Later answers after an edit, VS Code | 5.56 s | 5.81 s |
+  | Peak memory while editing VS Code | 3,710 MB | 3,568 MB |
+
 - **1.2.0 against the published 1.1.0**, both at idle priority on 6 of 24 threads of a Windows PC in use, medians of alternating rounds (5 for TypeORM, 3 for VS Code). Only their ratio counts. VS Code takes 3% longer to index and up to 6% more memory, partly for its pages, style sheets and scripts, which 1.1.0 did not read:
 
   | | TypeORM, 1.1.0 | TypeORM, 1.2.0 | VS Code, 1.1.0 | VS Code, 1.2.0 |
