@@ -21,13 +21,12 @@
 //! value-ref DFS visits statements in REVERSE source order. Positions in
 //! UTF-16 code units. Files with parse errors defer to wasm (~0% incidence).
 
-use crate::walkers::buffers::{
-    build_meta, edge_kind_index, node_kind_index, Arena, BoolFlags, EdgeRow, EmitOut, NodeRow,
-    RefRow, StrRef, Tables, FLAG_IS_EXPORTED, FUNCTION_REF_CODE, NONE, NONE_STR,
-    REF_FLAG_FILE_PATH,
-};
 use crate::walkers::docstring::preceding_docstring;
 use crate::walkers::ids;
+use crate::walkers::tables::{
+    edge_kind_index, node_kind_index, Arena, BoolFlags, EdgeRow, EmitOut, NodeRow, RefRow, StrRef,
+    Tables, FLAG_IS_EXPORTED, FUNCTION_REF_CODE, NONE, NONE_STR,
+};
 use crate::walkers::textutil as util;
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
@@ -154,7 +153,6 @@ pub struct Walker<'t> {
 
 pub fn extract(file_path: &str, source: &str) -> Result<EmitOut, String> {
     let grammar = crate::walkers::langs::grammar_for("ruby").ok_or("no ruby grammar")?;
-    let t0 = std::time::Instant::now();
     let mut parser = Parser::new();
     parser
         .set_language(&grammar)
@@ -219,14 +217,9 @@ pub fn extract(file_path: &str, source: &str) -> Result<EmitOut, String> {
     w.flush_value_refs(tree.root_node());
     w.stack.pop();
 
-    let duration_ms = t0.elapsed().as_secs_f64() * 1000.0;
-    let meta = build_meta(&w.tables, w.arena.len(), NONE_STR, duration_ms);
     Ok(EmitOut {
-        meta,
-        nodes: w.tables.nodes,
-        edges: w.tables.edges,
-        refs: w.tables.refs,
-        arena: w.arena.into_vec(),
+        tables: w.tables,
+        arena: w.arena,
     })
 }
 
@@ -469,18 +462,15 @@ impl<'t> Walker<'t> {
                             // `filePath: ctx.filePath` — flagged on the wire.
                             if matches!(arg.kind(), "constant" | "scope_resolution") {
                                 let name_ref = self.arena.put(self.text(arg));
-                                self.tables.push_ref_flagged(
-                                    &RefRow {
-                                        from_idx: parent,
-                                        kind: implements,
-                                        line,
-                                        column: col,
-                                        reference_name: name_ref,
-                                        candidates: NONE_STR,
-                                        from_id_str: NONE_STR,
-                                    },
-                                    REF_FLAG_FILE_PATH,
-                                );
+                                self.tables.push_ref_with_file(&RefRow {
+                                    from_idx: parent,
+                                    kind: implements,
+                                    line,
+                                    column: col,
+                                    reference_name: name_ref,
+                                    candidates: NONE_STR,
+                                    from_id_str: NONE_STR,
+                                });
                             }
                         }
                         return true;
@@ -889,7 +879,7 @@ impl<'t> Walker<'t> {
 
         let Some(receiver) = node.child_by_field_name("receiver") else {
             // Bare `foo(...)` — just the method name.
-            self.push_ref(caller, &method_name.to_string(), calls_kind, line, col);
+            self.push_ref(caller, method_name, calls_kind, line, col);
             return;
         };
         let receiver_name = self.text(receiver);
@@ -910,7 +900,7 @@ impl<'t> Walker<'t> {
             {
                 self.push_ref(
                     caller,
-                    &class_name.to_string(),
+                    class_name,
                     edge_kind_index("instantiates").unwrap(),
                     line,
                     col,
@@ -935,7 +925,7 @@ impl<'t> Walker<'t> {
         if !skip && receiver.kind() == "constant" {
             self.push_ref_at(
                 caller,
-                &receiver_name.to_string(),
+                receiver_name,
                 edge_kind_index("references").unwrap(),
                 receiver,
             );

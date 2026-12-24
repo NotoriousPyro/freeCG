@@ -43,14 +43,15 @@
 //!   reads a `value` field; rust's field is `type`).
 //! - An `attribute_item` between a doc comment and its item breaks the
 //!   docstring sibling chain (`#[derive(..)]` kills the docstring).
+//!
 //! Files with parse errors defer to wasm.
 
-use crate::walkers::buffers::{
-    build_meta, edge_kind_index, node_kind_index, Arena, BoolFlags, EdgeRow, EmitOut, NodeRow,
-    RefRow, StrRef, Tables, FLAG_IS_ASYNC, FLAG_IS_EXPORTED, FUNCTION_REF_CODE, NONE, NONE_STR,
-};
 use crate::walkers::docstring::preceding_docstring;
 use crate::walkers::ids;
+use crate::walkers::tables::{
+    edge_kind_index, node_kind_index, Arena, BoolFlags, EdgeRow, EmitOut, NodeRow, RefRow, StrRef,
+    Tables, FLAG_IS_ASYNC, FLAG_IS_EXPORTED, FUNCTION_REF_CODE, NONE, NONE_STR,
+};
 use crate::walkers::textutil as util;
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
@@ -129,7 +130,6 @@ pub struct Walker<'t> {
 
 pub fn extract(file_path: &str, source: &str) -> Result<EmitOut, String> {
     let grammar = crate::walkers::langs::grammar_for("rust").ok_or("no rust grammar")?;
-    let t0 = std::time::Instant::now();
     let mut parser = Parser::new();
     parser
         .set_language(&grammar)
@@ -199,14 +199,9 @@ pub fn extract(file_path: &str, source: &str) -> Result<EmitOut, String> {
     w.flush_value_refs(tree.root_node());
     w.stack.pop();
 
-    let duration_ms = t0.elapsed().as_secs_f64() * 1000.0;
-    let meta = build_meta(&w.tables, w.arena.len(), NONE_STR, duration_ms);
     Ok(EmitOut {
-        meta,
-        nodes: w.tables.nodes,
-        edges: w.tables.edges,
-        refs: w.tables.refs,
-        arena: w.arena.into_vec(),
+        tables: w.tables,
+        arena: w.arena,
     })
 }
 

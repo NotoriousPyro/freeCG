@@ -10,7 +10,7 @@
 //! src/extraction/tree-sitter.ts. Callers gate on `Variant::Arkts`.
 
 use super::{Extra, Scope, Walker};
-use crate::walkers::buffers::{edge_kind_index, StrRef};
+use crate::walkers::tables::{edge_kind_index, StrRef};
 use tree_sitter::Node;
 
 /// `/^on[A-Z]/`

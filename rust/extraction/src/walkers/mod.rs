@@ -5,14 +5,13 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Walkers that read a syntax tree into the tables of `buffers.rs`, one module for each language.
+//! Walkers that read a syntax tree into the tables of `tables.rs`, one module for each language.
 //!
 //! They come from the native kernel of CodeGraph. `decode` turns the tables into our own form.
 //!
 //! Comments that name the TS side, wasm or a checklist in docs/design mean the reference in
 //! TypeScript. Commit 81d52de of this repository is the last one that has it.
 
-mod buffers;
 mod ccpp;
 mod csharp;
 mod dart;
@@ -29,11 +28,12 @@ mod ruby;
 mod rustlang;
 mod scala;
 mod swift;
+pub mod tables;
 mod textutil;
 mod tsjs;
 
-pub use buffers::{EmitOut, EDGE_KINDS, NODE_KINDS};
 pub use langs::grammar_for;
+pub use tables::EmitOut;
 
 /// Line, UTF-16 column, local receiver, initializer callee, await flag, relative module and nested declaration line.
 pub type FactorySite = (u32, u32, String, String, bool, Option<String>, Option<u32>);

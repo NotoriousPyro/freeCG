@@ -396,7 +396,10 @@ fn bind(scopes: &[Scope<'_>], mut scope: usize, factory: &Factory) -> Option<Evi
     let mut module = None;
     let mut default = false;
     let mut nested = None;
-    while owner != "this" {
+    loop {
+        if owner == "this" {
+            break;
+        }
         if let Some(&(ready, origin, is_default)) = scopes[scope].dynamic.get(owner) {
             if constructor.is_some() || ready > factory.ready {
                 return None;
@@ -1174,7 +1177,9 @@ mod tests {
         assert_eq!(parameters.len(), 1000);
         assert_eq!(hits.len(), 2000);
         assert!(hits
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .all(|pair| pair[0].3 == "other" && pair[1].3 == "make"));
         let deep = format!(
             "class C {{ m=new Map(); run(){{ this.m.get(1); }} }} function f(cb:()=>void){{cb(); const x=make(); x.run(); {}0{};}}",
