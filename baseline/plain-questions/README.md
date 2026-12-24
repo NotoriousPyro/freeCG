@@ -24,7 +24,8 @@ generated files do not count. It drops an issue whose text names a changed file.
   command or option), `mixed` (one or two) or `names` (mostly names).
 
 The split was made with a hash of the repository names, one of each language,
-before any run. **freeCG was never run on the held-out half.** micrometer took
+before any run. The held-out half was first run when the ranking below was final.
+It is used up now: do not tune on it. micrometer took
 the place of mockito there, which had too few usable fixes.
 
 | Language | tuning | held-out |
@@ -60,15 +61,44 @@ python baseline/explore-eval/run.py CLONES WORK --questions baseline/plain-quest
     --split tuning --native NAME=FREECG_EXE [--show] [--out FILE]
 ```
 
-freeCG 1.2.2 on the tuning half, one run (`results-tuning.json`). The columns are
-explained in explore-eval.
+## Results
 
-| Class | n | recall | first | share |
-| --- | --- | --- | --- | --- |
-| all | 151 | 0.469 | 0.318 | 0.193 |
-| plain | 100 | 0.467 | 0.310 | 0.193 |
-| mixed | 49 | 0.452 | 0.327 | 0.189 |
-| names | 2 | 1.000 | 0.500 | 0.291 |
+"New" ranks files with the words of their whole text, prefers symbols whose text has
+the words of the question, and gives more files less room each. `cut` is the recall in as much
+text as the answer of 1.2.2. All rows are in `results-tuning.json` and `results-held-out.json`,
+made with `--native 1.2.2=EXE --native new=EXE` and commit 5593cc0.
 
-67 of the 151 questions show no expected file at all. mastodon (0.192) and
-jellyfin (0.250) have the lowest recall, phpmyadmin (0.786) the highest.
+| | n | recall | cut | first | share | size |
+| --- | --- | --- | --- | --- | --- | --- |
+| tuning, 1.2.2 | 151 | 0.469 | 0.469 | 0.318 | 0.193 | 19984 |
+| tuning, new | 151 | 0.631 | 0.624 | 0.371 | 0.211 | 20521 |
+| **held-out, 1.2.2** | 151 | 0.472 | 0.472 | 0.265 | 0.172 | 19642 |
+| **held-out, new** | 151 | 0.624 | 0.624 | 0.377 | 0.200 | 19198 |
+| held-out plain, 1.2.2 | 82 | 0.354 | 0.354 | 0.159 | 0.120 | 19676 |
+| held-out plain, new | 82 | 0.546 | 0.546 | 0.244 | 0.149 | 19484 |
+| held-out mixed, 1.2.2 | 65 | 0.588 | 0.588 | 0.385 | 0.232 | 19490 |
+| held-out mixed, new | 65 | 0.699 | 0.699 | 0.523 | 0.256 | 18844 |
+| held-out names, 1.2.2 | 4 | 1.000 | 1.000 | 0.500 | 0.273 | 21403 |
+| held-out names, new | 4 | 1.000 | 1.000 | 0.750 | 0.336 | 19075 |
+
+Held-out, paired: `cut` 36 questions up and 4 down, first file 21 up and 4 down (sign flips,
+p below 0.001 for both). For plain questions alone the first file is 9 up and 2 down (p 0.06).
+47 of the 151 still show no expected file, before 71.
+
+Why the tuning half missed files before (221 expected files, 93 shown): no entry point in the file 56,
+dropped by a filter 24, no word in common 20, below the score floor 15, no room 12, other 1.
+Variants on the tuning half, against the build before (`cut` 0.462, first 0.318):
+
+| | cut | first | share |
+| --- | --- | --- | --- |
+| words of the text, weight 0.3 | 0.500 | 0.331 | 0.205 |
+| words of the text, weight 1 | 0.562 | 0.318 | 0.213 |
+| words of the text, weight 2 | 0.584 | 0.351 | 0.227 |
+| words of the text, weight 3 | 0.571 | 0.331 | 0.213 |
+| weight 2, and words inside of symbols | 0.583 | 0.377 | 0.229 |
+| the same, and less room for each file (taken) | 0.627 | 0.377 | 0.212 |
+| the same with an entry point for the best 3 files | 0.632 | 0.371 | 0.209 |
+| the same with the best passage of 30 lines | 0.625 | 0.384 | 0.215 |
+
+Choosing among 22 variants on eleven repositories and scoring the twelfth gives `cut` 0.610 and
+first 0.364. Rarer words counting more, more entry points and a lower floor did not help.
