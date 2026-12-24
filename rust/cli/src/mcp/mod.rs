@@ -433,6 +433,7 @@ mod tests {
         let (repo, cache) = (base.join("repo"), base.join("cache"));
         std::fs::create_dir_all(&repo).unwrap();
         std::fs::create_dir(&cache).unwrap();
+        let cache = cache.canonicalize().unwrap();
         std::fs::write(repo.join("a.ts"), "export function early() {}\n").unwrap();
         for args in [
             &["init", "-q"][..],
