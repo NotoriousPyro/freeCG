@@ -328,7 +328,10 @@ fn blobs<'a>(
 
 /// Run `git ls-files -z --cached --others --exclude-standard` in `root`
 /// without a shell and return its raw stdout bytes.
-fn ls_files(root: &Path, cancel: &AtomicBool) -> Result<Vec<u8>> {
+///
+/// On Windows also the names of tracked symlinks. Git can check them out as text files
+/// that hold a path, and nothing on the disk tells them from source.
+fn ls_files(root: &Path, cancel: &AtomicBool) -> Result<(Vec<u8>, HashSet<Vec<u8>>)> {
     // Drain both pipes while the child is running. Waiting first can block
     // forever once a large path list fills the OS pipe buffer.
     let output = command(root)
@@ -339,6 +342,7 @@ fn ls_files(root: &Path, cancel: &AtomicBool) -> Result<Vec<u8>> {
             "--others",
             "--exclude-standard",
         ])
+        .args(cfg!(windows).then_some("--stage"))
         .stdin(Stdio::null())
         .output()
         .map_err(|e| io("git ls-files", e))?;
@@ -352,7 +356,36 @@ fn ls_files(root: &Path, cancel: &AtomicBool) -> Result<Vec<u8>> {
             String::from_utf8_lossy(&output.stderr).trim()
         )));
     }
-    Ok(output.stdout)
+    if !cfg!(windows) {
+        return Ok((output.stdout, HashSet::new()));
+    }
+    let (mut names, mut links) = (Vec::with_capacity(output.stdout.len()), HashSet::new());
+    for entry in output.stdout.split(|b| *b == 0).filter(|e| !e.is_empty()) {
+        let (mode, name) = staged(entry);
+        if mode == b"120000" {
+            links.insert(name.to_vec());
+        }
+        names.extend_from_slice(name);
+        names.push(0);
+    }
+    Ok((names, links))
+}
+
+/// The mode and name of an entry of `git ls-files --stage`. An untracked file has only a name.
+fn staged(entry: &[u8]) -> (&[u8], &[u8]) {
+    let Some(tab) = entry.iter().position(|b| *b == b'\t') else {
+        return (b"", entry);
+    };
+    let mut parts = entry[..tab].split(|b| *b == b' ');
+    let (mode, id, stage) = (parts.next(), parts.next(), parts.next());
+    let known = mode.is_some_and(|m| m.len() == 6 && m.iter().all(u8::is_ascii_digit))
+        && id.is_some_and(|i| i.len() >= 40 && i.iter().all(u8::is_ascii_hexdigit))
+        && stage.is_some_and(|s| s.len() == 1);
+    if known && parts.next().is_none() {
+        (&entry[..6], &entry[tab + 1..])
+    } else {
+        (b"", entry)
+    }
 }
 
 /// Whether only the first line of a file says that it is a shell script. Names such as
@@ -668,6 +701,7 @@ pub struct Seen {
 /// What Git listed in the last scan, and what came of it.
 struct Listed {
     stdout: Vec<u8>,
+    links: HashSet<Vec<u8>>,
     ignore: Vec<u8>,
     project: Project,
     names: Vec<String>,
@@ -812,7 +846,7 @@ pub fn scan_against(
         // The list is mostly that of the last scan. Its files are checked while Git runs.
         let early = (last.as_ref())
             .map(|last| scope.spawn(|| examine_all(root, &last.names, base, known, cancel)));
-        let mut stdout = ls_files(root, cancel)?;
+        let (mut stdout, links) = ls_files(root, cancel)?;
         if cancel.load(Ordering::Relaxed) {
             return Err(Error::Cancelled);
         }
@@ -826,7 +860,10 @@ pub fn scan_against(
             included(root, &scope, &mut stdout, cancel)?;
         }
         let same = |last: &Listed| {
-            last.stdout == stdout && last.ignore == ignore && last.project == *project
+            last.stdout == stdout
+                && last.links == links
+                && last.ignore == ignore
+                && last.project == *project
         };
         if let Some(early) = early.filter(|_| last.as_ref().is_some_and(same)) {
             let found = early.join().map_err(|_| Error::Corrupt)??;
@@ -836,6 +873,9 @@ pub fn scan_against(
         let mut packages = BTreeSet::new();
         for raw in stdout.split(|b| *b == 0).filter(|raw| !raw.is_empty()) {
             packages.extend(package(raw));
+            if links.contains(raw) {
+                continue;
+            }
             // Git lists a path with merge conflicts once per stage, and
             // `included` can repeat a tracked path.
             if let Some(name) = classify_entry(raw, project)?.filter(|n| !scope.excludes(n)) {
@@ -846,6 +886,7 @@ pub fn scan_against(
         let found = examine_all(root, &names, base, known, cancel)?;
         let listed = Listed {
             stdout,
+            links,
             ignore,
             project: project.clone(),
             names,
