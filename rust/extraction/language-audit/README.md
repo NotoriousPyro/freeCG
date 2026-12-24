@@ -33,8 +33,8 @@ Paths in `src/` and `__tests__/` are SpannerCG's, last in this repository at com
 | solidity | `solidity.ts`, 290 lines, plus generic Core paths | tree-sitter-wasms 0.1.13, JoranHonig b239a95, 0.4 MB | **Implemented.** Fixture covers switching base contracts and replay |
 | arkts | `arkts.ts` spreads `typescriptExtractor`, adds structs and decorators. Core 4010 adds UI calls | tree-sitter-arkts 0.2.0, 4.4 MB | Implemented with the [ArkTS grammar](../vendor/arkts/README.md) |
 | objc | `objc.ts`, 185 lines, plus generic Core paths | tree-sitter-wasms 0.1.13, `^2.1.0`, 7.7 MB | Implemented with [2.1.0](../vendor/objc/README.md) and header detection |
-| vbnet | `vbnet.ts` plus Core 3713, 4615, 4688 and 5566 | Upstream 538b708 plus `docs/grammars/tree-sitter-vbnet.patch`, 6.5 MB | Implemented with the [regenerated parser](../vendor/vbnet/README.md) |
-| cobol | `cobol.ts`, 535 lines, plus free-format `preParse` (459) | Upstream e99dbdc plus `docs/grammars/tree-sitter-cobol.patch`, 16.4 MB | Implemented with the [patched native scanner](../vendor/cobol/README.md) |
+| vbnet | `vbnet.ts` plus Core 3713, 4615, 4688 and 5566 | Upstream 538b708 plus `rust/extraction/vendor/vbnet/upstream.patch`, 6.5 MB | Implemented with the [regenerated parser](../vendor/vbnet/README.md) |
+| cobol | `cobol.ts`, 535 lines, plus free-format `preParse` (459) | Upstream e99dbdc plus `rust/extraction/vendor/cobol/upstream.patch`, 16.4 MB | Implemented with the [patched native scanner](../vendor/cobol/README.md) |
 | cfscript | `cfscript.ts`, reached through `CfmlExtractor` so unnamed components take the file name | Vendored, revision not recorded, 2.2 MB | Implemented for standalone scripts and embedded bodies |
 | cfml | `src/extraction/cfml-extractor.ts`, 502 lines. Tag walk that delegates script and query bodies | Vendored, revision not recorded, 2.7 MB | Implemented using [three matched grammar tables](../vendor/cfml/README.md) |
 | cfquery | `cfquery.ts`, call expressions only | Vendored, revision not recorded, 2.4 MB | Implemented for embedded SQL expressions |
