@@ -5,7 +5,7 @@
 // https://opensource.org/licenses/MIT.
 
 use freecg_contracts::Reader;
-use freecg_sync::client::{offline, update, Offline, Update};
+use freecg_sync::client::{offline, update, Offline, Server, Update};
 use serde_json::json;
 use std::{env, path::Path, sync::atomic::AtomicBool};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -62,7 +62,7 @@ fn run() -> Result<()> {
     let action = match (mode.as_str(), options) {
         ("rollback", []) => Update::Rollback,
         ("fetch" | "refresh", [port, generation]) => Update::Fetch {
-            port: port.parse()?,
+            server: Server::local(port.parse()?),
             generation: generation.parse()?,
             refresh: mode == "refresh",
         },

@@ -90,12 +90,14 @@ module.exports=async ({work,port,token,grants,config})=>{
         client.on("data",buf=>{
             line+=buf;
             if(!line.endsWith("\n"))return;
-            const {request}=JSON.parse(line);
+            const frame=line;
+            line="";
+            const {request}=JSON.parse(frame);
             assert.equal(request.op,"sync");
             assert.equal(request.repository,"project");
-            assert.doesNotMatch(line,/private|dirtyTarget|never publish|checkout/);
+            assert.doesNotMatch(frame,/private|dirtyTarget|never publish|checkout/);
             if(fault==="drop"&&request.index===1)return client.destroy();
-            const upstream=net.connect(port,"127.0.0.1",()=>upstream.write(line));
+            const upstream=net.connect(port,"127.0.0.1",()=>upstream.write(frame));
             upstream.on("error",()=>client.destroy());
             client.on("close",()=>upstream.destroy());
             let reply="";
@@ -107,7 +109,8 @@ module.exports=async ({work,port,token,grants,config})=>{
                     chunk.data=(chunk.data[0]==="A"?"B":"A")+chunk.data.slice(1);
                     reply=JSON.stringify(chunk)+"\n";
                 }
-                client.end(reply);
+                upstream.destroy();
+                client.write(reply);
             });
         });
     });

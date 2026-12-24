@@ -7,10 +7,13 @@
 //! Commands for the operator of a store of files. PostgreSQL has functions in
 //! its schema for this.
 use freecg_contracts::{Error, View};
-use freecg_server::files::FileStore;
+use freecg_server::{files::FileStore, store::database};
 use std::{path::Path, sync::atomic::AtomicBool};
 
-pub const USAGE: &str = "freecg-server --listen PORT
+pub const USAGE: &str = "freecg-server --listen PORT          serve on 127.0.0.1
+freecg-server --listen IP:PORT       serve other machines, with TLS from
+                                     FREECG_TLS_CERT and FREECG_TLS_KEY
+freecg-server health PORT|IP:PORT    fails if no server answers there
 
 Commands for the store in FREECG_STORE:
   status                      list all generations
@@ -84,9 +87,7 @@ fn text(error: Error) -> String {
 fn to_postgres(store: &FileStore, only: Option<&str>) -> Outcome {
     let config =
         std::env::var("FREECG_WRITER_DATABASE").map_err(|_| "FREECG_WRITER_DATABASE is not set")?;
-    let mut client = config
-        .parse::<postgres::Config>()?
-        .connect(postgres::NoTls)?;
+    let mut client = database(&config)?.connect()?;
     let cancel = AtomicBool::new(false);
     let all = store.status().map_err(text)?;
     let mut last: Option<(&str, u64)> = None;

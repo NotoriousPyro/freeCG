@@ -8,14 +8,19 @@ use crate::{apply, hash, Manifest, Snapshot, CHUNK, MAX_BYTES, VERSION};
 use base64::prelude::*;
 use freecg_contracts::View;
 use freecg_sqlite::SqliteReader;
+use freecg_tls::{
+    rustls::{pki_types::ServerName, ClientConfig, ClientConnection},
+    Stream, Timed,
+};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
     env, fs,
-    io::{BufRead, BufReader, Read, Write},
-    net::{Ipv4Addr, TcpStream},
+    io::{self, BufRead, BufReader, Read, Write},
+    net::{Ipv4Addr, TcpStream, ToSocketAddrs},
     path::Path,
+    sync::Arc,
     time::Duration,
 };
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -28,31 +33,138 @@ struct Chunk {
     hash: String,
 }
 
-pub fn request(port: u16, request: Value, wire: &mut usize) -> Result<Value> {
-    let timeout = Duration::from_secs(10);
-    let mut socket = TcpStream::connect_timeout(&(Ipv4Addr::LOCALHOST, port).into(), timeout)?;
-    socket.set_read_timeout(Some(timeout))?;
-    socket.set_write_timeout(Some(timeout))?;
-    // Neither the environment nor the peer may put the token in an error.
-    let token = env::var("FREECG_TOKEN").map_err(|_| "FREECG_TOKEN is missing or invalid")?;
-    let frame = json!({"token":token,"request":request}).to_string();
-    if frame.len() >= 16384 {
-        return Err("request too large".into());
+/// A team server: one on this machine, or one that is reached with TLS.
+#[derive(Clone)]
+pub struct Server {
+    host: String,
+    port: u16,
+    tls: Option<(ServerName<'static>, Arc<ClientConfig>)>,
+}
+
+impl Server {
+    /// Without TLS, and therefore only on loopback.
+    pub fn local(port: u16) -> Self {
+        Self {
+            host: Ipv4Addr::LOCALHOST.to_string(),
+            port,
+            tls: None,
+        }
     }
-    writeln!(socket, "{frame}")?;
+
+    /// `HOST:PORT`, always with TLS, or the port of a server on this machine.
+    /// The certificate has to come from an authority in this PEM file, or
+    /// without a file from one that the system trusts.
+    /// Errors do not quote the address, since it may be a misplaced token.
+    pub fn parse(address: &str, authorities: Option<&Path>) -> std::result::Result<Self, String> {
+        let wrong = "a server is HOST:PORT, or the port of one on this machine";
+        let port = |text: &str| text.parse().ok().filter(|port| *port > 0);
+        if let Some(port) = port(address) {
+            return match authorities {
+                None => Ok(Self::local(port)),
+                Some(_) => Err("a port on this machine is used without TLS. Give HOST:PORT".into()),
+            };
+        }
+        let (host, end) = address.rsplit_once(':').ok_or(wrong)?;
+        let host = host
+            .strip_prefix('[')
+            .and_then(|h| h.strip_suffix(']'))
+            .unwrap_or(host);
+        let name = ServerName::try_from(host.to_owned()).map_err(|_| wrong)?;
+        Ok(Self {
+            host: host.into(),
+            port: port(end).ok_or(wrong)?,
+            tls: Some((name, freecg_tls::client(authorities)?)),
+        })
+    }
+
+    fn connect(&self) -> Result<Stream<ClientConnection>> {
+        let addresses: Vec<_> = (self.host.as_str(), self.port).to_socket_addrs()?.collect();
+        let each = PATIENCE / addresses.len().max(1) as u32;
+        let mut found = Err(io::Error::from(io::ErrorKind::NotFound));
+        for address in addresses {
+            found = TcpStream::connect_timeout(&address, each);
+            if found.is_ok() {
+                break;
+            }
+        }
+        let socket = found?;
+        socket.set_nodelay(true)?;
+        let socket = Timed::new(socket, PATIENCE);
+        let Some((name, config)) = &self.tls else {
+            return Ok(Stream::Plain(socket));
+        };
+        let connection = ClientConnection::new(config.clone(), name.clone())?;
+        Stream::tls(connection, socket).map_err(|e| format!("no trusted connection: {e}").into())
+    }
+}
+
+const PATIENCE: Duration = Duration::from_secs(10);
+/// For one request and its reply, which can be 256 KiB.
+const REPLY: Duration = Duration::from_secs(30);
+/// Requests on one connection. The server ends it after 256.
+const REQUESTS: usize = 250;
+
+/// Requests to one server that share a connection while it lasts.
+pub struct Session<'a> {
+    server: &'a Server,
+    token: String,
+    open: Option<(BufReader<Stream<ClientConnection>>, usize)>,
+}
+
+impl<'a> Session<'a> {
+    pub fn new(server: &'a Server) -> Result<Self> {
+        // Neither the environment nor the peer may put the token in an error.
+        let token = env::var("FREECG_TOKEN").map_err(|_| "FREECG_TOKEN is missing or invalid")?;
+        Ok(Self {
+            server,
+            token,
+            open: None,
+        })
+    }
+
+    pub fn request(&mut self, request: Value, wire: &mut usize) -> Result<Value> {
+        let frame = json!({"token":self.token,"request":request}).to_string() + "\n";
+        if frame.len() > 16384 {
+            return Err("request too large".into());
+        }
+        let used = self.open.take().filter(|(_, count)| *count < REQUESTS);
+        // The server may have ended a connection that was used before.
+        let again = used.and_then(|(mut stream, count)| {
+            let data = exchange(&mut stream, &frame).ok()?;
+            Some((stream, count, data))
+        });
+        let (stream, count, data) = match again {
+            Some(done) => done,
+            None => {
+                let mut stream = BufReader::new(self.server.connect()?);
+                let data = exchange(&mut stream, &frame)?;
+                (stream, 0, data)
+            }
+        };
+        *wire += data.len() + frame.len();
+        let value: Value = serde_json::from_slice(&data).map_err(|_| "invalid reply")?;
+        if value.get("error").is_some() {
+            return Err("request rejected".into());
+        }
+        self.open = Some((stream, count + 1));
+        Ok(value)
+    }
+}
+
+fn exchange(stream: &mut BufReader<Stream<ClientConnection>>, frame: &str) -> Result<Vec<u8>> {
+    stream.get_mut().limit(REPLY);
+    stream.get_mut().write_all(frame.as_bytes())?;
+    stream.get_mut().flush()?;
     let mut data = Vec::new();
-    BufReader::new(socket)
-        .take(262145)
-        .read_until(b'\n', &mut data)?;
+    stream.take(262145).read_until(b'\n', &mut data)?;
     if data.last() != Some(&b'\n') {
         return Err("interrupted".into());
     }
-    *wire += data.len() + frame.len() + 1;
-    let value: Value = serde_json::from_slice(&data).map_err(|_| "invalid reply")?;
-    if value.get("error").is_some() {
-        return Err("request rejected".into());
-    }
-    Ok(value)
+    Ok(data)
+}
+
+pub fn request(server: &Server, request: Value, wire: &mut usize) -> Result<Value> {
+    Session::new(server)?.request(request, wire)
 }
 
 fn load(db: &Connection, repo: &str, id: i64) -> Result<Snapshot> {
@@ -114,7 +226,7 @@ pub fn offline(root: &Path, repo: &str) -> Result<Offline> {
 pub enum Update {
     Rollback,
     Fetch {
-        port: u16,
+        server: Server,
         generation: u64,
         refresh: bool,
     },
@@ -133,7 +245,7 @@ pub fn update(root: &Path, repo: &str, action: Update) -> Result<Value> {
         })
         .optional()?;
     let Update::Fetch {
-        port,
+        server,
         generation,
         refresh,
     } = action
@@ -163,8 +275,9 @@ pub fn update(root: &Path, repo: &str, action: Update) -> Result<Value> {
         .transpose()
         .map_err(|_| "stamp")?;
     let mut wire = 0;
+    let mut session = Session::new(&server)?;
     let query = json!({"op":"sync","repository":repo,"generation":generation,"base":base});
-    let m: Manifest = serde_json::from_value(request(port, query.clone(), &mut wire)?)
+    let m: Manifest = serde_json::from_value(session.request(query.clone(), &mut wire)?)
         .map_err(|_| "invalid manifest")?;
     if m.version != VERSION
         || m.repository != repo
@@ -195,8 +308,7 @@ pub fn update(root: &Path, repo: &str, action: Update) -> Result<Value> {
             resumed += 1;
             continue;
         }
-        let chunk: Chunk = serde_json::from_value(request(
-            port,
+        let chunk: Chunk = serde_json::from_value(session.request(
             json!({"op":"sync","repository":repo,"generation":generation,"base":m.base,"checksum":m.checksum,"index":index}),
             &mut wire,
         )?)
@@ -213,6 +325,8 @@ pub fn update(root: &Path, repo: &str, action: Update) -> Result<Value> {
         )?;
         bytes.extend(data);
     }
+    // Building the database can take longer than the server waits.
+    session.open = None;
     let graph = apply::reconstruct(repo, old.as_ref(), &m, &bytes).map_err(|_| "invalid graph")?;
     // Reserve a unique filename outside the activation transaction. Crashes
     // can leave unreferenced files but cannot recycle a partially written path.
@@ -224,8 +338,8 @@ pub fn update(root: &Path, repo: &str, action: Update) -> Result<Value> {
     let path = root.join(format!("{id}.sqlite"));
     apply::materialize(&graph, &path).map_err(|_| "materialization")?;
     let digest = hash(&fs::read(path)?);
-    let final_manifest: Manifest =
-        serde_json::from_value(request(port, query, &mut wire)?).map_err(|_| "invalid manifest")?;
+    let final_manifest: Manifest = serde_json::from_value(session.request(query, &mut wire)?)
+        .map_err(|_| "invalid manifest")?;
     if final_manifest != m {
         return Err("publication changed".into());
     }

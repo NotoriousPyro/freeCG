@@ -11,6 +11,9 @@ path = "src/lib.rs"
 freecg-contracts = { path = "../contracts" }
 serde_json = "1"
 postgres = "0.19"
+freecg-tls = { path = "../tls" }
+tokio = { version = "1", default-features = false, features = ["time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 r2d2 = "0.8"
 r2d2_postgres = "0.18"
 
@@ -20,4 +23,5 @@ serde = { version = "1", features = ["derive"] }
 sha2 = "0.10"
 
 [dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 freecg-sqlite = { path = "../sqlite" }
