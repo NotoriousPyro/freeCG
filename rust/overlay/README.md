@@ -140,8 +140,22 @@ over combined overlays and native CLI cutover remain separate work.
 
 ## Keep links between edits
 
-Only large Lean projects are linked in part after an edit. For scripts this was
-studied on VS Code (21,743 files) and TypeORM (3,620 files) and is not built.
+Large Lean projects are linked in part after an edit. In projects of 4,096 files or
+more, an edit of scripts also keeps the links of all other files if they cannot see
+what changed. `resolve/script/face.rs` says what they can see: declarations, types
+that follow from what a function gives back, `extends`, type references and exports,
+with lines by their order. `resolve/kept.rs` keeps the links and changes the ids that
+moved. Any other edit links everything: a changed declaration, a new or removed file,
+or a file that is no script. Derived links and routes always run for all files.
+
+- Which references count was tried on TypeORM, Mastodon, Vite, Excalidraw and VS Code:
+  without `calls`, `instantiates` and `function_ref` in half of the files, the links of
+  the other half stayed the same (`examples/face.rs`).
+- In the last 1,500 commits of TypeORM, 193 of 425 commits with one to five scripts
+  qualify, and 381 of their 737 files (`examples/history.rs`).
+
+The rest of this section is the study from before, for a method that would also cover
+the other edits. It is on VS Code (21,743 files) and TypeORM (3,620 files).
 
 What an edit changes. 30 single edits in each project, each compared with the
 graph before, after renaming ids that only moved:
