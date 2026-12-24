@@ -365,6 +365,24 @@
     "notes": "Native tree-sitter-bash 0.25.1. Also .bash, .bats and scripts without an extension whose first line names a shell. The reference does not index it."
   },
   {
+    "language": "html",
+    "extension": ".html",
+    "native": true,
+    "reference": false,
+    "sample": "<!doctype html>\n<button id=\"greeting\" class=\"wide\">Hello</button>\n",
+    "symbol": "greeting",
+    "notes": "Own scanner, scripts with the JavaScript grammar. Also .htm. The reference does not index it."
+  },
+  {
+    "language": "css",
+    "extension": ".css",
+    "native": true,
+    "reference": false,
+    "sample": ".greeting {\n  color: red;\n}\n",
+    "symbol": "greeting",
+    "notes": "Own scanner. The reference does not index it."
+  },
+  {
     "language": "lean",
     "extension": ".lean",
     "native": true,

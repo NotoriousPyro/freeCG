@@ -336,7 +336,7 @@ pub(super) fn build(
         let lang = match Some(known) {
             Some(
                 lang @ ("yaml" | "json" | "twig" | "properties" | "razor" | "astro" | "vue"
-                | "svelte"),
+                | "html" | "css" | "svelte"),
             ) => lang,
             _ => files[path]["nodes"]
                 .as_array()

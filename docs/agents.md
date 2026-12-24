@@ -22,7 +22,13 @@ Set up freeCG, a local code graph that you use through MCP.
    and whether that is for all my projects or only this one. Add the matching
    line from "How the agent should use it" on that page to the instructions
    file you read, such as AGENTS.md or CLAUDE.md. Show me the change first.
-5. Tell me to restart you if you need it. Afterwards call `freecg_status`
+5. Ask me which of my clones should index by themselves after a commit, pull
+   or switch of branch, and offer the one we are in. For each that I name, and
+   no other, run `freecg index` and then `freecg hooks install` in it. This
+   adds a few lines to its Git hooks. If it says that another tool manages
+   the hooks, show me the message and change nothing. It needs freeCG 1.2 or
+   later: with an older version, offer me the upgrade or skip this step.
+6. Tell me to restart you if you need it. Afterwards call `freecg_status`
    and tell me how many files it indexed.
 ```
 
@@ -53,7 +59,7 @@ startup_timeout_sec = 30
 tool_timeout_sec = 300
 ```
 
-The first question in a large repository waits for the index, so a long tool timeout helps.
+The first question in a large repository waits up to 45 seconds for the index. After that, or if the client gives up first, indexing goes on in the background and a later question gets the answer.
 
 ### Mistral Vibe
 
@@ -94,6 +100,17 @@ tool_timeout_sec = 300
 ### Windows and WSL
 
 An agent inside WSL needs the Linux program, and an agent on Windows the Windows one. The Windows program cannot read repositories in the Linux file system.
+
+## Index after Git operations
+
+freeCG looks for changes before each answer, so this is optional. It helps in large repositories: after a pull or a switch of branch, the index can be ready before the agent asks. Run once in a clone, for all its worktrees:
+
+```sh
+freecg index
+freecg hooks install
+```
+
+`freecg hooks remove` undoes it. [What it does](../rust/cli/README.md#index-after-git-operations)
 
 ## How the agent should use it
 

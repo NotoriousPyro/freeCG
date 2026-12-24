@@ -277,6 +277,8 @@ fn last_word(text: &str, pattern: &Regex) -> Option<String> {
     Some(found[1].rsplit('.').next()?.into())
 }
 
+const TYPES_IN_BRACKETS: [&str; 3] = ["lean", "scala", "haskell"];
+
 const FORMS: [Form; 10] = [
     Form {
         form: "computed-call",
@@ -473,6 +475,10 @@ pub fn scan(body: &str, language: &str, first: u32) -> Vec<Site> {
             break;
         }
         if !form.languages.is_empty() && !form.languages.contains(&language) {
+            continue;
+        }
+        // There a bracket holds a type or an instance, not a key.
+        if form.form == "computed-call" && TYPES_IN_BRACKETS.contains(&language) {
             continue;
         }
         for m in pattern.find_iter(&code) {

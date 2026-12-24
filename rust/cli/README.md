@@ -49,14 +49,28 @@ Commands print JSON. Errors go to stderr with a nonzero exit status. Each comman
 | `index` or `status` | Node count, files parsed, changed paths, incomplete files and project settings |
 | `search TERM` | Ranked `nodes`. Use a returned ID verbatim in the other commands |
 | `node ID` | One `node` or null |
-| `callers ID` or `callees ID` | Call `edges` and their `nodes`. Repeated calls stay separate |
+| `callers ID` or `callees ID` | `edges` and their `nodes`: calls first, then imports, new objects and other uses, such as a function in the statement of a Lean theorem. See `kind`. Repeated ones stay separate |
 | `report FILE` | One HTML page about the checkout. It runs no script and loads nothing from the network |
 | `dashboard` | Serve a page on this machine with search across repositories, branches and tags |
+| `hooks install` or `hooks remove` | Let Git start an index after an operation, or stop that |
 | `migrate` | How to move a checkout from spannercg |
 
 `--limit` takes 1 to 1000, default 20. `--repo DIR` selects a checkout. `--cache DIR` replaces the per-user cache directory with another private directory outside the checkout. The cache holds names, signatures and comments from your source.
 
 Worktrees of one clone share the index of a commit. Each keeps its own changes private. A nested Git repository or submodule is a separate checkout.
+
+### Index after Git operations
+
+```sh
+freecg hooks install
+```
+
+After that, a commit, a switch of branch, a merge, a pull or a rebase starts an index in the background, so that it can be ready before the first question. This is off unless you run the command, once for a clone and all its worktrees.
+
+- Git does not wait for it. It runs at low priority, two seconds after the last operation, one checkout at a time.
+- It only acts on a clone that was indexed before with the same cache.
+- Hooks that are already there keep working. freeCG adds a few marked lines at the top of a shell script, and `freecg hooks remove` takes out only those. If `core.hooksPath` is set, for example by Husky, or a hook is no shell script, it changes nothing and prints the line to add.
+- Edits without a Git operation are still picked up by the next question.
 
 ## Project settings
 

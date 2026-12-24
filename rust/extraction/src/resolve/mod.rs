@@ -25,7 +25,7 @@ use std::{
 
 use crate::files::FastMap;
 pub use crate::files::Files;
-use crate::parallel;
+use crate::{notebook, parallel};
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Resolution {
@@ -480,6 +480,7 @@ mod cobol;
 pub(crate) use arkts::annotate as annotate_arkts;
 mod objc;
 pub(crate) use objc::{annotate as annotate_objc, prepare as prepare_objc};
+mod page;
 mod pascal;
 mod php;
 mod powershell;
@@ -1112,7 +1113,16 @@ fn quoted(text: &str) -> Option<&str> {
 }
 
 /// Languages with an index of their own. No name of another language can mean one of theirs.
-const APART: [&str; 6] = ["lean", "elixir", "haskell", "hcl", "powershell", "bash"];
+const APART: [&str; 8] = [
+    "lean",
+    "elixir",
+    "haskell",
+    "hcl",
+    "powershell",
+    "bash",
+    "html",
+    "css",
+];
 
 fn apart(node: &Value) -> bool {
     node["language"]
@@ -1133,7 +1143,9 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
     let batches = parallel::ranges(files.len(), 128);
     let found = parallel::map(&batches, |batch| {
         let mut languages = BTreeSet::new();
-        let nodes = batch.clone().flat_map(|i| {
+        // Nothing outside a notebook can mean a name of it, so it is no rival for one.
+        let shared = batch.clone().filter(|i| !notebook::is(files.at(*i).0));
+        let nodes = shared.flat_map(|i| {
             let nodes = nodes(files.at(i).1);
             nodes.map(move |node| (i, node))
         });
@@ -1158,6 +1170,8 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
                     | "hcl"
                     | "powershell"
                     | "bash"
+                    | "html"
+                    | "css"
             ) && !languages.contains(&(lang, i))
                 && named(node)
             {
@@ -1950,6 +1964,10 @@ pub fn links_of<'a>(
         result
             .edges
             .push(extra.into_iter().map(Link::from).collect());
+    }
+    let pages = page::edges(files);
+    if !pages.is_empty() {
+        result.edges.push(pages);
     }
     phase("synthesize");
     let asked = lean.filter(|_| only.is_some()).map(|lean| lean.asked());

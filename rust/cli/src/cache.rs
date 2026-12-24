@@ -148,6 +148,12 @@ fn note(file: &Path) -> Option<Value> {
     serde_json::from_slice(&fs::read(file).ok()?).ok()
 }
 
+/// Whether this clone was indexed with this cache.
+pub fn known(cache: &Path, git: &GitIdentity) -> bool {
+    let name = extraction_key(&json!(git.key.clone));
+    recorded(&cache.join(REPOSITORIES).join(format!("{name}.json"))).is_some()
+}
+
 /// What `summarize` noted last about this clone.
 pub fn summary(cache: &Path, git: &GitIdentity) -> Option<Value> {
     let name = extraction_key(&json!(git.key.clone));

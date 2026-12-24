@@ -8,6 +8,7 @@
 //! generation and read from the local cache. Source is requested file by file.
 //! The server checks every request against the grants of the token's owner.
 use crate::cache;
+use freecg_extraction::notebook;
 use freecg_overlay::{catalog::Catalog, checkout::Snapshot};
 use freecg_sync::{
     client::{self, Offline, Update},
@@ -97,7 +98,8 @@ impl Team {
             "generation": self.generation, "path": path});
         let reply: Value = client::request(self.port, request, &mut 0).ok()?;
         let text = reply["content"].as_str()?;
-        (hash(text.as_bytes()) == *expected).then(|| text.replace("\r\n", "\n"))
+        (hash(text.as_bytes()) == *expected)
+            .then(|| notebook::readable(path, text.replace("\r\n", "\n")))
     }
 }
 

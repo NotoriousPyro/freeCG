@@ -24,7 +24,9 @@ pub mod local;
 mod lua;
 mod mybatis;
 mod nix;
+pub mod notebook;
 mod objc;
+mod page;
 pub mod parallel;
 mod pascal;
 mod powershell;
@@ -258,6 +260,8 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
             };
         }
         "bash" => return bash::extract(path, content, hints),
+        "html" => return page::html::extract(path, content, hints),
+        "css" => return page::css::extract(path, content, hints),
         "powershell" => return powershell::extract(path, content, hints),
         "lua" | "luau" if hints => return lua::extract(path, content, language),
         "xml" => return mybatis::extract(path, content),

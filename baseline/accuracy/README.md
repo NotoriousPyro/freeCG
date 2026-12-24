@@ -350,6 +350,59 @@ python baseline/accuracy/score.py bash REPO rows.jsonl freecg=baseline.sqlite --
 
 The last arguments of `judge.ps1` are the files that the module loads. IMAGE is made with [Dockerfile](bash/Dockerfile). BATS is bats-core at the commit above. nvm has scripts instead of Bats tests, and [urchin.sh](bash/urchin.sh) runs one of them. Bash-it needs `MAIN_BASH_IT_DIR=/work/bash-it` and `MAIN_BASH_IT_GITDIR=/work/bash-it/.git`.
 
+## Notebooks and pages
+
+Only freeCG indexes Jupyter notebooks, HTML and CSS. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.ipynb`, `.html` or `.css`. So they are not in the tables at the top. [web.json](web.json) has the counts.
+
+| Project | Kind | Commit | Role | Links judged | Judged | Correct / found |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| LLMs-from-scratch | notebooks of a book | 5c08640 | tuned | 2,730 | 95% | **100.00** / **100.0** |
+| ThinkDSP | notebooks and a module | 5191216 | tuned | 3,315 | 100% | **100.00** / **98.8** |
+| segment-anything | one notebook under the size limit | dca509f | tuned | 50 | 100% | **100.00** / **100.0** |
+| pytudes | puzzles, many cells | c92eb6a | held out | 10,734 | 96% | **99.97** / **99.7** |
+| nlp-recipes | examples of a library | 7db6d20 | held out | 1,171 | 99% | **100.00** / **98.4** |
+| **Notebooks together** | | | | 18,000 | 97% | **99.98** / **99.5** |
+| dom-examples | plain pages of MDN | 142834e | tuned | 1,598 | 98% | **100.00** / **99.9** |
+| bakerydemo | Django templates of Wagtail | 2d39302 | tuned | 503 | 100% | **100.00** / **100.0** |
+| jQuery UI | demos and tests of a library | dcf1055 | tuned | 2,808 | 100% | **100.00** / **98.1** |
+| healthchecks | Django templates with plain CSS | 54c16e9 | informed the rule | 6,328 | 98% | **100.00** / **99.3** |
+| 50projects50days | 50 small plain pages | c92b0bc | informed the rule | 690 | 100% | **100.00** / **100.0** |
+| ArchiveBox | Django templates with many shared sheets | 23fa979 | held out | 6,455 | 95% | **99.88** / **99.2** |
+| **Pages and style sheets together** | | | | 18,382 | 97% | **99.96** / **99.2** |
+
+**A name that several loaded sheets declare** has a link to its declaration in each of them, since all of them apply to the page. "Found" counts each pair of a use and a sheet, so a link to only one of three sheets scores one of three. The first version left such names out and found 71.6% in healthchecks and 85.6% over all, counted by use. healthchecks and 50projects50days were held out for that version. Their result led to the rule, so they no longer count as held out. ArchiveBox was scored once, and nothing was changed after it.
+
+**The judge of notebooks** is pyright, as for Python. [cells.py](notebook/cells.py) writes the cells to a `.py` file, each line on its line of the notebook. IPython turns magics into Python. A cell that is still no Python is left out.
+
+- Of the 291 notebooks, 18 are over the limit of 2 MB and are not indexed: 15 of 67 in ThinkDSP, 2 of 3 in segment-anything and 1 of 124 in pytudes, and none elsewhere. Outputs with sound and pictures make them large.
+- Two notebooks of nlp-recipes are one line each. freeCG indexes only the file, and the judge does not read them.
+- pytudes has two notebooks whose names differ only in letter case. On Windows the disk has one of them, so the first score compared the wrong file and gave 28 wrong links (99.74 / 99.76). The judge now reads the commit. freeCG was not changed.
+- **Wrong:** 3 links, all in pytudes. A parameter or the variable of a comprehension leads to the variable of the notebook with that name.
+- **Missed:** methods on values whose type freeCG does not know, and functions that several cells declare again.
+
+**The judge of pages** is [judge.cjs](web/judge.cjs). There is no compiler for them. parse5 reads the pages, postcss the sheets, acorn the scripts, and the `URL` of Node resolves addresses. It shares no code with freeCG.
+
+- It proves that the name is written there, that the page loads the file, and that the file declares the name. It does not prove that a browser applies the rule, or that a script runs.
+- css-select also tests whether a selector with the class matches the element: 98.7% to 100% of the class uses with a link, 96.2% in healthchecks and 93.5% in ArchiveBox. The rest name a class that only works in another place of the page.
+- The meaning of `{% extends %}`, `{% include %}`, `{% static %}` and of an address that starts with `/` is the same rule written twice, not Django itself. A name that a template tag touches is not judged.
+- Function names that are passed without a call have no answer. Method calls in scripts of a page are not links of freeCG, and the judge does not count them.
+- **Wrong:** 8 links, all in ArchiveBox. Two are mistakes of freeCG: `href="?"` in a part of a page led to the `index.html` of the folder of that part. That was fixed after the score, which was not raised for it. Six are right in the source, but the judge does not see the target: a tag directly behind an attribute, an element in `<noscript>`, and a script with tags in it.
+- **Missed:** ids that a script looks up and several pages declare, and in ArchiveBox 14 links to files that a template includes inside a tag or a script.
+
+30 random links of notebooks and 90 of pages were read by hand beside the source, 30 of them in ArchiveBox. All were right. So were 26 links of ArchiveBox for which the judge has no answer.
+
+```sh
+python baseline/accuracy/notebook/cells.py view REPO VIEW
+python baseline/python-audit/oracle.py VIEW PYRIGHT_PACKAGE > oracle.jsonl
+python baseline/accuracy/neutral.py lsp VIEW raw.jsonl oracle.jsonl
+python baseline/accuracy/notebook/cells.py rows raw.jsonl rows.jsonl
+python baseline/accuracy/score.py notebook VIEW rows.jsonl freecg=baseline.sqlite --out NAME.json
+NODE_PATH=node_modules node baseline/accuracy/web/judge.cjs REPO pages.jsonl
+python baseline/accuracy/web/score.py pages.jsonl baseline.sqlite --out NAME.json
+```
+
+`cells.py` needs IPython 9.4.0. The judge of pages needs parse5 7.2.1, parse5-htmlparser2-tree-adapter 7.1.0, css-select 5.1.0, postcss 8.5.3, postcss-selector-parser 7.1.0, acorn 8.14.1 and acorn-walk 8.3.4.
+
 ## Lean
 
 Only freeCG indexes Lean 4. The file table of SpannerCG has no `.lean`, and CodeGraph 1.6.7 left out every Lean file of a test repository. So there is one column, and Lean is not in the tables above. All ten measurements of the nine projects together give 99.3% correct and 88.7% found, which the main README shows. Lean itself has 64% of the links in that. [lean.json](lean.json) has the counts.

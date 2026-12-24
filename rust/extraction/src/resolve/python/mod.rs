@@ -262,8 +262,9 @@ impl<'a> Index<'a> {
                 continue;
             }
             index.paths.insert(path, index.files.len());
+            // No module can import a notebook, so its folder is no package.
             let mut parent = directory(path);
-            while index.directories.insert(parent) {
+            while !crate::notebook::is(path) && index.directories.insert(parent) {
                 parent = directory(parent);
             }
             let mut places: HashMap<_, Vec<_>> = HashMap::new();
