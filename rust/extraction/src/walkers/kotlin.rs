@@ -28,13 +28,12 @@
 //! Positions in UTF-16 code units. Expected deferral 4.7–8.5% (both-arm,
 //! grammar-inherent — incl. phantom errors: trust the has_error FLAG).
 
-use crate::walkers::buffers::{
-    build_meta, edge_kind_index, node_kind_index, Arena, BoolFlags, EdgeRow, EmitOut, NodeRow,
-    RefRow, StrRef, Tables, FLAG_IS_ASYNC, FLAG_IS_EXPORTED, FLAG_IS_STATIC, FUNCTION_REF_CODE,
-    NONE, NONE_STR,
-};
 use crate::walkers::docstring::preceding_docstring;
 use crate::walkers::ids;
+use crate::walkers::tables::{
+    edge_kind_index, node_kind_index, Arena, BoolFlags, EdgeRow, EmitOut, NodeRow, RefRow, StrRef,
+    Tables, FLAG_IS_ASYNC, FLAG_IS_EXPORTED, FLAG_IS_STATIC, FUNCTION_REF_CODE, NONE, NONE_STR,
+};
 use crate::walkers::textutil as util;
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
@@ -209,7 +208,6 @@ pub fn extract_mended(file_path: &str, source: &str, code: &str) -> Result<EmitO
         return Err("mended source has another length".to_string());
     }
     let grammar = crate::walkers::langs::grammar_for("kotlin").ok_or("no kotlin grammar")?;
-    let t0 = std::time::Instant::now();
     let mut parser = Parser::new();
     parser
         .set_language(&grammar)
@@ -315,14 +313,9 @@ pub fn extract_mended(file_path: &str, source: &str, code: &str) -> Result<EmitO
     }
     w.stack.pop();
 
-    let duration_ms = t0.elapsed().as_secs_f64() * 1000.0;
-    let meta = build_meta(&w.tables, w.arena.len(), NONE_STR, duration_ms);
     Ok(EmitOut {
-        meta,
-        nodes: w.tables.nodes,
-        edges: w.tables.edges,
-        refs: w.tables.refs,
-        arena: w.arena.into_vec(),
+        tables: w.tables,
+        arena: w.arena,
     })
 }
 

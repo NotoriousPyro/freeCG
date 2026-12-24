@@ -25,13 +25,12 @@ mod fnref;
 mod import_array;
 use crate::walkers::textutil as util;
 
-use crate::walkers::buffers::{
-    build_meta, edge_kind_index, node_kind_index, Arena, BoolFlags, EdgeRow, EmitOut, NodeRow,
-    RefRow, StrRef, Tables, FLAG_IS_ASYNC, FLAG_IS_EXPORTED, FLAG_IS_STATIC, FUNCTION_REF_CODE,
-    NONE, NONE_STR,
-};
 use crate::walkers::ids;
 use crate::walkers::langs;
+use crate::walkers::tables::{
+    edge_kind_index, node_kind_index, Arena, BoolFlags, EdgeRow, EmitOut, NodeRow, RefRow, StrRef,
+    Tables, FLAG_IS_ASYNC, FLAG_IS_EXPORTED, FLAG_IS_STATIC, FUNCTION_REF_CODE, NONE, NONE_STR,
+};
 use std::collections::{HashMap, HashSet};
 use tree_sitter::{Node, Parser};
 
@@ -292,7 +291,6 @@ pub fn extract_with_hints(
     let grammar = langs::grammar_for(language)
         .ok_or_else(|| format!("no grammar for language: {language}"))?;
 
-    let t0 = std::time::Instant::now();
     let mut parser = Parser::new();
     parser
         .set_language(&grammar)
@@ -319,7 +317,7 @@ pub fn extract_with_hints(
         return Err("defer: the file has syntax errors".to_string());
     }
 
-    walk_tree(file_path, source, variant, &tree, hints, t0)
+    walk_tree(file_path, source, variant, &tree, hints)
 }
 
 /// ArkTS uses a caller-owned syntax tree so resolution can inspect the same tree.
@@ -328,14 +326,7 @@ pub fn extract_arkts(
     source: &str,
     tree: &tree_sitter::Tree,
 ) -> Result<EmitOut, String> {
-    walk_tree(
-        file_path,
-        source,
-        Variant::Arkts,
-        tree,
-        None,
-        std::time::Instant::now(),
-    )
+    walk_tree(file_path, source, Variant::Arkts, tree, None)
 }
 
 fn walk_tree(
@@ -344,7 +335,6 @@ fn walk_tree(
     variant: Variant,
     tree: &tree_sitter::Tree,
     hints: Option<&mut crate::walkers::ScriptHints>,
-    t0: std::time::Instant,
 ) -> Result<EmitOut, String> {
     if let Some(hints) = hints {
         let root = tree.root_node();
@@ -493,14 +483,9 @@ fn walk_tree(
     w.flush_value_refs(tree.root_node());
     w.stack.pop();
 
-    let duration_ms = t0.elapsed().as_secs_f64() * 1000.0;
-    let meta = build_meta(&w.tables, w.arena.len(), NONE_STR, duration_ms);
     Ok(EmitOut {
-        meta,
-        nodes: w.tables.nodes,
-        edges: w.tables.edges,
-        refs: w.tables.refs,
-        arena: w.arena.into_vec(),
+        tables: w.tables,
+        arena: w.arena,
     })
 }
 
