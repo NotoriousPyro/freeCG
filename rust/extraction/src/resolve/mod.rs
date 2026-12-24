@@ -20,7 +20,7 @@ use std::{
 
 use crate::files::FastMap;
 pub use crate::files::Files;
-use crate::parallel;
+use crate::{notebook, parallel};
 
 #[derive(Debug, Default, PartialEq)]
 pub struct Resolution {
@@ -1133,7 +1133,9 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
     let batches = parallel::ranges(files.len(), 128);
     let found = parallel::map(&batches, |batch| {
         let mut languages = BTreeSet::new();
-        let nodes = batch.clone().flat_map(|i| {
+        // Nothing outside a notebook can mean a name of it, so it is no rival for one.
+        let shared = batch.clone().filter(|i| !notebook::is(files.at(*i).0));
+        let nodes = shared.flat_map(|i| {
             let nodes = nodes(files.at(i).1);
             nodes.map(move |node| (i, node))
         });
