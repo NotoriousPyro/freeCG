@@ -8,7 +8,8 @@
 //!
 //! `file["perl"]` keeps for the resolver what the packages declare, import and extend. The
 //! class of a value is written as where it starts, `$` for the invocant, `&name` for the
-//! result of a sub or the name of a class, and the methods that are called on it. A `+`
+//! result of a sub, `?n` for a variable of which only the called methods are known, or the
+//! name of a class, and the methods that are called on it. A `+`
 //! after a method says that it gets arguments. Code in strings, `AUTOLOAD`, symbolic
 //! references and names in variables are not followed.
 
@@ -70,36 +71,26 @@ impl Class {
         next
     }
 
+    /// Whether only the methods that are called on it are known.
+    fn open(&self) -> Option<usize> {
+        self.base.strip_prefix('?')?.parse().ok()
+    }
+
     fn value(&self) -> Value {
         let steps = self.steps.iter().map(|s| Value::from(s.as_str()));
         json!([self.base.as_str(), steps.collect::<Vec<_>>()])
     }
 }
 
-/// What a sub returns, as far as it was read.
-#[derive(Clone, Debug, Default, PartialEq)]
-enum Returns {
-    #[default]
-    Nothing,
-    One(Class),
-    Unknown,
-}
+/// The objects that a sub returns, as far as they are known.
+type Returns = Vec<Class>;
 
-impl Returns {
-    fn add(&mut self, class: Option<Class>) {
-        *self = match (std::mem::take(self), class) {
-            (Self::Nothing, Some(class)) => Self::One(class),
-            (Self::One(old), Some(class)) if old == class => Self::One(old),
-            _ => Self::Unknown,
-        };
-    }
+/// More ways out of a sub than this are not kept.
+const WAYS: usize = 6;
 
-    fn value(&self) -> Value {
-        match self {
-            Self::One(class) => class.value(),
-            _ => Value::Null,
-        }
-    }
+fn add_return(returns: &mut Returns, class: Option<Class>) {
+    let class = class.filter(|c| c.open().is_none() && !returns.contains(c));
+    returns.extend(class.filter(|_| returns.len() < WAYS));
 }
 
 #[derive(Default)]
@@ -157,6 +148,8 @@ struct Frame {
     goal: Option<(Goal, usize)>,
     /// A package that was opened in it and ends with it.
     opened: Option<usize>,
+    /// What the last statement gives.
+    tail: Option<Class>,
 }
 
 struct Reader<'t, 'a> {
@@ -173,6 +166,8 @@ struct Reader<'t, 'a> {
     ends: FastMap<usize, (usize, Class)>,
     /// What the last sub without a name returns.
     last: Returns,
+    /// The methods called on each variable of an unknown class.
+    called: Vec<Vec<String>>,
     /// The attributes that the current statement declares.
     attributes: Vec<usize>,
     /// Bodies of subs, by the token of their opening brace.
@@ -284,7 +279,7 @@ impl<'t, 'a> Reader<'t, 'a> {
             package,
             name: name.into(),
             node,
-            returns: Returns::Nothing,
+            returns: Returns::new(),
             attribute,
             fluent: attribute && self.packages[self.package].fluent,
         });
@@ -363,6 +358,12 @@ impl<'t, 'a> Reader<'t, 'a> {
     }
 
     fn method(&mut self, name: &str, at: usize, class: Option<&Class>) {
+        if let Some(open) = class.filter(|c| c.steps.is_empty()).and_then(Class::open) {
+            let known = &mut self.called[open];
+            if !known.iter().any(|n| n == name) {
+                known.push(name.into());
+            }
+        }
         let mut facts = self.facts("method");
         if let Some(class) = class {
             facts["class"] = class.value();
@@ -380,7 +381,14 @@ impl<'t, 'a> Reader<'t, 'a> {
         None
     }
 
+    fn unknown(&mut self) -> Class {
+        self.called.push(Vec::new());
+        Class::new(&format!("?{}", self.called.len() - 1))
+    }
+
     fn set(&mut self, name: &str, class: Option<Class>, fresh: bool) {
+        let other = self.unknown();
+        let class = Some(class.unwrap_or_else(|| other.clone()));
         if fresh {
             let frame = self.frame();
             frame.variables.insert(name.into(), class);
@@ -390,8 +398,9 @@ impl<'t, 'a> Reader<'t, 'a> {
         for (i, frame) in self.frames.iter_mut().enumerate().rev() {
             if let Some(known) = frame.variables.get_mut(name) {
                 // One way through the code gives it, and another does not.
-                let certain = i + 1 == depth || known.is_none() || *known == class;
-                *known = class.filter(|_| certain);
+                let open = known.as_ref().is_none_or(|k| k.open().is_some());
+                let certain = i + 1 == depth || open || *known == class;
+                *known = if certain { class } else { Some(other) };
                 return;
             }
         }
@@ -432,6 +441,14 @@ impl<'t, 'a> Reader<'t, 'a> {
                 Class::new(tidy(token.text))
             }
             Kind::Text { plain: true } if module(token.text) => Class::new(token.text),
+            // `$_[0]`
+            Kind::Op if token.text == "]" => {
+                let own = self.back(at, 3).is_some_and(|t| t.text == "$_")
+                    && self.op(at - 2, "[")
+                    && self.back(at, 1).is_some_and(|t| t.text == "0")
+                    && self.takes_invocant(usize::MAX);
+                return own.then(|| (at - 3, Class::new("$")));
+            }
             // `(shift)` and `($self)`
             Kind::Op if token.text == ")" && token.pair != usize::MAX => {
                 let open = token.pair;
@@ -453,13 +470,22 @@ impl<'t, 'a> Reader<'t, 'a> {
         Some((at, class))
     }
 
+    /// Whether a value from `from` on is all that a statement gives. `$self->{x} ||= Class->new`
+    /// gives what it keeps.
+    fn whole(&self, start: usize, from: usize) -> bool {
+        let kept = |t: &Token| matches!(t.text, "=" | "||=" | "//=");
+        from == start || from > start && self.back(from, 1).is_some_and(kept)
+    }
+
     /// The end of a statement or of a part of it. Keep the value that ends just before.
     fn settle(&mut self, at: usize) {
         let Some((goal, start)) = self.frame().goal.take() else {
             return;
         };
         let found = (at > start).then(|| self.value_at(at - 1)).flatten();
-        let mut class = found.filter(|(from, _)| *from == start).map(|(_, c)| c);
+        let mut class = found
+            .filter(|(from, _)| self.whole(start, *from))
+            .map(|(_, c)| c);
         if class.is_none() && self.get(start).is_some_and(|t| t.word("bless")) {
             class = self.blessed(start, at);
         }
@@ -475,10 +501,22 @@ impl<'t, 'a> Reader<'t, 'a> {
         }
     }
 
+    /// What a statement gives, if it is the last one of a sub.
+    fn statement(&self, start: usize, end: usize) -> Option<Class> {
+        if start >= end || self.tokens[start].word("return") {
+            return None;
+        }
+        if self.tokens[start].word("bless") {
+            return self.blessed(start, end);
+        }
+        let (from, class) = self.value_at(end - 1)?;
+        self.whole(start, from).then_some(class)
+    }
+
     fn returned(&mut self, class: Option<Class>) {
         let body = |f: &&mut Frame| f.sub.is_some() || f.anonymous;
         if let Some(frame) = self.frames.iter_mut().rev().find(body) {
-            frame.returns.add(class);
+            add_return(&mut frame.returns, class);
         }
     }
 
@@ -525,7 +563,7 @@ impl<'t, 'a> Reader<'t, 'a> {
         let token = &self.tokens[at];
         let (sub, anonymous, method, variables) = match self.bodies.remove(&at) {
             Some((sub, method, own)) => {
-                let own = own.into_iter().map(|name| (name, None));
+                let own = own.into_iter().map(|name| (name, Some(self.unknown())));
                 (sub, sub.is_none(), method, own.collect())
             }
             None => (None, false, false, FastMap::default()),
@@ -539,10 +577,11 @@ impl<'t, 'a> Reader<'t, 'a> {
             method,
             variables,
             shifted: None,
-            returns: Returns::Nothing,
+            returns: Returns::new(),
             start: at + 1,
             goal: None,
             opened: None,
+            tail: None,
         };
         if method {
             for name in SELF {
@@ -563,13 +602,12 @@ impl<'t, 'a> Reader<'t, 'a> {
         let frame = self.frames.last().unwrap();
         let start = frame.start;
         let body = frame.sub.is_some() || frame.anonymous;
-        if body && start < at && !self.tokens[start].word("return") {
-            let mut value = self.value_at(at - 1).filter(|(from, _)| *from == start);
-            if value.is_none() && self.tokens[start].word("bless") {
-                value = self.blessed(start, at).map(|c| (start, c));
-            }
-            let value = value.map(|(_, c)| c);
-            self.frame().returns.add(value);
+        if body {
+            let value = match start < at {
+                true => self.statement(start, at),
+                false => self.frame().tail.take(),
+            };
+            add_return(&mut self.frame().returns, value);
         }
         if self.frames.len() > 1 {
             let frame = self.frames.pop().unwrap();
@@ -597,6 +635,7 @@ impl<'t, 'a> Reader<'t, 'a> {
             let ends = !inside && !self.anonymous_before(open);
             if ends {
                 self.frame().start = at + 1;
+                self.frame().tail = None;
                 self.frame().goal = None;
                 self.attributes.clear();
             }
@@ -761,6 +800,13 @@ impl<'t, 'a> Reader<'t, 'a> {
                     && self.op(at + 3, "[");
                 return my && (shifted || first) || list;
             }
+            let after = at + 4 + usize::from(self.op(at + 4, "}"));
+            if token.text == "$_" && self.op(at + 1, "[") && self.op(after, "->") {
+                return self.get(at + 2).is_some_and(|t| t.text == "0")
+                    && self
+                        .get(after + 1)
+                        .is_some_and(|t| t.kind == Kind::Word || t.is("{"));
+            }
             if token.word("shift") {
                 let arrow = at + 1 + 2 * usize::from(self.op(at + 1, "("));
                 return self.op(arrow, "->")
@@ -841,7 +887,10 @@ impl<'t, 'a> Reader<'t, 'a> {
         self.sheet
             .add_use(self.owner, "imports", &short, facts, name.at);
         self.loads.push(short.as_str().into());
-        if matches!(module, "Moo" | "Moose" | "Mouse" | "Object::Pad" | "Class::Accessor") {
+        if matches!(
+            module,
+            "Moo" | "Moose" | "Mouse" | "Object::Pad" | "Class::Accessor"
+        ) {
             self.own().class = true;
         }
         if module == "Mojo::Base" {
@@ -882,7 +931,9 @@ impl<'t, 'a> Reader<'t, 'a> {
     /// `use_ok('Module')` of Test::More.
     fn tested(&mut self, at: usize) {
         let next = at + 1 + usize::from(self.op(at + 1, "("));
-        let text = self.get(next).filter(|t| t.kind == Kind::Text { plain: true });
+        let text = self
+            .get(next)
+            .filter(|t| t.kind == Kind::Text { plain: true });
         let Some(token) = text.filter(|t| module(t.text)) else {
             return;
         };
@@ -998,7 +1049,7 @@ impl<'t, 'a> Reader<'t, 'a> {
         }
         if let Some(class) = class {
             for sub in &self.attributes {
-                self.subs[*sub].returns = Returns::One(class.clone());
+                self.subs[*sub].returns = vec![class.clone()];
             }
         }
     }
@@ -1226,6 +1277,8 @@ impl<'t, 'a> Reader<'t, 'a> {
             ";" => {
                 self.settle(at);
                 self.finish_attributes();
+                let start = self.frame().start;
+                self.frame().tail = self.statement(start, at);
                 self.frame().start = at + 1;
             }
             ")" | "," | "||" | "//" | "&&" | "?" => {
@@ -1234,10 +1287,13 @@ impl<'t, 'a> Reader<'t, 'a> {
                     .last()
                     .and_then(|f| f.goal.as_ref())
                     .map(|g| g.1);
+                // `bless {}, $class` goes on.
+                let blessing = token.text == ","
+                    && start.is_some_and(|start| self.tokens[start].word("bless"));
                 // Only outside of brackets within the value.
                 let outside = start.is_some_and(|start| match token.text {
                     ")" => token.pair < start,
-                    _ => self.level(start, at),
+                    _ => !blessing && self.level(start, at),
                 });
                 if outside {
                     match token.text {
@@ -1280,7 +1336,7 @@ impl<'t, 'a> Reader<'t, 'a> {
     fn finish_attributes(&mut self) {
         let returns = std::mem::take(&mut self.last);
         for sub in std::mem::take(&mut self.attributes) {
-            if self.subs[sub].returns == Returns::Nothing {
+            if self.subs[sub].returns.is_empty() {
                 self.subs[sub].returns = returns.clone();
             }
         }
@@ -1325,7 +1381,13 @@ impl<'t, 'a> Reader<'t, 'a> {
             // `my ($self, $other) = @_;`
             let open = target.pair;
             let fresh = open > 0 && self.back(open, 1).is_some_and(|t| t.word("my"));
-            let arguments = first.is_some_and(|t| t.text == "@_") && self.op(at + 2, ";");
+            // Also `= (shift, shift);` and `= shift;`
+            let listed = first.is_some_and(|t| t.is("("));
+            let shift = at + 1 + usize::from(listed);
+            let arguments = first.is_some_and(|t| t.text == "@_") && self.op(at + 2, ";")
+                || self.get(shift).is_some_and(|t| t.word("shift"))
+                    && !self.op(shift + 1, "->")
+                    && self.takes_invocant(shift);
             let names: Vec<_> = self.tokens[open..at]
                 .iter()
                 .filter(|t| t.kind == Kind::Var && t.text.starts_with('$'))
@@ -1382,6 +1444,18 @@ impl<'t, 'a> Reader<'t, 'a> {
             self.class_use(before.text, before.at, kind);
         }
         self.method(name.text, name.at, class);
+        if written && name.text == "import" {
+            // `Module->import(...)` does what `use` does.
+            let names = open.map(|_| self.strings(at + 3)).unwrap_or_default();
+            let names: Vec<_> = names.iter().map(|n| Value::from(n.0)).collect();
+            let names = if names.is_empty() {
+                Value::Null
+            } else {
+                names.into()
+            };
+            let row = json!([tidy(before.text), names]);
+            self.own().imports.push(row);
+        }
         if let Some((start, class)) = receiver {
             self.ends.insert(end, (start, class.step(name.text, given)));
         }
@@ -1478,7 +1552,10 @@ impl<'t, 'a> Reader<'t, 'a> {
         if builtin(token.text) {
             return at + 1;
         }
-        // `Class->method` and `Class::->method`
+        // `Class->method`, which can also be the call of a sub, and `Class::->method`
+        if self.op(at + 1, "->") && plain(token.text) {
+            self.call(token.text, token.at, "calls", false);
+        }
         if self.op(at + 1, "->") || token.text.ends_with("::") {
             return at + 1;
         }
@@ -1596,10 +1673,11 @@ pub fn extract(path: &str, source: &str, hints: bool) -> Result<Value, String> {
         method: false,
         variables: FastMap::default(),
         shifted: None,
-        returns: Returns::Nothing,
+        returns: Returns::new(),
         start: 0,
         goal: None,
         opened: None,
+        tail: None,
     };
     let mut reader = Reader {
         tokens: &tokens,
@@ -1612,7 +1690,8 @@ pub fn extract(path: &str, source: &str, hints: bool) -> Result<Value, String> {
         loads: Vec::new(),
         libraries: Vec::new(),
         ends: FastMap::default(),
-        last: Returns::Nothing,
+        last: Returns::new(),
+        called: Vec::new(),
         attributes: Vec::new(),
         bodies: FastMap::default(),
         end: source[..end].trim_end().len(),
@@ -1657,7 +1736,8 @@ pub fn extract(path: &str, source: &str, hints: bool) -> Result<Value, String> {
     }
     let subs = reader.subs.iter().map(|s| {
         let mark = if s.fluent { 2 } else { u64::from(s.attribute) };
-        json!([s.package, s.name.as_str(), s.node, s.returns.value(), mark])
+        let returns = s.returns.iter().map(Class::value).collect::<Vec<_>>();
+        json!([s.package, s.name.as_str(), s.node, returns, mark])
     });
     let mut facts = Map::new();
     facts.insert("packages".into(), packages.into());
@@ -1665,6 +1745,7 @@ pub fn extract(path: &str, source: &str, hints: bool) -> Result<Value, String> {
         ("subs", subs.collect::<Vec<_>>()),
         ("loads", reader.loads),
         ("libraries", reader.libraries),
+        ("called", reader.called.iter().map(|c| strings(c)).collect()),
     ];
     for (name, list) in lists {
         if !list.is_empty() {

@@ -365,6 +365,15 @@
     "notes": "Native tree-sitter-bash 0.25.1. Also .bash, .bats and scripts without an extension whose first line names a shell. The reference does not index it."
   },
   {
+    "language": "perl",
+    "extension": ".pl",
+    "native": true,
+    "reference": false,
+    "sample": "package Greeter;\n\nsub greet {\n  my ($name) = @_;\n  return \"Hello, $name\";\n}\n\n1;\n",
+    "symbol": "greet",
+    "notes": "Own parser. Also .pm, .t, .psgi and scripts without an extension whose first line names perl. The reference does not index it."
+  },
+  {
     "language": "html",
     "extension": ".html",
     "native": true,

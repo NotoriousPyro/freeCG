@@ -11,6 +11,8 @@
 //! its roles and its parents. The class of a receiver is known if it is written, is the
 //! invocant, or comes from calls whose results are known. Otherwise there is no link.
 
+use std::cell::Cell;
+
 use super::{list, loads::Loads, Hit};
 use crate::files::{FastMap, FastSet, Files};
 use crate::sheet::{folder, join};
@@ -18,6 +20,74 @@ use crate::value::Value;
 
 /// How many calls and packages one name is followed through.
 const DEPTH: usize = 12;
+
+/// How many values are looked at to answer for one name.
+const STEPS: usize = 3_000;
+
+/// Methods that every class has.
+const EVERY: &[&str] = &[
+    "new", "can", "isa", "DOES", "does", "VERSION", "import", "meta",
+];
+
+/// Modules that give functions and no objects.
+const PLAIN: &[&str] = &[
+    "Carp",
+    "Cwd",
+    "Data::Dumper",
+    "Encode",
+    "Exporter",
+    "Fcntl",
+    "File::Basename",
+    "File::Copy",
+    "File::Path",
+    "File::Spec",
+    "File::Spec::Functions",
+    "FindBin",
+    "List::Util",
+    "POSIX",
+    "Scalar::Util",
+    "Socket",
+    "Storable",
+    "Symbol",
+    "Sys::Hostname",
+    "Test::Builder",
+    "Test::Deep",
+    "Test::Exception",
+    "Test::Fatal",
+    "Test::More",
+    "Test::Simple",
+    "Test::Warn",
+    "Text::ParseWords",
+    "Time::HiRes",
+    "Time::Local",
+    "base",
+    "parent",
+];
+
+/// Methods of a handle, which every file can have.
+const HANDLE: &str = " autoflush binmode blocking close eof error fileno getc getline getlines \
+    input_line_number open opened print printf read say seek stat sync syswrite sysread tell \
+    truncate write ";
+
+/// More classes than this for one value say nothing.
+const CLASSES: usize = 12;
+
+/// Names of methods that many libraries have, such as those of handles and databases.
+const COMMON: &str = " new can isa does DOES VERSION import meta add all append as_string at \
+    attr attributes autoflush base begin_work bind_param binmode blocking body bytes call check \
+    child children class clear clone close code column columns commit config connect content copy \
+    count create data date day debug decode delete describe destroy dir disconnect do dump each \
+    elements encode end eof error errstr execute exists fatal fetch fetchall_arrayref \
+    fetchrow_array fetchrow_arrayref fetchrow_hashref field file filename fileno find finish \
+    first flush format get getc getline getlines grep handle has head header headers height host \
+    hour id info init input insert is_success item items join key keys kind label last length \
+    line lines list load log map match message method methods minute mode month name next node \
+    now num number object open opened options out output param params parent parse path pop port \
+    basename dirname context post prepare prev print printf process push put query quote read ref remove render replace \
+    request reset response result rollback root rows run save say schema scheme search second \
+    seek select set shift size sort source split start state status stop string stringify style \
+    sub sync tag tell text time title token tokens to_string trace truncate type uc uri url user \
+    value values version wait warn warning width write year ";
 
 struct File<'a> {
     path: &'a str,
@@ -42,9 +112,13 @@ pub(super) struct Index<'a> {
     subs: FastMap<(&'a str, &'a str), Vec<Sub<'a>>>,
     /// Files by the last part of their path.
     names: FastMap<&'a str, Vec<usize>>,
+    /// Whether all modules that a file loads are of the project or give no objects.
+    closed: Vec<bool>,
     /// Packages by the class or role that they name as a parent.
     below: FastMap<&'a str, Vec<Place>>,
     loads: Loads,
+    /// Where each name is declared as a method.
+    methods: FastMap<&'a str, Vec<Seen<'a>>>,
 }
 
 /// A class, seen from a file.
@@ -79,8 +153,10 @@ impl<'a> Index<'a> {
             packages: FastMap::default(),
             subs: FastMap::default(),
             names: FastMap::default(),
+            closed: Vec::new(),
             below: FastMap::default(),
             loads: Loads::default(),
+            methods: FastMap::default(),
         };
         for (path, file) in files.iter() {
             let facts = &file["perl"];
@@ -108,6 +184,18 @@ impl<'a> Index<'a> {
             for row in list(&facts["subs"]) {
                 let package = &facts["packages"][number(&row[0])]["name"];
                 if let (Some(package), Some(name)) = (package.as_str(), row[1].as_str()) {
+                    let number = number(&row[2]);
+                    let kind = |n: usize| index.files[at].nodes.get(n).map(|n| &n["kind"]);
+                    let owner = &facts["packages"][self::number(&row[0])]["node"];
+                    let class = owner.as_u64().and_then(|n| kind(n as usize));
+                    if class.is_some_and(|k| *k == "class")
+                        || kind(number).is_some_and(|k| *k == "method")
+                    {
+                        let known = index.methods.entry(name).or_default();
+                        if known.last() != Some(&(at, package)) {
+                            known.push((at, package));
+                        }
+                    }
                     let known = index.subs.entry((package, name)).or_default();
                     known.push(Sub {
                         file: at,
@@ -119,6 +207,7 @@ impl<'a> Index<'a> {
         }
         index.loads = Loads::new(index.files.len());
         for at in 0..index.files.len() {
+            let mut closed = true;
             for load in list(&index.files[at].facts["loads"]) {
                 let found = match load.as_str() {
                     Some(name) => index.module(at, name),
@@ -126,8 +215,11 @@ impl<'a> Index<'a> {
                 };
                 if let Some(found) = found {
                     index.loads.add(at, found);
+                } else if !load.as_str().is_some_and(|name| PLAIN.contains(&name)) {
+                    closed = false;
                 }
             }
+            index.closed.push(closed);
         }
         index
     }
@@ -373,54 +465,145 @@ impl<'a> Index<'a> {
         found
     }
 
-    /// The class of a value, from where it starts and the methods called on it.
+    /// The classes that have all of the methods which are called on a value. A name that
+    /// many libraries use says little alone.
+    fn having(&self, from: usize, names: &[&str], sure: bool) -> Vec<Seen<'a>> {
+        let known = |list: &str, name: &str| list.split_ascii_whitespace().any(|c| c == name);
+        let telling = |name: &&&str| !known(COMMON, name);
+        let few = names.iter().filter(|name| !known(HANDLE, name)).count() < 1;
+        if names.iter().filter(telling).count() == 0 && (few || !sure && !self.closed[from]) {
+            return Vec::new();
+        }
+        let mut fit: Vec<Seen> = Vec::new();
+        for name in names.iter().filter(|name| !EVERY.contains(name)) {
+            let Some(all) = self.methods.get(name) else {
+                return Vec::new();
+            };
+            if all.len() > 60 {
+                continue;
+            }
+            for class in all {
+                if self.files[class.0].test && !self.files[from].test
+                    || fit.iter().any(|f| f.1 == class.1)
+                {
+                    continue;
+                }
+                // Each file of the tests can have a class of the same name.
+                if self.files[class.0].test
+                    && class.0 != from
+                    && !self.loads.loaded(from).contains(&class.0)
+                {
+                    continue;
+                }
+                let has = |name: &&str| EVERY.contains(name) || self.method(*class, name).is_some();
+                if names.iter().all(has) {
+                    fit.push(*class);
+                }
+            }
+        }
+        // Of a class and those below it the first counts.
+        let above = |a: &Seen<'a>, b: &Seen<'a>| {
+            a.1 != b.1 && self.line(*b).iter().any(|(c, _)| c.1 == a.1)
+        };
+        let tops = fit.iter().filter(|c| !fit.iter().any(|b| above(b, c)));
+        let tops: Vec<_> = tops.copied().collect();
+        if tops.len() > CLASSES {
+            return Vec::new();
+        }
+        tops
+    }
+
+    /// The classes that a value can have, from where it starts and the methods called on it.
+    /// None if it comes from outside of the project.
     fn class(
         &self,
         from: usize,
         package: &'a str,
         value: &'a Value,
-        invocant: Option<Seen<'a>>,
+        invocant: &[Seen<'a>],
         depth: usize,
-    ) -> Option<Seen<'a>> {
-        if depth == 0 {
-            return None;
+        left: &Cell<usize>,
+    ) -> Option<Vec<Seen<'a>>> {
+        if depth == 0 || left.get() == 0 {
+            return Some(Vec::new());
         }
+        left.set(left.get() - 1);
         let base = value[0].as_str()?;
-        let result = |sub: Sub<'a>, class: Option<Seen<'a>>| {
-            self.class(sub.file, sub.package, &sub.row[3], class, depth - 1)
+        let result = |sub: Sub<'a>, class: &[Seen<'a>]| {
+            let mut all: Vec<Seen> = Vec::new();
+            let mut outside = false;
+            for way in list(&sub.row[3]) {
+                let some = self.class(sub.file, sub.package, way, class, depth - 1, left);
+                outside |= some.is_none();
+                for one in some.unwrap_or_default() {
+                    if !all.iter().any(|a| a.1 == one.1) && all.len() < CLASSES {
+                        all.push(one);
+                    }
+                }
+            }
+            (!outside || !all.is_empty()).then_some(all)
         };
-        let mut class = match base.strip_prefix('&') {
-            Some(name) => result(self.named(from, package, name, DEPTH)?, None)?,
-            None if base == "$" => invocant?,
-            None if self.packages.contains_key(base) => (from, base),
+        let mut classes = if let Some(open) = base.strip_prefix('?') {
+            let names = &self.files[from].facts["called"][open.parse::<usize>().ok()?];
+            let names: Vec<_> = texts(names).collect();
+            // The next method in the row tells more.
+            let sure = list(&value[1]).next().is_some();
+            self.having(from, &names, sure)
+        } else if let Some(name) = base.strip_prefix('&') {
+            result(self.named(from, package, name, DEPTH)?, &[])?
+        } else if base == "$" {
+            invocant.to_vec()
+        } else if self.packages.contains_key(base) {
+            vec![(from, base)]
+        } else {
             // `app->routes` calls the sub `app`.
-            None => match self.named(from, package, base, DEPTH) {
-                Some(sub) => result(sub, None)?,
-                None => (from, base),
-            },
+            result(self.named(from, package, base, DEPTH)?, &[])?
         };
         for step in texts(&value[1]) {
             let (name, given) = match step.strip_suffix('+') {
                 Some(name) => (name, true),
                 None => (step, false),
             };
-            let found = match name.strip_prefix("SUPER::") {
-                Some(name) => self.above((from, package), name),
-                None => self.method(class, name),
-            };
-            let next = match found {
-                Some(sub) if given && sub.row[4] == 2 => Some(class),
-                Some(sub) => result(sub, Some(class)),
-                None => None,
-            };
-            class = match next {
-                Some(next) => next,
+            let mut next: Vec<Seen> = Vec::new();
+            let mut outside = false;
+            if classes.is_empty() {
+                classes = self.having(from, &[name], !base.starts_with('?'));
+            }
+            for class in classes {
+                let found = match name.strip_prefix("SUPER::") {
+                    Some(name) => self.above((from, package), name),
+                    None => self.method(class, name),
+                };
+                let mut some = match found {
+                    Some(sub) if given && sub.row[4] == 2 => vec![class],
+                    Some(sub) => result(sub, &[class]).unwrap_or_else(|| {
+                        outside = true;
+                        Vec::new()
+                    }),
+                    None => Vec::new(),
+                };
                 // A constructor gives its class.
-                None if name == "new" => class,
-                None => return None,
-            };
+                if name == "new" && (some.is_empty() || some.contains(&class)) {
+                    some = vec![class];
+                }
+                some.retain(|s| !next.iter().any(|n| n.1 == s.1));
+                next.extend(some);
+            }
+            if outside && next.is_empty() {
+                return None;
+            }
+            next.truncate(CLASSES);
+            classes = next;
         }
-        Some(class)
+        Some(classes)
+    }
+
+    /// The method that all classes have which know it.
+    fn agreed(&self, classes: &[Seen<'a>], name: &str) -> Option<Sub<'a>> {
+        let mut all = classes.iter().filter_map(|class| self.method(*class, name));
+        let first = all.next()?;
+        all.all(|sub| std::ptr::eq(sub.row, first.row))
+            .then_some(first)
     }
 
     fn node(&self, file: usize, node: &Value) -> Option<&'a Value> {
@@ -438,9 +621,26 @@ impl<'a> Index<'a> {
             "super" => self.above((from, package), name)?,
             "method" => {
                 let value = &site["class"];
-                let class = self.class(from, package, value, Some((from, package)), DEPTH)?;
-                let below = || self.beneath(class, name).filter(|_| value[0] == "$");
-                self.method(class, name).or_else(below)?
+                let own = [(from, package)];
+                let classes = match value.is_null() {
+                    true => Vec::new(),
+                    false => self.class(from, package, value, &own, DEPTH, &Cell::new(STEPS))?,
+                };
+                if classes.is_empty() {
+                    // The next best is that only one class has such a method.
+                    let base = value[0].as_str().unwrap_or_default();
+                    if base.starts_with('?') && list(&value[1]).next().is_none() {
+                        return None;
+                    }
+                    let sure = self.packages.contains_key(base);
+                    self.agreed(&self.having(from, &[name], sure), name)?
+                } else {
+                    let below = || match classes[..] {
+                        [class] if value[0] == "$" => self.beneath(class, name),
+                        _ => None,
+                    };
+                    self.agreed(&classes, name).or_else(below)?
+                }
             }
             "class" => {
                 let places = self.places(from, name);

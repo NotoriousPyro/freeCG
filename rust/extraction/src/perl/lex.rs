@@ -246,10 +246,33 @@ impl<'a> Lexer<'a> {
                 self.flags();
                 self.push(Kind::Other, start..self.at);
             }
+            b'(' if self.prototype() => {}
             b'<' if self.heredoc_starts() => {}
             b'<' if !self.valued() && self.handle() => {}
             _ => self.operator(),
         }
+    }
+
+    /// `sub name($$;$)`, where `$)` is no variable.
+    fn prototype(&mut self) -> bool {
+        let count = self.tokens.len();
+        let sub = |back: usize| {
+            let token = count.checked_sub(back).and_then(|i| self.tokens.get(i));
+            token.is_some_and(|t| t.kind == Kind::Word && t.text == "sub")
+        };
+        if !sub(1) && !sub(2) {
+            return false;
+        }
+        let rest = &self.bytes[self.at + 1..self.end];
+        let known = |b: &u8| b"$@%&*;\\+_[] \t".contains(b);
+        let length = rest.iter().take_while(|b| known(b)).count();
+        if rest.get(length) != Some(&b')') {
+            return false;
+        }
+        let start = self.at;
+        self.at += length + 2;
+        self.push(Kind::Other, start..self.at);
+        true
     }
 
     fn number(&mut self) {
@@ -692,7 +715,9 @@ impl<'a> Lexer<'a> {
                 ")" | ";" | "}" | "{" => Brace::Block,
                 _ => Brace::Hash,
             },
-            Kind::Word if matches!(last.text, "return" | "bless" | "and" | "or" | "not") => Brace::Hash,
+            Kind::Word if matches!(last.text, "return" | "bless" | "and" | "or" | "not") => {
+                Brace::Hash
+            }
             _ => Brace::Block,
         }
     }

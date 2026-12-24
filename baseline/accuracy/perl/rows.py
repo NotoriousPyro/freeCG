@@ -34,6 +34,12 @@ def path(name):
     return paths[name]
 
 
+def comment(match):
+    """A `#` between quotes starts no comment."""
+    before = match.string[:match.start()]
+    return match[0] if before.count("'") % 2 or before.count('"') % 2 else ""
+
+
 def text(file):
     if file not in texts:
         with open(os.path.join(repo, file), encoding="utf-8", errors="replace") as f:
@@ -43,7 +49,7 @@ def text(file):
             if re.match(r"__(END|DATA)__\s*$", line) and not pod:
                 break
             start = re.match(r"=[a-zA-Z]", line)
-            kept.append("" if pod or start else re.sub(r"(^|\s)#.*", "", line))
+            kept.append("" if pod or start else re.sub(r"(^|\s)#.*", comment, line))
             pod = (pod or bool(start)) and not line.startswith("=cut")
         texts[file] = kept
     return texts[file]
@@ -110,25 +116,37 @@ def head(file, line, name):
     return line
 
 
+def attribute(file, line, name):
+    """Perl says where the statement of an attribute ends."""
+    for number in range(min(line, len(text(file))), max(line - 40, 0), -1):
+        if re.search(r"^\s*(has|attr)\b.*(?<!\w)%s(?!\w)" % re.escape(name), text(file)[number - 1]):
+            return number
+    return line
+
+
 def declared(means, called, here):
     """The places of the declaration that Perl found, [] if it is outside of the project,
     None if Perl does not say where it is."""
     package, name, file, line = means
     own = path(file)
     known = starts.get("%s::%s" % (package, name), ())
+    if own and package not in inside:  # a sub that the program puts into a package of its own making
+        return None
     if own:
         line = int(line)
         fit = [s for s in known if s[0] == own and (s[1] <= line <= s[2] or not line)]
         if fit:
             return [[own, head(own, max(fit)[1], name), name]]
+    if name == "__ANON__" and not own and package not in inside:  # a wrapper of a module
+        return None
     if (package, called) in made:
-        return [[f, l, called] for f, l in made[package, called]]
+        return [[f, attribute(f, l, called), called] for f, l in made[package, called]]
     if own:
         return [[own, line, called]] if line else None
     if len(known) == 1:
         (f, l, _), = known
         return [[f, head(f, l, name), name]]
-    if file == "(xs)" and package in inside:  # a constant, by its package and name
+    if file == "(xs)" and package in inside and name != "__ANON__":  # a constant, by its package and name
         files = [here] if package == "main" else inside[package]
         return [[f, None, name] for f in files]
     if name == "__ANON__":  # a wrapper that a module put around the sub
@@ -249,6 +267,8 @@ for file in sorted(files):
     for statement in PARENTS.finditer(whole):
         package = around(statement.start())
         for m in re.finditer(r"(?<![\w:$@%-])[A-Z]\w*(?:::\w+)*(?![\w:])", statement[0]):
+            if m[0] == "Mojo::Base" and "-base" not in statement[0]:
+                continue
             if m[0] in isa.get(package, ())[1:] or m[0] in roles[package] or m[0] in isa.get(package, ()):
                 line, column = place(statement.start() + m.start())
                 if packages(m[0]) or m[0] not in inside:

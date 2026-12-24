@@ -120,17 +120,17 @@ sub purr { my $self = shift; }
     assert_eq!(
         found,
         [
-            "file a.pl 1-22",
+            "file a.pl 1-23",
             "class My::Dog 2-7",
             "variable My::Dog::Count 4-4",
             "method My::Dog::new 5-5",
             "function My::Dog::helper 6-6",
-            "class My::Cat 8-21",
+            "class My::Cat 8-22",
             "property My::Cat::name 10-10",
             "property My::Cat::age 11-11",
             "property My::Cat::size 11-11",
             "function My::Cat::alias 12-12",
-            "method My::Cat::purr 21-21",
+            "method My::Cat::purr 22-22",
         ]
     );
     let mut nodes = resolve::nodes(all.at(0).1);
@@ -205,7 +205,7 @@ my $dog = Dog->new(name => 1);
 $dog->speak->friend->sound;
 $dog->{x}->sound;
 my $other = make();
-$other->speak;
+$other->print;
 is(\"@{[ $dog->init ]}\", 1);
 $dog = $other;
 $dog->sound;
@@ -218,6 +218,8 @@ $dog->sound;
         "lib/Animal.pm#Animal::speak -calls-> lib/Dog.pm#Dog::sound",
         "lib/Dog.pm#Dog -extends-> lib/Animal.pm#Animal",
         "lib/Dog.pm#Dog::speak -calls-> lib/Animal.pm#Animal::speak",
+        // The second `shift` is no object of this class, but only one class has `init`.
+        "lib/Dog.pm#Dog::speak -calls-> lib/Animal.pm#Animal::init",
     ];
     check(
         &[ANIMAL, ("lib/Dog.pm", dog), ("t/dog.t", test)],
@@ -226,6 +228,8 @@ $dog->sound;
             &[
                 "t/dog.t -calls-> lib/Animal.pm#Animal::init",
                 "t/dog.t -calls-> lib/Animal.pm#Animal::new",
+                "t/dog.t -calls-> lib/Animal.pm#Animal::friend",
+                "t/dog.t -calls-> lib/Dog.pm#Dog::sound",
                 "t/dog.t -calls-> lib/Dog.pm#Dog::speak",
                 "t/dog.t -imports-> lib/Dog.pm",
                 "t/dog.t -instantiates-> lib/Dog.pm#Dog",
@@ -256,6 +260,30 @@ fn roles_and_attributes_are_part_of_a_class() {
             "lib/C.pm#C::go -calls-> lib/D.pm#D::run",
             "lib/C.pm#C::go -calls-> lib/R.pm#R::show",
             "lib/R.pm#R::show -calls-> lib/C.pm#C::id",
+        ],
+    );
+}
+
+#[test]
+fn the_methods_called_on_a_value_can_tell_its_class() {
+    let sources = [
+        ("lib/P.pm", "package P;\nsub new { bless {}, shift }\nsub feed { my $self = shift; return 1 unless @_; return $self }\nsub name { $_[0]{name} }\nsub close($) { 1 }\n"),
+        ("lib/Q.pm", "package Q;\nuse parent 'P';\nsub name { 'q' }\nsub peel { shift->name }\n"),
+        ("a.pl", "sub one { my ($p) = @_; $p->feed(1)->name; }\nsub two { my $q = shift; $q->name; $q->peel }\nsub three { my $x = shift; $x->name; $x->other }\nsub four { my $x = shift; $x->name }\nsub six { my $x = shift; $x->close }\nsub five { my $s = IO::File->new; $s->peel }\n"),
+        // What it loads can have objects with a method of that name.
+        ("b.pl", "use DBI;\nsub one { my $x = shift; $x->name }\nsub two { my $x = shift; $x->feed }\n"),
+    ];
+    check(
+        &sources,
+        &[
+            "a.pl#four -calls-> lib/P.pm#P::name",
+            "a.pl#one -calls-> lib/P.pm#P::feed",
+            "a.pl#one -calls-> lib/P.pm#P::name",
+            "a.pl#two -calls-> lib/Q.pm#Q::name",
+            "a.pl#two -calls-> lib/Q.pm#Q::peel",
+            "b.pl#two -calls-> lib/P.pm#P::feed",
+            "lib/Q.pm#Q -extends-> lib/P.pm#P",
+            "lib/Q.pm#Q::peel -calls-> lib/Q.pm#Q::name",
         ],
     );
 }
