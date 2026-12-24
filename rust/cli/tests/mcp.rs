@@ -422,11 +422,11 @@ fn explore_shows_the_file_that_a_query_names() {
         lost.contains("No definition in the index: useOf.ofFnGet"),
         "{lost}"
     );
-    fs::create_dir_all(repo.join("src/build")).unwrap();
-    fs::write(repo.join("src/build/plan.ts"), "export const plan = 1;\n").unwrap();
-    let answer = ask("two_is_fast src/build/plan.ts");
+    fs::create_dir_all(repo.join("web/build")).unwrap();
+    fs::write(repo.join("web/build/plan.ts"), "export const plan = 1;\n").unwrap();
+    let answer = ask("two_is_fast web/build/plan.ts");
     assert!(
-        answer.starts_with("`src/build/plan.ts` exists but is not in the index"),
+        answer.starts_with("`web/build/plan.ts` exists but is not in the index"),
         "{answer}"
     );
     // A long file is shown where the query points.
