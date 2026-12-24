@@ -374,8 +374,8 @@ fn heading(group: &[Symbol]) -> String {
     let n = &group[0];
     format!(
         "**{}** ({}) — {}{}",
-        n.detail.qualified_name,
-        n.kind,
+        n.shown_name(),
+        n.shown_kind(),
         n.file,
         at(n.line)
     )
@@ -441,7 +441,7 @@ impl Context<'_> {
             String::new(),
         ];
         for (n, _) in rows {
-            lines.push(format!("**{}** ({})", n.name, n.kind));
+            lines.push(format!("**{}** ({})", n.name, n.shown_kind()));
             lines.push(format!("{}{}", n.file, at(n.line)));
             if let Some(s) = n.detail.signature.filter(|s| !s.is_empty()) {
                 lines.push(format!("`{s}`"));
@@ -490,10 +490,11 @@ impl Context<'_> {
                         let via = relation(&edge)
                             .map(|l| format!(" — via {l}"))
                             .unwrap_or_default();
+                        let other = Symbol::try_from(other)?;
                         rows.push(format!(
                             "- {} ({}) - {}{}{via}",
                             other.name,
-                            other.kind,
+                            other.shown_kind(),
                             other.file,
                             at(other.line)
                         ));
@@ -601,7 +602,7 @@ impl Context<'_> {
         )];
         for group in &groups {
             let n = &group[0];
-            let title = format!("{} ({}{})", n.detail.qualified_name, n.file, at(n.line));
+            let title = format!("{} ({}{})", n.shown_name(), n.file, at(n.line));
             sections.extend([String::new(), report(&title, group)?]);
         }
         Ok(truncate(sections.join("\n") + &suffix))
@@ -707,7 +708,10 @@ impl Context<'_> {
             return Ok(truncate(self.section(n, code)?));
         }
         let header = format!("**{} definitions named \"{symbol}\"**", found.len());
-        let entry = |n: &Symbol| format!("- `{}` ({}) — {}:{}", n.name, n.kind, n.file, n.line);
+        let entry = |n: &Symbol| {
+            let kind = n.shown_kind();
+            format!("- `{}` ({kind}) — {}:{}", n.name, n.file, n.line)
+        };
         if !code {
             let list: Vec<String> = found.iter().map(entry).collect();
             return Ok(truncate(format!(
@@ -759,7 +763,7 @@ impl Context<'_> {
 
     fn section(&self, n: &Symbol, code: bool) -> Outcome<String> {
         let mut lines = vec![
-            format!("**{}** ({})", n.name, n.kind),
+            format!("**{}** ({})", n.name, n.shown_kind()),
             String::new(),
             format!("**Location:** {}{}", n.file, at(n.line)),
         ];
@@ -824,18 +828,14 @@ impl Context<'_> {
         }
         let mut lines = vec![format!("**Members ({}):**", members.len()), String::new()];
         for m in members {
+            let kind = m.shown_kind().to_owned();
             let signature = m
                 .detail
                 .signature
                 .filter(|s| !s.is_empty())
                 .map(|s| format!(" — `{s}`"))
                 .unwrap_or_default();
-            lines.push(format!(
-                "- {} ({}){}{signature}",
-                m.name,
-                m.kind,
-                at(m.line)
-            ));
+            lines.push(format!("- {} ({}){}{signature}", m.name, kind, at(m.line)));
         }
         Ok(lines.join("\n"))
     }
@@ -939,7 +939,12 @@ impl Context<'_> {
                     .filter(|s| !s.is_empty())
                     .map(|s| format!(" {}", s.split_whitespace().collect::<Vec<_>>().join(" ")))
                     .unwrap_or_default();
-                out += &format!("\n- `{}` ({}){signature} — :{}", n.name, n.kind, n.line);
+                out += &format!(
+                    "\n- `{}` ({}){signature} — :{}",
+                    n.name,
+                    n.shown_kind(),
+                    n.line
+                );
             }
             if nodes.len() > 200 {
                 out += &format!("\n- … +{} more", nodes.len() - 200);

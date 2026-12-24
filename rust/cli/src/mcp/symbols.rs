@@ -159,7 +159,7 @@ pub fn all(catalog: &Catalog, symbol: &str) -> Outcome<(Vec<Symbol>, String)> {
     rows.sort_by_key(|n| last(catalog, &n.file));
     let places: Vec<String> = rows
         .iter()
-        .map(|n| format!("{} at {}:{}", n.kind, n.file, n.line))
+        .map(|n| format!("{} at {}:{}", n.shown_kind(), n.file, n.line))
         .collect();
     let note = format!(
         "\n\n> **Note:** Aggregated results across {} symbols named \"{symbol}\": {}",

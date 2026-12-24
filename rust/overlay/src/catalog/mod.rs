@@ -16,6 +16,7 @@ use freecg_worktrees::inventory::Aside;
 use rusqlite::{params_from_iter, types::Value as Sql, Connection, Row};
 use serde::Deserialize;
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, HashMap, HashSet},
     ops::RangeInclusive,
     path::Path,
@@ -51,6 +52,29 @@ pub struct Detail {
     #[serde(default)]
     pub is_exported: u8,
 }
+
+impl Symbol {
+    /// The kind to show: a theorem of Lean is a function in the graph.
+    pub fn shown_kind(&self) -> &str {
+        let word = (self.kind == "function" && self.detail.language == "lean")
+            .then(|| self.detail.signature.as_deref()?.split_whitespace().next())
+            .flatten();
+        word.filter(|word| LEAN.contains(word))
+            .unwrap_or(&self.kind)
+    }
+
+    /// The qualified name as the language writes it.
+    pub fn shown_name(&self) -> Cow<'_, str> {
+        let name = &self.detail.qualified_name;
+        match self.detail.language.as_str() {
+            "lean" => name.replace("::", ".").into(),
+            _ => name.into(),
+        }
+    }
+}
+
+/// Words that declare something in Lean which is no plain function.
+const LEAN: [&str; 6] = ["theorem", "lemma", "axiom", "instance", "abbrev", "opaque"];
 
 impl TryFrom<Node> for Symbol {
     type Error = Error;

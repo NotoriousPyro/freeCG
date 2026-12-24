@@ -314,7 +314,7 @@ impl Files<'_> {
 
     pub fn whole(&self, nodes: &[Node], source: &Source) -> Section {
         let names = nodes.iter().filter(listed);
-        let names = distinct(names.map(|n| format!("{}({})", n.name, n.kind)));
+        let names = distinct(names.map(|n| format!("{}({})", n.name, n.shown_kind())));
         Section {
             heading: heading(&names, self.budget.names),
             body: numbered(source.text.trim_end_matches('\n'), 1),
@@ -359,7 +359,7 @@ impl Files<'_> {
             .map(|n| Range {
                 start: n.line,
                 end: n.detail.end_line,
-                name: format!("{}({})", n.name, n.kind),
+                name: format!("{}({})", n.name, n.shown_kind()),
                 importance: match &n.id {
                     id if self.ranked.entries.contains(id) => 10,
                     id if named.contains(id) => 9,

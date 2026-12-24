@@ -573,12 +573,21 @@ fn a_running_server_sees_a_lean_build() {
     }
     let shape = "structure Box where\n  side : Nat\ndef Box.area (b : Box) : Nat := b.side\n";
     fs::write(repo.join("App/Shape.lean"), shape).unwrap();
+    let shape = shape.to_owned() + "theorem Box.fine (b : Box) : b.area = b.side := rfl\n";
+    fs::write(repo.join("App/Shape.lean"), shape).unwrap();
     let using = "import App.Shape\ndef total (x) := x.area\n";
     fs::write(repo.join("App/Use.lean"), using).unwrap();
     fs::write(repo.join("lakefile.toml"), "name = \"app\"\n").unwrap();
     fs::write(repo.join(".gitignore"), "/.lake\n").unwrap();
     assert!(git(&repo, &cache, &["init", "-q"]));
     let mut mcp = Client::start(&repo, &cache, "direct");
+    let callers = mcp.ok("callers", json!({"symbol": "Box.area"}));
+    assert!(
+        callers.contains("- fine (theorem) - App/Shape.lean:4"),
+        "{callers}"
+    );
+    let found = mcp.ok("search", json!({"query": "fine"}));
+    assert!(found.contains("**fine** (theorem)"), "{found}");
     let label = "Lean files with links from the compiler";
     assert!(!mcp.ok("status", json!({})).contains(label));
     assert!(!mcp

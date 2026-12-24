@@ -352,7 +352,7 @@ impl Dashboard {
 
 fn brief(n: &Symbol) -> Value {
     json!({"id": n.id, "name": n.name, "kind": n.kind, "file": n.file, "line": n.line,
-        "qualified": n.detail.qualified_name, "signature": n.detail.signature})
+        "qualified": n.shown_name(), "signature": n.detail.signature})
 }
 
 fn search(catalog: &Catalog, query: &str, kind: &str) -> Result<Value, Error> {
