@@ -63,7 +63,8 @@ pub fn matches(n: &Symbol, symbol: &str) -> bool {
         return false;
     };
     if n.name != *last {
-        return false;
+        // The attribute can change the namespace as well.
+        return n.makes(last);
     }
     if n.detail.qualified_name.contains(&parts.join("::")) {
         return true;

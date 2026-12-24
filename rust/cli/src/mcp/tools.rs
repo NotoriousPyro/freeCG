@@ -183,10 +183,17 @@ pub fn run(work: &Workspace, name: &str, args: &Value, cancel: &AtomicBool) -> O
         "explore" => {
             let text = explore::run(&work.catalog, &|path| work.source(path), args, cancel)?;
             let mut named = Vec::new();
+            let mut made = String::new();
             for name in explore::named_in(string(args, "query")?) {
-                named.extend(work.catalog.named(name)?);
+                let found = work.catalog.named(name)?;
+                if let Some(n) = found.iter().find(|n| n.makes(name)) {
+                    let (from, file, line) = (n.shown_name(), &n.file, n.line);
+                    made += &format!("\n\n`{name}` is made from `{from}` ({file}:{line}) by an attribute such as `@[to_additive]`, so no file declares it.");
+                }
+                named.extend(found);
             }
-            Ok(left_out(work, string(args, "query")?) + &text + &c.run_time_note(&named))
+            let text = left_out(work, string(args, "query")?) + &text + &made;
+            Ok(text + &c.run_time_note(&named))
         }
         "search" => c.search(args),
         "callers" => c.calls(args, true),
@@ -440,6 +447,18 @@ impl Context<'_> {
             format!("**Search Results ({} found)**", rows.len()),
             String::new(),
         ];
+        let named = |n: &Symbol| n.name.eq_ignore_ascii_case(query) || n.makes(query);
+        let word = !query.contains(|c: char| c.is_whitespace() || c == ':');
+        if word
+            && !rows
+                .iter()
+                .any(|(n, _)| symbols::matches(n, query) || named(n))
+        {
+            lines.push(format!(
+                "Nothing is named `{query}`. These only contain or resemble it."
+            ));
+            lines.push(String::new());
+        }
         for (n, _) in rows {
             lines.push(format!("**{}** ({})", n.name, n.shown_kind()));
             lines.push(format!("{}{}", n.file, at(n.line)));

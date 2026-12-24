@@ -12,7 +12,7 @@
 //! two declarations, the compiler decides by their types. This leaves it out.
 
 pub mod part;
-mod translate;
+pub(crate) mod translate;
 
 use super::{list, nodes, Files, Hit};
 use crate::files::{FastMap, FastSet};

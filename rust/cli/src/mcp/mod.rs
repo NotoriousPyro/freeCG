@@ -182,6 +182,8 @@ struct Server {
     patience: Duration,
     /// One at a time, since two large projects may not fit into memory.
     opening: Option<Opening>,
+    /// Goes on while a project that is open already answers.
+    other: Option<Opening>,
     cache: PathBuf,
     repo: Option<PathBuf>,
     traversal: Traversal,
@@ -204,6 +206,7 @@ impl Server {
         Self {
             patience: PATIENCE,
             opening: None,
+            other: None,
             cache,
             repo,
             traversal,
@@ -237,7 +240,10 @@ impl Server {
             }
         }
         // Let it clean up.
-        if let Some(opening) = self.opening.take() {
+        for opening in [self.opening.take(), self.other.take()]
+            .into_iter()
+            .flatten()
+        {
             opening.stop.store(true, Ordering::Relaxed);
             let _ = opening.thread.join();
         }
@@ -285,6 +291,12 @@ impl Server {
                     Ok(text) => (text, false),
                     Err(message) => (format!("Error: {message}"), true),
                 };
+                // For the notes that agents keep.
+                let text = format!(
+                    "{}\n\nfreeCG {}",
+                    text.trim_end(),
+                    env!("CARGO_PKG_VERSION")
+                );
                 let mut body = json!({"content": [{"type": "text", "text": text}]});
                 if error {
                     body["isError"] = true.into();
@@ -331,9 +343,27 @@ impl Server {
         Err("files kept changing while they were read. Try again".into())
     }
 
+    /// As `bring`. A project that is open does not wait for the index of another one.
+    fn workspace(
+        &mut self,
+        root: &Path,
+        force: bool,
+        cancel: &AtomicBool,
+    ) -> Result<Option<String>, String> {
+        let known = self.open.iter().any(|(path, _)| path == root);
+        if known && self.other.is_none() && self.opening.as_ref().is_some_and(|o| o.root != root) {
+            self.other = self.opening.take();
+        }
+        let found = self.bring(root, force, cancel);
+        if self.opening.is_none() {
+            self.opening = self.other.take();
+        }
+        found
+    }
+
     /// Put the current workspace of a checkout last in `open`, or tell the client to
     /// come back.
-    fn workspace(
+    fn bring(
         &mut self,
         root: &Path,
         force: bool,
@@ -533,6 +563,19 @@ mod tests {
             let found = ask(60, false, name).unwrap();
             assert!(found.contains(file), "{found}");
         }
+        // The index of another project does not hold up this one.
+        let (go, gate) = channel::<()>();
+        let other = Opening::start(base.join("other"), true, move |_| {
+            gate.recv().unwrap();
+            Err("other".into())
+        });
+        server.opening = Some(other.unwrap());
+        server.patience = Duration::from_secs(60);
+        let args = json!({"query": "early"});
+        let found = server.call("freecg_search", &args, &AtomicBool::new(false));
+        assert!(found.unwrap().contains("a.ts"));
+        assert!(server.opening.is_some());
+        go.send(()).unwrap();
         drop(server);
         std::fs::remove_dir_all(base).unwrap();
     }

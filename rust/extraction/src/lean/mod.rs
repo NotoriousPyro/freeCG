@@ -18,6 +18,7 @@ mod lexer;
 mod terms;
 
 use crate::files::FastMap;
+use crate::resolve::lean::translate::translated;
 use crate::resolve::Uses;
 use crate::value::{json, Value};
 use lexer::{Kind, Token};
@@ -527,6 +528,37 @@ impl<'t, 'a> Reader<'t, 'a> {
                 continue;
             }
             self.made.push(json!([kind, name, exists, node]));
+        }
+    }
+
+    /// Write the names that attributes make into the comment of the declaration, so that
+    /// a search for `sum_x` finds the `prod_x` that makes it. No file has them.
+    fn tell_made(&mut self) {
+        for made in &self.made {
+            let (Some(kind), Some(node)) = (made[0].as_str(), made[3].as_u64()) else {
+                continue;
+            };
+            let node = &mut self.nodes[node as usize];
+            let own = node["name"].as_str().unwrap_or_default();
+            let new = match made[1].as_str().unwrap_or_default() {
+                "" => {
+                    let dual = kind == "to_dual";
+                    let hints = self.hints.iter().filter(|h| h[0] == dual);
+                    let hints = hints.filter_map(|h| Some((h[1].as_str()?, h[2].as_str()?)));
+                    let hints: Vec<_> = hints
+                        .flat_map(|(a, b)| [Some((a, b)), dual.then_some((b, a))])
+                        .flatten()
+                        .collect();
+                    translated(own, dual, &hints)
+                }
+                name => name.rsplit('.').next().unwrap_or(name).to_owned(),
+            };
+            if made[2] == true || new == own {
+                continue;
+            }
+            let doc = node["docstring"].as_str().unwrap_or_default();
+            let doc = format!("{doc}\n\nAlso makes `{new}` (`@[{kind}]`).");
+            node["docstring"] = doc.trim_start().into();
         }
     }
 
@@ -1647,6 +1679,7 @@ pub fn extract(path: &str, source: &str, hints: bool) -> Result<Value, String> {
     };
     let mut lean = reader.header();
     reader.commands();
+    reader.tell_made();
 
     let mut result = json!({"errors": [], "durationMs": 0});
     result["nodes"] = reader.nodes.into();

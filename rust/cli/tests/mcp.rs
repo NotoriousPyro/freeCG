@@ -70,10 +70,11 @@ impl Client {
             json!({"name": format!("freecg_{tool}"), "arguments": arguments}),
         );
         let result = &reply["result"];
-        (
-            result["content"][0]["text"].as_str().unwrap().to_owned(),
-            result["isError"] == true,
-        )
+        let text = result["content"][0]["text"].as_str().unwrap();
+        // Every answer ends with the version.
+        let version = concat!("\n\nfreeCG ", env!("CARGO_PKG_VERSION"));
+        let text = text.strip_suffix(version).expect("a version");
+        (text.to_owned(), result["isError"] == true)
     }
 
     fn ok(&mut self, tool: &str, arguments: Value) -> String {
@@ -381,6 +382,12 @@ fn explore_shows_the_file_that_a_query_names() {
         "namespace Rules\ndef IsFast (n : Nat) : Prop := n > 1\ntheorem two_is_fast : IsFast 2 := by decide\nend Rules\n",
     )
     .unwrap();
+    // Its name differs in one part only.
+    fs::write(
+        repo.join("rules/Speed.R1.H1.lean"),
+        "namespace Rules\ntheorem H1 : True := trivial\ntheorem main : True := H1\nend Rules\n",
+    )
+    .unwrap();
     let mut long = String::new();
     for name in ["openStore", "packParcel", "sendParcel"] {
         long += &format!("export function {name}(x: number) {{\n");
@@ -400,6 +407,7 @@ fn explore_shows_the_file_that_a_query_names() {
         "how does rules/Speed.R2.H1.lean use IsFast".to_owned(),
         "Item1.IsFast Item2.Speed rules/Speed.R2.H1.lean".into(),
         "what is proved in Speed.R2.H1.lean".into(),
+        "rules/Speed.R2.H1.lean H1 main".into(),
         format!("{}/{named}", repo.display()).replace('\\', "/"),
     ] {
         let answer = ask(&query);
@@ -563,6 +571,49 @@ fn a_session_indexes_before_its_first_question() {
     for (name, file) in [("early", "a.ts"), ("late", "b.ts")] {
         let found = mcp.ok("search", json!({ "query": name }));
         assert!(found.contains(file), "{found}");
+    }
+    drop(mcp.input.take());
+    mcp.child.wait().unwrap();
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn names_that_attributes_of_lean_make_are_found() {
+    let root = std::env::temp_dir().join(format!("freecg-made-{}", std::process::id()));
+    let (repo, cache) = (root.join("main"), root.join("cache"));
+    fs::create_dir_all(&repo).unwrap();
+    fs::create_dir(&cache).unwrap();
+    assert!(git(&repo, &cache, &["init", "-q", "-b", "main"]));
+    let text = "namespace Fin\n/-- Splits a product. -/\n@[to_additive]\ntheorem prod_univ_last (n : Nat) : n = n := rfl\n@[to_additive (attr := simp) lonely_sum]\ntheorem prod_alone : True := trivial\nend Fin\n";
+    fs::write(repo.join("Fin.lean"), text).unwrap();
+    assert!(git(&repo, &cache, &["add", "."]));
+    let name = ["-c", "user.name=T", "-c", "user.email=t@example.com"];
+    assert!(git(
+        &repo,
+        &cache,
+        &[&name[..], &["commit", "-qm", "one"]].concat()
+    ));
+    let mut mcp = Client::start(&repo, &cache, "direct");
+    mcp.request("initialize", json!({"capabilities": {}}));
+    // Once from the commit and once from an edited file.
+    for _ in 0..2 {
+        for name in ["Fin.sum_univ_last", "sum_univ_last"] {
+            let answer = mcp.ok("explore", json!({ "query": name }));
+            assert!(answer.contains("theorem prod_univ_last"), "{answer}");
+            let note = "`sum_univ_last` is made from `Fin.prod_univ_last` (Fin.lean:3)";
+            assert!(answer.contains(note), "{answer}");
+            assert!(!answer.contains("No definition"), "{answer}");
+            let node = mcp.ok("node", json!({ "symbol": name }));
+            assert!(node.contains("prod_univ_last"), "{node}");
+        }
+        let found = mcp.ok("search", json!({"query": "lonely_sum"}));
+        assert!(found.contains("prod_alone"), "{found}");
+        assert!(!found.contains("Nothing is named"), "{found}");
+        let found = mcp.ok("search", json!({"query": "ALON"}));
+        assert!(found.contains("Nothing is named `ALON`"), "{found}");
+        let none = mcp.ok("explore", json!({"query": "Fin.sum_univ_first"}));
+        assert!(!none.contains("is made from"), "{none}");
+        fs::write(repo.join("Fin.lean"), format!("{text}-- edited\n")).unwrap();
     }
     drop(mcp.input.take());
     mcp.child.wait().unwrap();
