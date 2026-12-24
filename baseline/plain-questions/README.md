@@ -199,5 +199,28 @@ Worse: less text of each file, so an agent may have to ask again for the rest of
 falls by 1 to 2 points. This was not tested with agents. The answers to 22 recorded agent calls
 took 36.7 ms instead of 35.5 ms (medians).
 
+## Where to look next
+
+Work for 3.0. An answer to a question now ends with the names of up to 20 more files, those whose
+words fit best after the files shown, with three symbols each. Before it listed up to 10 files
+that the links had led to, and only in projects of 500 files or more. The list takes only room
+that is left, so it removes no source. A word such as "doesn't" is no longer cut into "doesn",
+which counted as a rare word.
+
+`named` counts the expected files that are shown or in the list.
+
+| | n | recall | first | named | size |
+| --- | --- | --- | --- | --- | --- |
+| tuning, 2.0.0 | 151 | 0.714 | 0.377 | 0.766 | 19280 |
+| tuning, new | 151 | 0.714 | 0.377 | 0.846 | 20500 |
+| old held-out, 2.0.0 | 151 | 0.693 | 0.377 | 0.720 | 18063 |
+| old held-out, new | 151 | 0.696 | 0.377 | 0.843 | 19378 |
+| explore-eval, 2.0.0 | 98 | 0.918 | 0.684 | 0.918 | 11209 |
+| explore-eval, new | 98 | 0.918 | 0.684 | 0.985 | 12575 |
+
+The length and lower limit of the list were chosen on these three sets, so none of them is a fair
+test. The third held-out set was not run. Worse: answers are 6 to 12% longer. The words alone
+changed one question of the 400. Not tested: whether agents use the list.
+
 Not solved: the question of [#61](https://github.com/getfreecg/freeCG/issues/61) still does not
 show `node_id`.

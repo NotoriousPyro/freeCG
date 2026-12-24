@@ -31,7 +31,7 @@ mod text;
 use super::tools::{plural, prefix, string, units, Outcome};
 use budget::Budget;
 use freecg_contracts::Direction::{Incoming, Outgoing};
-use freecg_overlay::catalog::Catalog;
+use freecg_overlay::catalog::{Catalog, Topic};
 use graph::{Graph, Read, Subgraph};
 use rank::Ranked;
 use sections::Files;
@@ -42,6 +42,11 @@ use std::{collections::HashSet, sync::atomic::AtomicBool};
 const CEILING: usize = 25_000;
 /// A shorter part of a file says too little.
 const LEAST: usize = 700;
+/// Files that an answer to a question names without their source.
+const NEXT: usize = 20;
+/// Such a file needs this share of the best score.
+const NEXT_MIN: f64 = 0.15;
+const NOT_SHOWN: &str = "**Not shown above — explore these names for their source**";
 /// Stands for the summary until the last cut. It is as long as the marker of
 /// the reference, since lengths decide what fits.
 const SUMMARY: &str = "[[freecg-explore-summary---]]";
@@ -86,10 +91,7 @@ fn others(ranked: &Ranked, shown: usize) -> Vec<String> {
     if rest.is_empty() {
         return vec![];
     }
-    let mut out = vec![
-        "**Not shown above — explore these names for their source**".into(),
-        String::new(),
-    ];
+    let mut out = vec![NOT_SHOWN.into(), String::new()];
     for i in rest.iter().take(10) {
         let group = &ranked.groups[*i];
         let names = group.nodes.iter().map(|n| format!("{}:{}", n.name, n.line));
@@ -100,6 +102,42 @@ fn others(ranked: &Ranked, shown: usize) -> Vec<String> {
         out.push(format!("- ... and {} more files", rest.len() - 10));
     }
     out
+}
+
+/// Where to look next for a question: the files whose words fit it best after
+/// those shown, as far as they fit into `room`.
+fn next_best(
+    g: &Graph,
+    topic: &Topic,
+    shown: &HashSet<&str>,
+    mut room: usize,
+) -> Outcome<Vec<String>> {
+    let mut out = vec![NOT_SHOWN.to_owned(), String::new()];
+    room = room.saturating_sub(units(NOT_SHOWN) + 2);
+    let files = (topic.files.iter().filter(|f| f.1 >= NEXT_MIN)).map(|(file, _)| file.as_str());
+    for file in files
+        .filter(|f| !shown.contains(f) && !g.last(f))
+        .take(NEXT)
+    {
+        g.check()?;
+        let names = rank::best_in(g, file, topic)?;
+        let names: Vec<_> = (names.iter().filter(|n| n.kind != "file"))
+            .map(|n| format!("{}:{}", n.name, n.line))
+            .collect();
+        let line = match names.is_empty() {
+            true => format!("- {file}"),
+            false => format!("- {file}: {}", names.join(", ")),
+        };
+        let Some(left) = room.checked_sub(units(&line) + 1) else {
+            break;
+        };
+        room = left;
+        out.push(line);
+    }
+    if out.len() == 2 {
+        out.clear();
+    }
+    Ok(out)
 }
 
 /// Drop whole sections at the end rather than half a method.
@@ -286,24 +324,31 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
     }
     lines[2] = SUMMARY.into();
 
-    if budget.extras {
+    if topic.is_none() && budget.extras {
         lines.extend(others(ranked, shown.len()));
     }
+    let mut end = Vec::new();
     if !missed.is_empty() {
         missed.truncate(8);
-        lines.extend([
+        end.extend([
             String::new(),
             format!("Relevant but trimmed for size: {}.", missed.join(", ")),
         ]);
     }
     if trimmed || partial > 0 {
-        lines.extend([String::new(), named::MORE.into()]);
+        end.extend([String::new(), named::MORE.into()]);
     }
+    let most = CEILING.min(budget.total * 3 / 2);
+    if let Some(topic) = topic {
+        let files = shown.iter().map(|i| ranked.groups[*i].file.as_str());
+        let texts = [&flow.text, &lines.join("\n"), &end.join("\n")];
+        let used: usize = texts.iter().map(|t| units(t) + 1).sum();
+        let room = most.saturating_sub(used);
+        lines.extend(next_best(g, topic, &files.collect(), room)?);
+    }
+    lines.extend(end);
 
-    let output = cut(
-        lost_note(&lost) + &flow.text + &lines.join("\n"),
-        CEILING.min(budget.total * 3 / 2),
-    );
+    let output = cut(lost_note(&lost) + &flow.text + &lines.join("\n"), most);
     // Count only the files that are still in the text.
     let kept: Vec<_> = (shown.iter().map(|i| &ranked.groups[*i]))
         .filter(|group| output.contains(&format!("**`{}`", group.file)))

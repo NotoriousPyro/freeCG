@@ -147,7 +147,7 @@ fn signature_types(g: &Graph, graph: &Subgraph, seeds: &Seeds) -> Outcome<Vec<No
 }
 
 /// The symbols of a file that share most with a question.
-fn best_in(g: &Graph, file: &str, topic: &Topic) -> Outcome<Vec<Node>> {
+pub fn best_in(g: &Graph, file: &str, topic: &Topic) -> Outcome<Vec<Node>> {
     // Without its source, the names have to do.
     let lines = (g.source(file)).map_or_else(|_| vec![], |s| topic.lines(&s.text));
     let mut found: Vec<(f64, Node)> = (g.catalog.in_file(file)?.into_iter())
