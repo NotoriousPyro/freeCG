@@ -478,6 +478,7 @@ pub(crate) use vbnet::annotate as annotate_vbnet;
 mod arkts;
 mod bash;
 mod cobol;
+mod perl;
 pub(crate) use arkts::annotate as annotate_arkts;
 mod objc;
 pub(crate) use objc::{annotate as annotate_objc, prepare as prepare_objc};
@@ -1115,7 +1116,7 @@ fn quoted(text: &str) -> Option<&str> {
 }
 
 /// Languages with an index of their own. No name of another language can mean one of theirs.
-const APART: [&str; 9] = [
+const APART: [&str; 10] = [
     "lean",
     "elixir",
     "haskell",
@@ -1123,6 +1124,7 @@ const APART: [&str; 9] = [
     "powershell",
     "bash",
     "elisp",
+    "perl",
     "html",
     "css",
 ];
@@ -1177,6 +1179,7 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
                     | "powershell"
                     | "bash"
                     | "elisp"
+                    | "perl"
                     | "html"
                     | "css"
                     | "gradle"
@@ -1862,6 +1865,7 @@ pub fn links_of<'a>(
     let powershell = powershell::Index::new(files);
     let bash = bash::Index::new(files);
     let elisp = elisp::Index::new(files);
+    let perl = perl::Index::new(files);
     let terraform = terraform::Index::new(files);
     let ambient = methods::ambient(files);
     let overrides = factories::Overrides::default();
@@ -1920,6 +1924,7 @@ pub fn links_of<'a>(
                             "powershell" => powershell.resolve(path, site),
                             "bash" => bash.resolve(path, site),
                             "elisp" => elisp.resolve(path, site),
+                            "perl" => perl.resolve(path, site),
                             "lean" => lean.as_ref()?.resolve(path, site),
                             "nix" => nix.as_ref()?.resolve(files, path, site),
                             "erlang" => erlang::resolve(files, local, path, file, site),
@@ -1989,7 +1994,7 @@ pub fn links_of<'a>(
     // These take more than what comes next.
     drop(web);
     drop((
-        overrides, modules, sql, elixir, haskell, hcl, powershell, bash, elisp, terraform,
+        overrides, modules, sql, elixir, haskell, hcl, powershell, bash, elisp, perl, terraform,
         copybooks, nix, ambient,
     ));
     drop(snapshot);

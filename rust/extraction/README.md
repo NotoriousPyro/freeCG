@@ -506,6 +506,16 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 - If the grammar fails, each function is read alone, so one unknown construct does not hide the rest.
 - **Left out:** `eval`, commands in variables, functions passed by name to a function of the project, and names that two declarations fit.
 
+### Perl
+
+- v65 adds `.pl`, `.pm`, `.t`, `.psgi` and files whose first line names perl, read with a [parser of its own](src/perl/mod.rs). Only Perl can read all of Perl. This one keeps apart what is code and what is text: manuals, here-documents, formats, quotes with any delimiter, regular expressions and what follows `__END__`. `.pl` can also be Prolog and `.t` or `.pm` Raku, so the content decides. A file that is not Perl is left out.
+- **Declarations.** Packages in both forms, subs, `use constant`, variables of `our`, attributes of Moose, Moo, Mojo::Base and `use fields`, and `class`, `method` and `field` of Perl 5.38. A package is a class if it has parents, roles or attributes or calls `bless`. A sub that takes the object is a method.
+- **[Functions](src/resolve/perl/mod.rs)** belong to a package. A name is a sub of the package, or one that `use` or `Module->import` brings in by name, by tag or by `@EXPORT`. Export lists are read as an assignment, with `push`, `Readonly`, `%EXPORT_TAGS`, `Exporter::export_ok_tags` and the list `exports` of `Sub::Exporter`, but not its groups. Aliases such as `*name = \&other` are followed.
+- **Methods** are looked up as Perl does: the class, its roles, its parents. The class of a value is known from `Class->new`, `$self`, and what subs and attributes return. If not, the methods that are called on the variable tell it, as far as only one method of the project fits. That needs two methods, one of them with a name that few libraries use, or a file that loads no library from outside. Methods that the project also calls on classes from outside are no evidence. This part is a rule of thumb.
+- **Files.** `use`, `require`, `do FILE`, `use_ok`, with `use lib` and the folders `lib` above the file.
+- A sub that a test declares serves no file outside of the tests.
+- **Left out:** `eval` of a string, `AUTOLOAD`, symbolic references, method names in variables, source filters, and subs that a program makes while it runs, such as the keywords of Dancer2.
+
 ### HCL
 
 - v62 reads `.hcl` with the grammar for Terraform: Terragrunt, Packer, Nomad and tests of Terraform. `.terraform.lock.hcl` is left out. [Links](src/resolve/hcl/mod.rs) lead from `local`, `var`, `dependency`, `include` and `source` to their block, and from `terraform.source`, `config_path` and `read_terragrunt_config` to a local file or folder.

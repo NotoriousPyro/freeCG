@@ -10,7 +10,7 @@ python baseline/accuracy/neutral.py FORMAT REPO OUT.jsonl ORACLE...
 
 FORMAT names the audit whose oracle wrote ORACLE: jvm, clang, php, ruby, lsp (Go and
 Python), dotnet (C#, VB.NET, Dart and Swift), lean (directories with .ilean files), elixir (rows of
-elixir/trace.exs), powershell and bash (rows of powershell/judge.ps1 and bash/calls.py), haskell (rows of haskell/Dump.hs),
+elixir/trace.exs), powershell, bash and perl (rows of powershell/judge.ps1, bash/calls.py and perl/rows.py), haskell (rows of haskell/Dump.hs),
 elisp (rows of elisp/judge.el),
 lua (rows of lua/ask.py) or rust
 (PREFIX=INDEX.scip). REPO is the checkout that
@@ -939,7 +939,7 @@ def lua(rows, oracles):
 
 
 def shell(rows, oracles):
-    """Rows of powershell/judge.ps1 and bash/calls.py: places, a name and its declarations."""
+    """Rows of powershell/judge.ps1, bash/calls.py and perl/rows.py: places, a name and its declarations."""
     for oracle in oracles:
         with open(oracle, encoding="utf-8") as f:
             for row in map(json.loads, f):
@@ -950,7 +950,7 @@ def shell(rows, oracles):
                     rows.use(path, line, line, column, name, [(t[0], 1 if whole else t[1], None, "" if whole else name if len(t) < 3 else t[2]) for t in targets], note or "")
 
 
-powershell = bash = shell
+powershell = bash = perl = shell
 
 
 def elisp(rows, oracles):
