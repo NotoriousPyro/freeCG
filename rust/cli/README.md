@@ -80,7 +80,7 @@ An optional `freecg.json` in the checkout root adjusts what is indexed and shown
 {"extensions": {".tpl": "php"}, "exclude": ["static/"], "include": ["Tools/"], "aside": ["old/"]}
 ```
 
-`extensions` maps a file extension to a supported language. `exclude` drops files that Git tracks. `include` adds files that Git ignores. Patterns use `.gitignore` syntax. `aside` names code that stays indexed but gives way to the rest, such as an old implementation or vendored code. Answers show it if the question names its path, or if nothing else fits. Callers and other links are complete either way, and a change to this setting needs no new index. Built-in exclusions such as `node_modules` cannot be included. `freecg_status` reports entries it ignored and settings it does not know.
+`extensions` maps a file extension to a supported language. `exclude` drops files that Git tracks. `include` adds files that Git ignores. Patterns use `.gitignore` syntax. `aside` names code that stays indexed but gives way to the rest, such as an old implementation or vendored code. Answers show it if the question names its path, or if nothing else fits. Callers and other links are complete either way, and a change to this setting needs no new index. Files that the `.gitattributes` in the root marks `linguist-generated` or `linguist-vendored` are set aside as well. To undo that for some, add a pattern such as `"!dist/kept.js"` to `aside`. Built-in exclusions such as `node_modules` cannot be included. `freecg_status` reports entries it ignored and settings it does not know.
 
 ### Settings of your own
 

@@ -40,6 +40,8 @@ const PATIENCE: Duration = Duration::from_secs(45);
 /// How often a waiting request looks whether it was cancelled.
 const LOOK: Duration = Duration::from_millis(20);
 const ROOTS_REQUEST: &str = "freecg-roots";
+/// A session began, or its client named the folder.
+const BEGIN: &str = "notifications/initialized";
 
 type Running = Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>;
 
@@ -95,6 +97,7 @@ pub fn serve(cache: PathBuf, repo: Option<PathBuf>, traversal: Traversal) -> Res
             (None, Some(id)) if message.get("result").or(message.get("error")).is_some() => {
                 if id == ROOTS_REQUEST {
                     let _ = roots.send(message["result"].clone());
+                    let _ = requests.send((Value::Null, json!({ "method": BEGIN })));
                 }
             }
             (None, id) => {
@@ -108,6 +111,9 @@ pub fn serve(cache: PathBuf, repo: Option<PathBuf>, traversal: Traversal) -> Res
                 if let Some(flag) = running.lock().ok().and_then(|r| r.get(&id).cloned()) {
                     flag.store(true, Ordering::Relaxed);
                 }
+            }
+            (Some(BEGIN), None) => {
+                let _ = requests.send((Value::Null, message));
             }
             // Other notifications need no action.
             (Some(_), None) => {}
@@ -136,23 +142,29 @@ pub fn serve(cache: PathBuf, repo: Option<PathBuf>, traversal: Traversal) -> Res
 struct Opening {
     root: PathBuf,
     thread: JoinHandle<()>,
-    done: Receiver<Result<Workspace, String>>,
+    /// Nothing if no request waited for work that began with the session.
+    done: Receiver<Result<Option<Workspace>, String>>,
     stop: Arc<AtomicBool>,
+    asked: Arc<AtomicBool>,
     began: Instant,
 }
 
 impl Opening {
     fn start(
         root: PathBuf,
+        asked: bool,
         work: impl FnOnce(&AtomicBool) -> Result<Workspace, String> + Send + 'static,
     ) -> Result<Self, String> {
         let stop = Arc::new(AtomicBool::new(false));
+        let asked = Arc::new(AtomicBool::new(asked));
         let (send, done) = channel();
-        let flag = stop.clone();
+        let (flag, wanted) = (stop.clone(), asked.clone());
         let thread = thread::Builder::new()
             .stack_size(STACK)
             .spawn(move || {
-                let _ = send.send(work(&flag));
+                let found = work(&flag);
+                // A session that never asks keeps the index on disk only.
+                let _ = send.send(found.map(|w| wanted.load(Ordering::Relaxed).then_some(w)));
             })
             .map_err(|e| e.to_string())?;
         Ok(Self {
@@ -160,6 +172,7 @@ impl Opening {
             thread,
             done,
             stop,
+            asked,
             began: Instant::now(),
         })
     }
@@ -173,6 +186,7 @@ struct Server {
     repo: Option<PathBuf>,
     traversal: Traversal,
     client_roots: bool,
+    asked_roots: bool,
     running: Running,
     answers: Receiver<Value>,
     /// Most recently used last.
@@ -194,6 +208,7 @@ impl Server {
             repo,
             traversal,
             client_roots: false,
+            asked_roots: false,
             running,
             answers,
             open: Vec::new(),
@@ -202,6 +217,10 @@ impl Server {
 
     fn run(mut self, queue: Receiver<(Value, Value)>) {
         for (id, message) in queue {
+            if message["method"] == BEGIN {
+                self.begin();
+                continue;
+            }
             let key = id.to_string();
             let cancel = self
                 .running
@@ -324,8 +343,9 @@ impl Server {
         loop {
             let opening = match self.opening.take() {
                 Some(opening) => opening,
-                None => self.start(root.into(), force)?,
+                None => self.start(root.into(), force, true)?,
             };
+            opening.asked.store(true, Ordering::Relaxed);
             let found = loop {
                 match opening.done.recv_timeout(LOOK) {
                     Err(RecvTimeoutError::Timeout) => {}
@@ -347,7 +367,8 @@ impl Server {
             };
             let wanted = opening.root == root;
             match found {
-                Ok(workspace) => {
+                Ok(None) => continue,
+                Ok(Some(workspace)) => {
                     if self.open.len() == MAX_OPEN {
                         self.open.remove(0);
                     }
@@ -364,12 +385,34 @@ impl Server {
         }
     }
 
-    fn start(&mut self, root: PathBuf, force: bool) -> Result<Opening, String> {
+    /// Index the client's project before its first question.
+    fn begin(&mut self) {
+        if self.opening.is_some() || !self.open.is_empty() {
+            return;
+        }
+        if self.repo.is_none() && self.client_roots && !self.asked_roots {
+            // The answer comes back here.
+            return self.ask_roots();
+        }
+        let root = (self.default_repo().ok())
+            .and_then(|repo| freecg_worktrees::discover(&repo, &Value::Null).ok());
+        // A question reports what is wrong.
+        if let Some(git) = root {
+            self.opening = self.start(git.checkout_root, false, false).ok();
+        }
+    }
+
+    fn ask_roots(&mut self) {
+        self.asked_roots = true;
+        send(&json!({"jsonrpc":"2.0","id":ROOTS_REQUEST,"method":"roots/list"}));
+    }
+
+    fn start(&mut self, root: PathBuf, force: bool, asked: bool) -> Result<Opening, String> {
         let known = self.open.iter().position(|(path, _)| *path == root);
         // A failed refresh drops the entry, so the next call starts clean.
         let known = known.map(|i| self.open.remove(i).1);
         let (cache, path, traversal) = (self.cache.clone(), root.clone(), self.traversal);
-        Opening::start(root, move |stop| match known {
+        Opening::start(root, asked, move |stop| match known {
             Some(mut workspace) => workspace.refresh(force, stop).map(|()| workspace),
             None => Workspace::open(&cache, &path, traversal, stop),
         })
@@ -378,7 +421,9 @@ impl Server {
     fn default_repo(&mut self) -> Result<PathBuf, String> {
         if self.repo.is_none() && self.client_roots {
             self.client_roots = false;
-            send(&json!({"jsonrpc":"2.0","id":ROOTS_REQUEST,"method":"roots/list"}));
+            if !self.asked_roots {
+                self.ask_roots();
+            }
             self.repo = match self.answers.recv_timeout(Duration::from_secs(5)) {
                 Ok(result) => result["roots"][0]["uri"].as_str().and_then(file_uri),
                 Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => None,
@@ -467,7 +512,7 @@ mod tests {
         );
         let (go, gate) = channel::<()>();
         let opened = root.clone();
-        let opening = Opening::start(root, move |stop| {
+        let opening = Opening::start(root, true, move |stop| {
             gate.recv().unwrap();
             assert!(!stop.load(Ordering::Relaxed));
             Workspace::open(&cache, &opened, Traversal::Direct, stop)

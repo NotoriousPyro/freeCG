@@ -93,6 +93,8 @@ pub struct Project {
     pub(super) exclude: Vec<String>,
     pub(super) include: Vec<String>,
     aside: Vec<String>,
+    /// Files that `.gitattributes` marks as generated or as code of others.
+    marked: Vec<String>,
     pub warnings: Vec<String>,
 }
 
@@ -140,11 +142,45 @@ fn unknown(value: &Value) -> Vec<String> {
         .collect()
 }
 
+/// Patterns of the files that GitHub also hides from diffs and statistics.
+fn marked(root: &Path) -> Vec<String> {
+    let path = root.join(".gitattributes");
+    // A link could lead outside the checkout.
+    match fs::symlink_metadata(&path) {
+        Ok(meta) if meta.is_file() && meta.len() <= MAX_SIZE => {}
+        _ => return Vec::new(),
+    }
+    let text = fs::read_to_string(path).unwrap_or_default();
+    text.lines().filter_map(mark).collect()
+}
+
+fn mark(line: &str) -> Option<String> {
+    let line = line.trim();
+    let (pattern, attributes) = match line.strip_prefix('"') {
+        Some(quoted) => quoted.split_once('"')?,
+        None => line.split_once(char::is_whitespace)?,
+    };
+    // Git ignores patterns of whole folders and negated ones here.
+    if pattern.starts_with(['#', '!', '[']) || pattern.ends_with('/') {
+        return None;
+    }
+    let on = attributes.split_whitespace().rev().find_map(|attribute| {
+        let (name, value) = attribute.split_once('=').unwrap_or((attribute, "true"));
+        let plain = name.trim_start_matches(['-', '!']);
+        ["linguist-generated", "linguist-vendored"]
+            .contains(&plain)
+            .then_some(plain == name && value != "false")
+    })?;
+    Some(format!("{}{pattern}", if on { "" } else { "!" }))
+}
+
 impl Project {
     pub fn load(root: &Path) -> Self {
         let private = crate::common_dir(root).map(|dir| (PRIVATE, private(&dir)));
         let shared = FILES.map(|name| (name, root.join(name)));
-        Self::first(private.into_iter().chain(shared)).unwrap_or_default()
+        let mut project = Self::first(private.into_iter().chain(shared)).unwrap_or_default();
+        project.marked = marked(root);
+        project
     }
 
     fn first(places: impl Iterator<Item = (&'static str, PathBuf)>) -> Option<Self> {
@@ -241,13 +277,15 @@ impl Project {
             exclude,
             include,
             aside,
+            marked: Vec::new(),
             warnings,
         }
     }
 
     /// Files that answers show last. They are indexed like all others.
     pub fn aside(&self) -> freecg_contracts::Result<Aside> {
-        Aside::new(&self.aside)
+        // The project's own patterns come last, so that they win.
+        Aside::new(self.marked.iter().chain(&self.aside))
     }
 
     /// Settings that change which files are indexed or how. Empty by default.
@@ -305,6 +343,35 @@ mod tests {
         let aside = p.aside().unwrap();
         assert!(aside.holds("old/a/b.ts") && !aside.holds("new/old.ts"));
         assert!(Project::default().settings().is_empty());
+    }
+
+    #[test]
+    fn git_attributes_set_files_aside() {
+        let lines = [
+            "# comment linguist-generated",
+            "*.lock text",
+            "dist/** linguist-generated",
+            "\"my libs/**\" text linguist-vendored=true",
+            "dist/ours/** -linguist-generated",
+            "docs/api/*.js linguist-generated=false",
+            "whole/ linguist-vendored",
+        ];
+        let mut project = Project::parse(&json!({"aside": ["!dist/kept.js"]}));
+        project.marked = lines.iter().filter_map(|line| mark(line)).collect();
+        let aside = project.aside().unwrap();
+        for path in ["dist/a.js", "dist/b/c.js", "my libs/x.c"] {
+            assert!(aside.holds(path), "{path}");
+        }
+        for path in [
+            "dist/ours/a.js",
+            "dist/kept.js",
+            "docs/api/a.js",
+            "whole/a.c",
+            "a.lock",
+        ] {
+            assert!(!aside.holds(path), "{path}");
+        }
+        assert!(project.settings().is_empty());
     }
 
     #[test]
