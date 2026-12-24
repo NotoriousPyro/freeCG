@@ -19,7 +19,7 @@ benchmark.
 import argparse, json, pathlib, queue, re, shutil, sqlite3, subprocess, threading, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-from common import SUFFIX, Report, call, fresh, git_only, must, private_env, sha256, size, tree
+from common import SUFFIX, Report, call, clone_sources, fresh, git_only, must, private_env, sha256, size, tree
 
 parser = argparse.ArgumentParser()
 for name in ("old", "sums", "new", "spannercg", "work", "out"):
@@ -166,7 +166,7 @@ def install():
     shutil.unpack_archive(a.old, work / "old")
     (home,) = (work / "old").iterdir()
     state["old"], state["new"] = home / ("freecg" + SUFFIX), work / "new" / ("freecg" + SUFFIX)
-    git("clone", "-q", "--no-hardlinks", "-c", "core.autocrlf=false", source, repo, at=work)
+    clone_sources(source, repo)
     git("switch", "-q", "-C", "drill")
     state["new"].parent.mkdir()
     shutil.copy2(a.new, state["new"])
@@ -238,7 +238,7 @@ def damage(path, how):
 # Checkouts of their own, so that the drills below can run beside each other.
 def clone(name, small=False):
     folder = work / name
-    git("clone", "-q", "--no-hardlinks", "-c", "core.autocrlf=false", source, folder, at=work)
+    clone_sources(source, folder)
     git("switch", "-q", "-C", "drill", at=folder)
     if small:
         git("rm", "-rq", *(p.name for p in folder.iterdir() if p.name not in (".git", "src")), at=folder)
@@ -338,7 +338,7 @@ def kill():
 
 def migrate():
     new, old_project = state["new"], work / "spanner"
-    git("clone", "-q", "--no-hardlinks", "-c", "core.autocrlf=false", source, old_project, at=work)
+    clone_sources(source, old_project)
     shutil.copytree(a.spannercg, old_project / ".spannercg")
     # This repository has settings of its own.
     (old_project / "freecg.json").unlink(missing_ok=True)

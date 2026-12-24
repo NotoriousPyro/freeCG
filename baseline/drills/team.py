@@ -17,7 +17,7 @@ of this checkout. --old-source holds the SQL files of the published release.
 import argparse, json, pathlib, re, shutil, subprocess, threading, time, urllib.request
 
 from cluster import MIGRATIONS, ROLES, Client, Cluster, Publisher, Rejected, Server, once
-from common import SUFFIX, Report, call, fresh, git_only, must, private_env
+from common import SUFFIX, Report, call, clone_sources, fresh, git_only, must, private_env
 
 parser = argparse.ArgumentParser()
 for name in ("pg", "old", "new", "old-source", "source", "work", "out"):
@@ -31,7 +31,7 @@ new, old = ({n: folder.resolve() / ("freecg" + n + SUFFIX) for n in ("", "-serve
 
 
 def clone(folder):
-    must(["git", "clone", "-q", "--no-hardlinks", "-c", "core.autocrlf=false", source, folder])
+    clone_sources(source, folder)
     return folder.resolve()
 
 

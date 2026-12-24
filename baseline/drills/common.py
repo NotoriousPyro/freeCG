@@ -10,6 +10,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 WINDOWS = os.name == "nt"
 SUFFIX = ".exe" if WINDOWS else ""
+# The last commit with the TypeScript sources of SpannerCG. The drills edit and search them,
+# and their saved results are about them.
+SOURCES = "7a008f76316278ae4b0f973dbbb689ee5543e013"
 
 
 class Report:
@@ -132,3 +135,9 @@ def fresh(folder):
         shutil.rmtree(folder, onexc=writable) if sys.version_info >= (3, 12) else shutil.rmtree(folder, onerror=writable)
     folder.mkdir(parents=True)
     return folder.resolve()
+
+
+def clone_sources(source, folder):
+    """A clone of this repository at SOURCES."""
+    must(["git", "clone", "-q", "--no-hardlinks", "-c", "core.autocrlf=false", source, folder])
+    must(["git", "-C", folder, "reset", "-q", "--hard", SOURCES])

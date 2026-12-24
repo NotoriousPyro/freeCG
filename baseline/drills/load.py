@@ -16,7 +16,7 @@ outside of it. The work directory is emptied first.
 import argparse, itertools, os, pathlib, random, subprocess, threading, time
 
 from cluster import MIGRATIONS, ROLES, Client, Cluster, Publisher, Rejected, Server, once
-from common import Report, fresh, must
+from common import Report, clone_sources, fresh, must
 
 parser = argparse.ArgumentParser()
 for name in ("pg", "new", "source", "work", "out"):
@@ -120,7 +120,7 @@ def drill():
         cluster.database()
         cluster.apply(*MIGRATIONS, *ROLES)
         checkout = work / "checkout"
-        must(["git", "clone", "-q", "--no-hardlinks", a.source, checkout])
+        clone_sources(a.source, checkout)
         publisher = Publisher(a.new.resolve() / "freecg-ingest", cluster, work / "publisher", checkout, "project", wrap=wrap())
         first = publisher.publish(0, 1)
         report.note("first publication", files=first["parsed"], nodes=int(cluster.sql("SELECT count(*) FROM nodes")),
