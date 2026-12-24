@@ -21,7 +21,7 @@ python baseline/explore-eval/run.py CLONES WORK --native old=OLD_EXE --native ne
     [--reference OLD/dist/bin/codegraph.js] [--split tuning] [--repeat 4] [--show] [--out FILE]
 ```
 
-OLD is a checkout of commit [LAST_SPANNERCG_COMMIT](https://github.com/getfreecg/freeCG/tree/LAST_SPANNERCG_COMMIT), the last one with the TypeScript tool,
+OLD is a checkout of commit [bddd941](https://github.com/getfreecg/freeCG/tree/bddd9414d7b93a1f719efb6af4b762c0bcd5d1ca), the last one with the TypeScript tool,
 after `npm ci` and `npm run build`.
 
 Measures: `recall` is the share of the expected files whose source is shown,

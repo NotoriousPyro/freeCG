@@ -10,7 +10,7 @@ python baseline/capture.py REFERENCE_CLI.js REPO LOG.jsonl TOOL JSON_ARGUMENTS
 python baseline/capture.py REFERENCE_CLI.js REPO LOG.jsonl tools
 
 The last commit with the TypeScript reference is
-LAST_SPANNERCG_COMMIT. Build it there.
+bddd9414d7b93a1f719efb6af4b762c0bcd5d1ca. Build it there.
 
 An agent runs this in its shell in place of a configured MCP server. Each call
 goes to the TypeScript reference, is printed, and is appended to LOG as

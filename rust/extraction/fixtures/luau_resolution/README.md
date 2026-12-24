@@ -1,6 +1,6 @@
 # Luau require resolution
 
-At commit [LAST_SPANNERCG_COMMIT](https://github.com/getfreecg/freeCG/tree/LAST_SPANNERCG_COMMIT), the last one with the reference, run python baseline/luau.py after building the reference and the two
+At commit [bddd941](https://github.com/getfreecg/freeCG/tree/bddd9414d7b93a1f719efb6af4b762c0bcd5d1ca), the last one with the reference, run python baseline/luau.py after building the reference and the two
 extraction examples. Results are in baseline/luau.json.
 
 The initial snapshot imports math.luau and resolves m.double. The dynamic

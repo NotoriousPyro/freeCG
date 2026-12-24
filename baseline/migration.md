@@ -2,7 +2,7 @@
 
 This is a record of the first steps. Commands that need the TypeScript
 reference, `scripts/kernel-parity.mjs` or `baseline/search.cjs` run at commit
-[LAST_SPANNERCG_COMMIT](https://github.com/getfreecg/freeCG/tree/LAST_SPANNERCG_COMMIT), the last one that has them.
+[bddd941](https://github.com/getfreecg/freeCG/tree/bddd9414d7b93a1f719efb6af4b762c0bcd5d1ca), the last one that has them.
 [baseline/README.md](README.md) has the present commands.
 
 ## Additional checks

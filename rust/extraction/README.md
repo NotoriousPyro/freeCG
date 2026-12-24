@@ -33,7 +33,7 @@ checked separately by baseline/decode.cjs on the earlier language fixture.
 
 Native is the default and needs no Node executable. The other modes need the
 TypeScript reference, which left this repository after commit
-[LAST_SPANNERCG_COMMIT](https://github.com/getfreecg/freeCG/tree/LAST_SPANNERCG_COMMIT). For a trusted local
+[bddd941](https://github.com/getfreecg/freeCG/tree/bddd9414d7b93a1f719efb6af4b762c0bcd5d1ca). For a trusted local
 migration checkout, the sync client's offline command with a checkout
 argument accepts these launch settings when built with the native feature.
 

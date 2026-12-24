@@ -10,7 +10,7 @@ python baseline/explore-eval/run.py CLONES WORK [--native NAME=FREECG_EXE]... [-
     [--split tuning|held-out] [--repeat N] [--calls FILE] [--out FILE] [--show]
 
 The last commit with the TypeScript reference is
-LAST_SPANNERCG_COMMIT. Build it there.
+bddd9414d7b93a1f719efb6af4b762c0bcd5d1ca. Build it there.
 
 CLONES holds one disposable clone per question file, at the commit that the
 file names. Missing clones are made. The reference writes .spannercg into them.

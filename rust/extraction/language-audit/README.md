@@ -20,7 +20,7 @@
 ## Evidence
 
 Paths in `src/` and `__tests__/` are SpannerCG's, last in this repository at commit
-[LAST_SPANNERCG_COMMIT](https://github.com/getfreecg/freeCG/tree/LAST_SPANNERCG_COMMIT). Extractor paths are under `src/extraction/languages/` unless noted. "Core" is
+[bddd941](https://github.com/getfreecg/freeCG/tree/bddd9414d7b93a1f719efb6af4b762c0bcd5d1ca). Extractor paths are under `src/extraction/languages/` unless noted. "Core" is
 `src/extraction/tree-sitter.ts`. WASM sizes indicate relative parser size only.
 
 | Language | What the reference does | Grammar origin, WASM size | Port cost and blocker |

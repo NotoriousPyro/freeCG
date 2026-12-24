@@ -1,7 +1,7 @@
 # Coverage inventory: supported upstream languages
 
 Paths in `src/` are SpannerCG's, last in this repository at commit
-[LAST_SPANNERCG_COMMIT](https://github.com/getfreecg/freeCG/tree/LAST_SPANNERCG_COMMIT).
+[bddd941](https://github.com/getfreecg/freeCG/tree/bddd9414d7b93a1f719efb6af4b762c0bcd5d1ca).
 
 `coverage.json` lists every supported upstream language (41 of the 42 `LANGUAGES`
 entries in `src/types.ts`; `unknown` is excluded because `isLanguageSupported()`
