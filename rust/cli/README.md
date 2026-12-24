@@ -102,9 +102,10 @@ Paths are relative to that folder or absolute. The MCP server answers from the f
 
 ## Server and offline use
 
-Start the loopback service from the [team server guide](../../docs/team-server.md), through a protected tunnel if it is remote. Put the token in `FREECG_TOKEN`. The CLI never takes it as an argument.
+The [team server guide](../../docs/team-server.md) shows how to run a server. Put the token in `FREECG_TOKEN`. The CLI never takes it as an argument.
 
 ```sh
+freecg list --server graphs.example.com:7000
 freecg list --port 7000
 freecg search sum --port 7000 --repository NAME --generation 2
 freecg fetch --cache ../freecg-cache --repository NAME --port 7000 --generation 2
@@ -113,9 +114,11 @@ freecg search sum --cache ../freecg-cache --repository NAME --repo ../example
 freecg rollback --cache ../freecg-cache --repository NAME
 ```
 
+- `--server HOST:PORT` reaches any machine and always uses TLS. The certificate has to be valid for `HOST` and come from an authority that your system trusts, or from one in the PEM file of `--ca FILE`. The token is sent after that check, which cannot be turned off.
+- `--port PORT` reaches a server on this machine without TLS. `--server PORT` means the same.
 - `list` returns the repositories and generations your token can see. Server queries need both values.
 - `fetch` downloads a delta when the server has one, otherwise the whole graph. `refresh` forces a whole download.
-- With `--repository` and no `--port`, queries read the fetched graph without a server or token. Adding `--repo` includes that checkout's private changes, which are never sent.
+- With `--repository` and no server, queries read the fetched graph without a server or token. Adding `--repo` includes that checkout's private changes, which are never sent.
 - `rollback` swaps the last two fetched graphs.
 - Fetched data lives in `freecg-sync-v1` inside the cache directory, which must be outside any Git checkout. Dedicate a cache to one server and principal. See the [sync notes](../sync/README.md) for retention and revocation.
 
@@ -129,7 +132,7 @@ The first page is an overview of every clone that freeCG has opened with the sam
 
 The branch list starts with the checkouts on disk, which include uncommitted changes. Branches and tags show committed files only. They use the `freecg.json` of that commit.
 
-`--server PORT` also lists the repositories of a running [team server](../../docs/team-server.md), with the token from `FREECG_TOKEN`. The page stays on your machine and never sees that token. The dashboard asks the server and never contacts PostgreSQL. It downloads a graph once per generation, then only the changed files if the server still holds the previous one, and searches its own copy. It requests source file by file, and only if your token may read source and the file is at most 128 KB. A graph over 64 MB cannot be downloaded.
+`--server HOST:PORT`, or `--server PORT` for one on this machine, also lists the repositories of a running [team server](../../docs/team-server.md), with the token from `FREECG_TOKEN`. The page stays on your machine and never sees that token. The dashboard asks the server and never contacts PostgreSQL. It downloads a graph once per generation, then only the changed files if the server still holds the previous one, and searches its own copy. It requests source file by file, and only if your token may read source and the file is at most 128 KB. A graph over 64 MB cannot be downloaded.
 
 The server shows one published generation per repository name. To offer several branches or tags, publish each one under its own name with `@`, such as `shop@main` and `shop@v1.2`. The dashboard lists them as versions of `shop`. Each name needs its own grant.
 

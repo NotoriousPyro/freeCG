@@ -11,7 +11,7 @@ use crate::cache;
 use freecg_extraction::notebook;
 use freecg_overlay::{catalog::Catalog, checkout::Snapshot};
 use freecg_sync::{
-    client::{self, Offline, Update},
+    client::{self, Offline, Server, Update},
     hash,
 };
 use serde_json::{json, Value};
@@ -27,8 +27,8 @@ pub struct Published {
     pub time: Option<u64>,
 }
 
-pub fn list(port: u16) -> Result<Vec<Published>, String> {
-    let rows = client::request(port, json!({"op": "list"}), &mut 0)
+pub fn list(server: &Server) -> Result<Vec<Published>, String> {
+    let rows = client::request(server, json!({"op": "list"}), &mut 0)
         .map_err(|e| format!("team server: {e}"))?;
     (rows.as_array().into_iter().flatten())
         .map(|row| {
@@ -53,17 +53,22 @@ pub fn split(name: &str) -> (&str, Option<&str>) {
 }
 
 pub struct Team {
-    port: u16,
+    server: Server,
     name: String,
     generation: u64,
     pub catalog: Catalog,
 }
 
 impl Team {
-    pub fn open(cache: &Path, port: u16, name: &str, generation: u64) -> Result<Self, String> {
+    pub fn open(
+        cache: &Path,
+        server: &Server,
+        name: &str,
+        generation: u64,
+    ) -> Result<Self, String> {
         let root = cache::child(cache, CACHE, true)?;
         let action = Update::Fetch {
-            port,
+            server: server.clone(),
             generation,
             refresh: false,
         };
@@ -84,7 +89,7 @@ impl Team {
         let catalog = Catalog::new(snapshot, &root, &AtomicBool::new(false))
             .map_err(|e| format!("fetched graph: {e:?}"))?;
         Ok(Self {
-            port,
+            server: server.clone(),
             name: name.into(),
             generation,
             catalog,
@@ -96,7 +101,7 @@ impl Team {
         let expected = self.catalog.snapshot().files.get(path)?;
         let request = json!({"op": "source", "repository": self.name,
             "generation": self.generation, "path": path});
-        let reply: Value = client::request(self.port, request, &mut 0).ok()?;
+        let reply: Value = client::request(&self.server, request, &mut 0).ok()?;
         let text = reply["content"].as_str()?;
         (hash(text.as_bytes()) == *expected)
             .then(|| notebook::readable(path, text.replace("\r\n", "\n")))

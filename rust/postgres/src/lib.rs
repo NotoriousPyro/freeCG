@@ -5,19 +5,21 @@
 // https://opensource.org/licenses/MIT.
 
 //! Synchronous, pooled reads of immutable FreeCG PostgreSQL generations.
+pub mod connect;
 pub mod import;
 pub mod plan;
+use connect::{Database, Tls};
 use freecg_contracts::{Direction, Edge, Error, Id, Node, Reader, Result, Search, View};
 use postgres::fallible_iterator::FallibleIterator;
 use postgres::types::{FromSqlOwned, ToSql};
-use postgres::{Config, NoTls, Row};
+use postgres::{Config, Row};
 use r2d2::Pool;
 use r2d2_postgres::PostgresConnectionManager;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 #[derive(Clone)]
 pub struct PgReader {
-    pool: Pool<PostgresConnectionManager<NoTls>>,
+    pool: Pool<PostgresConnectionManager<Tls>>,
     view: View,
     generation: i64,
     /// Since migration 5 a row can belong to several generations.
@@ -27,9 +29,13 @@ pub struct PgReader {
 
 /// Keeps the cause as well: a PostgreSQL error displays only "db error".
 fn storage(e: impl std::error::Error) -> Error {
+    Error::Storage(cause(&e))
+}
+
+fn cause(e: &dyn std::error::Error) -> String {
     match e.source() {
-        Some(cause) => Error::Storage(format!("{e}: {cause}")),
-        None => Error::Storage(e.to_string()),
+        Some(cause) => format!("{e}: {cause}"),
+        None => e.to_string(),
     }
 }
 
@@ -79,12 +85,12 @@ impl PgReader {
     /// Clones share the pool. Publication and rollback retain immutable rows,
     /// so subsequent queries never need to resolve the pointer again.
     pub fn open(config: Config, view: View) -> Result<Self> {
-        PgStore::connect(config)?.pin(view)
+        PgStore::connect(Database::new(config, None).map_err(Error::Storage)?)?.pin(view)
     }
 }
 
 #[derive(Clone)]
-pub struct PgStore(Pool<PostgresConnectionManager<NoTls>>);
+pub struct PgStore(Pool<PostgresConnectionManager<Tls>>);
 
 pub struct GraphFile {
     pub path: String,
@@ -96,12 +102,13 @@ pub struct GraphFile {
 
 impl PgStore {
     /// Share one bounded pool across all repositories and generation pins.
-    pub fn connect(config: Config) -> Result<Self> {
+    pub fn connect(database: Database) -> Result<Self> {
+        let (config, tls) = database.into_parts();
         Pool::builder()
             .max_size(8)
             .min_idle(Some(1))
             .connection_timeout(std::time::Duration::from_secs(3))
-            .build(PostgresConnectionManager::new(config, NoTls))
+            .build(PostgresConnectionManager::new(config, tls))
             .map(Self)
             .map_err(storage)
     }

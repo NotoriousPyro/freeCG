@@ -31,8 +31,8 @@ readable separately.
 The [freecg CLI](../cli/README.md#server-and-offline-use) offers the same operations and queries the result. The commands below
 remain for tests and inspection.
 
-Use the loopback service described in ../server/README.md with a protected
-tunnel for remote use. Supply FREECG_TOKEN in the client environment.
+Use the service described in ../server/README.md. This program only reaches
+one on loopback. The freecg command also reaches others, with TLS. Supply FREECG_TOKEN in the client environment.
 Use a trusted private cache directory outside Git, dedicated to one server
 and principal. The repository argument and generation come from list.
 
@@ -62,8 +62,9 @@ Manifests, partial chunks, previous versions, orphaned stages and private
 overlays persist locally without automatic expiry or encryption. Restrict
 filesystem access. When required, close readers and remove the dedicated
 cache under the site's retention policy. Use a fresh root on identity or
-server changes. Hashes detect corruption. Server authentication depends on
-the protected transport.
+server changes. Hashes detect corruption. The client
+knows the server by its TLS certificate, and does not check who answers on
+loopback.
 
 ## Measurements and limits
 
@@ -71,7 +72,7 @@ See ../../baseline/sync.json. Each generation has three files. One file
 changes a helper and its call, retaining 75 additional functions. The other
 large file stays unchanged. The delta replaces the entire affected file.
 Wire counts include JSON, Base64, tokens, requests, responses and newlines,
-excluding TCP and tunnel overhead.
+excluding TCP and TLS overhead.
 
 | Transfer | Patch bytes | Application bytes |
 |---|---:|---:|
@@ -83,7 +84,7 @@ excluding TCP and tunnel overhead.
 
 This measures volume only. An earlier JSON integer-array encoding used
 328,198 application bytes for the same 93,243-byte generation 2 graph.
-The client opens a connection per frame. Chunks are 32 KiB and the serialized
+The client sends up to 250 frames on one connection. Chunks are 32 KiB and the serialized
 snapshot and patch each have a 64 MiB limit. These limits do not cap peak
 memory. The server serializes exports behind a mutex, reads the whole visible
 graph and retains one graph and transfer. Eviction or restart can require a

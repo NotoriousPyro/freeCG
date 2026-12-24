@@ -1,0 +1,288 @@
+{
+ "date": "2026-12-24",
+ "system": "Windows",
+ "cpus": 24,
+ "drills": {
+  "1 load": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "load, medians",
+     "rounds": 5,
+     "server": "new, plain",
+     "clients": 8,
+     "connections": "keep",
+     "per_second": 906.0,
+     "median_ms": 1.085,
+     "p95_ms": 32.338,
+     "failed": 0,
+     "peak_megabytes": 70,
+     "slowest_and_fastest_round": [
+      780.0,
+      1044.0
+     ]
+    },
+    {
+     "step": "load, medians",
+     "rounds": 5,
+     "server": "new, TLS",
+     "clients": 8,
+     "connections": "keep",
+     "per_second": 773.0,
+     "median_ms": 1.373,
+     "p95_ms": 38.309,
+     "failed": 0,
+     "peak_megabytes": 71,
+     "slowest_and_fastest_round": [
+      700.0,
+      1062.0
+     ]
+    },
+    {
+     "step": "load, medians",
+     "rounds": 5,
+     "server": "old, plain",
+     "clients": 8,
+     "connections": "keep",
+     "per_second": 891.0,
+     "median_ms": 1.245,
+     "p95_ms": 32.673,
+     "failed": 0,
+     "peak_megabytes": 72,
+     "slowest_and_fastest_round": [
+      697.0,
+      1027.0
+     ]
+    },
+    {
+     "step": "load, medians",
+     "rounds": 5,
+     "server": "new, plain",
+     "clients": 8,
+     "connections": "fresh",
+     "per_second": 724.0,
+     "median_ms": 4.296,
+     "p95_ms": 33.349,
+     "failed": 0,
+     "peak_megabytes": 51,
+     "slowest_and_fastest_round": [
+      620.0,
+      736.0
+     ]
+    },
+    {
+     "step": "load, medians",
+     "rounds": 5,
+     "server": "new, TLS",
+     "clients": 8,
+     "connections": "fresh",
+     "per_second": 532.0,
+     "median_ms": 9.502,
+     "p95_ms": 35.467,
+     "failed": 0,
+     "peak_megabytes": 52,
+     "slowest_and_fastest_round": [
+      393.0,
+      611.0
+     ]
+    },
+    {
+     "step": "load, medians",
+     "rounds": 5,
+     "server": "old, plain",
+     "clients": 8,
+     "connections": "fresh",
+     "per_second": 713.0,
+     "median_ms": 4.913,
+     "p95_ms": 32.023,
+     "failed": 0,
+     "peak_megabytes": 50,
+     "slowest_and_fastest_round": [
+      203.0,
+      797.0
+     ]
+    },
+    {
+     "step": "load, medians",
+     "rounds": 5,
+     "server": "new, plain",
+     "clients": 32,
+     "connections": "keep",
+     "per_second": 906.0,
+     "median_ms": 31.611,
+     "p95_ms": 67.141,
+     "failed": 1,
+     "peak_megabytes": 122,
+     "slowest_and_fastest_round": [
+      354.0,
+      944.0
+     ]
+    },
+    {
+     "step": "load, medians",
+     "rounds": 5,
+     "server": "new, TLS",
+     "clients": 32,
+     "connections": "keep",
+     "per_second": 932.0,
+     "median_ms": 30.816,
+     "p95_ms": 66.926,
+     "failed": 1,
+     "peak_megabytes": 104,
+     "slowest_and_fastest_round": [
+      307.0,
+      935.0
+     ]
+    },
+    {
+     "step": "load, medians",
+     "rounds": 5,
+     "server": "new, plain",
+     "clients": 32,
+     "connections": "fresh",
+     "per_second": 682.0,
+     "median_ms": 44.048,
+     "p95_ms": 77.211,
+     "failed": 1,
+     "peak_megabytes": 82,
+     "slowest_and_fastest_round": [
+      210.0,
+      769.0
+     ]
+    },
+    {
+     "step": "load, medians",
+     "rounds": 5,
+     "server": "new, TLS",
+     "clients": 32,
+     "connections": "fresh",
+     "per_second": 500.0,
+     "median_ms": 60.006,
+     "p95_ms": 99.681,
+     "failed": 1,
+     "peak_megabytes": 56,
+     "slowest_and_fastest_round": [
+      245.0,
+      589.0
+     ]
+    },
+    {
+     "step": "load, medians",
+     "rounds": 5,
+     "server": "new, plain",
+     "clients": 64,
+     "connections": "keep",
+     "per_second": 941.0,
+     "median_ms": 64.892,
+     "p95_ms": 103.347,
+     "failed": 2,
+     "peak_megabytes": 97,
+     "slowest_and_fastest_round": [
+      702.0,
+      971.0
+     ]
+    },
+    {
+     "step": "load, medians",
+     "rounds": 5,
+     "server": "new, TLS",
+     "clients": 64,
+     "connections": "keep",
+     "per_second": 877.0,
+     "median_ms": 69.994,
+     "p95_ms": 104.756,
+     "failed": 2,
+     "peak_megabytes": 94,
+     "slowest_and_fastest_round": [
+      606.0,
+      1013.0
+     ]
+    },
+    {
+     "step": "load, medians",
+     "rounds": 5,
+     "server": "new, plain",
+     "clients": 64,
+     "connections": "fresh",
+     "per_second": 594.0,
+     "median_ms": 99.66,
+     "p95_ms": 147.26,
+     "failed": 1,
+     "peak_megabytes": 98,
+     "slowest_and_fastest_round": [
+      570.0,
+      719.0
+     ]
+    },
+    {
+     "step": "load, medians",
+     "rounds": 5,
+     "server": "new, TLS",
+     "clients": 64,
+     "connections": "fresh",
+     "per_second": 549.0,
+     "median_ms": 111.843,
+     "p95_ms": 199.8,
+     "failed": 1,
+     "peak_megabytes": 57,
+     "slowest_and_fastest_round": [
+      438.0,
+      576.0
+     ]
+    }
+   ],
+   "seconds": 211.8
+  },
+  "2 two servers on files": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "two servers",
+     "publications": 8,
+     "answers": 41240,
+     "refused_at_a_switch": 24,
+     "wrong": 0,
+     "revoked_token": "refused by both"
+    }
+   ],
+   "seconds": 21.5
+  },
+  "3 on Linux: two servers on files": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "two servers",
+     "publications": 8,
+     "answers": 77832,
+     "refused_at_a_switch": 17,
+     "wrong": 0,
+     "revoked_token": "refused by both"
+    }
+   ],
+   "seconds": 30.0
+  },
+  "3 on Linux: two servers on PostgreSQL with TLS": {
+   "result": "pass",
+   "steps": [
+    {
+     "step": "a database that needs TLS",
+     "without_TLS": "did not start",
+     "another_authority": "did not start"
+    },
+    {
+     "step": "two servers",
+     "publications": 8,
+     "answers": 37705,
+     "refused_at_a_switch": 19,
+     "wrong": 0,
+     "revoked_token": "refused by both"
+    },
+    {
+     "step": "connections to the database",
+     "all_with_tls": true
+    }
+   ],
+   "seconds": 78.1
+  }
+ }
+}

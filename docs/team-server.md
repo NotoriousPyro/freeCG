@@ -4,7 +4,7 @@ A team server shares the graphs of committed code. Private edits never leave a d
 
 The graphs are files in one directory, so nothing else has to run. [PostgreSQL](#postgresql) is an option for heavier use. freeCG 1.1 and older need it.
 
-The steps were run on Linux and Windows, those with PostgreSQL 17.12 on Linux, on loopback. [Scripts and results](../baseline/drills/README.md). The [server reference](../rust/server/README.md) has the protocol and all settings.
+The steps were run on Linux and Windows on one machine, not between two. [Scripts and results](../baseline/drills/README.md). The [server reference](../rust/server/README.md) has the protocol and all settings.
 
 | Part | Job |
 | --- | --- |
@@ -17,7 +17,7 @@ The steps were run on Linux and Windows, those with PostgreSQL 17.12 on Linux, o
 
 - The programs are in the [release archive](https://github.com/getfreecg/freeCG/releases).
 - The store needs a local disk. SQLite cannot lock files reliably on a network share. A path that starts with `\\` is refused, but a mounted share is not recognised.
-- The server listens on 127.0.0.1 only and has no TLS. Remote clients need an encrypted tunnel with authentication, such as SSH port forwarding. We did not test a tunnel.
+- Other machines reach the server only with TLS. It needs a certificate, see [Other machines](#other-machines).
 
 ## Deploy
 
@@ -29,13 +29,47 @@ Create an empty directory for the store that only the account of the server and 
 | `FREECG_TOKENS` | Path of the token file |
 | `FREECG_GRANTS` | Path of the grant file |
 | `FREECG_BODIES` | Optional. Absolute path of the source directory |
+| `FREECG_TLS_CERT`, `FREECG_TLS_KEY` | Paths of the certificate chain and its key, as PEM. Both or none |
+| `FREECG_CONNECTIONS` | Optional. Clients that are served at the same time, 32 without a value, at most 256 |
 | `FREECG_ANSWERS_MB` | Optional. Memory for answers that are given again to the same question, 64 without a value. 0 turns it off |
 
 ```sh
 freecg-server --listen 7000
 ```
 
-It prints its port when it is ready. `--listen 0` picks a free one. There is no service file. Use the service manager of your system to start it again after a failure.
+A port alone means 127.0.0.1. It prints its port when it is ready. `--listen 0` picks a free one. There is no service file. Use the service manager of your system to start it again after a failure.
+
+## Other machines
+
+With a certificate the server can listen on any address:
+
+```sh
+export FREECG_TLS_CERT=/etc/freecg/cert.pem FREECG_TLS_KEY=/etc/freecg/key.pem
+freecg-server --listen 0.0.0.0:7000
+```
+
+Clients then name the server:
+
+```sh
+freecg list --server graphs.example.com:7000
+freecg dashboard --server graphs.example.com:7000
+```
+
+- `--server HOST:PORT` always uses TLS. The client checks that the certificate is valid now, is for `HOST` and comes from an authority that its system trusts. Only then does it send the token. This check cannot be turned off.
+- With an authority of your own, give its PEM file: `--ca ca.pem`. Then only that file is trusted.
+- The server refuses to start on any other address than loopback without a certificate. With a certificate it uses TLS on loopback as well, so use `--server 127.0.0.1:7000` there and not `--port`.
+- **Renewal** needs no restart. Replace both files. The next connection gets the new certificate. If the files do not fit together, the server keeps the old one and says so on standard error.
+- Only the account of the server may read the key.
+- TLS 1.2 and 1.3 are used. The key exchange does not resist quantum computers: who records traffic today may read it in the future.
+- Open the port only to the networks of your team. A client that sends nothing is closed after ten seconds and does not hold up others, but the server has no protection against a flood of connections.
+
+For a trial, this makes a certificate that is its own authority. Copy `cert.pem` to the clients and pass it to `--ca`.
+
+```sh
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 90 \
+  -subj /CN=freecg -addext "subjectAltName=DNS:graphs.example.com" \
+  -addext "basicConstraints=critical,CA:FALSE" -out cert.pem -keyout key.pem
+```
 
 ## Tokens and grants
 
@@ -80,6 +114,36 @@ echo '{"token":"<publisher token>","repository":"shop","commit":"<full commit>",
 - Clients keep getting answers while a publication runs.
 - Use a publisher token of its own.
 
+## Containers
+
+There is no published image. The [Dockerfile](../rust/server/Dockerfile) puts the programs of a release for Linux into one for the server and one for the publisher. Save it, unpack the archive, and build in the unpacked folder:
+
+```sh
+docker build -f ../Dockerfile --target server -t freecg-server .
+docker build -f ../Dockerfile --target publisher -t freecg-ingest .
+```
+
+Put `tokens.json`, `grants.json`, `cert.pem` and `key.pem` in a folder that user 65532 can read. The store is a volume.
+
+```sh
+docker run -d --name freecg --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -p 7000:7000 -v freecg-store:/data/store -v /etc/freecg:/config:ro freecg-server
+```
+
+- It runs as user 65532 and writes nothing outside the volume. A certificate is required, as other addresses than loopback need one.
+- Mount the folder and not the single files, or the container does not see a file that was replaced.
+- The health check asks if the server answers. It does not test tokens or the store.
+- Other commands go after the image name: `docker exec freecg /usr/local/bin/freecg-server status`.
+
+Publish with the same volume. In `sources.json`, use the paths in the container: `/checkout`, `/data/work/cache` and `/data/work/scratch`. Create those two folders once, in a volume of their own.
+
+```sh
+docker run --rm --entrypoint mkdir -v freecg-work:/data/work freecg-ingest -p /data/work/cache /data/work/scratch
+echo "$JOB" | docker run -i --rm --read-only --cap-drop ALL --tmpfs /tmp \
+  -v freecg-store:/data/store -v freecg-work:/data/work -v /srv/shop:/checkout:ro \
+  -v /etc/freecg-publisher:/publisher:ro -e FREECG_SOURCES=/publisher/sources.json freecg-ingest
+```
+
 ## Sizing
 
 Both kinds of store, with the same clients on one PC that also did other work. 40% of the requests were searches, most of them for names that do not exist, which are the slowest. Medians of three rounds of 5 or 6 seconds.
@@ -100,7 +164,29 @@ Both kinds of store, with the same clients on one PC that also did other work. 4
 | 20 more generations, each with one new file | 417 MB | 0.1 MB |
 
 - **Files need more disk.** Plan the size of one graph (21 MB here, 29 MB for TypeORM) times the generations that you keep, and as much again for a moment while you publish.
-- Repeat it with `baseline/drills/store.py`. We did not find a load that files cannot take, but tested no more than eight clients, which is what one server takes at a time.
+- Repeat it with `baseline/drills/store.py`. We did not find a load that files cannot take, and [64 clients](#many-clients-and-tls) only waited longer.
+
+### Many clients and TLS
+
+A store of files with this repository, `FREECG_CONNECTIONS=64`. Server and clients shared six threads of a Windows PC in use, so compare the rows with each other and not with the tables above. Medians of five rounds, made with `baseline/drills/servers.py`. Rounds of the same row differed by up to a factor of three.
+
+| Clients | | Answers per second | Median | 95th percentile | Peak memory |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 8 | without TLS | 906 | 1.1 ms | 32 ms | 70 MB |
+| | with TLS | 773 | 1.4 ms | 38 ms | 71 MB |
+| 32 | without TLS | 906 | 32 ms | 67 ms | 122 MB |
+| | with TLS | 932 | 31 ms | 67 ms | 104 MB |
+| 64 | without TLS | 941 | 65 ms | 103 ms | 97 MB |
+| | with TLS | 877 | 70 ms | 105 ms | 94 MB |
+| 8, a new connection for each question | without TLS | 724 | 4.3 ms | 33 ms | 51 MB |
+| | with TLS | 532 | 9.5 ms | 35 ms | 52 MB |
+| 32, the same | without TLS | 682 | 44 ms | 77 ms | 82 MB |
+| | with TLS | 500 | 60 ms | 100 ms | 56 MB |
+| 64, the same | without TLS | 594 | 100 ms | 147 ms | 98 MB |
+| | with TLS | 549 | 112 ms | 200 ms | 57 MB |
+
+- More clients do not get more answers once the processors are busy. They wait longer. Nobody was turned away.
+- TLS costs most for a new connection, which is what each `freecg` command opens.
 
 ### PostgreSQL alone
 
@@ -121,9 +207,9 @@ One trial run, with PostgreSQL, server and publisher held together to 2 CPUs and
 
 Limits to plan for:
 
-- The server takes eight connections at a time, 256 requests each. Up to 32 more wait for their turn, at most three seconds each. It closes any others.
-- A client that is turned away must try again. `freecg` opens a new connection for each request, so its turns are short.
-- Keep the connection limit of `freecg_reader` at eight per running server.
+- The server serves 32 connections at a time, 256 requests each. `FREECG_CONNECTIONS` changes that. Up to 32 more can arrive or wait for their turn, at most three seconds each. It closes any others.
+- A client that is turned away must try again. `freecg` opens a new connection for each question. A download uses one for up to 250 parts.
+- Keep the connection limit of `freecg_reader` at eight per running server. All clients of a server share these eight.
 - A graph over 64 MB cannot be fetched. This one was 35 MB.
 
 What a publication costs, measured with PostgreSQL 17 on a workstation with 24 CPUs. TypeORM is a repository of 3,620 files. Written means log and table files together. The time includes reading the changed files.
@@ -141,7 +227,8 @@ Before migration 5 every generation was a full copy. Twenty of them took 2.2 GB,
 
 The server writes a line to standard error for each request it rejects, with the operation, the name behind the token and the reason. It never writes the token. The client only learns that it was rejected. Successful requests are not logged.
 
-- Give a monitor its own token and run `freecg list --port 7000`. It fails if the server, the token files or the store do not work.
+- Give a monitor its own token and run `freecg list` with `--port` or `--server`. It fails if the server, the token files or the store do not work.
+- `freecg-server health 7000` fails if no server answers there. It needs no token and does not test the store.
 - Watch the process, free disk space and the exit status of `freecg-ingest`. Its reason is on standard error.
 - `freecg-server status` lists all generations with commit, size and time. `freecg-server check` compares every file with its checksum from the publication. Both need only `FREECG_STORE` and can run beside the server.
 
@@ -274,9 +361,11 @@ Fetched graphs have a smaller layout since 0.3.0-beta.1. Newer programs read tho
 | Access | who may read the directory | also roles: the server cannot write |
 | Copies and failover | a copy of the directory | replication and recovery to a point in time |
 
-Choose PostgreSQL to keep a long history, to separate the right to read from the right to write, or if you run and back up a database anyway. On one PC it was slower than files, see [Sizing](#sizing). A database on another machine needs a protected connection, which we did not test.
+Choose PostgreSQL to keep a long history, to separate the right to read from the right to write, or if you run and back up a database anyway. On one PC it was slower than files, see [Sizing](#sizing).
 
-The connection has no TLS, so keep both on one host. The SQL files are in `sql` in the release archive, and in `rust/postgres/schema` and `rust/server` in this repository.
+**On another machine** the database is only used with TLS, whatever `sslmode` says, and `sslmode=disable` is refused. The certificate has to be valid for `host` and come from an authority that the system trusts, or from one in the PEM file that `FREECG_DATABASE_CA` names. So `require`, `verify-ca` and `verify-full` all mean what `verify-full` means elsewhere. On the same machine TLS is off unless `sslmode` is one of these three.
+
+The SQL files are in `sql` in the release archive, and in `rust/postgres/schema` and `rust/server` in this repository.
 
 Create the roles and the database. `createuser` asks for each new password.
 
@@ -316,7 +405,8 @@ There is no way back except publishing again.
 ## Limits
 
 - PostgreSQL keeps old generations until you delete them.
-- No TLS, no public address, no user accounts beyond the token file.
+- No user accounts beyond the token file.
 - No automatic fetch from Git and no CI hook.
-- Two servers on one store or database were not tested, nor were macOS or a Windows service.
+- Several servers can share one store or database. Two were tested on one machine while new generations were published: both gave consistent answers, and a revoked token failed on both. A store of files has to be on a local disk of that machine.
+- macOS and a Windows service were not tested.
 - Everybody with a grant sees all of a repository.

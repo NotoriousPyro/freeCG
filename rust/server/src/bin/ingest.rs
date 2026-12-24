@@ -11,7 +11,7 @@ use freecg_postgres::import::publish_native;
 use freecg_server::{
     bodies::Bodies,
     files::FileStore,
-    store::{place, Place},
+    store::{database, place, Place},
 };
 use freecg_worktrees::{discover, inventory::Project, Status};
 use serde::Deserialize;
@@ -211,10 +211,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             return Ok(());
         }
     };
-    let mut db = config.parse::<postgres::Config>()?;
-    db.connect_timeout(Duration::from_secs(3))
-        .options("-c statement_timeout=60000 -c lock_timeout=5000");
-    let mut client = db.connect(postgres::NoTls)?;
+    let mut db = database(&config)?;
+    db.limits(
+        "-c statement_timeout=60000 -c lock_timeout=5000",
+        Duration::from_secs(3),
+    );
+    let mut client = db.connect()?;
     let result = publish_native(
         &mut client,
         pin.path(),
