@@ -1,0 +1,116 @@
+{
+ "repository": "freecg",
+ "url": "https://github.com/getfreecg/freeCG",
+ "commit": "bc0358e29a0fa49f94873c2e43003239ed3848c5",
+ "languages": [
+  "rust"
+ ],
+ "split": "tuning",
+ "questions": [
+  {
+   "id": "agent-skip",
+   "style": "mixed",
+   "question": "which folder names such as dist, build and target are skipped when files are listed; default ignored directories in the inventory; case of the name; include setting of freecg.json",
+   "expected": [
+    "rust/worktrees/src/inventory/scope.rs"
+   ],
+   "also": [
+    "rust/worktrees/src/inventory/mod.rs",
+    "rust/worktrees/src/inventory/project.rs"
+   ]
+  },
+  {
+   "id": "agent-perl-resolver",
+   "style": "names",
+   "question": "Index.having Index.class Index.agreed resolve/perl/mod.rs Reader.special Reader.tags Reader.exported Reader.ours Reader.constants",
+   "expected": [
+    "rust/extraction/src/resolve/perl/mod.rs",
+    "rust/extraction/src/perl/mod.rs"
+   ],
+   "also": []
+  },
+  {
+   "id": "agent-perl-reader",
+   "style": "names",
+   "question": "rust/extraction/src/perl/mod.rs Package.expand exports_of special tags exported constants Reader import module list of strings",
+   "expected": [
+    "rust/extraction/src/perl/mod.rs"
+   ],
+   "also": [
+    "rust/extraction/src/resolve/perl/mod.rs"
+   ]
+  },
+  {
+   "id": "agent-callers",
+   "style": "how",
+   "question": "callers tool answer: which edge kinds count as callers, how a symbol name is looked up",
+   "expected": [
+    "rust/cli/src/mcp/symbols.rs"
+   ],
+   "also": [
+    "rust/cli/src/mcp/tools.rs",
+    "rust/sqlite/src/lib.rs"
+   ]
+  },
+  {
+   "id": "agent-network",
+   "style": "mixed",
+   "question": "network.rs serve connection limit handle_connection, server main.rs, how the CLI connects with --port list search fetch",
+   "expected": [
+    "rust/server/src/network.rs",
+    "rust/server/src/main.rs",
+    "rust/sync/src/client.rs"
+   ],
+   "also": []
+  },
+  {
+   "id": "agent-first-index",
+   "style": "how",
+   "question": "How does a first index run: parse files, resolve references, write nodes and edges to SQLite, and where is memory held",
+   "expected": [
+    "rust/overlay/src/checkout/bootstrap.rs",
+    "rust/overlay/src/checkout/decode.rs",
+    "rust/overlay/src/checkout/nodes.rs"
+   ],
+   "also": [
+    "rust/overlay/src/checkout.rs"
+   ]
+  },
+  {
+   "id": "agent-jdk",
+   "style": "names",
+   "question": "resolve/java/index.rs library signatures jdk.txt stdlib.txt parse Index::new Index::target load library types supertypes",
+   "expected": [
+    "rust/extraction/src/resolve/java/index.rs"
+   ],
+   "also": [
+    "rust/extraction/src/resolve/java/mod.rs"
+   ]
+  },
+  {
+   "id": "agent-mcp",
+   "style": "mixed",
+   "question": "freecg mcp server stdio loop; how it opens the local index, refreshes before an answer, background indexing \"still indexing\", session start indexing; Reader search node edges API",
+   "expected": [
+    "rust/cli/src/mcp/mod.rs",
+    "rust/cli/src/workspace.rs"
+   ],
+   "also": [
+    "rust/cli/src/projects.rs"
+   ]
+  },
+  {
+   "id": "agent-node-id",
+   "style": "mixed",
+   "question": "where is the node id made (hash of file kind name line), links place number, bootstrap_with writing the index: rowid order, updated_at indexed_at timestamps",
+   "expected": [
+    "rust/extraction/src/walkers/ids.rs"
+   ],
+   "also": [
+    "rust/overlay/src/checkout/bootstrap.rs",
+    "rust/overlay/src/checkout/nodes.rs",
+    "rust/sqlite/src/layout.rs"
+   ]
+  }
+ ]
+}
