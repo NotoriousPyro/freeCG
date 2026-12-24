@@ -104,7 +104,7 @@ Commands print JSON. Errors go to stderr with a nonzero exit status. Each comman
 | `hooks install` or `hooks remove` | Let Git start an index after an operation, or stop that |
 | `migrate` | How to move a checkout from spannercg |
 
-`--limit` takes 1 to 1000, default 20. `--repo DIR` selects a checkout. `--cache DIR` replaces the per-user cache directory with another private directory outside the checkout. The cache holds names, signatures and comments from your source.
+`--limit` takes 1 to 1000, default 20. `--repo DIR` selects a checkout. `--cache DIR` replaces the [per-user cache directory](../../docs/upgrading.md#the-cache) with another existing, private directory outside the checkout. The cache holds names, signatures and comments from your source.
 
 Worktrees of one clone share the index of a commit. Each keeps its own changes private. A nested Git repository or submodule is a separate checkout.
 
