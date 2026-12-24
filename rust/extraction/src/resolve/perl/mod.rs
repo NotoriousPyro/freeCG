@@ -401,10 +401,17 @@ impl<'a> Index<'a> {
         let has = |list: &Value| texts(list).any(|n| n == name);
         self.places(from, module).iter().any(|place| {
             let row = self.row(*place);
-            if names.is_null() {
+            // An option such as `-strict` that is no group changes nothing.
+            let known = |name: &str| {
+                list(&row["tags"]).any(|t| name[1..] == *t[0].as_str().unwrap_or_default())
+            };
+            if names.is_null()
+                || texts(names).all(|n| n.starts_with('-') && !known(n))
+                    && texts(names).next().is_some()
+            {
                 return has(&row["default"]);
             }
-            let mut tags = texts(names).filter_map(|n| n.strip_prefix(':'));
+            let mut tags = texts(names).filter_map(|n| n.strip_prefix([':', '-']));
             tags.any(|tag| {
                 let listed = list(&row["tags"]).find(|t| t[0] == tag);
                 match listed {

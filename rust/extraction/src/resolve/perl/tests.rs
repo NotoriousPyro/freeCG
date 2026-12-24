@@ -316,6 +316,57 @@ fn exports_are_read_in_many_forms() {
 }
 
 #[test]
+fn sub_exporter_has_groups_and_other_names() {
+    let sources = [
+        ("lib/A.pm", "package A;\nuse Sub::Exporter -setup => {\n  exports => [ one => two => made => \\'_make', qw(three) ],\n  groups => [ default => [ qw(-all) ] ],\n};\nsub one { 1 }\nsub two { 'K::L' }\nsub three { 3 }\nsub four { 4 }\nsub _make { sub { 5 } }\n"),
+        ("lib/B.pm", "package B;\nuse Sub::Exporter;\nSub::Exporter::setup_exporter({ exports => [ 'five', six => sub { \\&_x } ], groups => { some => [ 'five' ], default => [ -some ] } });\nsub five { 5 }\nsub seven { 7 }\n"),
+        ("lib/C.pm", "package C;\nuse Sub::Exporter -setup => [ qw(eight) ];\nsub eight { 8 }\n"),
+        ("lib/D.pm", "package D;\nuse Moose::Exporter;\nMoose::Exporter->setup_import_methods(with_meta => ['has_it'], as_is => ['nine'], also => 'Moose');\nsub nine { 9 }\n"),
+        ("lib/K/L.pm", "package K::L;\nsub new { bless {}, shift }\nsub go { 1 }\n"),
+        ("a.pl", "use A;\none();\nfour();\nmade();\ntwo->go;\n"),
+        ("b.pl", "use B;\nfive();\nseven();\n"),
+        ("c.pl", "use C;\neight();\n"),
+        ("d.pl", "use C -all;\neight();\n"),
+        ("e.pl", "use C eight => { -as => 'ate' };\nate();\n"),
+        ("f.pl", "use A -all => { -prefix => 'a_' };\nuse D;\nnine();\n"),
+        ("g.pl", "use A ':all';\nthree();\n"),
+    ];
+    let found = links(&files(&sources));
+    let calls: Vec<_> = found.iter().filter(|l| l.contains("calls")).collect();
+    assert_eq!(
+        calls,
+        [
+            "a.pl -calls-> lib/A.pm#A::one",
+            "a.pl -calls-> lib/A.pm#A::two",
+            "a.pl -calls-> lib/K/L.pm#K::L::go",
+            "b.pl -calls-> lib/B.pm#B::five",
+            "d.pl -calls-> lib/C.pm#C::eight",
+            "e.pl -calls-> lib/C.pm#C::eight",
+            "f.pl -calls-> lib/D.pm#D::nine",
+            "g.pl -calls-> lib/A.pm#A::three",
+        ]
+    );
+}
+
+#[test]
+fn a_method_that_takes_a_class_makes_an_object_of_it() {
+    let sources = [
+        ("lib/A.pm", "package A;\nsub load { my ($class, $x) = @_; my $self = $x->part('_')->made; return $self }\nsub other { my ($class) = @_; my $self = B->new; return $self }\nsub run { 1 }\n"),
+        ("lib/B.pm", "package B;\nsub new { bless {}, shift }\nsub run { 2 }\n"),
+        ("a.pl", "my $a = A->load(1);\n$a->run;\n"),
+        ("b.pl", "my $b = A->other;\n$b->run;\n"),
+    ];
+    let found = links(&files(&sources));
+    for link in [
+        "a.pl -calls-> lib/A.pm#A::run",
+        "b.pl -calls-> lib/B.pm#B::run",
+    ] {
+        assert!(found.iter().any(|l| l == link), "{link}: {found:?}");
+    }
+    assert_eq!(found.iter().filter(|l| l.contains("::run")).count(), 2);
+}
+
+#[test]
 fn a_part_of_a_package_can_start_with_a_digit() {
     let sources = [
         (

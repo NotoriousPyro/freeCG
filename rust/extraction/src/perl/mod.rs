@@ -530,7 +530,23 @@ impl<'t, 'a> Reader<'t, 'a> {
             class = self.blessed(start, at);
         }
         match goal {
-            Goal::Variable(name, fresh) => self.set(&name, class, fresh),
+            Goal::Variable(name, fresh) => {
+                // A method that takes `$class` and makes `$self` makes an object of the class,
+                // unless another class is written there.
+                let given = ["$class", "$proto"].iter().any(|c| {
+                    let known = self.variable(c);
+                    known.is_some_and(|k| k.base == "$" && k.steps.is_empty())
+                });
+                let written = |c: &Class| !c.base.starts_with(['$', '?', '&']);
+                let class = match class {
+                    Some(class) if written(&class) => Some(class),
+                    _ if fresh && name == "$self" && given && self.in_method() => {
+                        Some(Class::new("$"))
+                    }
+                    class => class,
+                };
+                self.set(&name, class, fresh);
+            }
             Goal::Return => {
                 let nothing = at == start
                     || at == start + 1 && self.get(start).is_some_and(|t| t.word("undef"));
@@ -923,16 +939,8 @@ impl<'t, 'a> Reader<'t, 'a> {
             _ => {}
         }
         if module == "Sub::Exporter" {
-            // `use Sub::Exporter -setup => { exports => [...] }`
-            let end = self.statement_end(at);
-            let inside = (at..self.tokens.len()).take_while(|i| self.tokens[*i].at < end);
-            for i in inside.filter(|i| self.tokens[*i].word("exports")) {
-                if self.op(i + 1, "=>") && self.op(i + 2, "[") {
-                    let (listed, names) = self.exports_of(i + 2, self.tokens[i + 2].pair);
-                    self.own().allowed.extend(names);
-                    self.exported(&listed);
-                }
-            }
+            // `use Sub::Exporter -setup => { exports => [...], groups => ... }`
+            self.exporter(at, self.statement_end(at));
         }
         let facts = json!({"want": "module"});
         let short = module.to_owned();
@@ -962,8 +970,8 @@ impl<'t, 'a> Reader<'t, 'a> {
             }
         }
         let empty = self.op(next, "(") && self.op(next + 1, ")");
-        let names = strings.iter().map(|s| Value::from(s.0));
-        let names: Vec<_> = names.collect();
+        let mut names: Vec<_> = strings.iter().map(|s| Value::from(s.0)).collect();
+        names.extend(self.groups(next, short.as_str()));
         let row = match names.is_empty() && !empty {
             true => json!([short.as_str(), null]),
             false => json!([short.as_str(), names]),
@@ -1219,6 +1227,128 @@ impl<'t, 'a> Reader<'t, 'a> {
                 self.exported(&listed);
             }
         }
+    }
+
+    /// The groups that `use Module -all` asks for. `name => { -as => 'other' }` is an alias.
+    fn groups(&mut self, from: usize, module: &str) -> Vec<Value> {
+        let mut found = Vec::new();
+        let mut at = from + usize::from(self.op(from, "("));
+        while let Some(token) = self.get(at) {
+            let options = Some(at + 2).filter(|o| self.op(at + 1, "=>") && self.op(*o, "{"));
+            let close = options.map(|o| self.tokens[o].pair);
+            let within = options.unwrap_or(at)..close.unwrap_or(at).min(self.tokens.len());
+            let option = |name: &str| {
+                let named = |t: &Token| t.text == name || t.text.strip_prefix('-') == Some(name);
+                let mut keys = within.clone().filter(|i| self.op(i + 1, "=>"));
+                keys.find(|i| named(&self.tokens[*i]))
+            };
+            match token.kind {
+                Kind::Op if matches!(token.text, ";" | ")" | "}") => break,
+                Kind::Op if matches!(token.text, "(" | "[" | "{") => at = token.pair,
+                Kind::Word if self.back(at, 1).is_some_and(|t| t.is("-")) => {
+                    // With a prefix the names are others.
+                    if option("prefix").or(option("suffix")).is_none() {
+                        found.push(format!("-{}", token.text).into());
+                    }
+                }
+                Kind::Word | Kind::Text { plain: true } if plain(token.text) => {
+                    let other = option("as").and_then(|i| self.get(i + 2));
+                    let other = other.filter(|t| t.kind == Kind::Text { plain: true });
+                    if let Some(other) = other.filter(|t| plain(t.text)) {
+                        let whole = format!("{module}::{}", token.text);
+                        let row = json!([other.text, whole, self.package]);
+                        self.own().aliases.push(row);
+                    }
+                }
+                _ => {}
+            }
+            at = close.unwrap_or(at).saturating_add(1);
+        }
+        found
+    }
+
+    /// What Sub::Exporter is told to export, in the arguments between a token and a place.
+    fn exporter(&mut self, at: usize, end: usize) {
+        let to = self.tokens.partition_point(|t| t.at < end);
+        let mut known = false;
+        for i in at..to {
+            let token = &self.tokens[i];
+            if token.kind != Kind::Word || !self.op(i + 1, "=>") {
+                continue;
+            }
+            let open = i + 2;
+            if !self.op(open, "[") && !self.op(open, "{") {
+                continue;
+            }
+            match token.text {
+                "exports" | "setup" if token.text == "exports" || self.op(open, "[") => {
+                    let (listed, names) = self.entries(open);
+                    self.own().allowed.extend(names);
+                    self.exported(&listed);
+                    known = true;
+                }
+                "groups" => {
+                    let close = self.tokens[open].pair.min(to);
+                    let mut at = open + 1;
+                    while at < close {
+                        let value = at + 2;
+                        if self.op(at + 1, "=>") && self.op(value, "[") {
+                            let name = self.tokens[at].text.to_owned();
+                            let (listed, names) = self.entries(value);
+                            if name == "default" {
+                                self.own().default.push(":default".into());
+                            }
+                            self.own().tags.insert(name, names);
+                            self.exported(&listed);
+                            at = self.tokens[value].pair;
+                        } else if self.op(at, "{") || self.op(at, "(") || self.op(at, "[") {
+                            at = self.tokens[at].pair;
+                        }
+                        at = at.saturating_add(1);
+                    }
+                    known = true;
+                }
+                _ => {}
+            }
+        }
+        if known {
+            // There is always a group of all.
+            let all = || vec!["@EXPORT_OK".to_owned()];
+            self.own().tags.entry("all".into()).or_insert_with(all);
+        }
+    }
+
+    /// The names in a list of Sub::Exporter, without what makes them or changes them. `-name`
+    /// and `:name` are groups.
+    fn entries(&self, open: usize) -> (Vec<(&'a str, usize)>, Vec<String>) {
+        let (mut listed, mut names) = (Vec::new(), Vec::new());
+        let close = self.tokens[open].pair.min(self.tokens.len());
+        let mut at = open + 1;
+        while at < close {
+            let token = &self.tokens[at];
+            let mut found: Vec<(&'a str, usize)> = Vec::new();
+            match token.kind {
+                Kind::Op if matches!(token.text, "(" | "[" | "{") => at = token.pair,
+                // The name of a method that makes the sub.
+                Kind::Text { .. } if self.op(at - 1, "\\") => {}
+                Kind::Text { plain: true } => found.push((token.text, token.at)),
+                Kind::Words => found.extend(words(token)),
+                Kind::Word if self.op(at - 1, "-") => names.push(format!(":{}", token.text)),
+                Kind::Word if self.op(at + 1, "=>") => found.push((token.text, token.at)),
+                _ => {}
+            }
+            for (name, place) in found {
+                match name.strip_prefix(['-', ':']) {
+                    Some(group) => names.push(format!(":{group}")),
+                    None => {
+                        names.push(name.trim_start_matches('&').to_owned());
+                        listed.push((name, place));
+                    }
+                }
+            }
+            at = at.saturating_add(1);
+        }
+        (listed, names)
     }
 
     /// The names between two tokens, and the same with the other lists that they take in:
@@ -1528,6 +1658,16 @@ impl<'t, 'a> Reader<'t, 'a> {
             self.call(name.text, name.at, "calls", true);
             return;
         }
+        if name.text == "setup_import_methods" {
+            // Moose::Exporter exports the subs of `as_is` as they are, without being asked.
+            for i in at + 3..end {
+                if self.tokens[i].word("as_is") && self.op(i + 1, "=>") && self.op(i + 2, "[") {
+                    let (listed, names) = self.entries(i + 2);
+                    self.own().default.extend(names);
+                    self.exported(&listed);
+                }
+            }
+        }
         // The class itself is used where it is written.
         let before = &self.tokens[at - 1];
         let written = matches!(before.kind, Kind::Word | Kind::Text { plain: true });
@@ -1657,6 +1797,9 @@ impl<'t, 'a> Reader<'t, 'a> {
                     "Exporter::export_tags" => own.default.extend(names),
                     _ => own.allowed.extend(names),
                 }
+            }
+            "Sub::Exporter::setup_exporter" | "setup_exporter" => {
+                self.exporter(at, self.statement_end(at));
             }
             _ => {}
         }
