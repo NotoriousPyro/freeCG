@@ -44,6 +44,19 @@ the place of mockito there, which had too few usable fixes.
 | Swift, Scala | swift-package-manager 14 | metals 10 |
 | plain, mixed, names | 100, 49, 2 | 82, 65, 4 |
 
+## The fresh set
+
+120 more questions (`"split": "fresh"`) from twelve other repositories, one for each
+language: actual, beets, jabref, lazygit, typst, radare2, mixxx, duplicati,
+openfoodnetwork, librenms, Anki-Android and scala-steward. Collected with the same
+script on 2026-12-24. The first 10 usable fixes of each, in the order of their merge.
+Left out as unclear: 10 of those looked at (two of tests, two of build files or
+upgrades, the others vague). Matomo, BookStack, GLPI and Kimai had too few usable fixes.
+
+freeCG was not run on it before the ranking was final. The agent that chose the
+questions saw parts of the ranking code by mistake after the repositories were listed
+and before the questions were chosen. The choice followed the order of the merges.
+
 ## Known weaknesses
 
 - A fix is not the only right answer. Other files can explain the problem too.

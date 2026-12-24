@@ -1,0 +1,115 @@
+{
+ "repository": "radare2",
+ "url": "https://github.com/radareorg/radare2",
+ "commit": "24f9cff3a9e51d131f3215cc8db365cf459bd8ec",
+ "languages": [
+  "c"
+ ],
+ "split": "fresh",
+ "questions": [
+  {
+   "id": "radare2-01",
+   "style": "mixed",
+   "question": "Support nested memory references in the RNum operations",
+   "expected": [
+    "libr/core/numvars.inc.c",
+    "libr/util/math.c"
+   ],
+   "issue": "https://github.com/radareorg/radare2/issues/22853",
+   "pull": "https://github.com/radareorg/radare2/pull/26920"
+  },
+  {
+   "id": "radare2-02",
+   "style": "mixed",
+   "question": "x86 ESIL writes to the wrong operand under asm.syntax=att with capstone v6",
+   "expected": [
+    "libr/arch/p/capstone.inc.c"
+   ],
+   "issue": "https://github.com/radareorg/radare2/issues/26872",
+   "pull": "https://github.com/radareorg/radare2/pull/27048"
+  },
+  {
+   "id": "radare2-03",
+   "style": "mixed",
+   "question": "Implement CDPATH env var the same way we handle PATH for executables",
+   "expected": [
+    "libr/core/cmd_cmp.inc.c"
+   ],
+   "issue": "https://github.com/radareorg/radare2/issues/22839",
+   "pull": "https://github.com/radareorg/radare2/pull/27066"
+  },
+  {
+   "id": "radare2-04",
+   "style": "plain",
+   "question": "There is an issue when debugging ARM binaries using the software step, which does not implement support for POP instructions.",
+   "expected": [
+    "libr/arch/p/arm/plugin_cs.c",
+    "libr/debug/debug.c"
+   ],
+   "issue": "https://github.com/radareorg/radare2/issues/25145",
+   "pull": "https://github.com/radareorg/radare2/pull/27167"
+  },
+  {
+   "id": "radare2-05",
+   "style": "mixed",
+   "question": "Add a ruler to horizontal histogram output (e.g. `p==`)",
+   "expected": [
+    "libr/core/cmd_print.inc.c",
+    "libr/util/print.c"
+   ],
+   "issue": "https://github.com/radareorg/radare2/issues/14697",
+   "pull": "https://github.com/radareorg/radare2/pull/27203"
+  },
+  {
+   "id": "radare2-06",
+   "style": "mixed",
+   "question": "Cs help info is misleading or it does not work as stated in help",
+   "expected": [
+    "libr/core/cmd_meta.inc.c"
+   ],
+   "issue": "https://github.com/radareorg/radare2/issues/9999",
+   "pull": "https://github.com/radareorg/radare2/pull/27204"
+  },
+  {
+   "id": "radare2-07",
+   "style": "mixed",
+   "question": "SH-4 instruction set: undocumented FSCA / FSRRA instruction being incorrectly read as FTRV",
+   "expected": [
+    "libr/arch/p/sh/gnu/sh-dis.c",
+    "libr/arch/p/sh/gnu/sh-opc.h"
+   ],
+   "issue": "https://github.com/radareorg/radare2/issues/17381",
+   "pull": "https://github.com/radareorg/radare2/pull/27308"
+  },
+  {
+   "id": "radare2-08",
+   "style": "mixed",
+   "question": "cfg.bigendian not honored if set before asm.arch",
+   "expected": [
+    "libr/core/cconfig.c"
+   ],
+   "issue": "https://github.com/radareorg/radare2/issues/6867",
+   "pull": "https://github.com/radareorg/radare2/pull/27314"
+  },
+  {
+   "id": "radare2-09",
+   "style": "plain",
+   "question": "Wrong rjmp interpretation in AVR on ATmega644/640",
+   "expected": [
+    "libr/arch/p/avr/plugin.c"
+   ],
+   "issue": "https://github.com/radareorg/radare2/issues/14078",
+   "pull": "https://github.com/radareorg/radare2/pull/27328"
+  },
+  {
+   "id": "radare2-10",
+   "style": "mixed",
+   "question": "rabin2 -H does not show header of exe build with WatcomV2 wlink",
+   "expected": [
+    "libr/bin/p/bin_mz.c"
+   ],
+   "issue": "https://github.com/radareorg/radare2/issues/19873",
+   "pull": "https://github.com/radareorg/radare2/pull/27337"
+  }
+ ]
+}

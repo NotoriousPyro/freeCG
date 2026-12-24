@@ -1,0 +1,120 @@
+{
+ "repository": "openfoodnetwork",
+ "url": "https://github.com/openfoodfoundation/openfoodnetwork",
+ "commit": "d0fbbf9abf645dab53804ef00229f2a98ae9faa2",
+ "languages": [
+  "ruby"
+ ],
+ "split": "fresh",
+ "questions": [
+  {
+   "id": "openfoodnetwork-01",
+   "style": "plain",
+   "question": "Variant images are shown in the carousel even though their variant is not available for purchase",
+   "expected": [
+    "app/controllers/shop_controller.rb",
+    "app/helpers/shared_helper.rb"
+   ],
+   "issue": "https://github.com/openfoodfoundation/openfoodnetwork/issues/14718",
+   "pull": "https://github.com/openfoodfoundation/openfoodnetwork/pull/14772"
+  },
+  {
+   "id": "openfoodnetwork-02",
+   "style": "plain",
+   "question": "Enterprise updates unnecessarily validate unchanged attachments",
+   "expected": [
+    "app/models/enterprise.rb"
+   ],
+   "issue": "https://github.com/openfoodfoundation/openfoodnetwork/issues/14801",
+   "pull": "https://github.com/openfoodfoundation/openfoodnetwork/pull/14812"
+  },
+  {
+   "id": "openfoodnetwork-03",
+   "style": "plain",
+   "question": "Can't add an enterprise to more than one group from the Primary Details page in admin",
+   "expected": [
+    "app/webpacker/controllers/tom_select_controller.js"
+   ],
+   "issue": "https://github.com/openfoodfoundation/openfoodnetwork/issues/14674",
+   "pull": "https://github.com/openfoodfoundation/openfoodnetwork/pull/14811"
+  },
+  {
+   "id": "openfoodnetwork-04",
+   "style": "plain",
+   "question": "Category assigned to a variant does not filter for only that variant",
+   "expected": [
+    "app/services/products_renderer.rb"
+   ],
+   "issue": "https://github.com/openfoodfoundation/openfoodnetwork/issues/14832",
+   "pull": "https://github.com/openfoodfoundation/openfoodnetwork/pull/14834"
+  },
+  {
+   "id": "openfoodnetwork-05",
+   "style": "plain",
+   "question": "500 error when an enterprise update fails with a Terms & Conditions file in the submit",
+   "expected": [
+    "app/controllers/admin/enterprises_controller.rb"
+   ],
+   "issue": "https://github.com/openfoodfoundation/openfoodnetwork/issues/14826",
+   "pull": "https://github.com/openfoodfoundation/openfoodnetwork/pull/14828"
+  },
+  {
+   "id": "openfoodnetwork-06",
+   "style": "plain",
+   "question": "Bulk action credit refund breaks with order without a customer",
+   "expected": [
+    "app/services/orders/customer_credit_service.rb"
+   ],
+   "issue": "https://github.com/openfoodfoundation/openfoodnetwork/issues/14575",
+   "pull": "https://github.com/openfoodfoundation/openfoodnetwork/pull/14771"
+  },
+  {
+   "id": "openfoodnetwork-07",
+   "style": "plain",
+   "question": "Add 'add credit' button to Customers screen",
+   "expected": [
+    "app/controllers/admin/customer_account_transaction_controller.rb",
+    "config/routes/admin.rb"
+   ],
+   "issue": "https://github.com/openfoodfoundation/openfoodnetwork/issues/14776",
+   "pull": "https://github.com/openfoodfoundation/openfoodnetwork/pull/14777"
+  },
+  {
+   "id": "openfoodnetwork-08",
+   "style": "plain",
+   "question": "Display frontshop property filters in alphabetical order",
+   "expected": [
+    "app/controllers/api/v0/order_cycles_controller.rb",
+    "app/services/order_cycles/distributed_products_service.rb",
+    "app/services/products_renderer.rb",
+    "config/routes/api.rb"
+   ],
+   "issue": "https://github.com/openfoodfoundation/openfoodnetwork/issues/14781",
+   "pull": "https://github.com/openfoodfoundation/openfoodnetwork/pull/14838"
+  },
+  {
+   "id": "openfoodnetwork-09",
+   "style": "plain",
+   "question": "Map opens on the wrong area (one mis-geocoded enterprise moves the centre; zoom is hard-coded)",
+   "expected": [
+    "app/models/content_configuration.rb",
+    "app/models/preference_sections/map_section.rb",
+    "app/serializers/api/open_street_map_config_serializer.rb"
+   ],
+   "issue": "https://github.com/openfoodfoundation/openfoodnetwork/issues/14924",
+   "pull": "https://github.com/openfoodfoundation/openfoodnetwork/pull/14925"
+  },
+  {
+   "id": "openfoodnetwork-10",
+   "style": "mixed",
+   "question": "ActiveRecord::ValueTooLong in spree/admin/shipping_methods#update",
+   "expected": [
+    "app/models/application_record.rb",
+    "app/models/spree/product.rb",
+    "app/models/spree/variant.rb"
+   ],
+   "issue": "https://github.com/openfoodfoundation/openfoodnetwork/issues/13321",
+   "pull": "https://github.com/openfoodfoundation/openfoodnetwork/pull/14849"
+  }
+ ]
+}

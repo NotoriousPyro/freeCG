@@ -1,0 +1,111 @@
+{
+ "repository": "beets",
+ "url": "https://github.com/beetbox/beets",
+ "commit": "2d225caebf6ee99d5e05809cd676e66d452ac376",
+ "languages": [
+  "python"
+ ],
+ "split": "fresh",
+ "questions": [
+  {
+   "id": "beets-01",
+   "style": "plain",
+   "question": "Permission plugin raises FileNotFoundError when title consists invalid path character",
+   "expected": [
+    "beets/util/__init__.py"
+   ],
+   "issue": "https://github.com/beetbox/beets/issues/7056",
+   "pull": "https://github.com/beetbox/beets/pull/7062"
+  },
+  {
+   "id": "beets-02",
+   "style": "mixed",
+   "question": "lastgenre: Sanity check whitelist/canonical setting and throw UserError",
+   "expected": [
+    "beetsplug/lastgenre/__init__.py"
+   ],
+   "issue": "https://github.com/beetbox/beets/issues/5994",
+   "pull": "https://github.com/beetbox/beets/pull/7065"
+  },
+  {
+   "id": "beets-03",
+   "style": "plain",
+   "question": "`Print tracks` missing from import?",
+   "expected": [
+    "beetsplug/mbsubmit.py"
+   ],
+   "issue": "https://github.com/beetbox/beets/issues/7031",
+   "pull": "https://github.com/beetbox/beets/pull/7092"
+  },
+  {
+   "id": "beets-04",
+   "style": "plain",
+   "question": "Add a way for manually triggering Subsonic library update",
+   "expected": [
+    "beetsplug/subsonicupdate.py"
+   ],
+   "issue": "https://github.com/beetbox/beets/issues/6741",
+   "pull": "https://github.com/beetbox/beets/pull/7087"
+  },
+  {
+   "id": "beets-05",
+   "style": "plain",
+   "question": "beet update: Do not stop when files (including album art) cannot be moved",
+   "expected": [
+    "beets/ui/commands/update.py"
+   ],
+   "issue": "https://github.com/beetbox/beets/issues/2419",
+   "pull": "https://github.com/beetbox/beets/pull/7076"
+  },
+  {
+   "id": "beets-06",
+   "style": "mixed",
+   "question": "beet deezerupdate is supposed to store each track's Deezer rank in deezer_track_rank but it stores 1 for every track",
+   "expected": [
+    "beetsplug/deezer.py"
+   ],
+   "issue": "https://github.com/beetbox/beets/issues/7106",
+   "pull": "https://github.com/beetbox/beets/pull/7110"
+  },
+  {
+   "id": "beets-07",
+   "style": "mixed",
+   "question": "`replaygain` plugin hangs for a few minutes doing nothing, before actually generating tags",
+   "expected": [
+    "beetsplug/replaygain.py"
+   ],
+   "issue": "https://github.com/beetbox/beets/issues/5449",
+   "pull": "https://github.com/beetbox/beets/pull/7112"
+  },
+  {
+   "id": "beets-08",
+   "style": "mixed",
+   "question": "lastgenre: Use multi-valued artist field for album matches too",
+   "expected": [
+    "beetsplug/lastgenre/__init__.py"
+   ],
+   "issue": "https://github.com/beetbox/beets/issues/6238",
+   "pull": "https://github.com/beetbox/beets/pull/6893"
+  },
+  {
+   "id": "beets-09",
+   "style": "plain",
+   "question": "titlecase: unintended behavior with separators",
+   "expected": [
+    "beetsplug/titlecase.py"
+   ],
+   "issue": "https://github.com/beetbox/beets/issues/6300",
+   "pull": "https://github.com/beetbox/beets/pull/7052"
+  },
+  {
+   "id": "beets-10",
+   "style": "plain",
+   "question": "Cannot exit candidate mode",
+   "expected": [
+    "beetsplug/edit.py"
+   ],
+   "issue": "https://github.com/beetbox/beets/issues/6701",
+   "pull": "https://github.com/beetbox/beets/pull/7053"
+  }
+ ]
+}

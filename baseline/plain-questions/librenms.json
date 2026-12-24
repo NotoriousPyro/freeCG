@@ -1,0 +1,113 @@
+{
+ "repository": "librenms",
+ "url": "https://github.com/librenms/librenms",
+ "commit": "d0d54f0c72cc1f09571fced91ee896b3f4371267",
+ "languages": [
+  "php"
+ ],
+ "split": "fresh",
+ "questions": [
+  {
+   "id": "librenms-01",
+   "style": "plain",
+   "question": "Date range picker does not update graph on /graphs/ page",
+   "expected": [
+    "app/Http/Requests/GraphsPageRequest.php"
+   ],
+   "issue": "https://github.com/librenms/librenms/issues/20349",
+   "pull": "https://github.com/librenms/librenms/pull/20350"
+  },
+  {
+   "id": "librenms-02",
+   "style": "plain",
+   "question": "\"Disable alerting\" checkbox no longer works",
+   "expected": [
+    "LibreNMS/Alert/AlertRules.php"
+   ],
+   "issue": "https://github.com/librenms/librenms/issues/20367",
+   "pull": "https://github.com/librenms/librenms/pull/20381"
+  },
+  {
+   "id": "librenms-03",
+   "style": "mixed",
+   "question": "4 byte ASN overflows with bgpLocalAs (1.3.6.1.2.1.15.2)",
+   "expected": [
+    "includes/discovery/bgp-peers.inc.php"
+   ],
+   "issue": "https://github.com/librenms/librenms/issues/20398",
+   "pull": "https://github.com/librenms/librenms/pull/20399"
+  },
+  {
+   "id": "librenms-04",
+   "style": "mixed",
+   "question": "device.updateNotes permission does not work",
+   "expected": [
+    "app/Policies/DevicePolicy.php"
+   ],
+   "issue": "https://github.com/librenms/librenms/issues/20127",
+   "pull": "https://github.com/librenms/librenms/pull/20421"
+  },
+  {
+   "id": "librenms-05",
+   "style": "plain",
+   "question": "device overview ports hover-graphs missing",
+   "expected": [
+    "resources/views/components/device/overview/ports.blade.php"
+   ],
+   "issue": "https://github.com/librenms/librenms/issues/20439",
+   "pull": "https://github.com/librenms/librenms/pull/20440"
+  },
+  {
+   "id": "librenms-06",
+   "style": "plain",
+   "question": "Date-range picker presets \"1 week / 2 weeks / 1 month / 2 months\" fail with \"start should be less than end\"",
+   "expected": [
+    "app/Providers/AppServiceProvider.php"
+   ],
+   "issue": "https://github.com/librenms/librenms/issues/19832",
+   "pull": "https://github.com/librenms/librenms/pull/20487"
+  },
+  {
+   "id": "librenms-07",
+   "style": "plain",
+   "question": "Outages are not ending",
+   "expected": [
+    "app/Actions/Device/CheckDeviceAvailability.php",
+    "app/Jobs/PingCheck.php",
+    "app/Observers/DeviceObserver.php"
+   ],
+   "issue": "https://github.com/librenms/librenms/issues/20251",
+   "pull": "https://github.com/librenms/librenms/pull/20506"
+  },
+  {
+   "id": "librenms-08",
+   "style": "plain",
+   "question": "BGP Address Family Display Issue",
+   "expected": [
+    "includes/html/pages/routing/bgp.inc.php"
+   ],
+   "issue": "https://github.com/librenms/librenms/issues/20530",
+   "pull": "https://github.com/librenms/librenms/pull/20533"
+  },
+  {
+   "id": "librenms-09",
+   "style": "plain",
+   "question": "schleifenbauer inventory gets out of memory",
+   "expected": [
+    "LibreNMS/OS/Schleifenbauer.php"
+   ],
+   "issue": "https://github.com/librenms/librenms/issues/19737",
+   "pull": "https://github.com/librenms/librenms/pull/20518"
+  },
+  {
+   "id": "librenms-10",
+   "style": "mixed",
+   "question": "SmartAX (Huawei OLT) discovery crashes with SQLSTATE[22007] due to invalid UTF-8 bytes in ENTITY-MIB::entPhysicalDescr",
+   "expected": [
+    "LibreNMS/OS/Traits/EntityMib.php"
+   ],
+   "issue": "https://github.com/librenms/librenms/issues/20361",
+   "pull": "https://github.com/librenms/librenms/pull/20738"
+  }
+ ]
+}

@@ -1,0 +1,116 @@
+{
+ "repository": "scala-steward",
+ "url": "https://github.com/scala-steward-org/scala-steward",
+ "commit": "524d058ebde1951d78acfefe0b9bf6a395716df1",
+ "languages": [
+  "scala"
+ ],
+ "split": "fresh",
+ "questions": [
+  {
+   "id": "scala-steward-01",
+   "style": "plain",
+   "question": "feature request: add a warning emoji (⚠️) for any major version updates",
+   "expected": [
+    "modules/core/src/main/scala/org/scalasteward/core/forge/data/NewPullRequestData.scala"
+   ],
+   "issue": "https://github.com/scala-steward-org/scala-steward/issues/2873",
+   "pull": "https://github.com/scala-steward-org/scala-steward/pull/2986"
+  },
+  {
+   "id": "scala-steward-02",
+   "style": "plain",
+   "question": "Allow to add custom labels on PR",
+   "expected": [
+    "modules/core/src/main/scala/org/scalasteward/core/forge/data/NewPullRequestData.scala",
+    "modules/core/src/main/scala/org/scalasteward/core/nurture/NurtureAlg.scala",
+    "modules/core/src/main/scala/org/scalasteward/core/repoconfig/PullRequestsConfig.scala"
+   ],
+   "issue": "https://github.com/scala-steward-org/scala-steward/issues/3048",
+   "pull": "https://github.com/scala-steward-org/scala-steward/pull/3097"
+  },
+  {
+   "id": "scala-steward-03",
+   "style": "mixed",
+   "question": "`StringIndexOutOfBoundsException` thrown when trying to perform `Substring.Replacement`",
+   "expected": [
+    "modules/core/src/main/scala/org/scalasteward/core/edit/update/ModulePositionScanner.scala"
+   ],
+   "issue": "https://github.com/scala-steward-org/scala-steward/issues/3206",
+   "pull": "https://github.com/scala-steward-org/scala-steward/pull/3207"
+  },
+  {
+   "id": "scala-steward-04",
+   "style": "plain",
+   "question": "Update branches via reset instead of reverting changes",
+   "expected": [
+    "modules/core/src/main/scala/org/scalasteward/core/git/FileGitAlg.scala",
+    "modules/core/src/main/scala/org/scalasteward/core/git/GenGitAlg.scala",
+    "modules/core/src/main/scala/org/scalasteward/core/nurture/NurtureAlg.scala"
+   ],
+   "issue": "https://github.com/scala-steward-org/scala-steward/issues/3218",
+   "pull": "https://github.com/scala-steward-org/scala-steward/pull/3219"
+  },
+  {
+   "id": "scala-steward-05",
+   "style": "plain",
+   "question": "scala-cli updates not getting picked up",
+   "expected": [
+    "modules/core/src/main/scala/org/scalasteward/core/buildtool/scalacli/ScalaCliAlg.scala"
+   ],
+   "issue": "https://github.com/scala-steward-org/scala-steward/issues/3174",
+   "pull": "https://github.com/scala-steward-org/scala-steward/pull/3188"
+  },
+  {
+   "id": "scala-steward-06",
+   "style": "plain",
+   "question": "Avoid pushing scala updates for non LTS versions",
+   "expected": [
+    "modules/core/src/main/scala/org/scalasteward/core/data/package.scala",
+    "modules/core/src/main/scala/org/scalasteward/core/update/FilterAlg.scala"
+   ],
+   "issue": "https://github.com/scala-steward-org/scala-steward/issues/3302",
+   "pull": "https://github.com/scala-steward-org/scala-steward/pull/3328"
+  },
+  {
+   "id": "scala-steward-07",
+   "style": "mixed",
+   "question": "Update Scala version in `.sdkmanrc`",
+   "expected": [
+    "modules/core/src/main/scala/org/scalasteward/core/repoconfig/UpdatesConfig.scala"
+   ],
+   "issue": "https://github.com/scala-steward-org/scala-steward/issues/3414",
+   "pull": "https://github.com/scala-steward-org/scala-steward/pull/3416"
+  },
+  {
+   "id": "scala-steward-08",
+   "style": "mixed",
+   "question": "`scala-cli` dependencies: \"WARN  Unable to bump version for update [...]\"",
+   "expected": [
+    "modules/core/src/main/scala/org/scalasteward/core/edit/update/Selector.scala"
+   ],
+   "issue": "https://github.com/scala-steward-org/scala-steward/issues/3371",
+   "pull": "https://github.com/scala-steward-org/scala-steward/pull/3372"
+  },
+  {
+   "id": "scala-steward-09",
+   "style": "mixed",
+   "question": "Wrong targetRefName when create azure-repo PullRequestPayload",
+   "expected": [
+    "modules/core/src/main/scala/org/scalasteward/core/forge/azurerepos/JsonCodec.scala"
+   ],
+   "issue": "https://github.com/scala-steward-org/scala-steward/issues/3348",
+   "pull": "https://github.com/scala-steward-org/scala-steward/pull/3349"
+  },
+  {
+   "id": "scala-steward-10",
+   "style": "plain",
+   "question": "Include structured metadata in created PRs",
+   "expected": [
+    "modules/core/src/main/scala/org/scalasteward/core/forge/data/NewPullRequestData.scala"
+   ],
+   "issue": "https://github.com/scala-steward-org/scala-steward/issues/3465",
+   "pull": "https://github.com/scala-steward-org/scala-steward/pull/3466"
+  }
+ ]
+}

@@ -1,0 +1,120 @@
+{
+ "repository": "actual",
+ "url": "https://github.com/actualbudget/actual",
+ "commit": "c5b5f5ddd05b5a97e43b17f0c74cf0d27d8dddae",
+ "languages": [
+  "typescript"
+ ],
+ "split": "fresh",
+ "questions": [
+  {
+   "id": "actual-01",
+   "style": "plain",
+   "question": "ios - swipe right to go back. Swipe right to go back (available in PWA, browser, various apps) does not work.",
+   "expected": [
+    "packages/mobile-client/ios/App/App/SceneDelegate.swift"
+   ],
+   "issue": "https://github.com/actualbudget/actual/issues/9596",
+   "pull": "https://github.com/actualbudget/actual/pull/9695"
+  },
+  {
+   "id": "actual-02",
+   "style": "plain",
+   "question": "\"Lock transactions\" after reconciling does nothing",
+   "expected": [
+    "packages/desktop-client/src/accounts/reconciliation.ts",
+    "packages/desktop-client/src/components/accounts/Header.tsx",
+    "packages/desktop-client/src/components/accounts/Reconcile.tsx"
+   ],
+   "issue": "https://github.com/actualbudget/actual/issues/9255",
+   "pull": "https://github.com/actualbudget/actual/pull/9640"
+  },
+  {
+   "id": "actual-03",
+   "style": "mixed",
+   "question": "Enable Banking: existing accounts stuck with an old startDate and permanently fail with INVALID_INPUT",
+   "expected": [
+    "packages/sync-server/src/app-enablebanking/services/enablebanking-service.ts",
+    "packages/sync-server/src/app-enablebanking/utils/errors.ts"
+   ],
+   "issue": "https://github.com/actualbudget/actual/issues/9738",
+   "pull": "https://github.com/actualbudget/actual/pull/9749"
+  },
+  {
+   "id": "actual-04",
+   "style": "plain",
+   "question": "Custom report cards on the dashboard have a different header layout than native cards",
+   "expected": [
+    "packages/desktop-client/src/components/reports/reports/CustomReportListCards.tsx"
+   ],
+   "issue": "https://github.com/actualbudget/actual/issues/9731",
+   "pull": "https://github.com/actualbudget/actual/pull/9735"
+  },
+  {
+   "id": "actual-05",
+   "style": "plain",
+   "question": "Distributing a split can leave the children short of the parent",
+   "expected": [
+    "packages/desktop-client/src/components/transactions/TransactionsTable.tsx"
+   ],
+   "issue": "https://github.com/actualbudget/actual/issues/9567",
+   "pull": "https://github.com/actualbudget/actual/pull/9565"
+  },
+  {
+   "id": "actual-06",
+   "style": "plain",
+   "question": "When rearranging cards shortens a report, it scrolls suddenly",
+   "expected": [
+    "packages/desktop-client/src/components/reports/Overview.tsx",
+    "packages/desktop-client/src/hooks/useResizeObserver.ts"
+   ],
+   "issue": "https://github.com/actualbudget/actual/issues/9377",
+   "pull": "https://github.com/actualbudget/actual/pull/9404"
+  },
+  {
+   "id": "actual-07",
+   "style": "plain",
+   "question": "Account linking process with Gocardless times out before completion",
+   "expected": [
+    "packages/desktop-client/src/components/modals/GoCardlessExternalMsgModal.tsx",
+    "packages/loot-core/src/server/accounts/app.ts"
+   ],
+   "issue": "https://github.com/actualbudget/actual/issues/4460",
+   "pull": "https://github.com/actualbudget/actual/pull/9745"
+  },
+  {
+   "id": "actual-08",
+   "style": "plain",
+   "question": "Some custom report graphs unnecessarily apply a left margin in dashboard display",
+   "expected": [
+    "packages/desktop-client/src/components/reports/graphs/AreaGraph.tsx",
+    "packages/desktop-client/src/components/reports/graphs/BarGraph.tsx",
+    "packages/desktop-client/src/components/reports/graphs/LineGraph.tsx",
+    "packages/desktop-client/src/components/reports/graphs/StackedBarGraph.tsx"
+   ],
+   "issue": "https://github.com/actualbudget/actual/issues/9831",
+   "pull": "https://github.com/actualbudget/actual/pull/9840"
+  },
+  {
+   "id": "actual-09",
+   "style": "plain",
+   "question": "Schedule template / Cover schedule (\"save up\") budgets $0 in the due month when the schedule has a linked transaction",
+   "expected": [
+    "packages/loot-core/src/server/budget/schedule-template.ts"
+   ],
+   "issue": "https://github.com/actualbudget/actual/issues/9851",
+   "pull": "https://github.com/actualbudget/actual/pull/9852"
+  },
+  {
+   "id": "actual-10",
+   "style": "mixed",
+   "question": "Sync Error (`invalid fileid`)",
+   "expected": [
+    "packages/loot-core/src/server/sync/index.ts",
+    "packages/sync-server/src/app-sync.ts"
+   ],
+   "issue": "https://github.com/actualbudget/actual/issues/9460",
+   "pull": "https://github.com/actualbudget/actual/pull/9895"
+  }
+ ]
+}
