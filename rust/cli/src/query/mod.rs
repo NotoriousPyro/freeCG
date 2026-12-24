@@ -66,6 +66,10 @@ fn nodes(reader: &dyn Reader, ids: &[Id], cancel: &AtomicBool) -> Result<Vec<Opt
     Ok(rows)
 }
 
+/// The links that `callers` and `callees` list, the same as in the MCP tools. A theorem that
+/// names a function in its statement refers to it and calls nothing. Calls come first.
+pub(crate) const USES: [&str; 4] = ["calls", "imports", "instantiates", "references"];
+
 fn calls(
     reader: &dyn Reader,
     id: &str,
@@ -82,7 +86,7 @@ fn calls(
         (Some(edges), true) => edges,
         _ => return Err(Error::Corrupt),
     };
-    edges.retain(|e| e.kind == "calls");
+    edges.retain(|e| USES.contains(&e.kind.as_str()));
     direction.sort(&mut edges);
     edges.truncate(limit);
     let ends: Vec<Id> = edges
@@ -385,20 +389,28 @@ mod tests {
                 edge("a", "b", "calls", 2),
                 edge("a", "b", "calls", 2),
                 edge("a", "b", "references", 1),
+                edge("a", "b", "contains", 1),
             ],
         );
         let out = query(&g, "callees", "a", 10).unwrap();
-        assert_eq!(list(&out, "edges", "line"), [2, 2, 9, 10, 1]);
+        assert_eq!(list(&out, "edges", "line"), [2, 2, 9, 10, 1, 1]);
         assert_eq!(
             list(&out, "nodes", "id"),
-            [json!("b"), json!("b"), json!("b"), json!("c"), Value::Null]
+            [
+                json!("b"),
+                json!("b"),
+                json!("b"),
+                json!("c"),
+                Value::Null,
+                json!("b")
+            ]
         );
         let cut = query(&g, "callees", "a", 2).unwrap();
         assert_eq!(list(&cut, "edges", "line"), [2, 2]);
         assert_eq!(list(&cut, "nodes", "id"), ["b", "b"]);
         let incoming = query(&g, "callers", "b", 10).unwrap();
-        assert_eq!(list(&incoming, "edges", "line"), [2, 2, 9]);
-        assert_eq!(list(&incoming, "nodes", "id"), ["a", "a", "a"]);
+        assert_eq!(list(&incoming, "edges", "line"), [2, 2, 9, 1]);
+        assert_eq!(list(&incoming, "nodes", "id"), ["a", "a", "a", "a"]);
         for (id, limit) in [("absent", 10), ("a", 0)] {
             let empty = query(&g, "callees", id, limit).unwrap();
             assert_eq!(empty, json!({ "edges": [], "nodes": [] }));
