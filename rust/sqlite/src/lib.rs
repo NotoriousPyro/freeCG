@@ -578,8 +578,7 @@ mod tests {
 
     fn fixture() -> SqliteReader {
         let db = Connection::open_in_memory().unwrap();
-        db.execute_batch(include_str!("../schema.sql"))
-            .unwrap();
+        db.execute_batch(include_str!("../schema.sql")).unwrap();
         for (id, kind) in [
             ("a", "class"),
             ("b", "method"),
