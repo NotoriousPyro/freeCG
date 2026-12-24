@@ -430,3 +430,53 @@ fn history_of_a_real_repository_equals_full_builds() {
         f.baselines()
     );
 }
+
+/// A partial clone lacks the content of files that nobody has checked out.
+#[test]
+fn a_partial_clone_answers_from_what_it_has() {
+    let f = Fixture::new(false);
+    f.write(
+        "a/one.ts",
+        "export function one() { return two(); }\nfunction two() {}\n",
+    );
+    f.write("b/three.ts", "export function three() {}\n");
+    f.commit("both");
+    f.git(&["config", "uploadpack.allowFilter", "true"]);
+    let part = f.root.join("part");
+    let url = format!("file:///{}", f.repo.display()).replace('\\', "/");
+    let url = url.replace("file:////", "file:///");
+    let clone = ["clone", "-q", "--no-checkout", "--filter=blob:none", &url];
+    f.git_in(&f.root, &[&clone[..], &[part.to_str().unwrap()]].concat());
+    f.git_in(&part, &["sparse-checkout", "set", "--no-cone", "/a/"]);
+    f.git_in(&part, &["checkout", "-q"]);
+    let names = |checkout: &Path| {
+        let (own, _) = f.attach(&f.cache, checkout);
+        let snapshot = own.sync(&GO).unwrap();
+        let catalog = Catalog::new(snapshot, checkout, &GO).unwrap();
+        let files: Vec<_> = catalog.files().iter().map(|f| f.path.clone()).collect();
+        files
+    };
+    assert_eq!(names(&part), ["a/one.ts"]);
+    // A commit has to be whole.
+    let project = Project::default();
+    let config = config(&Extractor::Recovering, &project);
+    let git = discover(&part, &config).unwrap();
+    let show = |name: &str| {
+        let extractor = Extractor::Recovering;
+        let backup = f.root.join(name);
+        let project = Project::default();
+        let view = committed(&f.cache, &git, &backup, &config, &GO, extractor, project)?;
+        Ok::<_, Error>(view.files.len())
+    };
+    let missing = show("first.db").unwrap_err();
+    assert!(
+        format!("{missing:?}").contains("partial clone"),
+        "{missing:?}"
+    );
+    // What is downloaded later counts from then on.
+    f.git_in(&part, &["sparse-checkout", "disable"]);
+    let whole = names(&f.repo).len();
+    assert!(whole > 1);
+    assert_eq!(names(&part).len(), whole);
+    assert_eq!(show("second.db").unwrap(), whole);
+}

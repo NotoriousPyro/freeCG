@@ -271,7 +271,23 @@ pub fn committed(
     }
     // Without compiler output, so that a commit has the same graph everywhere.
     let source = (&extractor, &project, None);
-    let found = find(root, git, backup, config, cancel, source)?;
+    let mut found = find(root, git, backup, config, cancel, source)?;
+    if git.partial() {
+        // Nothing on the disk makes up for a file that was not downloaded.
+        let tree = Tree::read(git, &project, cancel)?;
+        if tree.absent() > 0 {
+            return Err(Error::Storage(format!(
+                "this partial clone lacks {} files of the commit, fetch them first",
+                tree.absent()
+            )));
+        }
+        // A checkout can have made the baseline before they were there.
+        let blobs = &mut found.blobs;
+        found.head = tree.inventory(git, (&tree, &found.head), cancel, |path, bytes| {
+            blobs.insert(path.to_owned(), bytes.to_vec());
+            Ok(())
+        })?;
+    }
     let private = format!(
         "commit-{}-{}.sqlite",
         found.pin.key.fingerprint(),

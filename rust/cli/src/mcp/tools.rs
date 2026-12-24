@@ -12,6 +12,7 @@ use crate::workspace::Workspace;
 use freecg_contracts::{Direction, Edge, Error, Node};
 use freecg_overlay::catalog::{Filter, Symbol};
 use freecg_sqlite::{callees, callers, impact};
+use freecg_worktrees::inventory;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -185,7 +186,7 @@ pub fn run(work: &Workspace, name: &str, args: &Value, cancel: &AtomicBool) -> O
             for name in explore::named_in(string(args, "query")?) {
                 named.extend(work.catalog.named(name)?);
             }
-            Ok(text + &c.run_time_note(&named))
+            Ok(left_out(work, string(args, "query")?) + &text + &c.run_time_note(&named))
         }
         "search" => c.search(args),
         "callers" => c.calls(args, true),
@@ -196,6 +197,31 @@ pub fn run(work: &Workspace, name: &str, args: &Value, cancel: &AtomicBool) -> O
         "files" => Ok(truncate(files::list(work.catalog.files(), args))),
         _ => Err(Failure::Message("Unknown tool".into())),
     }
+}
+
+/// Says why a file that a query names is not in the answer although it exists.
+fn left_out(work: &Workspace, query: &str) -> String {
+    let words = query.split(|c: char| c.is_whitespace() || ",;`'\"()<>".contains(c));
+    let mut out = String::new();
+    for word in words.take(200) {
+        let path = word.replace('\\', "/");
+        let path = path.trim_start_matches("./").trim_end_matches(['.', ':']);
+        let Some(folder) = inventory::left_out(path) else {
+            continue;
+        };
+        let inside = (std::path::Path::new(path).components())
+            .all(|part| matches!(part, std::path::Component::Normal(_)));
+        if inside
+            && inventory::language(path).is_some()
+            && !work.catalog.files().iter().any(|f| f.path == path)
+            && work.root.join(path).is_file()
+        {
+            out += &format!(
+                "`{path}` exists but is not in the index, because folders named `{folder}` are left out. Read it, or add `!{folder}/` to the `.gitignore` at the root to index them.\n\n"
+            );
+        }
+    }
+    out
 }
 
 /// Longest prefix within `max` UTF-16 units.
@@ -348,8 +374,8 @@ fn heading(group: &[Symbol]) -> String {
     let n = &group[0];
     format!(
         "**{}** ({}) — {}{}",
-        n.detail.qualified_name,
-        n.kind,
+        n.shown_name(),
+        n.shown_kind(),
         n.file,
         at(n.line)
     )
@@ -415,7 +441,7 @@ impl Context<'_> {
             String::new(),
         ];
         for (n, _) in rows {
-            lines.push(format!("**{}** ({})", n.name, n.kind));
+            lines.push(format!("**{}** ({})", n.name, n.shown_kind()));
             lines.push(format!("{}{}", n.file, at(n.line)));
             if let Some(s) = n.detail.signature.filter(|s| !s.is_empty()) {
                 lines.push(format!("`{s}`"));
@@ -464,10 +490,11 @@ impl Context<'_> {
                         let via = relation(&edge)
                             .map(|l| format!(" — via {l}"))
                             .unwrap_or_default();
+                        let other = Symbol::try_from(other)?;
                         rows.push(format!(
                             "- {} ({}) - {}{}{via}",
                             other.name,
-                            other.kind,
+                            other.shown_kind(),
                             other.file,
                             at(other.line)
                         ));
@@ -575,7 +602,7 @@ impl Context<'_> {
         )];
         for group in &groups {
             let n = &group[0];
-            let title = format!("{} ({}{})", n.detail.qualified_name, n.file, at(n.line));
+            let title = format!("{} ({}{})", n.shown_name(), n.file, at(n.line));
             sections.extend([String::new(), report(&title, group)?]);
         }
         Ok(truncate(sections.join("\n") + &suffix))
@@ -681,7 +708,10 @@ impl Context<'_> {
             return Ok(truncate(self.section(n, code)?));
         }
         let header = format!("**{} definitions named \"{symbol}\"**", found.len());
-        let entry = |n: &Symbol| format!("- `{}` ({}) — {}:{}", n.name, n.kind, n.file, n.line);
+        let entry = |n: &Symbol| {
+            let kind = n.shown_kind();
+            format!("- `{}` ({kind}) — {}:{}", n.name, n.file, n.line)
+        };
         if !code {
             let list: Vec<String> = found.iter().map(entry).collect();
             return Ok(truncate(format!(
@@ -733,7 +763,7 @@ impl Context<'_> {
 
     fn section(&self, n: &Symbol, code: bool) -> Outcome<String> {
         let mut lines = vec![
-            format!("**{}** ({})", n.name, n.kind),
+            format!("**{}** ({})", n.name, n.shown_kind()),
             String::new(),
             format!("**Location:** {}{}", n.file, at(n.line)),
         ];
@@ -798,18 +828,14 @@ impl Context<'_> {
         }
         let mut lines = vec![format!("**Members ({}):**", members.len()), String::new()];
         for m in members {
+            let kind = m.shown_kind().to_owned();
             let signature = m
                 .detail
                 .signature
                 .filter(|s| !s.is_empty())
                 .map(|s| format!(" — `{s}`"))
                 .unwrap_or_default();
-            lines.push(format!(
-                "- {} ({}){}{signature}",
-                m.name,
-                m.kind,
-                at(m.line)
-            ));
+            lines.push(format!("- {} ({}){}{signature}", m.name, kind, at(m.line)));
         }
         Ok(lines.join("\n"))
     }
@@ -913,7 +939,12 @@ impl Context<'_> {
                     .filter(|s| !s.is_empty())
                     .map(|s| format!(" {}", s.split_whitespace().collect::<Vec<_>>().join(" ")))
                     .unwrap_or_default();
-                out += &format!("\n- `{}` ({}){signature} — :{}", n.name, n.kind, n.line);
+                out += &format!(
+                    "\n- `{}` ({}){signature} — :{}",
+                    n.name,
+                    n.shown_kind(),
+                    n.line
+                );
             }
             if nodes.len() > 200 {
                 out += &format!("\n- … +{} more", nodes.len() - 200);

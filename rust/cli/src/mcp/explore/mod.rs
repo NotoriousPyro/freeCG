@@ -116,6 +116,16 @@ fn cut(text: String, most: usize) -> String {
     )
 }
 
+fn lost_note(names: &[String]) -> String {
+    if names.is_empty() {
+        return String::new();
+    }
+    format!(
+        "**No definition in the index: {}.** A dependency may define them, which is not indexed. The code below only uses or resembles them.\n\n",
+        names.join(", ")
+    )
+}
+
 /// Names in a query that only symbols are spelled like.
 pub fn named_in(query: &str) -> impl Iterator<Item = &str> {
     let words = query.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'));
@@ -168,6 +178,10 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
         }
     }
     let ranked = &ranked;
+    let lost = match text::lists_symbols(&symbols) {
+        true => named::lost(g, &symbols)?,
+        false => vec![],
+    };
     g.phase("rank");
     let graph = &graph;
     let flow = &flow::build(g, &symbols, topic)?;
@@ -282,7 +296,7 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
     }
 
     let output = cut(
-        flow.text.clone() + &lines.join("\n"),
+        lost_note(&lost) + &flow.text + &lines.join("\n"),
         CEILING.min(budget.total * 3 / 2),
     );
     // Count only the files that are still in the text.

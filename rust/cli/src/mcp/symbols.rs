@@ -48,6 +48,13 @@ pub fn matches(n: &Symbol, symbol: &str) -> bool {
     if n.name == symbol || (n.kind == "file" && stem(&n.name) == symbol) {
         return true;
     }
+    // `group:artifact` of Maven and `:a:b` of Gradle.
+    if n.kind == "module" && symbol.contains(':') {
+        let own = n.detail.qualified_name.trim_start_matches(':');
+        if !own.is_empty() && own == symbol.trim_start_matches(':') {
+            return true;
+        }
+    }
     if !qualified(symbol) {
         return false;
     }
@@ -70,9 +77,23 @@ pub fn matches(n: &Symbol, symbol: &str) -> bool {
         && hints.all(|hint| n.file.split('/').any(|s| s == *hint || stem(s) == *hint))
 }
 
+/// The modules of a build by `group:artifact` or `:a:b`.
+fn modules(catalog: &Catalog, symbol: &str) -> Outcome<Vec<Symbol>> {
+    let Some((_, name)) = symbol.rsplit_once(':').filter(|_| !symbol.contains("::")) else {
+        return Ok(Vec::new());
+    };
+    let mut rows = catalog.named(name)?;
+    rows.retain(|n| n.kind == "module" && matches(n, symbol));
+    Ok(rows)
+}
+
 /// Search, then retry with the last part of a qualified name.
 fn candidates(catalog: &Catalog, symbol: &str) -> Outcome<Vec<Symbol>> {
     let find = |q: &str| catalog.search(q, 50, &Filter::default());
+    let known = modules(catalog, symbol)?;
+    if !known.is_empty() {
+        return Ok(known);
+    }
     let mut rows = find(symbol)?;
     if rows.is_empty() && qualified(symbol) {
         if let Some(tail) = parts(symbol).last().filter(|t| **t != symbol) {
@@ -94,7 +115,10 @@ pub fn definitions(catalog: &Catalog, symbol: &str) -> Outcome<Vec<Symbol>> {
         rows.retain(|n| matches(n, symbol));
         rows
     } else {
-        let exact = catalog.named(symbol)?;
+        let mut exact = catalog.named(symbol)?;
+        if exact.is_empty() {
+            exact = modules(catalog, symbol)?;
+        }
         if exact.is_empty() {
             let fuzzy = catalog.search(symbol, 10, &Filter::default())?;
             return Ok(fuzzy.into_iter().take(1).map(|(n, _)| n).collect());
@@ -135,7 +159,7 @@ pub fn all(catalog: &Catalog, symbol: &str) -> Outcome<(Vec<Symbol>, String)> {
     rows.sort_by_key(|n| last(catalog, &n.file));
     let places: Vec<String> = rows
         .iter()
-        .map(|n| format!("{} at {}:{}", n.kind, n.file, n.line))
+        .map(|n| format!("{} at {}:{}", n.shown_kind(), n.file, n.line))
         .collect();
     let note = format!(
         "\n\n> **Note:** Aggregated results across {} symbols named \"{symbol}\": {}",

@@ -6,14 +6,15 @@
 
 //! Read-only graph queries for the experimental native CLI.
 //!
-//! Results hold v1 nodes and edges unchanged, so `attributes` and `metadata`
-//! stay encoded JSON strings. Search scans the supplied catalog. It shares the
+//! Results hold v1 nodes and edges, so `attributes` and `metadata` stay encoded
+//! JSON strings. Nodes of Lean get two more fields, see `name_lean`. Search scans the supplied catalog. It shares the
 //! contracts ranking but not the backend BM25 scores, so order can differ from
 //! an indexed backend.
 use freecg_contracts::{
     search::{fuzzy_score, phrases, rank, Candidate},
     Direction, Error, Id, Node, Reader, Result,
 };
+use freecg_overlay::catalog::Symbol;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -33,7 +34,7 @@ pub(crate) fn run(
     cancel: &AtomicBool,
 ) -> Result<Value> {
     check(cancel)?;
-    match command {
+    let mut out = match command {
         "search" => {
             let found = search(reader, ids, argument, limit, cancel)?;
             Ok(json!({ "nodes": found }))
@@ -45,6 +46,36 @@ pub(crate) fn run(
         "callers" => calls(reader, argument, Direction::Incoming, limit, cancel),
         "callees" => calls(reader, argument, Direction::Outgoing, limit, cancel),
         _ => Err(Error::Unsupported),
+    }?;
+    name_lean(&mut out);
+    Ok(out)
+}
+
+/// Add how Lean itself names a node: `declaration` is `theorem` where the kind is
+/// `function`, and `full_name` is `A.b`.
+pub(crate) fn name_lean(out: &mut Value) {
+    let (one, many) = (out.get("node").is_some(), out.get("nodes").is_some());
+    let one = one.then(|| out["node"].take());
+    let mut many = many.then(|| out["nodes"].take());
+    let named = |mut value: Value| {
+        let node = serde_json::from_value::<Node>(value.clone());
+        let symbol = node.ok().and_then(|node| Symbol::try_from(node).ok());
+        if let Some(symbol) = symbol.filter(|s| s.detail.language == "lean") {
+            value["full_name"] = symbol.shown_name().into();
+            if symbol.shown_kind() != symbol.kind {
+                value["declaration"] = symbol.shown_kind().into();
+            }
+        }
+        value
+    };
+    if let Some(one) = one {
+        out["node"] = named(one);
+    }
+    if let Some(rows) = many.as_mut().and_then(Value::as_array_mut) {
+        rows.iter_mut().for_each(|row| *row = named(row.take()));
+    }
+    if let Some(many) = many {
+        out["nodes"] = many;
     }
 }
 
@@ -448,5 +479,22 @@ mod tests {
                 "{command}"
             );
         }
+    }
+
+    #[test]
+    fn lean_nodes_say_what_they_are() {
+        let mut theorem = node("a", "fine");
+        theorem.attributes = json!({"qualified_name": "Box::fine", "language": "lean",
+            "end_line": 1, "signature": "theorem Box.fine : 1 = 1"})
+        .to_string();
+        let g = graph(vec![theorem, node("b", "fine")], vec![]);
+        let found = query(&g, "node", "a", 1).unwrap()["node"].take();
+        assert_eq!(found["declaration"], "theorem");
+        assert_eq!(
+            (&found["kind"], &found["full_name"]),
+            (&"function".into(), &"Box.fine".into())
+        );
+        let other = query(&g, "node", "b", 1).unwrap()["node"].take();
+        assert!(other.get("full_name").is_none() && other["id"] == "b");
     }
 }

@@ -15,7 +15,7 @@
 mod facts;
 
 use super::csharp::nominal::{is_type, rows, text, Cand, Id, Index, Rules, Ty, Val, ANY};
-use super::{Files, Hit, Names};
+use super::Files;
 use crate::value::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::LazyLock;
@@ -152,9 +152,7 @@ fn qualified(facts: &Value, row: usize) -> String {
     }
 }
 
-pub(super) struct Swift<'a>(Index<'a>);
-
-pub(super) fn index(files: &Files) -> Swift<'_> {
+pub(super) fn index(files: &Files) -> Index<'_> {
     let folders = modules(files);
     // Variants of a type under `#if` are one type.
     let mut index = Index::new(files, "swift", &STUB, |index, (file, row)| {
@@ -230,7 +228,7 @@ pub(super) fn index(files: &Files) -> Swift<'_> {
         }
     }
     attach(&mut index, &mut modules);
-    Swift(index.with(modules))
+    index.with(modules)
 }
 
 /// Give extensions to their types.
@@ -282,18 +280,6 @@ fn standard(name: &str) -> &str {
         "Optional" => "Nullable",
         "NSString" => "String",
         _ => name,
-    }
-}
-
-impl<'a> Swift<'a> {
-    pub fn resolve(
-        &self,
-        files: &'a Files,
-        names: &Names<'a>,
-        path: &str,
-        site: &Value,
-    ) -> Option<Hit<'a>> {
-        self.0.resolve(files, names, path, site)
     }
 }
 

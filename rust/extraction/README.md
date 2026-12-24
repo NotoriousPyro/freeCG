@@ -479,6 +479,17 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 - **Several sheets.** A class, id, custom property or animation leads to its declaration in each sheet that the page loads, since all of them apply. A sheet that no page loads has only those that it imports.
 - **Left out:** any other name that several files declare, such as an id that a script looks up in several pages. Also calls of methods in scripts of a page, `className` of JSX, and sheets that a bundler adds.
 
+### Maven and Gradle
+
+- v64 reads the builds of Maven and Gradle: `pom.xml`, `*.gradle`, `*.gradle.kts`, `*.versions.toml` and `gradle.properties`, with [scanners of their own](src/builds/mod.rs) and no grammar. No build runs. A `pom.xml` keeps its file node and a `.gradle.kts` all that the Kotlin extractor finds. The nodes of the build are added to them.
+- **[Maven](src/builds/maven.rs)** declares a `module` with the name `artifact` and the qualified name `group:artifact`, and its properties. The group can come from the parent. `callers` of a module answers what depends on it, by either name.
+- **[Links of Maven](src/resolve/builds/maven.rs)** go to modules of the same repository: parents by path or by name, `<module>`, dependencies, `dependencyManagement`, imported BOMs, plugins, and the same in profiles. `${...}` leads to the property in the pom or its nearest parent, as in a build without options. A [profile](src/builds/maven.rs) replaces it only if it is active for sure: `activeByDefault`, or a condition such as `!name`. One that needs an option, a JDK, a system or a file does not. If a profile is active by default and one of the machine could turn it off, there is no link. Inside of a profile its own properties come first. Names of modules with `${...}` follow the same rule, also if several declarations have the same value. If a dependency has a version that the module does not have, Maven takes a release from elsewhere, so there is no link.
+- **[Gradle](src/builds/gradle.rs)** declares a `module` for each project in the settings (`:a:b`), a `function` for a task that a script registers or creates, a node for a `project(":a") { }` block, and a `constant` for each alias of a [version catalog](src/builds/toml.rs), such as `libs.versions.okio`.
+- **[Links of Gradle](src/resolve/builds/gradle.rs)** follow `project(":a")`, `projects.a.b`, `dependsOn`, `finalizedBy`, `mustRunAfter`, `apply from:` with a fixed path, `includeBuild`, convention plugins and classes of plugins by their ID, `libs.a.b` also inside of a text, and `gradle.properties`. Modules with a changed name, folder or build file are followed.
+- **Which kind.** What a module needs is `imports`. Lists such as `<module>` or `dependencyManagement`, properties, aliases and mentions outside of `dependencies` are `references`. A task that runs another one `calls` it.
+- **Secrets.** The keys of `gradle.properties` are nodes, their values stay out of the graph.
+- **Left out:** libraries from outside, names that are computed, loops over modules, what plugins do in code, and names that could mean several things. A `project(":a")` in a script links from the script or the block, not from the module in the settings.
+
 ### PowerShell
 
 - v62 adds `.ps1`, `.psm1` and `.psd1`, read with a [parser of its own](src/powershell/mod.rs). The public grammar failed on `{}`, on one-line `switch`, on `??` and on others. See the [accuracy](../../baseline/accuracy/README.md#powershell-and-bash).
@@ -497,6 +508,16 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 - `trap`, `complete -F`, `export -f` and `run` of Bats link to the function that they name.
 - If the grammar fails, each function is read alone, so one unknown construct does not hide the rest.
 - **Left out:** `eval`, commands in variables, functions passed by name to a function of the project, and names that two declarations fit.
+
+### Perl
+
+- v65 adds `.pl`, `.pm`, `.t`, `.psgi` and files whose first line names perl, read with a [parser of its own](src/perl/mod.rs). Only Perl can read all of Perl. This one keeps apart what is code and what is text: manuals, here-documents, formats, quotes with any delimiter, regular expressions and what follows `__END__`. `.pl` can also be Prolog and `.t` or `.pm` Raku, so the content decides. A file that is not Perl is left out.
+- **Declarations.** Packages in both forms, subs, `use constant`, variables of `our`, attributes of Moose, Moo, Mojo::Base and `use fields`, and `class`, `method` and `field` of Perl 5.38. A package is a class if it has parents, roles or attributes or calls `bless`. A sub that takes the object is a method.
+- **[Functions](src/resolve/perl/mod.rs)** belong to a package. A name is a sub of the package, or one that `use` or `Module->import` brings in by name, by tag or by `@EXPORT`. Export lists are read as an assignment, with `push`, `Readonly`, `%EXPORT_TAGS`, `Exporter::export_ok_tags` and the lists of `Sub::Exporter`. From v66 on that includes its groups with `default` and `-all`, other names by `-as`, and `as_is` of `Moose::Exporter`, but not its `with_meta`. A sub that a generator makes is linked only if the package declares one of that name. Aliases such as `*name = \&other` are followed.
+- **Methods** are looked up as Perl does: the class, its roles, its parents. The class of a value is known from `Class->new`, `$self`, and what subs and attributes return. A method that takes `$class` and makes `$self` gives an object of the class, whatever its name. If not, the methods that are called on the variable tell it, as far as only one method of the project fits. That needs two methods, one of them with a name that few libraries use, or a file that loads no library from outside. Methods that the project also calls on classes from outside are no evidence. This part is a rule of thumb.
+- **Files.** `use`, `require`, `do FILE`, `use_ok`, with `use lib` and the folders `lib` above the file.
+- A sub that a test declares serves no file outside of the tests.
+- **Left out:** `eval` of a string, `AUTOLOAD`, symbolic references, method names in variables, source filters, parents that `import` adds, and subs that a program makes while it runs, such as the keywords of Dancer2.
 
 ### HCL
 
@@ -520,6 +541,17 @@ python -B baseline/syntax_cost.py --previous rust/target/syntax_139acaa.exe --co
 - **Links.** Calls, captures, struct literals, types in specs, `@behaviour`, and from a function with `@impl` to the callback. A call of a protocol leads to the function of the protocol, not to an implementation. If a module does not write the function that is called, as with `Repo.get`, the link leads to the module.
 - Code in `~H` templates is read, with components such as `<.button>`. Files with `.heex` and `.eex` are not indexed.
 - **Left out:** `apply` and `module.f()` with a variable, functions that a macro or a loop makes, calls without a module inside of `quote`, routes of Phoenix, and names that two declarations fit, such as a function in both branches of an `if`. Module attributes have no links.
+
+### Emacs Lisp
+
+- v64 adds `.el`. The files `*-pkg.el` and `*-autoloads.el` are left out, since package managers write them. The reference has no Emacs Lisp, so Emacs is the judge. See the [accuracy](../../baseline/accuracy/README.md#emacs-lisp).
+- **[A reader of our own](src/elisp/read.rs)** takes the s-expressions apart: texts, characters such as `?\(`, comments, quotes and vectors. If a list does not close, each `(` at the start of a line begins a new form, as Emacs assumes it too. So a broken form hides no other.
+- **Declarations.** Functions, macros, generic functions and methods, variables, constants, options, faces, groups, modes, aliases, ERT tests, and the commands of Transient. A `cl-defstruct` or `defclass` is a type, with the functions that it makes: constructors, predicate, copier and accessors.
+- **[Names](src/resolve/elisp/mod.rs)** of functions and variables are looked up apart, since a name can be both. Parameters hide a global variable. A name that `let` binds is the global one if the file, or one that it requires, declares it with `defvar`, because such a variable is dynamic.
+- **Files.** The own file comes first, then the file that `declare-function` or `autoload` names, then what `require` loads, also through other files. After that a name counts if one file of the project declares it and it starts like the name of that file, as `magit-diff-show-or-scroll` does in `magit-diff.el`. Where two fit there is no link.
+- **Quoted names** are linked where a function, variable, type or face is expected: in `mapcar`, `add-hook`, `advice-add`, `define-key` and others, and as an argument of a function of the project whose parameter is named so, such as `predicate` or `sort-fn`. A name in other quoted data has no link.
+- **Macros of the project.** A use inside the arguments counts only if the macro evaluates that argument. This is certain if its `(declare (debug ..))` says `form` or `body`, or if its backquoted text puts the parameter where code is evaluated. All else in the arguments is left out, and only the use of the macro itself is linked. Macros of other libraries are read as if they were functions.
+- **Left out:** functions, hooks and keymaps that a macro makes under a name of its own, such as `NAME-hook` of a mode, and names built at run time, slots in `oref` and `slot-value`, commands in the vectors of `easy-menu-define`, and code in Org files.
 
 ### Haskell
 

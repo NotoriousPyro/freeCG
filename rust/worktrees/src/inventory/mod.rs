@@ -28,6 +28,7 @@
 //! Keys are deterministic slash-separated relative paths; values are
 //! lowercase SHA-256 hex digests of the file bytes.
 
+mod perl;
 mod project;
 mod scope;
 
@@ -45,7 +46,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
 
 pub use project::{Project, FILES as PROJECT_FILES};
-pub use scope::Aside;
+pub use scope::{left_out, Aside};
 use scope::{Scope, MAX_FILE_SIZE};
 
 /// Directory names excluded from the slice in any path component.
@@ -105,8 +106,9 @@ fn package(path: &[u8]) -> Option<String> {
     matches!(name, "lakefile.toml" | "lakefile.lean").then(|| directory.to_owned())
 }
 
-/// Blob IDs of the committed source files by path.
-pub struct Tree(BTreeMap<String, String>, BTreeSet<String>);
+/// Blob IDs of the committed source files by path, the directories that Lake builds, and
+/// the number of files whose content a partial clone has not downloaded.
+pub struct Tree(BTreeMap<String, String>, BTreeSet<String>, usize);
 
 impl Tree {
     pub fn len(&self) -> usize {
@@ -131,6 +133,11 @@ impl Tree {
     /// Directories that Lake builds.
     pub fn packages(&self) -> &BTreeSet<String> {
         &self.1
+    }
+
+    /// Committed files that this clone does not hold, so that they are not in the tree.
+    pub fn absent(&self) -> usize {
+        self.2
     }
 
     /// Number of paths that only one of the trees has or whose content differs.
@@ -189,15 +196,25 @@ impl Tree {
             return Err(Error::Cancelled);
         }
         if git.status == crate::Status::Unborn {
-            return Ok(Self(BTreeMap::new(), BTreeSet::new()));
+            return Ok(Self(BTreeMap::new(), BTreeSet::new(), 0));
         }
+        // Older versions of Git end when they are asked for the size of a file that a
+        // partial clone has not downloaded.
+        let held = git.partial().then(|| held(git)).transpose()?;
         let output = command(&git.checkout_root)
-            .args(["ls-tree", "-r", "-l", "-z", &git.head])
+            .args(["ls-tree", "-r", "-z"])
+            .args(held.is_none().then_some("-l"))
+            .arg(&git.head)
             .output()
             .map_err(|e| io("git ls-tree", e))?;
         if !output.status.success() {
-            return Err(Error::WrongView);
+            return Err(Error::Storage(format!(
+                "git ls-tree failed ({}): {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr).trim()
+            )));
         }
+        let mut absent = 0;
         let ignore = command(&git.checkout_root)
             .args(["cat-file", "blob", &format!("{}:.gitignore", git.head)])
             .stderr(Stdio::null())
@@ -242,29 +259,55 @@ impl Tree {
             if id.len() != git.head.len() || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
                 return Err(Error::Corrupt);
             }
-            let size: u64 = parts
-                .next()
-                .and_then(|n| n.parse().ok())
-                .ok_or(Error::Corrupt)?;
+            let size = match &held {
+                // If the file is checked out, the scan of the disk finds it.
+                Some(held) => match held.get(id) {
+                    Some(size) => *size,
+                    None => {
+                        absent += 1;
+                        continue;
+                    }
+                },
+                None => (parts.next().and_then(|n| n.parse().ok())).ok_or(Error::Corrupt)?,
+            };
             if size > MAX_FILE_SIZE {
                 continue;
             }
             tree.insert(path, id.into());
         }
-        let unsure: Vec<_> = (tree.iter().filter(|(path, _)| unsure(path)))
+        let unsure: Vec<_> = (tree.iter().filter(|(path, _)| doubtful(path, project)))
             .map(|(path, id)| (path.clone(), id.clone()))
             .collect();
         if !unsure.is_empty() {
             let open = unsure.iter().map(|(path, id)| (path, id));
             blobs(git, open, cancel, |path, raw| {
-                if !script(raw) {
+                if !fits(path, raw) {
                     tree.remove(path);
                 }
                 Ok(())
             })?;
         }
-        Ok(Self(tree, packages))
+        Ok(Self(tree, packages, absent))
     }
+}
+
+/// The size of every object that this clone holds.
+fn held(git: &GitIdentity) -> Result<HashMap<String, u64>> {
+    let output = command(&git.checkout_root)
+        .args(["cat-file", "--batch-all-objects", "--unordered"])
+        .arg("--batch-check=%(objectname) %(objectsize)")
+        .stderr(Stdio::null())
+        .output()
+        .map_err(|e| io("git cat-file", e))?;
+    if !output.status.success() {
+        return Err(Error::Corrupt);
+    }
+    let text = std::str::from_utf8(&output.stdout).map_err(|_| Error::Corrupt)?;
+    let object = |line: &str| {
+        let (id, size) = line.split_once(' ')?;
+        Some((id.to_owned(), size.parse().ok()?))
+    };
+    Ok(text.lines().filter_map(object).collect())
 }
 
 /// Read one blob at a time and release the Git process on every exit path.
@@ -388,7 +431,22 @@ fn staged(entry: &[u8]) -> (&[u8], &[u8]) {
     }
 }
 
-/// Whether only the first line of a file says that it is a shell script. Names such as
+/// Whether the name of a file does not say enough about its language.
+fn doubtful(path: &str, project: &Project) -> bool {
+    // A project can say itself what its extensions mean.
+    let perl = |known: Option<&str>| known == Some("perl");
+    unsure(path) || perl(language(path)) && perl(project.language(path))
+}
+
+/// Whether the content of such a file is of a language that is read.
+fn fits(path: &str, raw: &[u8]) -> bool {
+    match unsure(path) {
+        true => script(raw),
+        false => perl::is(raw),
+    }
+}
+
+/// Whether only the first line of a file says that it is a script of a shell or of Perl. Names such as
 /// `Makefile`, `LICENSE` and `README` never are one.
 fn unsure(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
@@ -404,7 +462,7 @@ fn routes(path: &str) -> bool {
 /// How much of a file `script` needs.
 const HEAD: usize = 1024;
 
-/// Whether a file begins as a script of sh, bash, dash or ksh. The scripts that Autoconf and
+/// Whether a file begins as a script of sh, bash, dash, ksh or Perl. The scripts that Autoconf and
 /// Automake write into a project are no source of it.
 fn script(raw: &[u8]) -> bool {
     let head = &raw[..raw.len().min(HEAD)];
@@ -415,15 +473,17 @@ fn script(raw: &[u8]) -> bool {
     let mut words = program.split(|b| b.is_ascii_whitespace() || *b == b'/');
     let shell = |w: &[u8]| [&b"sh"[..], b"bash", b"dash", b"ksh", b"bats"].contains(&w);
     let made = |mark: &[u8]| head.windows(mark.len()).any(|w| w == mark);
-    words.any(shell) && !made(b"Generated by GNU Autoconf") && !made(b"scriptversion=")
+    perl::named(first)
+        || words.any(shell) && !made(b"Generated by GNU Autoconf") && !made(b"scriptversion=")
 }
 
 /// Read only the start of a file whose name does not say what it is. One that cannot be
 /// read is no script, so that it does not stop the index.
-fn begins(path: &Path) -> bool {
+fn begins(name: &str, path: &Path) -> bool {
+    let size = if unsure(name) { HEAD } else { perl::HEAD };
     let mut head = Vec::with_capacity(HEAD);
-    let read = fs::File::open(path).and_then(|f| f.take(HEAD as u64).read_to_end(&mut head));
-    read.is_ok() && script(&head)
+    let read = fs::File::open(path).and_then(|f| f.take(size as u64).read_to_end(&mut head));
+    read.is_ok() && fits(name, &head)
 }
 
 /// Shared classification for committed blobs, dirty files and overlay decoding.
@@ -480,6 +540,14 @@ pub fn language(path: &str) -> Option<&'static str> {
         "erl" | "hrl" | "escript" => Some("erlang"),
         "ex" | "exs" => Some("elixir"),
         "hs" | "lhs" => Some("haskell"),
+        // What a package manager writes about a package.
+        "el" if ["-pkg.el", "-autoloads.el"]
+            .iter()
+            .any(|end| path.ends_with(end)) =>
+        {
+            None
+        }
+        "el" => Some("elisp"),
         "lean" => Some("lean"),
         "sql" => Some("sql"),
         // A part of Libtool that projects keep a copy of.
@@ -487,6 +555,7 @@ pub fn language(path: &str) -> Option<&'static str> {
         "sh" | "bash" | "bats" => Some("bash"),
         "html" | "htm" => Some("html"),
         "css" => Some("css"),
+        "pl" | "pm" | "t" | "psgi" => Some("perl"),
         "ps1" | "psm1" | "psd1" => Some("powershell"),
         ext if ext.eq_ignore_ascii_case("app")
             || (ext.eq_ignore_ascii_case("src")
@@ -525,6 +594,9 @@ pub fn language(path: &str) -> Option<&'static str> {
         }
         // Source folders and dependencies of Haskell packages.
         "cabal" => Some("properties"),
+        "gradle" => Some("gradle"),
+        // A version catalog of Gradle.
+        "toml" if path.ends_with(".versions.toml") => Some("gradle"),
         // Names and dependencies of Rust crates.
         "toml" => (path.rsplit('/').next()? == "Cargo.toml").then_some("properties"),
         // What module names mean, see the resolution of scripts.
@@ -746,6 +818,7 @@ enum Stamp {
 /// The digests of those files that exist and are not too large.
 fn examine(
     root: &Path,
+    project: &Project,
     names: &[String],
     base: &Inventory,
     seen: &HashMap<String, (u64, SystemTime, String)>,
@@ -774,7 +847,7 @@ fn examine(
                 continue;
             }
         }
-        if unsure(name) && !begins(&full) {
+        if doubtful(name, project) && !begins(name, &full) {
             continue;
         }
         let read = SystemTime::now();
@@ -799,6 +872,7 @@ fn examine(
 /// `examine` on several threads.
 fn examine_all(
     root: &Path,
+    project: &Project,
     names: &[String],
     base: &Inventory,
     seen: &HashMap<String, (u64, SystemTime, String)>,
@@ -808,7 +882,7 @@ fn examine_all(
     // Neighbours share directories, which each thread checks once.
     let size = names.len().div_ceil(threads).max(64);
     std::thread::scope(|scope| {
-        let work = |names| examine(root, names, base, seen, cancel);
+        let work = |names| examine(root, project, names, base, seen, cancel);
         let mut parts = names.chunks(size);
         let first = parts.next();
         let rest: Vec<_> = parts.map(|part| scope.spawn(move || work(part))).collect();
@@ -848,8 +922,9 @@ pub fn scan_against(
     // A new list, or none if it is the last one.
     let (listed, found) = std::thread::scope(|scope| {
         // The list is mostly that of the last scan. Its files are checked while Git runs.
-        let early = (last.as_ref())
-            .map(|last| scope.spawn(|| examine_all(root, &last.names, base, known, cancel)));
+        let early = (last.as_ref()).map(|last| {
+            scope.spawn(|| examine_all(root, project, &last.names, base, known, cancel))
+        });
         let (mut stdout, links) = ls_files(root, cancel)?;
         if cancel.load(Ordering::Relaxed) {
             return Err(Error::Cancelled);
@@ -887,7 +962,7 @@ pub fn scan_against(
             }
         }
         let names: Vec<_> = names.into_iter().collect();
-        let found = examine_all(root, &names, base, known, cancel)?;
+        let found = examine_all(root, project, &names, base, known, cancel)?;
         let listed = Listed {
             stdout,
             links,
@@ -947,8 +1022,12 @@ mod tests {
             ("src/A.hs", "haskell"),
             ("a.cabal", "properties"),
             ("run.sh", "bash"),
+            ("lisp/a.el", "elisp"),
             ("a.bats", "bash"),
             ("bin/tool", "bash"),
+            ("lib/A.pm", "perl"),
+            ("t/a.t", "perl"),
+            ("app.psgi", "perl"),
             ("build.ps1", "powershell"),
             ("My.PSM1", "powershell"),
             ("My.psd1", "powershell"),
@@ -1000,6 +1079,9 @@ mod tests {
             ("App.vbproj", "xml"),
             ("Directory.Build.props", "xml"),
             ("b/Cargo.toml", "properties"),
+            ("a/build.gradle", "gradle"),
+            ("a/build.gradle.kts", "kotlin"),
+            ("gradle/libs.versions.toml", "gradle"),
             ("a.gemspec", "ruby"),
             ("config.ru", "ruby"),
             ("tasks.thor", "ruby"),

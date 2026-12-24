@@ -7,10 +7,13 @@
 
 //! Native extraction only. A deferred file needs another extractor, see `local`.
 mod bash;
+mod builds;
 mod cfml;
 mod cfscript;
 mod cobol;
 pub mod decode;
+mod depth;
+mod elisp;
 mod elixir;
 mod erlang;
 pub mod files;
@@ -29,6 +32,7 @@ mod objc;
 mod page;
 pub mod parallel;
 mod pascal;
+mod perl;
 mod powershell;
 mod razor;
 pub mod resolve;
@@ -259,7 +263,11 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
                 _ => terraform::extract(path, content, root),
             };
         }
+        "perl" => return perl::extract(path, content, hints),
+        // The name does not say of which language a script is.
+        "bash" if perl::is(path, content) => return perl::extract(path, content, hints),
         "bash" => return bash::extract(path, content, hints),
+        "elisp" => return elisp::extract(path, content, hints),
         "html" => return page::html::extract(path, content, hints),
         "css" => return page::css::extract(path, content, hints),
         "powershell" => return powershell::extract(path, content, hints),
@@ -268,7 +276,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
         "liquid" => return liquid::extract(path, content),
         "razor" => return razor::extract(path, content),
         // Framework-specific symbols belong to a later resolution pass.
-        "yaml" | "json" | "twig" | "properties" => {
+        "yaml" | "json" | "twig" | "properties" | "gradle" => {
             return Ok(crate::value::json!({
                 "nodes":[],"edges":[],"unresolvedReferences":[],"errors":[]
             }))

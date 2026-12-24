@@ -350,6 +350,58 @@ python baseline/accuracy/score.py bash REPO rows.jsonl freecg=baseline.sqlite --
 
 The last arguments of `judge.ps1` are the files that the module loads. IMAGE is made with [Dockerfile](bash/Dockerfile). BATS is bats-core at the commit above. nvm has scripts instead of Bats tests, and [urchin.sh](bash/urchin.sh) runs one of them. Bash-it needs `MAIN_BASH_IT_DIR=/work/bash-it` and `MAIN_BASH_IT_GITDIR=/work/bash-it/.git`.
 
+## Perl
+
+Only freeCG indexes Perl. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.pl`, `.pm` or `.t`. So it is not in the tables at the top. [perl.json](perl.json) has the counts.
+
+"Judged" is the share of freeCG's links for which the judge has an answer. "Made at run time" counts links of the judge to a sub that the program makes while it runs. It has no declaration, so it is in neither figure.
+
+| Project | Kind | Commit | Role | Links judged | Judged | Made at run time | Correct / found |
+| --- | --- | --- | --- | ---: | ---: | ---: | ---: |
+| Mojolicious | web framework | 9d6593e | tuned | 27,590 | 95% | 2,318 | **99.69** / **90.6** |
+| Dancer2 | web framework with Moo | 95cb321 | tuned | 2,810 | 95% | 1,640 | **99.67** / **91.6** |
+| ExifTool | metadata of images | a990b69 | tuned | 12,409 | 68% | 2 | **99.98** / **99.3** |
+| ack | search tool | 369f607 | tuned | 1,646 | 98% | 0 | **100.00** / **97.6** |
+| Perl::Critic | code checker | 8ce2cc3 | tuned | 3,619 | 92% | 0 | **100.00** / **94.6** |
+| Plack | web servers and middleware | 9599edb | tuned | 1,708 | 90% | 164 | **99.22** / **97.1** |
+| Dist::Zilla | release tool with Moose | ca73e61 | tuned | 1,398 | 79% | 113 | **99.74** / **91.2** |
+| Catalyst | web framework with Moose | 1d40b8e | held out | 3,425 | 88% | 958 | **98.91** / **58.3** |
+| **Perl together** | | | | 54,605 | 86% | 5,195 | **99.73** / **91.3** |
+
+**The judge is Perl itself**, with a small module in C, [Judge.xs](perl/Judge.xs). While Perl compiles a file, the module notes which sub each name is bound to. While the tests run, it notes which sub each method call reaches. `rows.py` only looks up the column in the source. Only code that compiled counts, and a method call only if a test ran it. In ExifTool that is 68% of the links, because the tests write few formats. All tests passed in the container without network: 3,884 for Mojolicious, 1,738 for Dancer2, 618 for ExifTool, 885 for ack, 6,837 for Perl::Critic and 502 for Dist::Zilla. Of the 1,475 tests of Plack 8 failed there, in six files, and of the 3,784 of Catalyst 10, in two.
+
+- **Held out:** Catalyst was scored once, and the table has that score. **It misses both goals, with 98.91% correct and 58.3% found.**
+  - Two thirds of the 1,429 missed links are methods of the context, `$c`. The framework hands it to each action, and the code never says its class. Most subs call one or two methods with common names on it, such as `$c->res->body`. That is too little evidence for the rule below.
+  - `use Catalyst` makes the package a child of Catalyst while it runs. So `MyApp->setup` and `MyApp->config` are missed.
+  - 18 of the 27 wrong links have one cause: `local *setup = sub { }` in a block of `Catalyst.pm` replaces the method for a moment, and freeCG took it for the declaration. This was fixed after the score. Catalyst now has 99.59% and 59.0%, Dancer2 99.70%, and the other six differ by at most 0.06 points.
+- **Held out before:** each of these was scored once, and then used to improve freeCG. The first scores were:
+
+  | | Correct | Found | What was missing |
+  | --- | ---: | ---: | --- |
+  | ack | 100 | 98.5 | |
+  | Perl::Critic | 98.85 | 90.4 | export lists with `Readonly`, evidence for a class |
+  | Plack | 99.22 | 97.1 | |
+  | Dist::Zilla | 100 | 29.0 | 166 of 223 files in folders named `Dist` or `dist`, groups of `Sub::Exporter` |
+
+- **Values of an unknown class:** the methods called on a value link to the only class that has them all. This now needs evidence: at least two methods, one of them with a telling name, or a file that loads no library from outside. The rule costs found links in every project: 1.8 points in Mojolicious, 1.6 in Dancer2, 0.5 in ExifTool, 1.0 in ack and 2.7 in Perl::Critic. It removed all 38 wrong links of Perl::Critic.
+- **Wrong in Plack:** 13 links, most of them methods such as `uri` and `headers` of an `HTTP::Request` from a library. `Plack::Request` has all of them too, so the evidence was not enough.
+- **Wrong in the others:** in Mojolicious 44 of 94 are the functions of `Mojo::JSON`, which it replaces if a faster module is installed, as in the container. In Dancer2 most are methods that a plugin gets while it runs.
+- **Missed in the others:** methods on values from a callback or a list, whose class is not written, mostly with a common name such as `render` or `on`.
+- A method that a class overrides counts as right if the link leads to the method above it, as for Ruby. Accessors count at the line of their `has`.
+- 72 random links of the build before were read by hand beside the source, 30 of them from ack and Perl::Critic, also unjudged ones. 70 were right. The other two are in Dancer2, where the program replaces the method while it runs. 60 more from Plack, Dist::Zilla and Catalyst were all right.
+
+The tests run code of the project, so use them only in a container. IMAGE is made with [Dockerfile](perl/Dockerfile) and the modules that the project needs.
+
+```sh
+docker build --build-arg MODULES="Moo Plack ..." -t IMAGE baseline/accuracy/perl
+docker run --rm --network none -v REPO:/src:ro -v $PWD/baseline/accuracy/perl:/judge:ro -v OUT:/out IMAGE bash /judge/judge.sh NAME -r t
+python baseline/accuracy/perl/rows.py REPO OUT/NAME.tsv OUT/NAME.jsonl
+python baseline/accuracy/neutral.py perl REPO rows.jsonl OUT/NAME.jsonl
+python baseline/accuracy/score.py perl REPO rows.jsonl freecg=baseline.sqlite --out perl-NAME.json
+```
+
+ack needs `-e BUILD=1`, because its tests start the program that `make` builds. The tests of ExifTool are `t` without `-r`.
+
 ## Notebooks and pages
 
 Only freeCG indexes Jupyter notebooks, HTML and CSS. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.ipynb`, `.html` or `.css`. So they are not in the tables at the top. [web.json](web.json) has the counts.
@@ -402,6 +454,52 @@ python baseline/accuracy/web/score.py pages.jsonl baseline.sqlite --out NAME.jso
 ```
 
 `cells.py` needs IPython 9.4.0. The judge of pages needs parse5 7.2.1, parse5-htmlparser2-tree-adapter 7.1.0, css-select 5.1.0, postcss 8.5.3, postcss-selector-parser 7.1.0, acorn 8.14.1 and acorn-walk 8.3.4.
+
+## Builds of Maven and Gradle
+
+Only freeCG links the modules of a build. SpannerCG and CodeGraph 1.6.7 have no `.gradle` file in their graphs, read `.gradle.kts` only as Kotlin and keep `pom.xml` as a file without content. [builds.json](builds.json) has the counts for each sort of link.
+
+| Project | Kind | Commit | Role | Links judged | Judged | Correct / found |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| dubbo | Maven, 130 poms | aa20c9b | tuned | 1,450 | 100% | **99.79** / **99.8** |
+| maven | Maven, most poms are input of tests | 8e8579a | tuned | 119 | 29% | **100.00** / **100.0** |
+| flink | Maven, 183 poms | b1fe7b4 | informed the rule | 1,654 | 98% | **99.46** / **92.9** |
+| zookeeper | Maven, 21 modules | c26634f | held out | 125 | 100% | **100.00** / **100.0** |
+| quarkus-http | Maven, 9 modules | 8ab241a | held out | 213 | 99% | **100.00** / **96.8** |
+| **Maven together** | | | | 3,561 | 92% | **99.66** / **96.3** |
+| junit5 | Gradle in Kotlin, catalog, convention plugins | 6430ba4 | tuned | 437 | 99% | **100.00** / **99.8** |
+| kafka | Gradle in Groovy, one large script | 84caaa6 | tuned | 397 | 100% | **100.00** / **100.0** |
+| detekt | Gradle in Kotlin, catalog, convention plugins | f951808 | held out | 365 | 99% | **100.00** / **97.5** |
+| **Gradle together** | | | | 1,199 | 99% | **100.00** / **99.1** |
+
+**Properties in profiles.** A property of Maven can be declared once more in a profile. freeCG links to the declaration of a build without options. A profile replaces it only if the file shows that it is active, not if that depends on an option, the JDK or the system. If the file leaves it open, there is no link.
+
+flink led to this rule, so it no longer counts as held out. The first version had 98.65 / 94.7 there and missed the goal of 99%. It linked to profiles that were off, and it missed 72 dependencies on modules such as `flink-table-planner_${scala.binary.version}`, because a profile declares that property again. Now all 888 dependencies are found. What got worse is that fewer uses of properties in flink have a link, 398 of 523 and not 501, because most of its Scala version is left open by the rule: a profile that is active by default declares it again, and one for a newer JDK turns that profile off.
+
+- **Wrong:** 9 links in flink and 3 in dubbo. In 10 of them the JDK 21 of the judge turned on a profile that replaces the value. The other 2 are uses in a profile that the judge did not run.
+- **Missed in quarkus-http:** 7 uses of properties that only a profile declares.
+- **zookeeper and quarkus-http** were scored once, after the rule was fixed, and nothing was changed after that. They test it only in part. zookeeper has 3 uses of a property that a profile declares, and quarkus-http 23. Neither has a module whose name contains a property.
+
+**The judge is the build tool itself**, in a container of Maven 3.9 with JDK 21. The first run fetches plugins. The measurement ran again without a network and gave the same facts.
+
+- **[Maven](builds/MavenJudge.java)** gives the file and line of each fact. A small extension reads the models after Maven has put them together. For the use of a property, the line is found in the text, and Maven says what the name means there. Each ran once as it is and once for each profile: 12 in dubbo, 2 in maven, 9 in zookeeper, and 13 in quarkus-http, where one cannot be read. flink ran without its profiles.
+- **[Gradle](builds/judge.gradle)** has a line only for dependencies: the stack at the moment when one is added. For tasks, aliases, plugins and modules the text of the line must name the target, and Gradle must have it with that meaning. That proves less than a line from the tool.
+- One module of detekt is read later than the others, since reading its configurations early breaks its build.
+- **Not judged:** poms and scripts that no build reads, mostly input of tests (71% of the links in maven), and dependencies in profiles that were off.
+
+**Loops over modules** are left out of "found", because freeCG does not run code. With them, Gradle has 85.22%, junit5 86.86% and detekt 72.41%. In detekt none of the 127 is a loop: Gradle gives only the name `build.gradle.kts` of a script, and the judge took four lines of the root script for lines of 32 other projects. freeCG has links for those four lines.
+
+20 random links of dubbo, maven, junit5 and kafka and 30 of zookeeper and quarkus-http were read by hand beside the source, and all were right. Of 30 in flink and detekt, read before the rule for profiles, 29 were. The other one led to a profile that was off.
+
+```sh
+docker run -it -v REPOS:/src:ro -v $PWD/baseline/accuracy/builds:/judge:ro -v OUT:/out maven@sha256:3a4ab3276a087bf276f79cae96b1af04f53731bec53fb2e651aca79e4b10211e bash
+bash /judge/maven.sh NAME /out/NAME.tsv PROFILE...
+bash /judge/gradle.sh NAME /out/NAME.jsonl
+OFFLINE=1 bash /judge/gradle.sh NAME /out/NAME.jsonl
+python baseline/accuracy/builds/score.py OUT/NAME.tsv REPO baseline.sqlite --out NAME.json --list wrong
+```
+
+detekt needs `JUDGE_LAZY=detekt-gradle-plugin`.
 
 ## Lean
 
@@ -510,6 +608,40 @@ Correct / found in percent before and after v57, with the number of wrong links.
 | VS Code | 27.8 s, 2,283 MiB | 38.4 s, 2,548 MiB |
 
 The processor time of VS Code rose from 164 to 262 s. The largest part, 33 s, is that each file is parsed a second time.
+
+## Emacs Lisp
+
+Only freeCG indexes Emacs Lisp. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.el`. So it is not in the tables at the top. The five projects together give 99.84% correct and 89.2% found. [elisp.json](elisp.json) has the counts.
+
+The judge is Emacs 30.1 itself, in batch mode. [judge.el](elisp/judge.el) loads each file and the libraries that it needs, reads the source with positions, expands every macro, and asks Emacs where it found each function, variable, face and type. No test is run. It shares no code with freeCG.
+
+| Project | Kind | Commit | Role | Links judged | Judged | Correct / found |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| Magit | Git client | 746581d | tuned | 5,878 | 97% | **100.00** / **99.9** |
+| Swiper | completion and search | 7b267e2 | tuned | 2,748 | 99% | **100.00** / **100.0** |
+| dash | list library with many macros | d746dd9 | tuned | 2,785 | 99% | **100.00** / **22.4** |
+| Projectile | project navigation | 00eec4c | held out | 6,613 | 99% | **99.98** / **99.0** |
+| lsp-mode | language server client | 0670e55 | held out | 4,976 | 92% | **99.42** / **95.1** |
+
+"Judged" is the share of freeCG's links for which Emacs has an answer. The held-out projects were scored once, with the build of commit 81e58fe. Extraction and linking were not changed after that. Together they give 99.71 / 97.4.
+
+- **dash is far below 90%.** All of its 2,162 missed links are in one file, `dev/examples.el`. Each example there is an argument of the macro `defexamples`. That macro neither declares its arguments as code nor shows it in its expansion, so freeCG leaves them out. The four other projects together have 98.5% found.
+- **Macros of the project.** A use in the arguments of such a macro has a link only if the macro's `(declare (debug ..))` or its backquoted text shows that the argument is evaluated. The macro itself is always linked.
+- **Quoted names.** Emacs knows the target of `'name`, but not whether a name is meant. Where the parameter of the called function takes a function, or a core function such as `add-hook` does, the name counts like any use. Elsewhere it can confirm a link, but does not count as missed.
+- **Wrong:** 51 links. For 47 the judge gives the wrong line, and the link is right for a reader: 45 in lsp-mode lead to a function that has the name of a `cl-defstruct` in the same file, and 2 in Projectile get the line of a variable of that name or of a documentation text. The other 4 are mistakes of freeCG: 3 lead to a method in a client file instead of the generic function, and 1 to a function that `cl-letf` replaces. The score was not corrected for this.
+- **Missed** in the held-out projects: 307 links. Some are uses of those same names. Others are in arguments of project macros without a declaration, or names that `:constructor` or a macro makes.
+- 7 of the 183 files of lsp-mode did not load, because of libraries that we did not add. Their links are unjudged. In Swiper 7 of the 94 forms of `ivy-test.el` did not expand.
+- What a macro makes under a name that is not written in the source is in neither figure. Variables are not in "found", as in the other languages. With them the five projects have 99.9, 99.9, 22.7, 98.9 and 95.8.
+- 34 random links of the held-out projects and 44 of Magit and Swiper were read by hand beside the source. All were right.
+
+```sh
+docker run --rm --network none -v LIBRARIES:/deps:ro -v $PWD/baseline/accuracy/elisp:/judge:ro -v BUILT:/out IMAGE bash /judge/judge.sh --libraries
+docker run --rm --network none --cpus 4 --memory 6g -v REPOS:/src:ro -v BUILT:/deps:ro -v $PWD/baseline/accuracy/elisp:/judge:ro -v OUT:/out IMAGE bash /judge/judge.sh NAME
+python baseline/accuracy/neutral.py elisp REPOS/NAME rows.jsonl OUT/NAME.jsonl
+python baseline/accuracy/score.py elisp REPOS/NAME rows.jsonl freecg=baseline.sqlite --out elisp-NAME.json
+```
+
+`IMAGE` is `silex/emacs@sha256:c72027a80253b7ccd1dea87647c4dc38dece59bbb90beb0c4ae3b81cecc63a00`. `LIBRARIES` has one clone for each library in [elisp.json](elisp.json), at the commit given there. `judge.sh` needs line ends of Unix.
 
 ## Run it
 

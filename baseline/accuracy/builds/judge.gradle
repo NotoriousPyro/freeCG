@@ -1,0 +1,111 @@
+// Copyright 2026 NotoriousPyro
+//
+// Use of this source code is governed by an MIT-style
+// license that can be found in the LICENSE file or at
+// https://opensource.org/licenses/MIT.
+
+// What Gradle itself says about a build. An init script, see gradle.sh. Gradle runs it for the
+// build, its included builds and buildSrc. Each output line is one JSON list, a fact:
+//   ["project", FOLDER-OF-BUILD, PATH, FOLDER, BUILD-FILE]
+//   ["dep"|"constraint", FOLDER, CONFIGURATION, FOLDER-OF-TARGET, PLACES]
+//   ["lib", FOLDER, CONFIGURATION, GROUP, NAME, VERSION, PLACES]
+//   ["task", FOLDER, NAME, {"dependsOn"|"finalizedBy"|"mustRunAfter": [[FOLDER, NAME]...]}, NAMES]
+//   ["plugin", BUILD, TARGET, ID, CLASS, WHERE-THE-CLASS-IS]
+//   ["script", BUILD, TARGET, FILE]
+//   ["catalog", FOLDER, NAME, {"libraries"|"versions"|"plugins"|"bundles": {ALIAS: VALUE}}]
+//   ["property", FOLDER, NAME, VALUE]
+// PLACES are the lines of scripts on the stack at the moment when the dependency is added, the
+// innermost first. NAMES are what the script gave to dependsOn, before Gradle reads it.
+import groovy.json.JsonGenerator
+import org.gradle.api.artifacts.*
+import org.gradle.internal.operations.*
+
+def out = new File(System.getenv('JUDGE_OUT'))
+def json = new JsonGenerator.Options().disableUnicodeEscaping().build()
+def emit = { Object... row -> synchronized (System.out) { out.append(json.toJson(row.toList()) + '\n', 'UTF-8') } }
+def quiet = { Closure run -> try { run() } catch (Throwable e) { null } }
+def places = {
+    new Throwable().stackTrace.findAll { it.fileName ==~ /.*\.gradle(\.kts)?/ && !it.fileName.endsWith('judge.gradle') }
+        .collect { [it.fileName, it.lineNumber, it.className] }.unique().take(8)
+}
+def folder = { Project p -> p.projectDir.path }
+
+if (System.getProperty('judge.listens') == null) {
+    System.setProperty('judge.listens', 'yes')
+    gradle.services.get(BuildOperationListenerManager).addListener(new BuildOperationListener() {
+        void started(BuildOperationDescriptor op, OperationStartEvent e) {
+            def d = op.details
+            def kind = d == null ? '' : d.class.name + d.class.interfaces*.name
+            if (kind.contains('ApplyPluginBuildOperationType')) {
+                def type = d.pluginClass
+                def at = quiet { type.protectionDomain.codeSource.location.path }
+                emit('plugin', d.buildPath, d.targetPath ?: d.targetType, d.pluginId, type.name, at)
+            } else if (kind.contains('ApplyScriptPluginBuildOperationType')) {
+                emit('script', d.buildPath, d.targetPath ?: d.targetType, d.file)
+            }
+        }
+        void progress(OperationIdentifier id, OperationProgressEvent e) {}
+        void finished(BuildOperationDescriptor op, OperationFinishEvent e) {}
+    })
+}
+
+def target = { d -> quiet { folder(d.dependencyProject) } ?: quiet { d.targetProjectIdentity.buildTreePath.path } }
+def watch = { Project p, containers, String prefix ->
+    containers.all { c ->
+        // A plugin can fill a list later, and to read it now would close it. JUDGE_LAZY names such
+        // projects. Their dependencies on libraries then have no line.
+        def lazy = p.name in (System.getenv('JUDGE_LAZY') ?: '').split(',')
+        c.dependencies."${lazy ? 'configureEach' : 'whenObjectAdded'}" { d ->
+            if (d instanceof ProjectDependency) emit('dep', folder(p), prefix + c.name, target(d), places())
+            else if (d instanceof ExternalModuleDependency) emit('lib', folder(p), prefix + c.name, d.group, d.name, d.version, places())
+        }
+        c.dependencyConstraints.whenObjectAdded { d ->
+            def of = quiet { folder(d.projectDependency.dependencyProject) } ?: quiet { folder(d.dependencyProject) }
+            if (of) emit('constraint', folder(p), prefix + c.name, of, places())
+            else emit('lib', folder(p), prefix + c.name, d.group, d.name, d.version, places())
+        }
+    }
+}
+// Before any script runs, since the one of the root can configure all other projects.
+gradle.projectsLoaded {
+    gradle.rootProject.allprojects { p ->
+        watch(p, p.buildscript.configurations, 'buildscript ')
+        watch(p, p.configurations, '')
+    }
+}
+
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    root.allprojects { p ->
+        emit('project', folder(root), p.path, folder(p), p.buildFile.path)
+        quiet {
+            p.extensions.getByName('versionCatalogs').each { c ->
+                emit('catalog', folder(p), c.name, [
+                    libraries: c.libraryAliases.collectEntries { a -> def l = c.findLibrary(a).get().get(); [a, [l.module.group, l.module.name, l.versionConstraint.toString()]] },
+                    versions: c.versionAliases.collectEntries { a -> [a, c.findVersion(a).get().toString()] },
+                    plugins: c.pluginAliases.collectEntries { a -> def l = c.findPlugin(a).get().get(); [a, [l.pluginId, l.version.toString()]] },
+                    bundles: c.bundleAliases.collectEntries { a -> [a, c.findBundle(a).get().get().collect { [it.module.group, it.module.name] }] }])
+            }
+        }
+        def settings = new Properties()
+        def file = p.file('gradle.properties')
+        if (file.file) file.withInputStream { settings.load(it) }
+        settings.stringPropertyNames().each { n -> emit('property', folder(p), n, String.valueOf(quiet { p.findProperty(n) })) }
+        p.tasks.names.toList().each { n ->
+            def t = quiet { p.tasks.getByName(n) }
+            if (t == null) { emit('task', folder(p), n, [:], []); return }
+            def flat
+            flat = { o ->
+                if (o instanceof Task) [[folder(o.project), o.name]]
+                else if (o instanceof Provider && o.hasProperty('name') && quiet { o.name }) [[null, o.name]]
+                else if (o instanceof CharSequence) [[null, o.toString()]]
+                else if (o instanceof Iterable || o instanceof Object[]) o.collectMany { flat(it) }
+                else []
+            }
+            def all = [:]
+            for (how in ['taskDependencies', 'finalizedBy', 'mustRunAfter'])
+                all[how == 'taskDependencies' ? 'dependsOn' : how] = quiet { t."$how".getDependencies(t).collect { [folder(it.project), it.name] } } ?: []
+            emit('task', folder(p), n, all, quiet { flat(t.dependsOn) } ?: [])
+        }
+    }
+}

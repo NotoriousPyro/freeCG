@@ -142,4 +142,13 @@ impl GitIdentity {
         git.status = Status::Stable;
         Ok(git)
     }
+
+    /// Whether the clone may lack content that it can still download.
+    pub fn partial(&self) -> bool {
+        let config = std::fs::read_to_string(self.common_dir.join("config")).unwrap_or_default();
+        let config = config.to_ascii_lowercase();
+        ["promisor", "partialclone"]
+            .iter()
+            .any(|word| config.contains(word))
+    }
 }

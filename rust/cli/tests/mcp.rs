@@ -237,6 +237,8 @@ fn changing_checkout(traversal: &str) {
 /// The lines of each file in an `explore` answer, which must be those of the
 /// file, and the rest of its blocks, which must be gap markers.
 fn check_lines(repo: &Path, answer: &str) -> usize {
+    // An answer at its ceiling is cut within a block.
+    let answer = answer.split("\n\n... (output truncated").next().unwrap();
     let (mut file, mut fenced, mut count) = (Vec::new(), false, 0);
     for line in answer.split('\n') {
         if let Some(rest) = line.strip_prefix("**`").filter(|_| !fenced) {
@@ -408,6 +410,25 @@ fn explore_shows_the_file_that_a_query_names() {
         );
         assert!(answer.contains("theorem two_is_fast"), "{query}: {answer}");
     }
+    // Names of a library, and a file in a folder that no index looks into.
+    let lost = ask("Data.List.ofFnGet Data.List.extGet Data.Set.cardFun");
+    let note = "No definition in the index: Data.List.ofFnGet, Data.List.extGet, Data.Set.cardFun.";
+    assert!(
+        lost.contains(note) || lost.starts_with("No relevant code"),
+        "{lost}"
+    );
+    let lost = ask("useOf.ofFnGet useOf.extGet useOf.cardFun two_is_fast");
+    assert!(
+        lost.contains("No definition in the index: useOf.ofFnGet"),
+        "{lost}"
+    );
+    fs::create_dir_all(repo.join("web/build")).unwrap();
+    fs::write(repo.join("web/build/plan.ts"), "export const plan = 1;\n").unwrap();
+    let answer = ask("two_is_fast web/build/plan.ts");
+    assert!(
+        answer.starts_with("`web/build/plan.ts` exists but is not in the index"),
+        "{answer}"
+    );
     // A long file is shown where the query points.
     let answer = ask("long.ts:650");
     assert!(answer.contains("sendParcel step"), "{answer}");
@@ -552,12 +573,21 @@ fn a_running_server_sees_a_lean_build() {
     }
     let shape = "structure Box where\n  side : Nat\ndef Box.area (b : Box) : Nat := b.side\n";
     fs::write(repo.join("App/Shape.lean"), shape).unwrap();
+    let shape = shape.to_owned() + "theorem Box.fine (b : Box) : b.area = b.side := rfl\n";
+    fs::write(repo.join("App/Shape.lean"), shape).unwrap();
     let using = "import App.Shape\ndef total (x) := x.area\n";
     fs::write(repo.join("App/Use.lean"), using).unwrap();
     fs::write(repo.join("lakefile.toml"), "name = \"app\"\n").unwrap();
     fs::write(repo.join(".gitignore"), "/.lake\n").unwrap();
     assert!(git(&repo, &cache, &["init", "-q"]));
     let mut mcp = Client::start(&repo, &cache, "direct");
+    let callers = mcp.ok("callers", json!({"symbol": "Box.area"}));
+    assert!(
+        callers.contains("- fine (theorem) - App/Shape.lean:4"),
+        "{callers}"
+    );
+    let found = mcp.ok("search", json!({"query": "fine"}));
+    assert!(found.contains("**fine** (theorem)"), "{found}");
     let label = "Lean files with links from the compiler";
     assert!(!mcp.ok("status", json!({})).contains(label));
     assert!(!mcp
