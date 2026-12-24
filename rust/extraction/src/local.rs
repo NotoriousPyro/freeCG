@@ -104,7 +104,8 @@ impl Extractor {
         config
     }
     pub fn extract(&self, path: &str, language: &str, source: &str) -> Result<Value, String> {
-        self.extract_inner(path, language, source, false)
+        let code = crate::notebook::code(path, source);
+        self.extract_inner(path, language, &code, false)
     }
 
     pub fn extract_for_resolution(
@@ -116,6 +117,8 @@ impl Extractor {
         if matches!(self, Self::Recovering) {
             return Ok(recover(path, language, source));
         }
+        let code = crate::notebook::code(path, source);
+        let source = code.as_ref();
         let mut data = self.extract_inner(path, language, source, true)?;
         if language == "go" {
             crate::resolve::annotate_go(&mut data, source);

@@ -402,3 +402,40 @@ fn circular_code_ends() {
     assert!(found.contains(&"125 f > 2".to_owned()), "{found:?}");
     assert!(!found.iter().any(|l| l.contains(" x ")));
 }
+
+/// A cell sees what earlier cells declare, and the modules of the project. A notebook is no
+/// module, and one that lies beside a file of the same name changes nothing.
+#[test]
+fn notebooks_are_read_as_one_module() {
+    let cell = |lines: &[&str]| {
+        let lines: Vec<_> = (lines.iter())
+            .map(|l| serde_json::to_string(&format!("{l}\n")).unwrap())
+            .collect();
+        let lines = lines.join(",\n");
+        format!("{{\"cell_type\": \"code\", \"source\": [\n{lines}\n]}}")
+    };
+    let book = |cells: &[String]| format!("{{\"cells\": [\n{}\n]}}", cells.join(",\n"));
+    let first = cell(&["%pylab", "import sys", "from tools.util import f"]);
+    let second = cell(&["def g(x=\"é\"):", "    !ls", "    return f(x)"]);
+    let text = book(&[
+        first,
+        cell(&["this is no code"]),
+        second,
+        cell(&["g()", "h()"]),
+    ]);
+    let found = links(&[
+        ("nb/a.ipynb", &text),
+        ("nb/a.py", "import b\nfrom b import h"),
+        ("nb/b.ipynb", &book(&[cell(&["def h(): pass"])])),
+        ("tools/util.py", "def f(x): pass"),
+    ]);
+    assert_eq!(
+        found,
+        [
+            "5 f > tools/util.py:1",
+            "5 tools.util > tools/util.py:1",
+            "13 f > tools/util.py:1",
+            "16 g > nb/a.ipynb:11",
+        ]
+    );
+}

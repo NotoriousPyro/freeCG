@@ -419,6 +419,8 @@ pub fn language(path: &str) -> Option<&'static str> {
         "jsx" => Some("jsx"),
         "luau" => Some("luau"),
         "py" | "pyw" => Some("python"),
+        // Its cells, see `freecg_extraction::notebook`.
+        "ipynb" => Some("python"),
         "go" => Some("go"),
         "rs" => Some("rust"),
         "java" => Some("java"),

@@ -24,6 +24,7 @@ pub mod local;
 mod lua;
 mod mybatis;
 mod nix;
+pub mod notebook;
 mod objc;
 pub mod parallel;
 mod pascal;
