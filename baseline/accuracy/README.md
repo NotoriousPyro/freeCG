@@ -511,6 +511,40 @@ Correct / found in percent before and after v57, with the number of wrong links.
 
 The processor time of VS Code rose from 164 to 262 s. The largest part, 33 s, is that each file is parsed a second time.
 
+## Emacs Lisp
+
+Only freeCG indexes Emacs Lisp. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.el`. So it is not in the tables at the top. The five projects together give 99.84% correct and 89.2% found. [elisp.json](elisp.json) has the counts.
+
+The judge is Emacs 30.1 itself, in batch mode. [judge.el](elisp/judge.el) loads each file and the libraries that it needs, reads the source with positions, expands every macro, and asks Emacs where it found each function, variable, face and type. No test is run. It shares no code with freeCG.
+
+| Project | Kind | Commit | Role | Links judged | Judged | Correct / found |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| Magit | Git client | 746581d | tuned | 5,878 | 97% | **100.00** / **99.9** |
+| Swiper | completion and search | 7b267e2 | tuned | 2,748 | 99% | **100.00** / **100.0** |
+| dash | list library with many macros | d746dd9 | tuned | 2,785 | 99% | **100.00** / **22.4** |
+| Projectile | project navigation | 00eec4c | held out | 6,613 | 99% | **99.98** / **99.0** |
+| lsp-mode | language server client | 0670e55 | held out | 4,976 | 92% | **99.42** / **95.1** |
+
+"Judged" is the share of freeCG's links for which Emacs has an answer. The held-out projects were scored once, with the build of commit 81e58fe. Extraction and linking were not changed after that. Together they give 99.71 / 97.4.
+
+- **dash is far below 90%.** All of its 2,162 missed links are in one file, `dev/examples.el`. Each example there is an argument of the macro `defexamples`. That macro neither declares its arguments as code nor shows it in its expansion, so freeCG leaves them out. The four other projects together have 98.5% found.
+- **Macros of the project.** A use in the arguments of such a macro has a link only if the macro's `(declare (debug ..))` or its backquoted text shows that the argument is evaluated. The macro itself is always linked.
+- **Quoted names.** Emacs knows the target of `'name`, but not whether a name is meant. Where the parameter of the called function takes a function, or a core function such as `add-hook` does, the name counts like any use. Elsewhere it can confirm a link, but does not count as missed.
+- **Wrong:** 51 links. For 47 the judge gives the wrong line, and the link is right for a reader: 45 in lsp-mode lead to a function that has the name of a `cl-defstruct` in the same file, and 2 in Projectile get the line of a variable of that name or of a documentation text. The other 4 are mistakes of freeCG: 3 lead to a method in a client file instead of the generic function, and 1 to a function that `cl-letf` replaces. The score was not corrected for this.
+- **Missed** in the held-out projects: 307 links. Some are uses of those same names. Others are in arguments of project macros without a declaration, or names that `:constructor` or a macro makes.
+- 7 of the 183 files of lsp-mode did not load, because of libraries that we did not add. Their links are unjudged. In Swiper 7 of the 94 forms of `ivy-test.el` did not expand.
+- What a macro makes under a name that is not written in the source is in neither figure. Variables are not in "found", as in the other languages. With them the five projects have 99.9, 99.9, 22.7, 98.9 and 95.8.
+- 34 random links of the held-out projects and 44 of Magit and Swiper were read by hand beside the source. All were right.
+
+```sh
+docker run --rm --network none -v LIBRARIES:/deps:ro -v $PWD/baseline/accuracy/elisp:/judge:ro -v BUILT:/out IMAGE bash /judge/judge.sh --libraries
+docker run --rm --network none --cpus 4 --memory 6g -v REPOS:/src:ro -v BUILT:/deps:ro -v $PWD/baseline/accuracy/elisp:/judge:ro -v OUT:/out IMAGE bash /judge/judge.sh NAME
+python baseline/accuracy/neutral.py elisp REPOS/NAME rows.jsonl OUT/NAME.jsonl
+python baseline/accuracy/score.py elisp REPOS/NAME rows.jsonl freecg=baseline.sqlite --out elisp-NAME.json
+```
+
+`IMAGE` is `silex/emacs@sha256:c72027a80253b7ccd1dea87647c4dc38dece59bbb90beb0c4ae3b81cecc63a00`. `LIBRARIES` has one clone for each library in [elisp.json](elisp.json), at the commit given there. `judge.sh` needs line ends of Unix.
+
 ## Run it
 
 ```sh

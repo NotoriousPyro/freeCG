@@ -93,7 +93,12 @@ fn shorthands(source: &str) -> Vec<(&str, &str)> {
         return Vec::new();
     };
     let texts: Vec<_> = source[at..].split('"').skip(1).step_by(2).collect();
-    let mut found: Vec<_> = texts.chunks_exact(2).map(|p| (p[0], p[1])).collect();
+    let mut found: Vec<_> = texts
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|p| (p[0], p[1]))
+        .collect();
     found.retain(|(short, long)| !short.is_empty() && !long.contains('\n'));
     found
 }
@@ -1152,7 +1157,7 @@ impl<'a> Reader<'a> {
                     self.callable(rest[0], "references", around);
                     rest = &rest[1..];
                 }
-                for pair in rest.chunks_exact(2) {
+                for pair in rest.as_chunks::<2>().0 {
                     self.option(pair[0], pair[1], around);
                 }
             }

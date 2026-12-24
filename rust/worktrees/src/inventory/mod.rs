@@ -481,7 +481,12 @@ pub fn language(path: &str) -> Option<&'static str> {
         "ex" | "exs" => Some("elixir"),
         "hs" | "lhs" => Some("haskell"),
         // What a package manager writes about a package.
-        "el" if ["-pkg.el", "-autoloads.el"].iter().any(|end| path.ends_with(end)) => None,
+        "el" if ["-pkg.el", "-autoloads.el"]
+            .iter()
+            .any(|end| path.ends_with(end)) =>
+        {
+            None
+        }
         "el" => Some("elisp"),
         "lean" => Some("lean"),
         "sql" => Some("sql"),
