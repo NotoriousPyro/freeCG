@@ -311,7 +311,7 @@
    "uses": 1598,
    "found": 99.94,
    "several": 0,
-   "found_one": 99.94,
+   "several_found": 0,
    "matched": 100.0,
    "left out": 0,
    "sorts": {
@@ -366,7 +366,7 @@
    "uses": 503,
    "found": 100.0,
    "several": 0,
-   "found_one": 100.0,
+   "several_found": 0,
    "matched": 100.0,
    "left out": 1,
    "sorts": {
@@ -401,25 +401,25 @@
    "kind": "web",
    "revision": "dcf1055",
    "role": "tuned",
-   "links": 2185,
-   "confirmed": 2185,
+   "links": 2808,
+   "confirmed": 2808,
    "judged": 100.0,
    "correct": 100.0,
-   "uses": 2360,
-   "found": 92.58,
-   "several": 175,
-   "found_one": 100.0,
+   "uses": 2863,
+   "found": 98.08,
+   "several": 678,
+   "several_found": 623,
    "matched": 99.35,
    "left out": 5,
    "sorts": {
     "class": {
-     "confirmed": 623,
-     "uses": 795,
-     "found": 623
+     "confirmed": 1246,
+     "uses": 1246,
+     "found": 1246
     },
     "element": {
      "confirmed": 265,
-     "uses": 268,
+     "uses": 320,
      "found": 265
     },
     "file": {
@@ -442,31 +442,31 @@
   "healthchecks": {
    "kind": "web",
    "revision": "54c16e9",
-   "role": "held out",
-   "links": 2907,
-   "confirmed": 2893,
-   "unjudged": 14,
-   "judged": 99.52,
+   "role": "informed the rule",
+   "links": 6430,
+   "confirmed": 6328,
+   "unjudged": 102,
+   "judged": 98.41,
    "correct": 100.0,
-   "uses": 4038,
-   "found": 71.64,
-   "several": 1145,
-   "found_one": 100.0,
-   "matched": 90.91,
+   "uses": 6370,
+   "found": 99.34,
+   "several": 3477,
+   "several_found": 3435,
+   "matched": 96.18,
    "left out": 2,
    "sorts": {
     "?": {
-     "unjudged": 7
+     "unjudged": 50
     },
     "class": {
-     "confirmed": 1944,
-     "unjudged": 7,
-     "uses": 3063,
-     "found": 1944
+     "confirmed": 5363,
+     "unjudged": 52,
+     "uses": 5363,
+     "found": 5363
     },
     "element": {
      "confirmed": 359,
-     "uses": 377,
+     "uses": 401,
      "found": 359
     },
     "file": {
@@ -485,9 +485,9 @@
      "found": 4
     },
     "id": {
-     "confirmed": 96,
-     "uses": 104,
-     "found": 96
+     "confirmed": 112,
+     "uses": 112,
+     "found": 112
     },
     "var": {
      "confirmed": 232,
@@ -499,7 +499,7 @@
   "50projects50days": {
    "kind": "web",
    "revision": "c92b0bc",
-   "role": "held out",
+   "role": "informed the rule",
    "links": 690,
    "confirmed": 690,
    "judged": 100.0,
@@ -507,7 +507,7 @@
    "uses": 690,
    "found": 100.0,
    "several": 0,
-   "found_one": 100.0,
+   "several_found": 0,
    "matched": 98.69,
    "left out": 0,
    "sorts": {
@@ -540,6 +540,67 @@
      "confirmed": 37,
      "uses": 37,
      "found": 37
+    }
+   }
+  },
+  "archivebox": {
+   "kind": "web",
+   "revision": "23fa979",
+   "role": "held out",
+   "links": 6821,
+   "confirmed": 6447,
+   "wrong": 8,
+   "unjudged": 366,
+   "judged": 94.63,
+   "correct": 99.88,
+   "uses": 6505,
+   "found": 99.19,
+   "several": 1500,
+   "several_found": 1462,
+   "matched": 93.5,
+   "left out": 8,
+   "sorts": {
+    "?": {
+     "unjudged": 338
+    },
+    "class": {
+     "confirmed": 4533,
+     "unjudged": 28,
+     "uses": 4535,
+     "found": 4533
+    },
+    "element": {
+     "wrong": 5,
+     "confirmed": 436,
+     "uses": 473,
+     "found": 436
+    },
+    "file": {
+     "confirmed": 356,
+     "wrong": 2,
+     "uses": 375,
+     "found": 361
+    },
+    "frames": {
+     "confirmed": 23,
+     "uses": 23,
+     "found": 23
+    },
+    "function": {
+     "wrong": 1,
+     "confirmed": 1,
+     "uses": 1,
+     "found": 1
+    },
+    "id": {
+     "confirmed": 152,
+     "uses": 152,
+     "found": 152
+    },
+    "var": {
+     "confirmed": 946,
+     "uses": 946,
+     "found": 946
     }
    }
   }

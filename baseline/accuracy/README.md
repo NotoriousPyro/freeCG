@@ -364,12 +364,13 @@ Only freeCG indexes Jupyter notebooks, HTML and CSS. The file tables of SpannerC
 | **Notebooks together** | | | | 18,000 | 97% | **99.98** / **99.5** |
 | dom-examples | plain pages of MDN | 142834e | tuned | 1,598 | 98% | **100.00** / **99.9** |
 | bakerydemo | Django templates of Wagtail | 2d39302 | tuned | 503 | 100% | **100.00** / **100.0** |
-| jQuery UI | demos and tests of a library | dcf1055 | tuned | 2,185 | 100% | **100.00** / **92.6** |
-| healthchecks | Django templates with plain CSS | 54c16e9 | held out | 2,893 | 99.5% | **100.00** / **71.6** |
-| 50projects50days | 50 small plain pages | c92b0bc | held out | 690 | 100% | **100.00** / **100.0** |
-| **Pages and style sheets together** | | | | 7,869 | 99% | **100.00** / **85.6** |
+| jQuery UI | demos and tests of a library | dcf1055 | tuned | 2,808 | 100% | **100.00** / **98.1** |
+| healthchecks | Django templates with plain CSS | 54c16e9 | informed the rule | 6,328 | 98% | **100.00** / **99.3** |
+| 50projects50days | 50 small plain pages | c92b0bc | informed the rule | 690 | 100% | **100.00** / **100.0** |
+| ArchiveBox | Django templates with many shared sheets | 23fa979 | held out | 6,455 | 95% | **99.88** / **99.2** |
+| **Pages and style sheets together** | | | | 18,382 | 97% | **99.96** / **99.2** |
 
-**Pages miss the bar of 90% found on healthchecks, and together.** All but one of the 1,321 missed uses have one cause: several loaded sheets declare the same class, such as `.btn` in `bootstrap.css` and in `base.css`. freeCG links a name to one declaration, so it leaves these out. Without them 100% of the uses are found. A link to one of the sheets, or to each, would find them.
+**A name that several loaded sheets declare** has a link to its declaration in each of them, since all of them apply to the page. "Found" counts each pair of a use and a sheet, so a link to only one of three sheets scores one of three. The first version left such names out and found 71.6% in healthchecks and 85.6% over all, counted by use. healthchecks and 50projects50days were held out for that version. Their result led to the rule, so they no longer count as held out. ArchiveBox was scored once, and nothing was changed after it.
 
 **The judge of notebooks** is pyright, as for Python. [cells.py](notebook/cells.py) writes the cells to a `.py` file, each line on its line of the notebook. IPython turns magics into Python. A cell that is still no Python is left out.
 
@@ -382,12 +383,13 @@ Only freeCG indexes Jupyter notebooks, HTML and CSS. The file tables of SpannerC
 **The judge of pages** is [judge.cjs](web/judge.cjs). There is no compiler for them. parse5 reads the pages, postcss the sheets, acorn the scripts, and the `URL` of Node resolves addresses. It shares no code with freeCG.
 
 - It proves that the name is written there, that the page loads the file, and that the file declares the name. It does not prove that a browser applies the rule, or that a script runs.
-- css-select also tests whether a selector with the class matches the element: 98.7% to 100% of the class links, and 90.9% in healthchecks. The rest name a class that only works in another place of the page.
+- css-select also tests whether a selector with the class matches the element: 98.7% to 100% of the class uses with a link, 96.2% in healthchecks and 93.5% in ArchiveBox. The rest name a class that only works in another place of the page.
 - The meaning of `{% extends %}`, `{% include %}`, `{% static %}` and of an address that starts with `/` is the same rule written twice, not Django itself. A name that a template tag touches is not judged.
 - Function names that are passed without a call have no answer. Method calls in scripts of a page are not links of freeCG, and the judge does not count them.
-- Two video files with the extension `.ts` were removed from dom-examples, because freeCG does not finish on them. It did not before this change either.
+- **Wrong:** 8 links, all in ArchiveBox. Two are mistakes of freeCG: `href="?"` in a part of a page leads to the `index.html` of the folder of that part. Six are right in the source, but the judge does not see the target: a tag directly behind an attribute, an element in `<noscript>`, and a script with tags in it.
+- **Missed:** ids that a script looks up and several pages declare, and in ArchiveBox 14 links to files that a template includes inside a tag or a script.
 
-30 random links of notebooks and 40 of pages were read by hand beside the source. All were right.
+30 random links of notebooks and 90 of pages were read by hand beside the source, 30 of them in ArchiveBox. All were right. So were 26 links of ArchiveBox for which the judge has no answer.
 
 ```sh
 python baseline/accuracy/notebook/cells.py view REPO VIEW
