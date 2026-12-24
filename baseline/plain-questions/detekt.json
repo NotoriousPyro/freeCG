@@ -1,0 +1,113 @@
+{
+ "repository": "detekt",
+ "url": "https://github.com/detekt/detekt",
+ "commit": "ae9990b4b887ddd00f6b98fda4fa42eda700182e",
+ "languages": [
+  "kotlin"
+ ],
+ "split": "held-out",
+ "questions": [
+  {
+   "id": "detekt-01",
+   "style": "plain",
+   "question": "Add support for Gradle's custom dependencies blocks",
+   "expected": [
+    "build.gradle.kts",
+    "detekt-gradle-plugin/src/main/kotlin/dev/detekt/gradle/extensions/DetektExtension.kt",
+    "detekt-gradle-plugin/src/main/kotlin/dev/detekt/gradle/plugin/DetektBasePlugin.kt"
+   ],
+   "issue": "https://github.com/detekt/detekt/issues/7702",
+   "pull": "https://github.com/detekt/detekt/pull/9871"
+  },
+  {
+   "id": "detekt-02",
+   "style": "plain",
+   "question": "Detekt Gradle Task Is Not Remote Gradle Cache Friendly",
+   "expected": [
+    "detekt-gradle-plugin/src/main/kotlin/dev/detekt/gradle/Detekt.kt"
+   ],
+   "issue": "https://github.com/detekt/detekt/issues/7170",
+   "pull": "https://github.com/detekt/detekt/pull/9752"
+  },
+  {
+   "id": "detekt-03",
+   "style": "mixed",
+   "question": "ReturnCount reports an issue if annotation exists in the sequence of return statements",
+   "expected": [
+    "detekt-rules-style/src/main/kotlin/dev/detekt/rules/style/Junk.kt"
+   ],
+   "issue": "https://github.com/detekt/detekt/issues/9887",
+   "pull": "https://github.com/detekt/detekt/pull/9894"
+  },
+  {
+   "id": "detekt-04",
+   "style": "plain",
+   "question": "Invalid Configuration leads to useless exception",
+   "expected": [
+    "detekt-core/src/main/kotlin/dev/detekt/core/Analyzer.kt"
+   ],
+   "issue": "https://github.com/detekt/detekt/issues/9929",
+   "pull": "https://github.com/detekt/detekt/pull/9931"
+  },
+  {
+   "id": "detekt-05",
+   "style": "mixed",
+   "question": "LargeClass and LongMethod count KDoc `/**` and `*/` lines in 2.x",
+   "expected": [
+    "detekt-metrics/src/main/kotlin/dev/detekt/metrics/LinesOfCode.kt"
+   ],
+   "issue": "https://github.com/detekt/detekt/issues/9923",
+   "pull": "https://github.com/detekt/detekt/pull/9924"
+  },
+  {
+   "id": "detekt-06",
+   "style": "mixed",
+   "question": "Populate help text for reportingDescriptor in SARIF reports",
+   "expected": [
+    "detekt-report-sarif/src/main/kotlin/dev/detekt/report/sarif/RuleDescriptors.kt"
+   ],
+   "issue": "https://github.com/detekt/detekt/issues/7678",
+   "pull": "https://github.com/detekt/detekt/pull/9936"
+  },
+  {
+   "id": "detekt-07",
+   "style": "mixed",
+   "question": "OutdatedDocumentation flags a matching @param on a private primary constructor",
+   "expected": [
+    "detekt-rules-comments/src/main/kotlin/dev/detekt/rules/comments/OutdatedDocumentation.kt"
+   ],
+   "issue": "https://github.com/detekt/detekt/issues/9941",
+   "pull": "https://github.com/detekt/detekt/pull/9943"
+  },
+  {
+   "id": "detekt-08",
+   "style": "mixed",
+   "question": "`Iterator` implementation and `NoSuchElementException` throwed by Kotlin stdlib functions",
+   "expected": [
+    "detekt-rules-standard-library/src/main/kotlin/dev/detekt/rules/standardlibrary/IteratorNotThrowingNoSuchElementException.kt"
+   ],
+   "issue": "https://github.com/detekt/detekt/issues/7819",
+   "pull": "https://github.com/detekt/detekt/pull/9954"
+  },
+  {
+   "id": "detekt-09",
+   "style": "plain",
+   "question": "Provide specific warning when spring dependency plugin is used with detekt",
+   "expected": [
+    "detekt-gradle-plugin/src/main/kotlin/dev/detekt/gradle/plugin/DetektBasePlugin.kt"
+   ],
+   "issue": "https://github.com/detekt/detekt/issues/7693",
+   "pull": "https://github.com/detekt/detekt/pull/9946"
+  },
+  {
+   "id": "detekt-10",
+   "style": "plain",
+   "question": "Support ktlint's suppression style in detekt-formatting",
+   "expected": [
+    "detekt-rules-ktlint-wrapper/src/main/kotlin/dev/detekt/rules/ktlintwrapper/KtlintRule.kt"
+   ],
+   "issue": "https://github.com/detekt/detekt/issues/7699",
+   "pull": "https://github.com/detekt/detekt/pull/9914"
+  }
+ ]
+}

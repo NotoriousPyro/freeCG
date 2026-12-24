@@ -1,0 +1,161 @@
+{
+ "repository": "swift-package-manager",
+ "url": "https://github.com/swiftlang/swift-package-manager",
+ "commit": "1a5f3628bb3bbfb31ccaad292af6a8cee1693a8e",
+ "languages": [
+  "swift"
+ ],
+ "split": "tuning",
+ "questions": [
+  {
+   "id": "swift-package-manager-01",
+   "style": "plain",
+   "question": "Verbose build log mushes lines together",
+   "expected": [
+    "Sources/SwiftBuildSupport/SwiftBuildSystemMessageHandler.swift"
+   ],
+   "issue": "https://github.com/swiftlang/swift-package-manager/issues/10238",
+   "pull": "https://github.com/swiftlang/swift-package-manager/pull/10247"
+  },
+  {
+   "id": "swift-package-manager-02",
+   "style": "mixed",
+   "question": "swift package completion-tool generate-*-script creates .build directory",
+   "expected": [
+    "Sources/Commands/PackageCommands/CompletionCommand.swift"
+   ],
+   "issue": "https://github.com/swiftlang/swift-package-manager/issues/10303",
+   "pull": "https://github.com/swiftlang/swift-package-manager/pull/10305"
+  },
+  {
+   "id": "swift-package-manager-03",
+   "style": "plain",
+   "question": "Spurious warning about .docc bundles",
+   "expected": [
+    "Sources/CoreCommands/BuildSystemSupport.swift",
+    "Sources/CoreCommands/SwiftCommandState.swift",
+    "Sources/PackageLoading/TargetSourcesBuilder.swift"
+   ],
+   "issue": "https://github.com/swiftlang/swift-package-manager/issues/10285",
+   "pull": "https://github.com/swiftlang/swift-package-manager/pull/10295"
+  },
+  {
+   "id": "swift-package-manager-04",
+   "style": "plain",
+   "question": "RFC 9457 error response body is discarded for non-2xx status codes during package archive download",
+   "expected": [
+    "Sources/Basics/HTTPClient/URLSessionHTTPClient.swift"
+   ],
+   "issue": "https://github.com/swiftlang/swift-package-manager/issues/10216",
+   "pull": "https://github.com/swiftlang/swift-package-manager/pull/10332"
+  },
+  {
+   "id": "swift-package-manager-05",
+   "style": "plain",
+   "question": "No output when plugin build fails",
+   "expected": [
+    "Sources/SPMBuildCore/Plugins/DefaultPluginScriptRunner.swift"
+   ],
+   "issue": "https://github.com/swiftlang/swift-package-manager/issues/10313",
+   "pull": "https://github.com/swiftlang/swift-package-manager/pull/10346"
+  },
+  {
+   "id": "swift-package-manager-06",
+   "style": "plain",
+   "question": "Plugin executable launch failures are hidden behind 'build planning stopped due to build-tool plugin failures'",
+   "expected": [
+    "Sources/SPMBuildCore/Plugins/PluginInvocation.swift"
+   ],
+   "issue": "https://github.com/swiftlang/swift-package-manager/issues/10042",
+   "pull": "https://github.com/swiftlang/swift-package-manager/pull/10337"
+  },
+  {
+   "id": "swift-package-manager-07",
+   "style": "plain",
+   "question": "Bad error for missing executable target in executable product",
+   "expected": [
+    "Sources/PackageLoading/Diagnostics.swift",
+    "Sources/PackageLoading/PackageBuilder.swift"
+   ],
+   "issue": "https://github.com/swiftlang/swift-package-manager/issues/8342",
+   "pull": "https://github.com/swiftlang/swift-package-manager/pull/10334"
+  },
+  {
+   "id": "swift-package-manager-08",
+   "style": "plain",
+   "question": "Support global mirror configuration",
+   "expected": [
+    "Sources/Commands/PackageCommands/Config.swift",
+    "Sources/Workspace/Workspace+Configuration.swift"
+   ],
+   "issue": "https://github.com/swiftlang/swift-package-manager/issues/9947",
+   "pull": "https://github.com/swiftlang/swift-package-manager/pull/9950"
+  },
+  {
+   "id": "swift-package-manager-09",
+   "style": "mixed",
+   "question": "The 'swift test last' subcommand isn't hidden by default",
+   "expected": [
+    "Sources/Commands/SwiftTestCommand.swift"
+   ],
+   "issue": "https://github.com/swiftlang/swift-package-manager/issues/10381",
+   "pull": "https://github.com/swiftlang/swift-package-manager/pull/10416"
+  },
+  {
+   "id": "swift-package-manager-10",
+   "style": "plain",
+   "question": "Static library product shared by two dynamic products errors",
+   "expected": [
+    "Sources/SwiftBuildSupport/PackagePIFProjectBuilder+Modules.swift",
+    "Sources/SwiftBuildSupport/PackagePIFProjectBuilder+Products.swift",
+    "Sources/SwiftBuildSupport/PackagePIFProjectBuilder.swift",
+    "Sources/SwiftBuildSupport/SwiftBuildSystem.swift"
+   ],
+   "issue": "https://github.com/swiftlang/swift-package-manager/issues/10460",
+   "pull": "https://github.com/swiftlang/swift-package-manager/pull/10461"
+  },
+  {
+   "id": "swift-package-manager-11",
+   "style": "plain",
+   "question": "Regression: \"exhausted attempts to resolve the dependencies graph\"",
+   "expected": [
+    "Sources/Workspace/Workspace+Manifests.swift"
+   ],
+   "issue": "https://github.com/swiftlang/swift-package-manager/issues/10397",
+   "pull": "https://github.com/swiftlang/swift-package-manager/pull/10547"
+  },
+  {
+   "id": "swift-package-manager-12",
+   "style": "mixed",
+   "question": "diagnose-api-breaking-changes fails with build tool plugins under Swift Build",
+   "expected": [
+    "Sources/Commands/PackageCommands/APIDiff.swift"
+   ],
+   "issue": "https://github.com/swiftlang/swift-package-manager/issues/10594",
+   "pull": "https://github.com/swiftlang/swift-package-manager/pull/10595"
+  },
+  {
+   "id": "swift-package-manager-13",
+   "style": "mixed",
+   "question": "`swift package generate-sbom` output differs on every run (random UUIDs, wall-clock time, timestamped file name)",
+   "expected": [
+    "Sources/SBOMModel/Converter/SPDXConverter.swift",
+    "Sources/SBOMModel/Core/SBOMIdentifier.swift",
+    "Sources/SBOMModel/Encoder/SBOMEncoder.swift",
+    "Sources/SBOMModel/Extractor/SBOMExtractor.swift"
+   ],
+   "issue": "https://github.com/swiftlang/swift-package-manager/issues/10757",
+   "pull": "https://github.com/swiftlang/swift-package-manager/pull/10802"
+  },
+  {
+   "id": "swift-package-manager-14",
+   "style": "plain",
+   "question": "Raise maximum token length for package-registry login",
+   "expected": [
+    "Sources/PackageRegistryCommand/PackageRegistryCommand+Auth.swift"
+   ],
+   "issue": "https://github.com/swiftlang/swift-package-manager/issues/10369",
+   "pull": "https://github.com/swiftlang/swift-package-manager/pull/10810"
+  }
+ ]
+}

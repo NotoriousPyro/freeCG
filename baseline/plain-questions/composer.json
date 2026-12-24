@@ -1,0 +1,157 @@
+{
+ "repository": "composer",
+ "url": "https://github.com/composer/composer",
+ "commit": "ada00550c3cdec54fe49565ef2874d08744c90ae",
+ "languages": [
+  "php"
+ ],
+ "split": "held-out",
+ "questions": [
+  {
+   "id": "composer-01",
+   "style": "plain",
+   "question": "Merge conflict marker in composer.lock causes autoload.php file to contain invalid php syntax after composer install",
+   "expected": [
+    "src/Composer/Autoload/AutoloadGenerator.php"
+   ],
+   "issue": "https://github.com/composer/composer/issues/13047",
+   "pull": "https://github.com/composer/composer/pull/13048"
+  },
+  {
+   "id": "composer-02",
+   "style": "mixed",
+   "question": "`show --tree --format=json`: include installed version for sub-dependencies",
+   "expected": [
+    "src/Composer/Command/ShowCommand.php"
+   ],
+   "issue": "https://github.com/composer/composer/issues/12955",
+   "pull": "https://github.com/composer/composer/pull/13049"
+  },
+  {
+   "id": "composer-03",
+   "style": "plain",
+   "question": "Source fallback removal - unable to use dist (firewall blocks zip files)",
+   "expected": [
+    "src/Composer/Downloader/DownloadManager.php",
+    "src/Composer/Factory.php"
+   ],
+   "issue": "https://github.com/composer/composer/issues/12889",
+   "pull": "https://github.com/composer/composer/pull/13050"
+  },
+  {
+   "id": "composer-04",
+   "style": "plain",
+   "question": "ssh/git user stripped from repo address on private satis+forge deps",
+   "expected": [
+    "src/Composer/Util/Url.php"
+   ],
+   "issue": "https://github.com/composer/composer/issues/13078",
+   "pull": "https://github.com/composer/composer/pull/13081"
+  },
+  {
+   "id": "composer-05",
+   "style": "plain",
+   "question": "Classmap does not exclude vendor",
+   "expected": [
+    "src/Composer/Autoload/AutoloadGenerator.php"
+   ],
+   "issue": "https://github.com/composer/composer/issues/12867",
+   "pull": "https://github.com/composer/composer/pull/13018"
+  },
+  {
+   "id": "composer-06",
+   "style": "mixed",
+   "question": "Err when providing non-installed package name to `suggest`",
+   "expected": [
+    "src/Composer/Command/SuggestsCommand.php"
+   ],
+   "issue": "https://github.com/composer/composer/issues/12992",
+   "pull": "https://github.com/composer/composer/pull/13014"
+  },
+  {
+   "id": "composer-07",
+   "style": "mixed",
+   "question": "GitDriver: avoid the extra `git remote show origin` round trip per VCS repository",
+   "expected": [
+    "src/Composer/Repository/Vcs/GitDriver.php",
+    "src/Composer/Util/Git.php"
+   ],
+   "issue": "https://github.com/composer/composer/issues/13213",
+   "pull": "https://github.com/composer/composer/pull/13224"
+  },
+  {
+   "id": "composer-08",
+   "style": "plain",
+   "question": "Plugin runtime autoloader uses vendor/ paths for root dependencies installed by custom installers (\"Could not scan for classes\" warning)",
+   "expected": [
+    "src/Composer/Plugin/PluginManager.php"
+   ],
+   "issue": "https://github.com/composer/composer/issues/13248",
+   "pull": "https://github.com/composer/composer/pull/13259"
+  },
+  {
+   "id": "composer-09",
+   "style": "mixed",
+   "question": "Composer audit exits with non-zero exit code despite `config.policy.advisories.audit = report` config",
+   "expected": [
+    "src/Composer/Advisory/Auditor.php",
+    "src/Composer/Command/AuditCommand.php",
+    "src/Composer/Command/DiagnoseCommand.php"
+   ],
+   "issue": "https://github.com/composer/composer/issues/13268",
+   "pull": "https://github.com/composer/composer/pull/13269"
+  },
+  {
+   "id": "composer-10",
+   "style": "plain",
+   "question": "Improve error message when attempting to use `@` as a package+version separator",
+   "expected": [
+    "src/Composer/DependencyResolver/PoolBuilder.php"
+   ],
+   "issue": "https://github.com/composer/composer/issues/13350",
+   "pull": "https://github.com/composer/composer/pull/13351"
+  },
+  {
+   "id": "composer-11",
+   "style": "mixed",
+   "question": "`composer bump` keeps the lock's old modification time, so rsync and Git for Windows skip the changed lock",
+   "expected": [
+    "src/Composer/Command/BumpCommand.php",
+    "src/Composer/Command/RequireCommand.php",
+    "src/Composer/Package/Locker.php"
+   ],
+   "issue": "https://github.com/composer/composer/issues/13305",
+   "pull": "https://github.com/composer/composer/pull/13306"
+  },
+  {
+   "id": "composer-12",
+   "style": "plain",
+   "question": "Issue with generated autoload_static.php on Windows. Rather than a relative directory it uses an absolute path containing the windows drive letter.",
+   "expected": [
+    "src/Composer/Autoload/AutoloadGenerator.php"
+   ],
+   "issue": "https://github.com/composer/composer/issues/6251",
+   "pull": "https://github.com/composer/composer/pull/13286"
+  },
+  {
+   "id": "composer-13",
+   "style": "mixed",
+   "question": "audit --locked fails for a valid platform-only empty lock and recommends --locked",
+   "expected": [
+    "src/Composer/Command/AuditCommand.php"
+   ],
+   "issue": "https://github.com/composer/composer/issues/13274",
+   "pull": "https://github.com/composer/composer/pull/13275"
+  },
+  {
+   "id": "composer-14",
+   "style": "plain",
+   "question": "Regression in Composer 2.11: pool optimization selects dev packages despite prefer-stable",
+   "expected": [
+    "src/Composer/DependencyResolver/Solver.php"
+   ],
+   "issue": "https://github.com/composer/composer/issues/13327",
+   "pull": "https://github.com/composer/composer/pull/13358"
+  }
+ ]
+}

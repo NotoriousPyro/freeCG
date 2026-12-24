@@ -1,0 +1,152 @@
+{
+ "repository": "vite",
+ "url": "https://github.com/vitejs/vite",
+ "commit": "175bbeb231fe8bbf260b0b3866b30080690c4f5e",
+ "languages": [
+  "typescript"
+ ],
+ "split": "tuning",
+ "questions": [
+  {
+   "id": "vite-01",
+   "style": "plain",
+   "question": "Preload <link> load/error listeners are never removed, retaining the preload scope",
+   "expected": [
+    "packages/vite/src/node/plugins/importAnalysisBuild.ts"
+   ],
+   "issue": "https://github.com/vitejs/vite/issues/23920",
+   "pull": "https://github.com/vitejs/vite/pull/23922"
+  },
+  {
+   "id": "vite-02",
+   "style": "mixed",
+   "question": "Dep optimizer resolves a pre-bundled package's #subpath imports without resolve.conditions (development is lost)",
+   "expected": [
+    "packages/vite/src/node/optimizer/rolldownDepPlugin.ts"
+   ],
+   "issue": "https://github.com/vitejs/vite/issues/23946",
+   "pull": "https://github.com/vitejs/vite/pull/23959"
+  },
+  {
+   "id": "vite-03",
+   "style": "plain",
+   "question": "Nested worker not emitted when its module is tree-shaken from the main bundle",
+   "expected": [
+    "packages/vite/src/node/plugins/worker.ts"
+   ],
+   "issue": "https://github.com/vitejs/vite/issues/23894",
+   "pull": "https://github.com/vitejs/vite/pull/23956"
+  },
+  {
+   "id": "vite-04",
+   "style": "plain",
+   "question": "Skip JSON import warning on type-only imports",
+   "expected": [
+    "packages/vite/src/node/nativeConfigCompat.ts"
+   ],
+   "issue": "https://github.com/vitejs/vite/issues/24019",
+   "pull": "https://github.com/vitejs/vite/pull/24021"
+  },
+  {
+   "id": "vite-05",
+   "style": "plain",
+   "question": "Cannot use import subpaths in css `url()` paths",
+   "expected": [
+    "packages/vite/src/node/plugins/css.ts"
+   ],
+   "issue": "https://github.com/vitejs/vite/issues/16155",
+   "pull": "https://github.com/vitejs/vite/pull/23869"
+  },
+  {
+   "id": "vite-06",
+   "style": "plain",
+   "question": "Imported worker missing from Vite build manifest",
+   "expected": [
+    "packages/vite/src/node/plugins/manifest.ts",
+    "packages/vite/src/node/plugins/worker.ts"
+   ],
+   "issue": "https://github.com/vitejs/vite/issues/23377",
+   "pull": "https://github.com/vitejs/vite/pull/23699"
+  },
+  {
+   "id": "vite-07",
+   "style": "plain",
+   "question": "consider adding an option to scaffold Vite DevTools integration",
+   "expected": [
+    "packages/create-vite/src/index.ts"
+   ],
+   "issue": "https://github.com/vitejs/vite/issues/22640",
+   "pull": "https://github.com/vitejs/vite/pull/23833"
+  },
+  {
+   "id": "vite-08",
+   "style": "plain",
+   "question": "CSS @import of a bare package specifier resolves in client builds but fails in SSR builds",
+   "expected": [
+    "packages/vite/src/node/plugins/css.ts"
+   ],
+   "issue": "https://github.com/vitejs/vite/issues/23096",
+   "pull": "https://github.com/vitejs/vite/pull/24075"
+  },
+  {
+   "id": "vite-09",
+   "style": "mixed",
+   "question": "Asset transform is missing on URL imports with bundledDev",
+   "expected": [
+    "packages/vite/src/node/plugins/css.ts"
+   ],
+   "issue": "https://github.com/vitejs/vite/issues/22863",
+   "pull": "https://github.com/vitejs/vite/pull/24302"
+  },
+  {
+   "id": "vite-10",
+   "style": "plain",
+   "question": "Dep scan scans a file twice on Windows when it is both an entry and imported",
+   "expected": [
+    "packages/vite/src/node/optimizer/scan.ts"
+   ],
+   "issue": "https://github.com/vitejs/vite/issues/24480",
+   "pull": "https://github.com/vitejs/vite/pull/24481"
+  },
+  {
+   "id": "vite-11",
+   "style": "mixed",
+   "question": "server.fs.strict 'extended' returns 403 for SPA routes that match a root directory",
+   "expected": [
+    "packages/vite/src/node/utils.ts"
+   ],
+   "issue": "https://github.com/vitejs/vite/issues/24240",
+   "pull": "https://github.com/vitejs/vite/pull/24414"
+  },
+  {
+   "id": "vite-12",
+   "style": "mixed",
+   "question": "build.license EISDIR error when a package ships a LICENSES directory",
+   "expected": [
+    "packages/vite/src/node/plugins/license.ts"
+   ],
+   "issue": "https://github.com/vitejs/vite/issues/24526",
+   "pull": "https://github.com/vitejs/vite/pull/24530"
+  },
+  {
+   "id": "vite-13",
+   "style": "plain",
+   "question": "Support es2026 in the Lightning CSS build target mapping",
+   "expected": [
+    "packages/vite/src/node/plugins/css.ts"
+   ],
+   "issue": "https://github.com/vitejs/vite/issues/24524",
+   "pull": "https://github.com/vitejs/vite/pull/24533"
+  },
+  {
+   "id": "vite-14",
+   "style": "plain",
+   "question": "Direct .wasm imports generate invalid JavaScript for await, eval, and arguments exports",
+   "expected": [
+    "packages/vite/src/node/plugins/wasm.ts"
+   ],
+   "issue": "https://github.com/vitejs/vite/issues/24548",
+   "pull": "https://github.com/vitejs/vite/pull/24549"
+  }
+ ]
+}

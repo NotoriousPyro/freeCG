@@ -1,0 +1,157 @@
+{
+ "repository": "excalidraw",
+ "url": "https://github.com/excalidraw/excalidraw",
+ "commit": "071b17a2179fa19891f8c20d870d50e8fb65a6b5",
+ "languages": [
+  "typescript"
+ ],
+ "split": "held-out",
+ "questions": [
+  {
+   "id": "excalidraw-01",
+   "style": "plain",
+   "question": "Context menu paste pastes in image twice",
+   "expected": [
+    "packages/excalidraw/clipboard.ts"
+   ],
+   "issue": "https://github.com/excalidraw/excalidraw/issues/10542",
+   "pull": "https://github.com/excalidraw/excalidraw/pull/10543"
+  },
+  {
+   "id": "excalidraw-02",
+   "style": "plain",
+   "question": "QR code to share link to access whiteboard",
+   "expected": [
+    "excalidraw-app/share/ShareDialog.tsx"
+   ],
+   "issue": "https://github.com/excalidraw/excalidraw/issues/10586",
+   "pull": "https://github.com/excalidraw/excalidraw/pull/10588"
+  },
+  {
+   "id": "excalidraw-03",
+   "style": "plain",
+   "question": "Broken grid line color in dark mode",
+   "expected": [
+    "packages/excalidraw/renderer/staticScene.ts"
+   ],
+   "issue": "https://github.com/excalidraw/excalidraw/issues/10599",
+   "pull": "https://github.com/excalidraw/excalidraw/pull/10600"
+  },
+  {
+   "id": "excalidraw-04",
+   "style": "plain",
+   "question": "link Icon opacity is not changed when element opacity is adjusted",
+   "expected": [
+    "packages/excalidraw/renderer/staticScene.ts"
+   ],
+   "issue": "https://github.com/excalidraw/excalidraw/issues/10692",
+   "pull": "https://github.com/excalidraw/excalidraw/pull/10693"
+  },
+  {
+   "id": "excalidraw-05",
+   "style": "plain",
+   "question": "2 scenarios where arrow elements are not updated. Distribute action on elements with bound elements. When editing bound text exceeds its associated container's height",
+   "expected": [
+    "packages/element/src/distribute.ts",
+    "packages/excalidraw/actions/actionDistribute.tsx",
+    "packages/excalidraw/wysiwyg/textWysiwyg.tsx"
+   ],
+   "issue": "https://github.com/excalidraw/excalidraw/issues/10701",
+   "pull": "https://github.com/excalidraw/excalidraw/pull/10702"
+  },
+  {
+   "id": "excalidraw-06",
+   "style": "plain",
+   "question": "Please change \"All your data is stored locally in your browser\". It's misleading.",
+   "expected": [
+    "excalidraw-app/components/AppWelcomeScreen.tsx"
+   ],
+   "issue": "https://github.com/excalidraw/excalidraw/issues/10664",
+   "pull": "https://github.com/excalidraw/excalidraw/pull/10721"
+  },
+  {
+   "id": "excalidraw-07",
+   "style": "plain",
+   "question": "image crop area cannot be moved",
+   "expected": [
+    "packages/excalidraw/components/App.tsx"
+   ],
+   "issue": "https://github.com/excalidraw/excalidraw/issues/10628",
+   "pull": "https://github.com/excalidraw/excalidraw/pull/10726"
+  },
+  {
+   "id": "excalidraw-08",
+   "style": "mixed",
+   "question": "Make scheduled function via `throttleRAF` use latest arguments in RAF window",
+   "expected": [
+    "excalidraw-app/components/DebugCanvas.tsx",
+    "packages/common/src/utils.ts",
+    "packages/excalidraw/renderer/renderNewElementScene.ts",
+    "packages/excalidraw/renderer/staticScene.ts"
+   ],
+   "issue": "https://github.com/excalidraw/excalidraw/issues/9655",
+   "pull": "https://github.com/excalidraw/excalidraw/pull/10905"
+  },
+  {
+   "id": "excalidraw-09",
+   "style": "plain",
+   "question": "Visual duplication of the ‘Lasso selection’ tool icon on the top toolbar when switching quickly",
+   "expected": [
+    "packages/excalidraw/components/shapes.tsx"
+   ],
+   "issue": "https://github.com/excalidraw/excalidraw/issues/11281",
+   "pull": "https://github.com/excalidraw/excalidraw/pull/11286"
+  },
+  {
+   "id": "excalidraw-10",
+   "style": "plain",
+   "question": "Arrow missing from SVG export",
+   "expected": [
+    "packages/excalidraw/renderer/staticSvgScene.ts"
+   ],
+   "issue": "https://github.com/excalidraw/excalidraw/issues/11439",
+   "pull": "https://github.com/excalidraw/excalidraw/pull/11441"
+  },
+  {
+   "id": "excalidraw-11",
+   "style": "plain",
+   "question": "Shape switch ends up with too round corners",
+   "expected": [
+    "packages/excalidraw/components/ConvertElementTypePopup.tsx"
+   ],
+   "issue": "https://github.com/excalidraw/excalidraw/issues/9662",
+   "pull": "https://github.com/excalidraw/excalidraw/pull/11473"
+  },
+  {
+   "id": "excalidraw-12",
+   "style": "plain",
+   "question": "Inconsistent effect of the \"Escape\" Key. in the \"save to,\" \"export image,\" and \"help\" menus, hitting escape will eject you from fullscreen mode in addition to backing you out of the menu.",
+   "expected": [
+    "packages/excalidraw/components/Modal.tsx",
+    "packages/excalidraw/components/dropdownMenu/DropdownMenuContent.tsx"
+   ],
+   "issue": "https://github.com/excalidraw/excalidraw/issues/11759",
+   "pull": "https://github.com/excalidraw/excalidraw/pull/11789"
+  },
+  {
+   "id": "excalidraw-13",
+   "style": "plain",
+   "question": "Improve Feedback: Display Error Message for Invalid Hexadecimal Color Codes",
+   "expected": [
+    "packages/excalidraw/components/ColorPicker/ColorInput.tsx"
+   ],
+   "issue": "https://github.com/excalidraw/excalidraw/issues/9527",
+   "pull": "https://github.com/excalidraw/excalidraw/pull/11782"
+  },
+  {
+   "id": "excalidraw-14",
+   "style": "plain",
+   "question": "Excalidraw crashes when selecting context menu: \"Edit arrow\"",
+   "expected": [
+    "packages/excalidraw/actions/actionLinearEditor.tsx"
+   ],
+   "issue": "https://github.com/excalidraw/excalidraw/issues/11800",
+   "pull": "https://github.com/excalidraw/excalidraw/pull/11814"
+  }
+ ]
+}

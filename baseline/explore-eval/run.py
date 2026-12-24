@@ -7,10 +7,13 @@
 """Ask the questions of this directory and compare the files shown with the expected ones.
 
 python baseline/explore-eval/run.py CLONES WORK [--native NAME=FREECG_EXE]... [--reference CLI.js]
-    [--split tuning|held-out] [--repeat N] [--calls FILE] [--out FILE] [--show]
+    [--questions DIR] [--split tuning|held-out] [--repeat N] [--calls FILE] [--out FILE] [--show]
 
 The last commit with the TypeScript reference is
 81d52de1b65946a29bb6f006cddd33e96178d35c. Build it there.
+
+--questions reads another folder, such as baseline/plain-questions. The style of
+a question is its class there.
 
 CLONES holds one disposable clone per question file, at the commit that the
 file names. Missing clones are made. The reference writes .spannercg into them.
@@ -31,6 +34,7 @@ args.add_argument("clones", type=os.path.abspath)
 args.add_argument("work", type=os.path.abspath)
 args.add_argument("--native", action="append", default=[])
 args.add_argument("--reference", type=os.path.abspath)
+args.add_argument("--questions", default=HERE)
 args.add_argument("--split")
 args.add_argument("--repeat", type=int, default=1)
 args.add_argument("--calls", action="append", default=[])
@@ -161,7 +165,7 @@ def report(rows):
     return out
 
 
-repos = [json.load(open(p, encoding="utf8")) for p in sorted(glob.glob(os.path.join(HERE, "*.json"))) if not os.path.basename(p).startswith("results")]
+repos = [json.load(open(p, encoding="utf8")) for p in sorted(glob.glob(os.path.join(args.questions, "*.json"))) if not os.path.basename(p).startswith("results")]
 if args.calls:
     repo = next(r for r in repos if r["repository"] == "freecg")
     calls = [c for f in args.calls for c in json.load(open(f, encoding="utf8")) if c[0] == "explore"]

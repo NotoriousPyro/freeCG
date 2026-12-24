@@ -1,0 +1,182 @@
+{
+ "repository": "jellyfin",
+ "url": "https://github.com/jellyfin/jellyfin",
+ "commit": "a0a42c630ef724fa92b61b261eab8132cb3116d7",
+ "languages": [
+  "csharp"
+ ],
+ "split": "tuning",
+ "questions": [
+  {
+   "id": "jellyfin-01",
+   "style": "plain",
+   "question": "Multiple episodes in one file are displayed in reverse order",
+   "expected": [
+    "Emby.Naming/TV/EpisodePathParser.cs",
+    "MediaBrowser.Providers/TV/EpisodeMetadataService.cs",
+    "MediaBrowser.XbmcMetadata/Parsers/EpisodeNfoParser.cs"
+   ],
+   "issue": "https://github.com/jellyfin/jellyfin/issues/16937",
+   "pull": "https://github.com/jellyfin/jellyfin/pull/17805"
+  },
+  {
+   "id": "jellyfin-02",
+   "style": "plain",
+   "question": "Media not identified correctly. When you have the title and the year you do not grab the first result your search gives you and call it a match",
+   "expected": [
+    "MediaBrowser.Providers/Plugins/Tmdb/Movies/TmdbMovieProvider.cs",
+    "MediaBrowser.Providers/Plugins/Tmdb/TV/TmdbSeriesProvider.cs",
+    "MediaBrowser.Providers/Plugins/Tmdb/TmdbUtils.cs"
+   ],
+   "issue": "https://github.com/jellyfin/jellyfin/issues/15525",
+   "pull": "https://github.com/jellyfin/jellyfin/pull/17819"
+  },
+  {
+   "id": "jellyfin-03",
+   "style": "plain",
+   "question": "Cold image resizes take ~4.5s each since the SkiaSharp 3 update; first load of an uncached library view takes minutes",
+   "expected": [
+    "src/Jellyfin.Drawing.Skia/SkiaEncoder.cs"
+   ],
+   "issue": "https://github.com/jellyfin/jellyfin/issues/17776",
+   "pull": "https://github.com/jellyfin/jellyfin/pull/17775"
+  },
+  {
+   "id": "jellyfin-04",
+   "style": "plain",
+   "question": "POST on /Auth/Keys does not return the created api key",
+   "expected": [
+    "Jellyfin.Api/Controllers/ApiKeyController.cs",
+    "Jellyfin.Server.Implementations/Security/AuthenticationManager.cs",
+    "MediaBrowser.Controller/Security/IAuthenticationManager.cs"
+   ],
+   "issue": "https://github.com/jellyfin/jellyfin/issues/16258",
+   "pull": "https://github.com/jellyfin/jellyfin/pull/17155"
+  },
+  {
+   "id": "jellyfin-05",
+   "style": "mixed",
+   "question": "HLS subtitle X-TIMESTAMP-MAP is misaligned when using fMP4 segments (SegmentContainer=mp4)",
+   "expected": [
+    "Jellyfin.Api/Controllers/SubtitleController.cs",
+    "Jellyfin.Api/Helpers/DynamicHlsHelper.cs"
+   ],
+   "issue": "https://github.com/jellyfin/jellyfin/issues/16647",
+   "pull": "https://github.com/jellyfin/jellyfin/pull/17299"
+  },
+  {
+   "id": "jellyfin-06",
+   "style": "plain",
+   "question": "Certain files no longer play due to failing to extract attachments.",
+   "expected": [
+    "MediaBrowser.MediaEncoding/Attachments/AttachmentExtractor.cs"
+   ],
+   "issue": "https://github.com/jellyfin/jellyfin/issues/17030",
+   "pull": "https://github.com/jellyfin/jellyfin/pull/18573"
+  },
+  {
+   "id": "jellyfin-07",
+   "style": "mixed",
+   "question": "Legacy ItemFields enum value throws FormatException per-request, causing high CPU from exception unwinding",
+   "expected": [
+    "Jellyfin.Api/ModelBinders/CommaDelimitedCollectionModelBinder.cs"
+   ],
+   "issue": "https://github.com/jellyfin/jellyfin/issues/18447",
+   "pull": "https://github.com/jellyfin/jellyfin/pull/18494"
+  },
+  {
+   "id": "jellyfin-08",
+   "style": "plain",
+   "question": "automount hostname lookup .ignore. This happens when Jellyfin asks for /net/.ignore. The library path is /net/",
+   "expected": [
+    "Emby.Server.Implementations/ApplicationHost.cs",
+    "Emby.Server.Implementations/Library/DotIgnoreIgnoreRule.cs",
+    "Emby.Server.Implementations/Library/LibraryManager.cs"
+   ],
+   "issue": "https://github.com/jellyfin/jellyfin/issues/17364",
+   "pull": "https://github.com/jellyfin/jellyfin/pull/18275"
+  },
+  {
+   "id": "jellyfin-09",
+   "style": "plain",
+   "question": "strm file working in movie library but not in music library",
+   "expected": [
+    "MediaBrowser.Controller/Entities/BaseItem.cs"
+   ],
+   "issue": "https://github.com/jellyfin/jellyfin/issues/8201",
+   "pull": "https://github.com/jellyfin/jellyfin/pull/18506"
+  },
+  {
+   "id": "jellyfin-10",
+   "style": "mixed",
+   "question": "Transcoding fails with an OverflowException when the requested framerate is 0",
+   "expected": [
+    "MediaBrowser.Model/Dlna/ResolutionNormalizer.cs"
+   ],
+   "issue": "https://github.com/jellyfin/jellyfin/issues/18909",
+   "pull": "https://github.com/jellyfin/jellyfin/pull/18910"
+  },
+  {
+   "id": "jellyfin-11",
+   "style": "plain",
+   "question": "Season detection in mixed libraries incorrectly matches S followed by digits without a preceding separator",
+   "expected": [
+    "Emby.Naming/TV/SeasonPathParser.cs"
+   ],
+   "issue": "https://github.com/jellyfin/jellyfin/issues/18956",
+   "pull": "https://github.com/jellyfin/jellyfin/pull/18957"
+  },
+  {
+   "id": "jellyfin-12",
+   "style": "plain",
+   "question": "API can't read logs on Windows",
+   "expected": [
+    "Jellyfin.Api/Controllers/SystemController.cs"
+   ],
+   "issue": "https://github.com/jellyfin/jellyfin/issues/4700",
+   "pull": "https://github.com/jellyfin/jellyfin/pull/18798"
+  },
+  {
+   "id": "jellyfin-13",
+   "style": "mixed",
+   "question": "Matroska keyframe extractor tries to open remote .mkv URLs as local files during HLS remux (DirectoryNotFoundException)",
+   "expected": [
+    "src/Jellyfin.MediaEncoding.Hls/Extractors/MatroskaKeyframeExtractor.cs"
+   ],
+   "issue": "https://github.com/jellyfin/jellyfin/issues/18791",
+   "pull": "https://github.com/jellyfin/jellyfin/pull/18813"
+  },
+  {
+   "id": "jellyfin-14",
+   "style": "plain",
+   "question": "Metadata pulled from similarly named artist instead of exact match",
+   "expected": [
+    "MediaBrowser.Providers/Plugins/MusicBrainz/MusicBrainzArtistProvider.cs",
+    "MediaBrowser.Providers/Plugins/MusicBrainz/MusicBrainzQueryExtensions.cs"
+   ],
+   "issue": "https://github.com/jellyfin/jellyfin/issues/18525",
+   "pull": "https://github.com/jellyfin/jellyfin/pull/18966"
+  },
+  {
+   "id": "jellyfin-15",
+   "style": "plain",
+   "question": "Screensavers are not respecting user ratings rules",
+   "expected": [
+    "Jellyfin.Api/Controllers/ItemsController.cs",
+    "Jellyfin.Server.Implementations/Item/BaseItemRepository.TranslateQuery.cs"
+   ],
+   "issue": "https://github.com/jellyfin/jellyfin/issues/18894",
+   "pull": "https://github.com/jellyfin/jellyfin/pull/18986"
+  },
+  {
+   "id": "jellyfin-16",
+   "style": "plain",
+   "question": "FOREIGN KEY errors when a movie with a local trailer is replaced",
+   "expected": [
+    "Emby.Server.Implementations/Library/LibraryManager.cs"
+   ],
+   "issue": "https://github.com/jellyfin/jellyfin/issues/18740",
+   "pull": "https://github.com/jellyfin/jellyfin/pull/18741"
+  }
+ ]
+}

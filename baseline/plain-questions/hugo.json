@@ -1,0 +1,151 @@
+{
+ "repository": "hugo",
+ "url": "https://github.com/gohugoio/hugo",
+ "commit": "e71d1abfd59602dcfd71f379963d91aefa794979",
+ "languages": [
+  "go"
+ ],
+ "split": "held-out",
+ "questions": [
+  {
+   "id": "hugo-01",
+   "style": "mixed",
+   "question": "useResourceCacheWhen fallback is ignored when PostCSS is not found",
+   "expected": [
+    "resources/transform.go"
+   ],
+   "issue": "https://github.com/gohugoio/hugo/issues/15609",
+   "pull": "https://github.com/gohugoio/hugo/pull/15610"
+  },
+  {
+   "id": "hugo-02",
+   "style": "plain",
+   "question": "Inconsistent goat rendering. When generating my atom feed, goat diagrams will flip flop back and forth between rendering",
+   "expected": [
+    "tpl/tplimpl/templatedescriptor.go"
+   ],
+   "issue": "https://github.com/gohugoio/hugo/issues/15614",
+   "pull": "https://github.com/gohugoio/hugo/pull/15617"
+  },
+  {
+   "id": "hugo-03",
+   "style": "plain",
+   "question": "Role defined in filename should win over the mount config",
+   "expected": [
+    "hugolib/content_map_page_assembler.go"
+   ],
+   "issue": "https://github.com/gohugoio/hugo/issues/15627",
+   "pull": "https://github.com/gohugoio/hugo/pull/15628"
+  },
+  {
+   "id": "hugo-04",
+   "style": "plain",
+   "question": "Publish path of a shared page resource varies between builds",
+   "expected": [
+    "hugolib/content_map_page_contentnode.go",
+    "hugolib/sitesmatrix/vectorstores.go"
+   ],
+   "issue": "https://github.com/gohugoio/hugo/issues/15624",
+   "pull": "https://github.com/gohugoio/hugo/pull/15629"
+  },
+  {
+   "id": "hugo-05",
+   "style": "plain",
+   "question": "Pages containing a Markdown table are rendered again for each non-HTML output format",
+   "expected": [
+    "hugolib/page__per_output.go"
+   ],
+   "issue": "https://github.com/gohugoio/hugo/issues/15639",
+   "pull": "https://github.com/gohugoio/hugo/pull/15640"
+  },
+  {
+   "id": "hugo-06",
+   "style": "plain",
+   "question": "baseof.xml is not resolved as base template for RSS output format despite xml suffix",
+   "expected": [
+    "tpl/tplimpl/templatedescriptor.go",
+    "tpl/tplimpl/templatestore.go"
+   ],
+   "issue": "https://github.com/gohugoio/hugo/issues/15590",
+   "pull": "https://github.com/gohugoio/hugo/pull/15637"
+  },
+  {
+   "id": "hugo-07",
+   "style": "mixed",
+   "question": "`strings.Truncate` HTML-escapes its input in plain-text output formats (`isPlainText = true`)",
+   "expected": [
+    "tpl/strings/truncate.go"
+   ],
+   "issue": "https://github.com/gohugoio/hugo/issues/15668",
+   "pull": "https://github.com/gohugoio/hugo/pull/15671"
+  },
+  {
+   "id": "hugo-08",
+   "style": "plain",
+   "question": "Slug derived from the title keeps \"#\" in the published file name, which Netlify refuses to deploy",
+   "expected": [
+    "common/paths/path.go",
+    "helpers/url.go",
+    "hugolib/site.go",
+    "resources/page/page_paths.go"
+   ],
+   "issue": "https://github.com/gohugoio/hugo/issues/15663",
+   "pull": "https://github.com/gohugoio/hugo/pull/15669"
+  },
+  {
+   "id": "hugo-09",
+   "style": "plain",
+   "question": "Shared resources of non-Markdown pages not copied to each language",
+   "expected": [
+    "hugolib/content_map_page_assembler.go"
+   ],
+   "issue": "https://github.com/gohugoio/hugo/issues/15696",
+   "pull": "https://github.com/gohugoio/hugo/pull/15697"
+  },
+  {
+   "id": "hugo-10",
+   "style": "plain",
+   "question": "Shared page resource links to a copy in another role",
+   "expected": [
+    "hugolib/content_map_page_contentnode.go",
+    "hugolib/sitesmatrix/dimensions.go"
+   ],
+   "issue": "https://github.com/gohugoio/hugo/issues/15694",
+   "pull": "https://github.com/gohugoio/hugo/pull/15712"
+  },
+  {
+   "id": "hugo-11",
+   "style": "mixed",
+   "question": "Allow empty pagination.path. pager links are wrong, though the pager files are written to the right place",
+   "expected": [
+    "hugolib/site_render.go",
+    "resources/page/pagination.go"
+   ],
+   "issue": "https://github.com/gohugoio/hugo/issues/15722",
+   "pull": "https://github.com/gohugoio/hugo/pull/15723"
+  },
+  {
+   "id": "hugo-12",
+   "style": "plain",
+   "question": "Multihost detection ignores whether languages are enabled",
+   "expected": [
+    "config/allconfig/allconfig.go",
+    "config/allconfig/configlanguage.go",
+    "resources/page/hugoinfo.go"
+   ],
+   "issue": "https://github.com/gohugoio/hugo/issues/15768",
+   "pull": "https://github.com/gohugoio/hugo/pull/15770"
+  },
+  {
+   "id": "hugo-13",
+   "style": "mixed",
+   "question": "Page.Aliases does not include the baseURL path",
+   "expected": [
+    "hugolib/page__output.go",
+    "hugolib/site_render.go"
+   ],
+   "issue": "https://github.com/gohugoio/hugo/issues/15775",
+   "pull": "https://github.com/gohugoio/hugo/pull/15776"
+  }
+ ]
+}
