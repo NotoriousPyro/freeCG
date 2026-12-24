@@ -29,7 +29,7 @@ const KEYS: [&str; 5] = [
     "includeIgnored",
 ];
 
-const LANGUAGES: [&str; 51] = [
+const LANGUAGES: [&str; 52] = [
     "typescript",
     "tsx",
     "javascript",
@@ -69,6 +69,7 @@ const LANGUAGES: [&str; 51] = [
     "elisp",
     "html",
     "css",
+    "gradle",
     "lean",
     "sql",
     "terraform",

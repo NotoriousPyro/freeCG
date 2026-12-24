@@ -2,7 +2,7 @@
 
 `coverage.json` lists every supported upstream language (41 of the 42 `LANGUAGES`
 entries in `src/types.ts`; `unknown` is excluded because `isLanguageSupported()`
-returns false for it) and Elixir, Haskell, Emacs Lisp, Lean, SQL, HCL, PowerShell, Bash, HTML and CSS, which only the workspace has (`"reference": false`), with a primary extension where applicable, a sample and an optional expected symbol.
+returns false for it) and Elixir, Haskell, Emacs Lisp, Lean, SQL, HCL, PowerShell, Bash, HTML, CSS and Gradle, which only the workspace has (`"reference": false`), with a primary extension where applicable, a sample and an optional expected symbol.
 The `native` flag records successful extraction of that sample by the Rust workspace.
 Use `node baseline/decode.cjs --fallback` to reproduce the comparison.
 
@@ -25,7 +25,7 @@ Evidence sources (read-only):
 1. **The kernel and the workspace have different scopes.** The original kernel
    lists 20 languages. The workspace links 13 more grammars and handles nine
    languages of the reference through custom extractors or file tracking. Four
-   more extractors read Elixir, Haskell, Lean and SQL, and six read HCL, PowerShell, Bash, HTML, CSS and Emacs Lisp. All 51 samples run
+   more extractors read Elixir, Haskell, Lean and SQL, and seven read HCL, PowerShell, Bash, HTML, CSS, Emacs Lisp and Gradle. All 52 samples run
    natively. Individual files may still defer to the reference.
 
 2. **`unknown` is declared but unsupported.** It is in the `LANGUAGES` union (so it

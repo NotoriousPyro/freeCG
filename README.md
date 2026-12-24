@@ -53,7 +53,7 @@ The [command line guide](rust/cli/README.md) lists every command, tool and setti
 
 freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosystem/spannercg), which itself grew out of [CodeGraph](https://github.com/colbymchenry/codegraph). The tables below compare them.
 
-**The links are right.** freeCG follows imports, scopes and types. We checked the links of all three tools against the compiler or type checker of each language, on 191 projects and with the same rule for each:
+**The links are right.** freeCG follows imports, scopes and types. We checked the links of all three tools against the compiler or type checker of each language, on 199 projects and with the same rule for each:
 
 | Language (projects) | Judge | freeCG correct | SpannerCG correct | CodeGraph correct | freeCG found | SpannerCG found | CodeGraph found |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -82,6 +82,8 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 | Jupyter notebooks (5) | pyright on the cells | **99.9%** | not indexed | not indexed | **99.5%** | not indexed | not indexed |
 | HTML and CSS (6) | parsers of pages, sheets and scripts | **99.96%** | not indexed | not indexed | **99.2%** | not indexed | not indexed |
 | Emacs Lisp (5) | Emacs | **99.8%** | not indexed | not indexed | **89.2%** | not indexed | not indexed |
+| Maven builds (5) | Maven | **99.7%** | not indexed | not indexed | **96.3%** | not indexed | not indexed |
+| Gradle builds (3) | Gradle | **100%** | not indexed | not indexed | **99.1%** | not indexed | not indexed |
 | Lean 4 (9) | Lean compiler | **99.3%** | not indexed | not indexed | **88.7%** | not indexed | not indexed |
 
 Also compared: [CodeGraphContext](baseline/codegraphcontext/README.md), by the same rule, and [Egent Code Plexus](baseline/ecp/README.md), by an easier one because its links have no line.
@@ -101,6 +103,8 @@ Only freeCG indexes shell scripts. For Bash the judge sees only the lines that t
 Only freeCG indexes Jupyter notebooks, HTML and CSS. A page links to the files that it loads and to the classes, ids and functions in them. If several style sheets of the page declare a class, it links to [each of them](baseline/accuracy/README.md#notebooks-and-pages). Generated pages and minified files stay out.
 
 Only freeCG indexes Emacs Lisp. Two of its five projects were scored once and never used for a fix. They gave [99.7% correct and 97.4% found](baseline/accuracy/README.md#emacs-lisp). The total is below 90% because of one file of a macro library, whose examples are arguments of a macro that does not say if they are code. freeCG leaves those out.
+
+Only freeCG links the modules of Maven and Gradle builds, so an agent can ask what depends on a module. It also has tasks, version catalogs and properties. Three projects were scored once and never used for a fix: [100% correct in all of them, 100% found in ZooKeeper, 96.8% in quarkus-http and 97.5% in detekt](baseline/accuracy/README.md#builds-of-maven-and-gradle). A property that a Maven profile declares again can stay without a link. Dependencies that a loop over modules adds are not found and not counted.
 
 Only freeCG indexes Lean 4. How much it finds depends on the project, [from 68% to 98%](baseline/accuracy/README.md#lean): it leaves out names that only Lean itself can work out while it checks a proof. If you have built the project with Lake, freeCG takes those from the files that the compiler left, for every file that has not changed since. The table is without a build. All of Mathlib (9,428 files) is indexed in about 30 seconds.
 
@@ -221,7 +225,7 @@ Storage and graph traversal sit behind [one interface](rust/contracts), so a new
 
 ## What it does not do yet
 
-- **Other languages.** 51 languages are indexed. HCL files of Terragrunt, Packer and Nomad are read like Terraform, but no compiler has checked their links. For VB.NET, most links to fields and constants are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository stays unlinked.
+- **Other languages.** 52 languages are indexed. HCL files of Terragrunt, Packer and Nomad are read like Terraform, but no compiler has checked their links. For VB.NET, most links to fields and constants are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository stays unlinked.
 - **Very large repositories.** Memory grows with the source: Mathlib needs 2.2 GB and VS Code 2.6 GB. From 1.1 on, a repository with over 100,000 files and several gigabytes of source needs about 14 GB, where 1.0 ran out of memory at 42 GB. An edit there takes 1 to 2 seconds if the files are Lean, but in other languages freeCG links everything again. Use [`exclude`](rust/cli/README.md#project-settings) for large folders of data. VS Code (21,743 files) takes 27 s and 2.6 GB of memory to index, and 1 GB of disk. An answer after an edit takes 2.4 s and up to 3.6 GB there, and 4 s for the first edit after a start. In a repository of 3,600 files it takes 0.3 s.
 
 [The progress tracker](PROGRESS.md) has the current state, including results that went against us.

@@ -575,6 +575,9 @@ pub fn language(path: &str) -> Option<&'static str> {
         }
         // Source folders and dependencies of Haskell packages.
         "cabal" => Some("properties"),
+        "gradle" => Some("gradle"),
+        // A version catalog of Gradle.
+        "toml" if path.ends_with(".versions.toml") => Some("gradle"),
         // Names and dependencies of Rust crates.
         "toml" => (path.rsplit('/').next()? == "Cargo.toml").then_some("properties"),
         // What module names mean, see the resolution of scripts.
@@ -1051,6 +1054,9 @@ mod tests {
             ("App.vbproj", "xml"),
             ("Directory.Build.props", "xml"),
             ("b/Cargo.toml", "properties"),
+            ("a/build.gradle", "gradle"),
+            ("a/build.gradle.kts", "kotlin"),
+            ("gradle/libs.versions.toml", "gradle"),
             ("a.gemspec", "ruby"),
             ("config.ru", "ruby"),
             ("tasks.thor", "ruby"),

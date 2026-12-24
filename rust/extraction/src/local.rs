@@ -116,7 +116,9 @@ impl Extractor {
     }
     pub fn extract(&self, path: &str, language: &str, source: &str) -> Result<Value, String> {
         let code = crate::notebook::code(path, source);
-        self.extract_inner(path, language, &code, false)
+        let mut data = self.extract_inner(path, language, &code, false)?;
+        crate::builds::add(&mut data, path, language, &code, false)?;
+        Ok(data)
     }
 
     pub fn extract_for_resolution(
@@ -167,6 +169,8 @@ impl Extractor {
         crate::web::annotate(&mut data, path, language, source);
         crate::server::annotate(&mut data, path, language, source);
         crate::resolve::annotate_synth(&mut data, path, language, source);
+        // Last, so that the uses in a script of Kotlin keep the owner that Kotlin gives them.
+        crate::builds::add(&mut data, path, language, source, true)?;
         Ok(data)
     }
 

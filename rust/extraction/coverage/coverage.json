@@ -392,6 +392,15 @@
     "notes": "Own scanner. The reference does not index it."
   },
   {
+    "language": "gradle",
+    "extension": ".gradle",
+    "native": true,
+    "reference": false,
+    "sample": "tasks.register('greet') {\n  doLast { println 'Hello' }\n}\n",
+    "symbol": "greet",
+    "notes": "Own scanner. Also version catalogs (*.versions.toml) and, beside Kotlin, .gradle.kts. The modules of a Maven pom.xml are read the same way and belong to xml here. The reference does not index them."
+  },
+  {
     "language": "lean",
     "extension": ".lean",
     "native": true,

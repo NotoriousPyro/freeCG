@@ -481,6 +481,7 @@ mod cobol;
 pub(crate) use arkts::annotate as annotate_arkts;
 mod objc;
 pub(crate) use objc::{annotate as annotate_objc, prepare as prepare_objc};
+mod builds;
 mod page;
 mod pascal;
 mod php;
@@ -1129,8 +1130,11 @@ const APART: [&str; 9] = [
 fn apart(node: &Value) -> bool {
     node["language"]
         .as_str()
-        .is_some_and(|l| APART.contains(&l))
+        .is_some_and(|l| APART.contains(&l) || BUILD.contains(&l))
 }
+
+/// Languages of the nodes of a build. They can be in a file of Kotlin or XML.
+const BUILD: [&str; 2] = ["gradle", "maven"];
 
 /// Whether a file is in one of those languages.
 fn apart_file(file: &Value) -> bool {
@@ -1175,6 +1179,8 @@ fn language_indexes(files: &Files) -> BTreeMap<&str, Names<'_>> {
                     | "elisp"
                     | "html"
                     | "css"
+                    | "gradle"
+                    | "maven"
             ) && !languages.contains(&(lang, i))
                 && named(node)
             {
@@ -1973,6 +1979,10 @@ pub fn links_of<'a>(
     let pages = page::edges(files);
     if !pages.is_empty() {
         result.edges.push(pages);
+    }
+    let builds = builds::edges(files);
+    if !builds.is_empty() {
+        result.edges.push(builds);
     }
     phase("synthesize");
     let asked = lean.filter(|_| only.is_some()).map(|lean| lean.asked());
