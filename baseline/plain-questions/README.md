@@ -57,6 +57,9 @@ freeCG was not run on it before the ranking was final. The agent that chose the
 questions saw parts of the ranking code by mistake after the repositories were listed
 and before the questions were chosen. The choice followed the order of the merges.
 
+Scored once on 2026-12-24, with the ranking of "More files with less room" below. It is
+used up now.
+
 ## Known weaknesses
 
 - A fix is not the only right answer. Other files can explain the problem too.
@@ -119,3 +122,37 @@ first 0.364. Rarer words counting more, more entry points and a lower floor did 
 A model on top, not built: `jina-code` of the study on branch `t3/model-study`,
 with weight 0.25 gives `cut` 0.648 on the tuning half (6 up, 2 down, p 0.11) and the same first
 file. It took 16 minutes to read the 167,321 symbols of the twelve projects.
+
+## More files with less room
+
+The next version looks at the 12 files with the best words, also if no entry point is in them.
+It shows up to twice as many files. The first one gets 1.25 times the usual room for a file,
+before 1.5, the next two a fifth, before 0.35, and all others a tenth, but at least 700
+characters. A query with three names or more is only answered as a list of names if it has at
+most two plain words for each name.
+
+Before is commit 444f111 without this.
+
+| | n | recall | cut | first | share | size | no expected file |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| **fresh, before** | 120 | 0.546 | 0.546 | 0.325 | 0.184 | 17321 | 42 |
+| **fresh, new** | 120 | 0.663 | 0.663 | 0.325 | 0.170 | 16891 | 28 |
+| tuning, before | 151 | 0.631 | 0.631 | 0.371 | 0.211 | 20535 | 44 |
+| tuning, new | 151 | 0.714 | 0.714 | 0.377 | 0.198 | 19280 | 30 |
+| old held-out, before | 151 | 0.624 | 0.624 | 0.377 | 0.200 | 19209 | 47 |
+| old held-out, new | 151 | 0.693 | 0.693 | 0.377 | 0.187 | 18063 | 37 |
+| explore-eval, before | 98 | 0.879 | 0.879 | 0.684 | 0.428 | 12391 | 5 |
+| explore-eval, new | 98 | 0.918 | 0.908 | 0.684 | 0.404 | 11209 | 4 |
+
+Fresh, paired: 20 questions up and none down (sign flips, p below 0.001). The first file is the
+same for all 120. The variant was chosen among 35 on the other three sets, so only the fresh
+rows are a fair test. They are in `results-fresh.json`, made with `run.py` as above and
+`--split fresh --native before=EXE --native new=EXE`. The other rows come from a script of the
+study with the same measures.
+
+Worse: less text of each file, so an agent may have to ask again for the rest of one. `share`
+falls by 1 to 2 points. This was not tested with agents. The answers to 22 recorded agent calls
+took 36.7 ms instead of 35.5 ms (medians).
+
+Not solved: the question of [#61](https://github.com/getfreecg/freeCG/issues/61) still does not
+show `node_id`.
