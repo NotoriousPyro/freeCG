@@ -235,6 +235,19 @@ make up, such as `node_id` for "node id". Without it, recall and first are 0.714
 | 0.35 | 0.712, 0.371 | 0.696, 0.371 | 0.913, 0.673 |
 | 0.5 | 0.706, 0.371 | 0.696, 0.371 | 0.913, 0.663 |
 
+Faster: a question no longer searches the names of all symbols for its words, and for names that
+contain them. These two searches are older than the ranking by the words of files. Medians of one
+run each on a PC in use, three repositories at a time:
+
+| | named before | named now | ms before | ms now |
+| --- | --- | --- | --- | --- |
+| tuning | 0.846 | 0.843 | 69 | 42 |
+| old held-out | 0.843 | 0.853 | 60 | 38 |
+| explore-eval | 0.985 | 0.985 | 19 | 16 |
+| agent-queries | 0.815 | 0.815 | 64 | 44 |
+
+`recall` and `first` stay the same, but for `recall` of tuning, 0.714 to 0.715.
+
 Not solved: the question of [#61](https://github.com/getfreecg/freeCG/issues/61) now shows
 `layout.rs` and `nodes.rs`, but still not `node_id`. Six functions of this repository have that
 name, and a pair with more than four matches is ignored.

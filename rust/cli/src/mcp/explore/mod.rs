@@ -200,6 +200,7 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
         false => Some(g.catalog.topic(&query, cancel)?),
     };
     let topic = topic.as_ref().filter(|t| !t.files.is_empty());
+    g.phase("topic");
     let mut graph = context::relevant(g, &query, topic)?;
     g.phase("context");
     if graph.nodes.len() == 0 {
