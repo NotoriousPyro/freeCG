@@ -53,7 +53,7 @@ startup_timeout_sec = 30
 tool_timeout_sec = 300
 ```
 
-The first question in a large repository waits for the index, so a long tool timeout helps.
+The first question in a large repository waits up to 45 seconds for the index. After that, or if the client gives up first, indexing goes on in the background and a later question gets the answer.
 
 ### Mistral Vibe
 
