@@ -60,7 +60,7 @@ theorem same : 1 = 1 := rfl
 ";
     let file = Extractor::Recovering.extract_for_resolution("A.lean", "lean", source);
     let file = file.unwrap();
-    let types: Vec<_> = (resolve::nodes(&file).into_iter().skip(1))
+    let types: Vec<_> = (resolve::nodes(&file).skip(1))
         .map(|n| n["returnType"].as_str())
         .collect();
     assert_eq!(types, [Some("List Nat"), None, None]);
