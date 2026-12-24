@@ -2184,7 +2184,11 @@ pub struct Facts {
 }
 
 /// Row numbers in a row.
-fn links(row: &Value, out: &mut Vec<usize>, change: Option<&HashMap<usize, usize>>) -> Value {
+pub(super) fn links(
+    row: &Value,
+    out: &mut Vec<usize>,
+    change: Option<&HashMap<usize, usize>>,
+) -> Value {
     let list = match row.as_array() {
         Some(list) => list,
         None => return row.clone(),
@@ -2254,7 +2258,11 @@ fn generic_links(list: &mut Value, at: &mut impl FnMut(&mut Value)) {
     }
 }
 
-fn decl_links(decl: &Value, out: &mut Vec<usize>, change: Option<&HashMap<usize, usize>>) -> Value {
+pub(super) fn decl_links(
+    decl: &Value,
+    out: &mut Vec<usize>,
+    change: Option<&HashMap<usize, usize>>,
+) -> Value {
     let mut decl = decl.clone();
     let mut at = |value: &mut Value| {
         if let Some(n) = value.as_u64() {

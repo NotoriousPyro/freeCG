@@ -514,7 +514,7 @@ mod uses;
 pub(crate) use modules::annotate as annotate_manifest;
 use modules::Modules;
 pub(crate) use uses::Uses;
-mod script;
+pub mod script;
 pub use factories::annotate_factories;
 pub(crate) use go::annotate as annotate_go;
 pub(crate) use python::annotate as annotate_python;

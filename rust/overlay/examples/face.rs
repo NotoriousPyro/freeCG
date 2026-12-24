@@ -4,8 +4,8 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Which facts of a file do the links of other files depend on? For each kind of
-//! fact, half of the files lose it, and the links of the other half are compared.
+//! On which references of a file do the links of other files depend? For each kind of
+//! reference, half of the files lose them, and the links of the other half are compared.
 //! face REPO [SEEDS]
 use freecg_extraction::{
     files::Files,
@@ -15,7 +15,7 @@ use freecg_extraction::{
     value::Value,
 };
 use freecg_worktrees::inventory::language;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -42,27 +42,47 @@ fn main() {
     let whole: Files = all.iter().cloned().collect();
     let begin = std::time::Instant::now();
     let (expected, _) = links_of(&whole, None, &Hooks::default());
-    println!("{repo}: {} files, linked in {:?}", whole.len(), begin.elapsed());
-    for keys in [&["unresolvedReferences"][..], &["uses"], &["edges"], &["script"], &["unresolvedReferences", "uses", "edges"]] {
+    println!(
+        "{repo}: {} files, linked in {:?}",
+        whole.len(),
+        begin.elapsed()
+    );
+    let kinds: BTreeSet<String> = (all.iter())
+        .flat_map(|(_, facts)| {
+            facts["unresolvedReferences"]
+                .as_array()
+                .into_iter()
+                .flatten()
+        })
+        .filter_map(|site| site["referenceKind"].as_str().map(str::to_owned))
+        .collect();
+    println!("  kinds: {kinds:?}");
+    let every: Vec<&str> = kinds.iter().map(String::as_str).collect();
+    let mut sets: Vec<Vec<&str>> = every.iter().map(|kind| vec![*kind]).collect();
+    sets.push(every);
+    for gone_kinds in &sets {
         let mut lost: BTreeMap<String, usize> = BTreeMap::new();
         let mut shown = Vec::new();
         for seed in 0..seeds {
             for half in 0..2 {
                 let gone = |i: usize| {
-                    (((i as u64 + 1) * (2 * seed + 1)).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) % 2 == half
+                    (((i as u64 + 1) * (2 * seed + 1)).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40)
+                        % 2
+                        == half
                 };
-                let mut position = 0;
                 let part: Files = (all.iter())
                     .map(|(path, facts)| {
                         let mut facts = facts.clone();
                         if gone(whole.position(path).unwrap()) {
-                            if let Some(map) = facts.as_object_mut() {
-                                for key in keys {
-                                    map.remove(*key);
-                                }
-                            }
+                            let sites = facts["unresolvedReferences"].as_array();
+                            let left = |site: &&Value| {
+                                let kind = site["referenceKind"].as_str();
+                                !kind.is_some_and(|kind| gone_kinds.contains(&kind))
+                            };
+                            let left: Vec<Value> =
+                                sites.into_iter().flatten().filter(left).cloned().collect();
+                            facts["unresolvedReferences"] = left.into();
                         }
-                        position += 1;
                         (path.clone(), facts)
                     })
                     .collect();
@@ -70,17 +90,22 @@ fn main() {
                 for i in (0..whole.len()).filter(|i| !gone(*i)) {
                     if links.edges[i] != expected.edges[i] {
                         let path = whole.at(i).0;
-                        *lost.entry(language(path).unwrap_or("?").into()).or_default() += 1;
+                        *lost
+                            .entry(language(path).unwrap_or("?").into())
+                            .or_default() += 1;
                         if shown.len() < 3 {
                             let (a, b) = (&expected.edges[i], &links.edges[i]);
-                            let odd = a.iter().find(|l| !b.contains(l)).or_else(|| b.iter().find(|l| !a.contains(l)));
+                            let odd = a
+                                .iter()
+                                .find(|l| !b.contains(l))
+                                .or_else(|| b.iter().find(|l| !a.contains(l)));
                             shown.push(format!("{path}: {} to {}, {odd:?}", a.len(), b.len()));
                         }
                     }
                 }
             }
         }
-        println!("  without {keys:?}: {lost:?}");
+        println!("  without {gone_kinds:?}: {lost:?}");
         for line in shown {
             println!("    {}", line.chars().take(420).collect::<String>());
         }

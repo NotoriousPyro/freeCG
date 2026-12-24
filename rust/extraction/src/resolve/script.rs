@@ -12,6 +12,7 @@ use crate::value::Value;
 use std::collections::{HashMap, HashSet};
 
 mod check;
+pub mod face;
 mod reader;
 pub(super) use check::Memo;
 
