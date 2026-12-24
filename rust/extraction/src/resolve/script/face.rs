@@ -15,7 +15,7 @@ use std::collections::{BTreeSet, HashMap};
 
 /// References that no other file asks for.
 const OWN: &[&str] = &["calls", "instantiates", "function_ref"];
-/// Facts that only the file itself needs, or nobody.
+/// Facts that only the file itself needs, or that steps read which run for all files.
 const APART: &[&str] = &[
     "uses",
     "edges",
@@ -23,6 +23,9 @@ const APART: &[&str] = &[
     "nodes",
     "script",
     "unresolvedReferences",
+    "synth",
+    "dom",
+    "forwarded",
 ];
 
 /// Changes numbers and names to what stays when lines move.
@@ -73,6 +76,26 @@ fn lines_of(row: &mut Value, each: &mut impl FnMut(&mut Value)) {
         Some("f" | "nf") if row.as_array().is_some_and(|row| row.len() > 4) => each(&mut row[4]),
         _ => (),
     }
+}
+
+/// The lines of declarations in a shape, as in `["f", name, line]`.
+fn shape_lines(shape: &mut Value, each: &mut impl FnMut(&mut Value)) {
+    let Some(list) = shape.as_array_mut() else {
+        return;
+    };
+    let tag = list.first().and_then(Value::as_str);
+    let placed = matches!(tag, Some("f" | "c" | "i")) && list.len() == 3;
+    if placed && list[1].as_str().is_some() {
+        each(&mut list[2]);
+    } else {
+        list.iter_mut().for_each(|item| shape_lines(item, each));
+    }
+}
+
+/// The lines of an export that hands on a name.
+fn forwarded(file: &Value) -> Vec<Value> {
+    let list = file["forwarded"].as_array();
+    list.unwrap_or_default().to_vec()
 }
 
 fn row(cells: &[Value], at: usize) -> Value {
@@ -178,6 +201,30 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
                 .filter_map(|key| node[*key].as_u64()),
         );
     }
+    let mut exports = forwarded(file);
+    for export in &exports {
+        lines.extend(
+            ["line", "end"]
+                .iter()
+                .filter_map(|key| export[*key].as_u64()),
+        );
+    }
+    let sites = file["unresolvedReferences"]
+        .as_array()
+        .into_iter()
+        .flatten();
+    let sites = sites.filter(|site| {
+        !site["referenceKind"]
+            .as_str()
+            .is_some_and(|k| OWN.contains(&k))
+    });
+    let mut shapes = Vec::new();
+    for site in sites.clone() {
+        let shape = site["shape"].as_str().map(serde_json::from_str::<Value>);
+        let mut shape = shape.map_or(Some(Value::Null), Result::ok)?;
+        shape_lines(&mut shape, &mut |line| lines.extend(line.as_u64()));
+        shapes.push(shape);
+    }
     let short = |i: usize, name: &str| {
         let name = name.rsplit_once('@').map_or(name, |(name, _)| name);
         format!("{name}@#{i}")
@@ -228,35 +275,30 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
             .for_each(|key| drop(map.remove(key)));
         shown.push(node);
     }
-    let sites = file["unresolvedReferences"]
-        .as_array()
-        .into_iter()
-        .flatten();
-    let sites = sites.filter(|site| {
-        !site["referenceKind"]
-            .as_str()
-            .is_some_and(|k| OWN.contains(&k))
+    for shape in &mut shapes {
+        shape_lines(shape, &mut |line| order.line(line));
+    }
+    let sites = sites.zip(shapes).map(|(site, shape)| {
+        let from = site["fromNodeId"].as_str().and_then(|id| ids.get(id));
+        let from = from.map_or(Value::Null, |from| (*from).into());
+        let [kind, name] = ["referenceKind", "referenceName"].map(|key| site[key].clone());
+        json!([from, kind, name, shape])
     });
-    let sites: Vec<Value> = sites
-        .map(|site| {
-            let from = site["fromNodeId"]
-                .as_str()
-                .and_then(|id| ids.get(id).copied());
-            json!([
-                from.unwrap_or(usize::MAX >> 1),
-                site["referenceKind"].clone(),
-                site["referenceName"].clone(),
-                site["shape"].clone()
-            ])
-        })
-        .collect();
+    let sites: Vec<Value> = sites.collect();
+    for export in &mut exports {
+        for key in ["line", "end"] {
+            if export[key].as_u64().is_some() {
+                order.line(&mut export[key]);
+            }
+        }
+    }
     let rest = file
         .as_object()?
         .iter()
         .filter(|(key, _)| !APART.contains(key));
     let rest: Map = rest.map(|(key, value)| (key, value.clone())).collect();
     Some(
-        json!({"nodes": shown, "sites": sites, "decls": seen, "rows": rows, "top": top, "rest": Value::from(rest)}),
+        json!({"nodes": shown, "sites": sites, "decls": seen, "rows": rows, "top": top, "exports": exports, "rest": Value::from(rest)}),
     )
 }
 
