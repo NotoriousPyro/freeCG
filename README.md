@@ -53,7 +53,7 @@ The [command line guide](rust/cli/README.md) lists every command, tool and setti
 
 freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosystem/spannercg), which itself grew out of [CodeGraph](https://github.com/colbymchenry/codegraph). The tables below compare them.
 
-**The links are right.** freeCG follows imports, scopes and types. We checked the links of all three tools against the compiler or type checker of each language, on 191 projects and with the same rule for each:
+**The links are right.** freeCG follows imports, scopes and types. We checked the links of all three tools against the compiler or type checker of each language, on 193 projects and with the same rule for each:
 
 | Language (projects) | Judge | freeCG correct | SpannerCG correct | CodeGraph correct | freeCG found | SpannerCG found | CodeGraph found |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -79,14 +79,14 @@ freeCG started from Google's [SpannerCG](https://github.com/cloudspannerecosyste
 | Haskell (5) | GHC | **99.6%** | not indexed | not indexed | **98.6%** | not indexed | not indexed |
 | PowerShell (5) | parser and `Get-Command` of PowerShell | **99.9%** | not indexed | not indexed | **99.4%** | not indexed | not indexed |
 | Bash (5) | calls seen while its tests run | **99.5%** | not indexed | not indexed | **97.5%** | not indexed | not indexed |
-| Perl (5) | what Perl binds while the tests run | **99.7%** | not indexed | not indexed | **94.4%** | not indexed | not indexed |
+| Perl (7) | what Perl binds while the tests run | **99.8%** | not indexed | not indexed | **92.9%** | not indexed | not indexed |
 | Jupyter notebooks (5) | pyright on the cells | **99.9%** | not indexed | not indexed | **99.5%** | not indexed | not indexed |
 | HTML and CSS (6) | parsers of pages, sheets and scripts | **99.96%** | not indexed | not indexed | **99.2%** | not indexed | not indexed |
 | Lean 4 (9) | Lean compiler | **99.3%** | not indexed | not indexed | **88.7%** | not indexed | not indexed |
 
 Also compared: [CodeGraphContext](baseline/codegraphcontext/README.md), by the same rule, and [Egent Code Plexus](baseline/ecp/README.md), by an easier one because its links have no line.
 
-"Correct" is the share of a tool's links that the judge confirms. "Found" is the share of the judge's links between a project's functions, types and files that the tool has. freeCG leads on both in every language, and finds at least 90% in each except Lean. That also holds for the projects that we never tuned for: the lowest there is a Perl project with 90%.
+"Correct" is the share of a tool's links that the judge confirms. "Found" is the share of the judge's links between a project's functions, types and files that the tool has. freeCG leads on both in every language, and finds at least 90% in each except Lean. That also holds for the projects that we never tuned for: the only one below is Dist::Zilla in Perl with 29%, because freeCG skips folders named `dist`.
 
 Some code picks what to call only while it runs, for example by a name from a file. No index can link that, so freeCG adds a short note to the answer instead of staying silent.
 
@@ -98,7 +98,7 @@ Only freeCG indexes Haskell. Two of its five projects were used to build it. The
 
 Only freeCG indexes shell scripts. For Bash the judge sees only the lines that the tests ran, so many links have no answer. One project per language was scored once and never used for a fix. They gave [100% correct and found for PowerShell, 100% and 99.8% for Bash](baseline/accuracy/README.md#powershell-and-bash).
 
-Only freeCG indexes Perl. Two of its five projects were scored once and nothing was changed after that. ack gave [100% correct and 98.5% found](baseline/accuracy/README.md#perl), Perl::Critic 98.85% and 90.4%. Subs that a program makes while it runs, such as the keywords of Dancer2, are not indexed and not counted.
+Only freeCG indexes Perl. Two of its seven projects were scored once and nothing was changed after that. Plack gave [99.2% correct and 97.1% found](baseline/accuracy/README.md#perl). Dist::Zilla gave 100% correct but only 29% found: its code is in `lib/Dist`, and freeCG takes folders named `dist` for build output. `!dist/` in `.gitignore` brings them in. Subs that a program makes while it runs, such as the keywords of Dancer2, are not indexed and not counted.
 
 Only freeCG indexes Jupyter notebooks, HTML and CSS. A page links to the files that it loads and to the classes, ids and functions in them. If several style sheets of the page declare a class, it links to [each of them](baseline/accuracy/README.md#notebooks-and-pages). Generated pages and minified files stay out.
 

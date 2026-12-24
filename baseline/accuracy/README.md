@@ -354,27 +354,31 @@ The last arguments of `judge.ps1` are the files that the module loads. IMAGE is 
 
 Only freeCG indexes Perl. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.pl`, `.pm` or `.t`. So it is not in the tables at the top. [perl.json](perl.json) has the counts.
 
-"Judged" is the share of freeCG's links for which the judge has an answer. "Made at run time" counts links of the judge to a sub that the program makes while it runs. It has no declaration, so it is in neither figure.
+"Judged" is the share of freeCG's links for which the judge has an answer. "Made at run time" counts links of the judge to a sub that the program makes while it runs. It has no declaration, so it is in neither figure. For Dist::Zilla the column has another meaning, see below.
 
 | Project | Kind | Commit | Role | Links judged | Judged | Made at run time | Correct / found |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: |
-| Mojolicious | web framework | 9d6593e | tuned | 27,590 | 94% | 2,318 | **99.68** / **92.4** |
-| Dancer2 | web framework with Moo | 95cb321 | tuned | 2,810 | 94% | 1,640 | **99.25** / **93.2** |
-| ExifTool | metadata of images | a990b69 | tuned | 12,409 | 67% | 2 | **99.98** / **99.8** |
-| ack | search tool | 369f607 | held out | 1,646 | 98% | 0 | **100.00** / **98.5** |
-| Perl::Critic | code checker | 8ce2cc3 | held out | 3,619 | 92% | 0 | **98.85** / **90.4** |
-| **Perl together** | | | | 48,074 | 86% | 3,960 | **99.68** / **94.4** |
-| Held out together | | | | 5,265 | 94% | 0 | 99.23 / 92.9 |
+| Mojolicious | web framework | 9d6593e | tuned | 27,590 | 95% | 2,318 | **99.69** / **90.6** |
+| Dancer2 | web framework with Moo | 95cb321 | tuned | 2,810 | 95% | 1,640 | **99.67** / **91.6** |
+| ExifTool | metadata of images | a990b69 | tuned | 12,409 | 68% | 2 | **99.98** / **99.3** |
+| ack | search tool | 369f607 | tuned | 1,646 | 98% | 0 | **100.00** / **97.6** |
+| Perl::Critic | code checker | 8ce2cc3 | tuned | 3,619 | 92% | 0 | **100.00** / **94.6** |
+| Plack | web servers and middleware | 9599edb | held out | 1,708 | 90% | 164 | **99.22** / **97.1** |
+| Dist::Zilla | release tool with Moose | ca73e61 | held out | 563 | 93% | 1,374 | **100.00** / **29.0** |
+| **Perl together** | | | | 50,345 | 86% | 5,498 | **99.77** / **92.9** |
+| Held out together | | | | 2,271 | 90% | 1,538 | 99.29 / 80.2 |
 
-**The judge is Perl itself**, with a small module in C, [Judge.xs](perl/Judge.xs). While Perl compiles a file, the module notes which sub each name is bound to. While the tests run, it notes which sub each method call reaches. `rows.py` only looks up the column in the source. Only code that compiled counts, and a method call only if a test ran it. In ExifTool that is 67% of the links, because the tests write few formats. All tests passed in the container without network: 3,884 for Mojolicious, 1,738 for Dancer2, 618 for ExifTool, 885 for ack and 6,837 for Perl::Critic.
+**The judge is Perl itself**, with a small module in C, [Judge.xs](perl/Judge.xs). While Perl compiles a file, the module notes which sub each name is bound to. While the tests run, it notes which sub each method call reaches. `rows.py` only looks up the column in the source. Only code that compiled counts, and a method call only if a test ran it. In ExifTool that is 68% of the links, because the tests write few formats. All tests passed in the container without network: 3,884 for Mojolicious, 1,738 for Dancer2, 618 for ExifTool, 885 for ack, 6,837 for Perl::Critic and 502 for Dist::Zilla. Of the 1,475 tests of Plack 8 failed there, in six files.
 
-- **Held out:** ack and Perl::Critic were scored once with the last build, and nothing was changed after that. Perl::Critic misses the goal of 99% correct by a little.
-- **Wrong in Perl::Critic:** 38 methods such as `location` and `find_first`, called on objects of PPI, a library that is not in the project. A class of the project has a method of the same name, and the rule of thumb for values of an unknown class took it.
-- **Missed in Perl::Critic:** functions of `Perl::Critic::Utils`. It writes its export lists with `Readonly::Array our @EXPORT_OK => ...`, which is not read.
-- **Wrong in the others:** in Mojolicious 44 of 100 are the functions of `Mojo::JSON`, which it replaces if a faster module is installed, as in the container. In Dancer2 most are methods that a plugin gets while it runs.
+- **Held out:** Plack and Dist::Zilla were scored once with the last build, and nothing was changed after that. Plack meets the goal of 99% correct and 90% found. **Dist::Zilla misses it by far: 29% found.** Almost all its code is in `lib/Dist/Zilla`, and freeCG skips folders named `dist` in any case, as build output. So 166 of its 223 Perl files are not in the index. The 1,374 links in the column "Made at run time" lead to subs in them, so the real share is even lower.
+- **With `!dist/` in its `.gitignore`** Dist::Zilla has 99.44% correct and 62.5% found. This run was only to find the cause and is in no total. Most of what is still missing has one source: the tests call `Builder`, which returns a class made at run time. It comes in through `use Test::DZil`, whose export list has a default group that names all others (`-all`), which is not read.
+- **Before:** ack and Perl::Critic were held out until the rule for values of an unknown class was changed for them. Their first scores were 100% and 98.5%, and 98.85% and 90.4%.
+- **Values of an unknown class:** the methods called on a value link to the only class that has them all. This now needs evidence: at least two methods, one of them with a telling name, or a file that loads no library from outside. The rule costs found links in every project: 1.8 points in Mojolicious, 1.6 in Dancer2, 0.5 in ExifTool, 1.0 in ack and 2.7 in Perl::Critic. It removed all 38 wrong links of Perl::Critic.
+- **Wrong in Plack:** 13 links, most of them methods such as `uri` and `headers` of an `HTTP::Request` from a library. `Plack::Request` has all of them too, so the evidence was not enough.
+- **Wrong in the others:** in Mojolicious 44 of 94 are the functions of `Mojo::JSON`, which it replaces if a faster module is installed, as in the container. In Dancer2 most are methods that a plugin gets while it runs.
 - **Missed in the others:** methods on values from a callback or a list, whose class is not written, mostly with a common name such as `render` or `on`.
 - A method that a class overrides counts as right if the link leads to the method above it, as for Ruby. Accessors count at the line of their `has`.
-- 72 random links were read by hand beside the source, 30 of them from the held-out projects, also unjudged ones. 70 were right. The other two are in Dancer2, where the program replaces the method while it runs.
+- 72 random links of the build before were read by hand beside the source, 30 of them from ack and Perl::Critic, also unjudged ones. 70 were right. The other two are in Dancer2, where the program replaces the method while it runs. 30 more from Plack and Dist::Zilla were all right.
 
 The tests run code of the project, so use them only in a container. IMAGE is made with [Dockerfile](perl/Dockerfile) and the modules that the project needs.
 
