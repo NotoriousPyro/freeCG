@@ -64,6 +64,24 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
   - What got worse: the program grew by 0.30 MB. Projects with pages or notebooks take more time and space. Medians of five runs of `freecg index --cache EMPTY --repo REPO`, before and after: TypeORM 2.43 s and 2.45 s, 27.77 MB and 27.84 MB. picocli with 699 pages of documentation 1.65 s and 1.81 s, 16.51 MB and 17.02 MB. healthchecks 0.79 s and 0.88 s, 5.50 MB and 6.55 MB. pytudes with 124 notebooks 0.38 s and 0.92 s, 0.50 MB and 4.07 MB, and memory from 51 to 168 MiB.
   - All rows outside these formats are the same as before in 173 of 174 projects. In pugixml only the end column of 11 XML files in UTF-16 and UTF-32 differs, which now count as binary. Names of a notebook are no rivals for those of a module.
   - A binary file, such as an MPEG video named `.ts`, is no longer parsed and keeps only its file node. The index did not finish on one of 1 MB before.
+- **Types from library jars** for Java, Kotlin and Scala are in from v70 on (#47). If a build has downloaded the jars that the build files name, freeCG reads the signatures in them, so a call on the result of a library method can lead to code of the project. It downloads and runs nothing, and a library gets no nodes ([how](rust/extraction/README.md#library-jars)). Kotlin goes from 96.98% to 98.94% found, Java from 98.66% to 98.71%, and Scala stays at 96.05%. Correct is the same or 0.01 points higher. Of three projects scored once, ktlint goes from 97.44% to 99.42%, jimfs from 97.43% to 99.71%, and clikt stays at 98.88% ([results and commands](baseline/accuracy/README.md#library-jars-for-java-kotlin-and-scala)).
+  - Two machines with different jars can have different links. The graph of a commit and the team server use no jars, so they are the same everywhere. A jar that a build has just downloaded can take 10 seconds to count.
+  - Not read: jars that only another library needs, unless a lock file names them, and versions that a program works out.
+  - What got worse: a checkout with jars takes more time and memory. The program grew by 0.39 MB. One right link in detekt is gone. In 107 of 107 projects of other languages all rows are the same as before. Medians of 5 rounds of `freecg index --cache EMPTY --repo REPO` and `freecg search main`, on 6 threads of a Windows PC in use:
+
+  | | Before | After, no jars | After, with jars |
+  | --- | ---: | ---: | ---: |
+  | detekt, first index | 1.40 s, 224 MiB | 1.41 s, 225 MiB | 2.14 s, 332 MiB |
+  | detekt, index when the 41 jars are known | | | 1.59 s, 314 MiB |
+  | detekt, answer of a new process | 0.19 s, 24 MiB | 0.19 s, 29 MiB | 0.26 s, 31 MiB |
+  | detekt, answer after an edit | 0.55 s, 184 MiB | 0.58 s, 188 MiB | 0.79 s, 272 MiB |
+  | VS Code, first index | 52.2 s, 2,532 MiB | 51.9 s, 2,506 MiB | |
+  | VS Code, answer after an edit | 9.04 s, 3,531 MiB | 8.40 s, 3,504 MiB | |
+  | TypeORM, first index | 2.42 s, 266 MiB | 2.46 s, 264 MiB | |
+  | TypeORM, answer after an edit | 0.71 s, 220 MiB | 0.71 s, 225 MiB | |
+
+  After 40 random edits each, the graphs of detekt and okhttp with jars, and of detekt and TypeORM without, are equal to a new index (`python baseline/differential.py EXE SCRATCH --steps 40 --jobs 2 REPO`).
+  What was read from the 41 jars of detekt is kept in the cache and takes 4.5 MB.
 - **Windows that flashed up** on Windows, from 1.2.0 on: with `freecg hooks install`, each index after a Git operation opened a terminal window for every call of `git`. It now runs hidden.
 - **Extremely deep nesting** no longer ends the index (#70). A file with more than 10,000 levels of brackets, calls in a chain, `else if` or type arguments overflowed the stack. Its text is now checked before it is parsed, and the file is listed as incomplete. All 58 kinds of nesting that were tried work with 12,000 levels.
 - **Questions in plain words**, from v68 on. The index keeps how often each word is in the text of each file, and `freecg_explore` ranks with it. On 151 held-out questions from public issues, recall rose from 0.472 to 0.624 and the first file is right in 0.377 instead of 0.265 ([results](baseline/plain-questions/README.md)). 47 still show no expected file. Values of YAML, properties and JSON files are left out, as they can be secrets. The words of all other files are in the database, also in one that a team server gets. Nodes and links are the same as before in 12 of 12 projects.

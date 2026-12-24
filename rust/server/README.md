@@ -86,6 +86,8 @@ database settings.
 It indexes the languages that the freecg command indexes and applies the
 freecg.json of the commit. A file with syntax errors keeps what could be
 recovered, unless the job has a SCIP artifact, which needs every file intact.
+It reads no [library jars](../extraction/README.md#library-jars) for Java, Kotlin and
+Scala, because the graph must follow from the commit alone.
 Keep its repository namespace separate from completed v10 imports.
 
 The version of the extractor is part of cache keys and publication

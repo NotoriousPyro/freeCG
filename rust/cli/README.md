@@ -28,7 +28,7 @@ The server uses the client's workspace folder, or `--repo DIR`. Every tool also 
 | `freecg_search` | Symbols by name, ranked as in the reference |
 | `freecg_node` | A symbol with source, callers and callees, or a file with its dependents |
 | `freecg_callers`, `freecg_callees`, `freecg_impact` | Call relationships and what a change affects |
-| `freecg_files`, `freecg_status` | Project layout, index size, incomplete files, Lean files with links from the compiler |
+| `freecg_files`, `freecg_status` | Project layout, index size, incomplete files, Lean files with links from the compiler, library jars read for types |
 
 `--traversal csr` is experimental. It reads the call graph of the committed baseline from a snapshot in memory, which costs memory and is not known to be faster overall. `freecg_status` shows how often it was used.
 

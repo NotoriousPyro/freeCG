@@ -169,6 +169,9 @@ impl Side {
 
     fn check(&self, snapshot: &Snapshot, fresh_cache: &Path) -> Result<(), String> {
         let sha = self.commit();
+        if snapshot.libraries > 0 {
+            return self.check_with_jars(snapshot, &sha, fresh_cache);
+        }
         let config = config(&EXTRACTOR, &self.project);
         let identity = discover(&self.root, &config).and_then(|git| git.at(&sha));
         let identity = identity.expect("identity");
@@ -191,18 +194,46 @@ impl Side {
         }
         let result = compare(snapshot, &fresh);
         drop(fresh);
-        // Keep the decoded files. The graph itself must be new every time.
-        for entry in fs::read_dir(fresh_cache).unwrap().flatten() {
-            if entry
-                .file_name()
-                .to_string_lossy()
-                .starts_with("freecg-v1-")
-            {
-                let path = entry.path();
-                let _ = fs::remove_dir_all(&path).or_else(|_| fs::remove_file(&path));
-            }
-        }
+        forget(fresh_cache);
         result
+    }
+
+    /// The view of a commit uses no library jars, so this needs a checkout of it.
+    fn check_with_jars(
+        &self,
+        snapshot: &Snapshot,
+        sha: &str,
+        fresh_cache: &Path,
+    ) -> Result<(), String> {
+        let root = self.staging.join("fresh");
+        let path = root.to_str().unwrap();
+        git(
+            &self.root,
+            &["worktree", "add", "-q", "--detach", path, sha],
+            None,
+        );
+        fs::create_dir_all(fresh_cache).unwrap();
+        let (_, checkout, fresh) = open(fresh_cache, &self.staging, &root, None);
+        assert!(fresh.changed.is_empty(), "not a full build");
+        let result = compare(snapshot, &fresh);
+        drop((checkout, fresh));
+        forget(fresh_cache);
+        git(&self.root, &["worktree", "remove", "--force", path], None);
+        result
+    }
+}
+
+/// Keep the decoded files. The graph itself must be new every time.
+fn forget(fresh_cache: &Path) {
+    for entry in fs::read_dir(fresh_cache).unwrap().flatten() {
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with("freecg-v1-")
+        {
+            let path = entry.path();
+            let _ = fs::remove_dir_all(&path).or_else(|_| fs::remove_file(&path));
+        }
     }
 }
 
