@@ -109,7 +109,7 @@ fn joined(folder: &str, more: &str) -> String {
 }
 
 fn array(value: &Value) -> Option<&[Value]> {
-    value.as_array().map(|all| &all[..])
+    value.as_array()
 }
 
 /// Whether an entry `T(..)` or `T(a, b)` names a member.

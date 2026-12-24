@@ -75,7 +75,7 @@ pub fn add(
     };
     let nodes = data["nodes"].as_array();
     let file = nodes.and_then(|nodes| nodes.iter().position(|n| n["kind"] == "file"));
-    let count = nodes.map_or(0, Vec::len);
+    let count = nodes.map_or(0, <[Value]>::len);
     let mut sheet = Sheet::new(path, source, own)?;
     if let Some(file) = file {
         sheet.nodes[0]["id"] = data["nodes"][file]["id"].clone();

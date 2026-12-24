@@ -636,7 +636,11 @@ impl Checkout {
         if self.builds.as_ref().is_some_and(Builds::lost) {
             return Err(Error::Conflict);
         }
-        Ok((out.into_iter().map(|f| (f.path, f.doc)).collect(), parsed))
+        let open = |f: decode::Decoded| {
+            let (path, doc) = f.open();
+            Ok((path, doc.ok_or(Error::Corrupt)?))
+        };
+        Ok((out.into_iter().map(open).collect::<Result<_>>()?, parsed))
     }
 
     /// The decoded files of a view and the number of files parsed for it.

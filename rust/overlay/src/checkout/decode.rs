@@ -10,6 +10,7 @@
 //! before the next ones arrive.
 use super::{nodes::Give, *};
 use crate::catalog::bodies;
+use freecg_extraction::files::Packed;
 use freecg_extraction::lean::compiled;
 use freecg_extraction::resolve::lean::part::{words, Brief};
 use freecg_extraction::spill::Spill;
@@ -84,13 +85,29 @@ impl Job {
 pub(super) struct Decoded {
     pub path: String,
     pub digest: String,
-    pub doc: Arc<Doc>,
+    doc: Kept,
     /// All of it for the writer of nodes. Then `doc` has only what links need.
     whole: Option<Arc<Doc>>,
     /// Bytes of the source, if the job had them.
     pub size: usize,
     /// The words of its text, also only then.
     pub words: Vec<u8>,
+}
+
+enum Kept {
+    Doc(Arc<Doc>),
+    Packed(Box<Packed>),
+}
+
+impl Decoded {
+    /// The path, and the file if its stored form is whole.
+    pub fn open(self) -> (String, Option<Arc<Doc>>) {
+        let doc = match self.doc {
+            Kept::Doc(doc) => Some(doc),
+            Kept::Packed(packed) => packed.open().map(Arc::new),
+        };
+        (self.path, doc)
+    }
 }
 
 /// What the cache does not have yet.
@@ -166,14 +183,19 @@ fn file(
         Some(bytes) => Ok(bytes),
         None => inventory::matching(read(&path)?, digest).ok_or(Error::Conflict),
     };
-    let done = |doc: Doc, digest, path| {
+    // `stored` is what the file was decoded from, if nothing has changed it since.
+    let done = |doc: Doc, stored: Option<&[u8]>, digest, path| {
         let doc = Arc::new(doc);
-        let part = split.and_then(|spill| doc.slim(spill)).map(Arc::new);
+        let part = split.and_then(|spill| {
+            let slim = doc.slim(spill).map(|doc| Kept::Doc(doc.into()));
+            let packed = || Some(Kept::Packed(Packed::new(stored?, spill)?.into()));
+            slim.or_else(packed)
+        });
         Decoded {
             path,
             digest,
             whole: split.map(|_| doc.clone()),
-            doc: part.unwrap_or(doc),
+            doc: part.unwrap_or(Kept::Doc(doc)),
             size,
             words: own,
         }
@@ -185,12 +207,14 @@ fn file(
             if let Some(mut doc) = Doc::decode(&data) {
                 // Terraform defaults are input data. Rebuild transient hints
                 // from verified bytes instead of storing them in extracts.
-                if project.language(&path) == Some("terraform") {
+                let own = project.language(&path) == Some("terraform");
+                if own {
                     let bytes = source(&digest)?;
                     let source = utf8(extractor, &bytes)?;
                     freecg_extraction::resolve::annotate_terraform(doc.value_mut(), &source);
                 }
-                return Ok((done(doc, digest, path), None));
+                let stored = (!own).then_some(&data[..]);
+                return Ok((done(doc, stored, digest, path), None));
             }
         }
     }
@@ -238,18 +262,21 @@ fn file(
     let encoded = Doc::encode(data);
     // The decoded form takes far less memory than what the extractor made.
     let mut doc = Doc::decode(&encoded).ok_or(Error::Corrupt)?;
+    let brief = Brief::of(doc.value()).map(|brief| (brief, words(&doc)));
+    if lang == "terraform" {
+        freecg_extraction::resolve::annotate_terraform(doc.value_mut(), source);
+    }
+    let stored = (lang != "terraform").then_some(&encoded[..]);
+    let done = done(doc, stored, digest, path);
     let fresh = Fresh {
-        brief: Brief::of(doc.value()).map(|brief| (brief, words(&doc))),
+        brief,
         checksum: checksum(&key, &encoded),
         data: encoded,
         key,
         degraded,
         unfit,
     };
-    if lang == "terraform" {
-        freecg_extraction::resolve::annotate_terraform(doc.value_mut(), source);
-    }
-    Ok((done(doc, digest, path), (!lost).then_some(fresh)))
+    Ok((done, (!lost).then_some(fresh)))
 }
 
 type Db = Option<Connection>;

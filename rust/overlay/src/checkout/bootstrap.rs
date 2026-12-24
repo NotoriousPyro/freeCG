@@ -111,8 +111,9 @@ fn drop_indexes(db: &Connection) -> Result<Vec<(String, String)>> {
         .collect())
 }
 
-/// Pages kept while tables are filled, in one thread.
-const CACHE: &str = "PRAGMA cache_size=-262144; PRAGMA threads=0";
+/// Pages kept while tables are filled, in one thread. The nodes have ids in no order.
+const NODES: &str = "PRAGMA cache_size=-262144; PRAGMA threads=0";
+const CACHE: &str = "PRAGMA cache_size=-65536; PRAGMA threads=0";
 
 /// Keep the order of the schema, which decides between equally good indexes.
 fn create_indexes(
@@ -233,7 +234,7 @@ pub(super) fn build(
     // publication syncs and verifies it. So it needs no journal.
     dest.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF")
         .map_err(storage)?;
-    dest.execute_batch(CACHE).map_err(storage)?;
+    dest.execute_batch(NODES).map_err(storage)?;
     dest.execute_batch("BEGIN").map_err(storage)?;
     layout::create(&dest).map_err(storage)?;
     let indexes = drop_indexes(&dest)?;
@@ -248,7 +249,7 @@ pub(super) fn build(
     } else {
         git.key.extraction.clone()
     };
-    let (decoded, parsed) = decode(
+    let (mut decoded, parsed) = decode(
         (extractor, project, builds),
         &mut db,
         (&extraction_key, usize::MAX),
@@ -266,18 +267,21 @@ pub(super) fn build(
     )?;
     // Files without theirs have no mark.
     builds.map(Builds::lost);
+    if scip.is_none() {
+        writer.close();
+    }
     let mut inventory = Inventory::new();
     let mut sizes = BTreeMap::new();
     let mut words = BTreeMap::new();
-    let mut files: Files = decoded
-        .into_iter()
-        .map(|file| {
-            sizes.insert(file.path.clone(), file.size);
-            words.insert(file.path.clone(), file.words);
-            inventory.insert(file.path.clone(), file.digest);
-            (file.path, file.doc)
-        })
-        .collect();
+    for file in &mut decoded {
+        sizes.insert(file.path.clone(), file.size);
+        words.insert(file.path.clone(), std::mem::take(&mut file.words));
+        inventory.insert(file.path.clone(), std::mem::take(&mut file.digest));
+    }
+    phase("open files");
+    let opened = parallel::map_owned(decoded, |_, file| file.open()).into_iter();
+    let opened = opened.map(|(path, doc)| Some((path, doc?)));
+    let mut files: Files = opened.collect::<Option<_>>().ok_or(Error::Corrupt)?;
     // In the order of the rows of `files`.
     let mut lists = bodies::Lists::default();
     words.into_values().for_each(|words| lists.add(&words));

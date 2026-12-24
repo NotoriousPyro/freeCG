@@ -646,7 +646,7 @@ mod tests {
         result
     }
 
-    fn list<'v>(result: &'v Value, key: &str) -> &'v Vec<Value> {
+    fn list<'v>(result: &'v Value, key: &str) -> &'v [Value] {
         result[key].as_array().unwrap()
     }
 
