@@ -7,6 +7,7 @@
 
 //! Native extraction only. A deferred file must use the TypeScript oracle.
 mod bash;
+mod build;
 mod cfml;
 mod cfscript;
 mod cobol;
@@ -268,7 +269,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
         "liquid" => return liquid::extract(path, content),
         "razor" => return razor::extract(path, content),
         // Framework-specific symbols belong to a later resolution pass.
-        "yaml" | "json" | "twig" | "properties" => {
+        "yaml" | "json" | "twig" | "properties" | "gradle" => {
             return Ok(crate::value::json!({
                 "nodes":[],"edges":[],"unresolvedReferences":[],"errors":[]
             }))
