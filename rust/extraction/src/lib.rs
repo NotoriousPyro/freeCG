@@ -12,6 +12,7 @@ mod cfml;
 mod cfscript;
 mod cobol;
 pub mod decode;
+mod depth;
 mod elisp;
 mod elixir;
 mod erlang;
