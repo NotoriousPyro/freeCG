@@ -281,12 +281,15 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 
 ### Bugs reported against SpannerCG
 
-Checked on 2026-12-22 with the examples in [its open issues](https://github.com/cloudspannerecosystem/spannercg/issues):
+Checked on 2026-12-24 with the examples in [its open issues](https://github.com/cloudspannerecosystem/spannercg/issues):
 
 - Not present here, with [tests](rust/cli/tests/upstream.rs): a same-named function replacing an explicit Python import (36), tests in a root `tests/` folder being skipped (35) and Rust `impl` methods without callers (28).
 - Slow explore on a large repository (25) concerns Spanner. Here, five explore questions on VS Code, with 2.1 million links in local SQLite, took 0.5 to 4.2 s on a busy machine.
 - **Present here too:** calls written inside a Rust macro such as `format!` had no link (29). Fixed since, checked with a call inside `format!`.
 - **Present here too:** functions loaded by name at run time are not linked (37). A name that comes from outside the code cannot be known from the source. A name written in the code, as in `import_module("calc")` or `getattr(calc, "double")`, is linked. For the others, the answer has a one-line note with the nearest such place.
+- Not present here, with a [test](rust/cli/tests/upstream.rs): calls through an injected service that go to the wrong class (52), also after an edit (51).
+- **Present on the team server:** with a SCIP file, routes lost the link to their handler (53). Fixed, with a [test](rust/overlay/tests/scip.rs). A local index takes no SCIP file, so it was not affected.
+- Names of repositories that are cut and collide (46): the names of our files come from a hash of the full name. 50 concerns Spanner.
 - 31 and 32 ask for new languages.
 
 ### Performance

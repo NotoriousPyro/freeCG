@@ -3,7 +3,7 @@
 SpannerCG's `src/extraction/wasm/tree-sitter-vbnet.wasm` is built from
 [govindbanura/tree-sitter-vbnet](https://github.com/govindbanura/tree-sitter-vbnet)
 (MIT) at commit `538b7087bf80e86004531b392fe1186379c0a2b5` with the patch in
-`tree-sitter-vbnet.patch` applied. The patch carries two files: `grammar.js`
+`upstream.patch` applied. The patch carries two files: `grammar.js`
 (edits) and `src/scanner.c` (a new external scanner; upstream has none). The
 upstream repo checks in no generated `src/`, so everything else is produced by
 `tree-sitter generate`.
@@ -136,7 +136,7 @@ Known remaining gap (localized ERROR regions, deliberately unpatched):
 git clone https://github.com/govindbanura/tree-sitter-vbnet
 cd tree-sitter-vbnet
 git checkout 538b7087bf80e86004531b392fe1186379c0a2b5
-git apply path/to/tree-sitter-vbnet.patch   # patches grammar.js, adds src/scanner.c
+git apply path/to/upstream.patch   # patches grammar.js, adds src/scanner.c
 # tree-sitter needs a tree-sitter.json (upstream ships none); grammar name is
 # `vbnet` (C symbols tree_sitter_vbnet*):
 cat > tree-sitter.json <<'JSON'
@@ -167,5 +167,5 @@ Not yet sent. The patch is one large, coherent "parse real-world VB.NET"
 change; if upstream shows signs of life it can be offered as a PR the same way
 the COBOL patch was ([tree-sitter-cobol#41](https://github.com/yutaro-sakamoto/tree-sitter-cobol/pull/41)),
 with the corpus numbers above as the motivation. Until then,
-`git apply tree-sitter-vbnet.patch` on upstream commit `538b708` reproduces
+`git apply upstream.patch` on upstream commit `538b708` reproduces
 the vendored grammar exactly.

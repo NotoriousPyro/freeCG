@@ -28,6 +28,7 @@ This report is about 1.0. Work for 1.1 on 23 December 2026 changed these points,
 - **VS Code** takes 26.8 s to index and 1.0 GB of disk, where 1.0 takes 48.1 s and 1.9 GB on the same quiet PC. An answer after an edit takes 2.4 s, before 2.6 s, and the first one 4.0 s, before 6.1 s. Such an edit needs more memory at its peak: 3.64 GB, before 3.12 GB. The tables of this report still show 1.0.
 - **[1.1.0](https://github.com/getfreecg/freeCG/releases/tag/v1.1.0)** was released on that day. With its published archives the local [drills](../baseline/drills/README.md) pass on Windows and Linux: install, upgrade from 1.0.0, rollback, damage, restore and migration. The team server drills were not repeated.
 - **[1.2.0](https://github.com/getfreecg/freeCG/releases/tag/v1.2.0)** was released on 24 December 2026. With its published archives the same local drills pass on Windows and Linux, upgraded from 1.1.0. The team server drills were not repeated.
+- **[1.2.1](https://github.com/getfreecg/freeCG/releases/tag/v1.2.1)** and **[1.2.2](https://github.com/getfreecg/freeCG/releases/tag/v1.2.2)** followed on the same day with fixes: a crash on variables that stand for each other, partial clones, and terminal windows that flashed up on Windows. The same drills pass on Windows and Linux, upgraded from the version before.
 - [Speed and memory against 1.0](../PROGRESS.md).
 
 ### Acceptance of the open goals

@@ -106,8 +106,8 @@ impl Default for Aside {
 }
 
 impl Aside {
-    pub(super) fn new(patterns: &[String]) -> Result<Self> {
-        matcher(patterns.iter().map(String::as_str)).map(Self)
+    pub(super) fn new<'a>(patterns: impl Iterator<Item = &'a String>) -> Result<Self> {
+        matcher(patterns.map(String::as_str)).map(Self)
     }
 
     pub fn is_empty(&self) -> bool {
@@ -115,7 +115,18 @@ impl Aside {
     }
 
     pub fn holds(&self, path: &str) -> bool {
-        !self.is_empty() && matches(&self.0, path)
+        if self.is_empty() {
+            return false;
+        }
+        // The nearest match decides, so that a part of a folder can stay in place.
+        let folders = path
+            .rmatch_indices('/')
+            .map(|(end, _)| (&path[..end], true));
+        std::iter::once((path, false))
+            .chain(folders)
+            .map(|(path, folder)| self.0.matched(path, folder))
+            .find(|found| !found.is_none())
+            .is_some_and(|found| found.is_ignore())
     }
 
     /// Whether a query names a path in here, so that it is meant.

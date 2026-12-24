@@ -23,13 +23,12 @@
 //! first base; property type-hints emit no refs from field nodes. Positions in
 //! UTF-16 code units. Files with parse errors defer to wasm (≈0–0.1%).
 
-use crate::walkers::buffers::{
-    build_meta, edge_kind_index, node_kind_index, Arena, BoolFlags, EdgeRow, EmitOut, NodeRow,
-    RefRow, StrRef, Tables, FLAG_IS_EXPORTED, FLAG_IS_STATIC, FUNCTION_REF_CODE, NONE, NONE_STR,
-    REF_FLAG_FILE_PATH,
-};
 use crate::walkers::docstring::preceding_docstring;
 use crate::walkers::ids;
+use crate::walkers::tables::{
+    edge_kind_index, node_kind_index, Arena, BoolFlags, EdgeRow, EmitOut, NodeRow, RefRow, StrRef,
+    Tables, FLAG_IS_EXPORTED, FLAG_IS_STATIC, FUNCTION_REF_CODE, NONE, NONE_STR,
+};
 use crate::walkers::textutil as util;
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
@@ -223,7 +222,6 @@ pub struct Walker<'t> {
 
 pub fn extract(file_path: &str, source: &str) -> Result<EmitOut, String> {
     let grammar = crate::walkers::langs::grammar_for("php").ok_or("no php grammar")?;
-    let t0 = std::time::Instant::now();
     let mut parser = Parser::new();
     parser
         .set_language(&grammar)
@@ -329,14 +327,9 @@ pub fn extract(file_path: &str, source: &str) -> Result<EmitOut, String> {
     }
     w.stack.pop();
 
-    let duration_ms = t0.elapsed().as_secs_f64() * 1000.0;
-    let meta = build_meta(&w.tables, w.arena.len(), NONE_STR, duration_ms);
     Ok(EmitOut {
-        meta,
-        nodes: w.tables.nodes,
-        edges: w.tables.edges,
-        refs: w.tables.refs,
-        arena: w.arena.into_vec(),
+        tables: w.tables,
+        arena: w.arena,
     })
 }
 
@@ -624,18 +617,15 @@ impl<'t> Walker<'t> {
                 let col = self.col_of(node);
                 for n in names {
                     let name_ref = self.arena.put(self.text(n));
-                    self.tables.push_ref_flagged(
-                        &RefRow {
-                            from_idx: parent,
-                            kind: implements,
-                            line,
-                            column: col,
-                            reference_name: name_ref,
-                            candidates: NONE_STR,
-                            from_id_str: NONE_STR,
-                        },
-                        REF_FLAG_FILE_PATH,
-                    );
+                    self.tables.push_ref_with_file(&RefRow {
+                        from_idx: parent,
+                        kind: implements,
+                        line,
+                        column: col,
+                        reference_name: name_ref,
+                        candidates: NONE_STR,
+                        from_id_str: NONE_STR,
+                    });
                 }
                 true
             }

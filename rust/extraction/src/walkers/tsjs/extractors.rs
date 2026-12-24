@@ -13,7 +13,7 @@ use super::{
     body_of, is_builtin_type, is_literal_receiver, is_react_hoc, is_variable_type,
     is_vue_collection_name, Extra, Scope, Walker,
 };
-use crate::walkers::buffers::edge_kind_index;
+use crate::walkers::tables::edge_kind_index;
 use crate::walkers::textutil as util;
 use tree_sitter::Node;
 
