@@ -215,7 +215,7 @@ impl<'a> Contexts<'a> for Scopes<'_> {
             .to_owned();
         let mut opens = self.contexts[context][1]
             .as_array()
-            .cloned()
+            .map(<[Value]>::to_vec)
             .unwrap_or_default();
         opens.extend(clauses(&space, clause));
         self.number(&space, &opens)

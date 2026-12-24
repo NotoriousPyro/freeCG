@@ -92,14 +92,59 @@ impl Stored {
         }
     }
 
+    fn bytes(&self) -> Cow<'_, [u8]> {
+        match self {
+            Self::Here(bytes) => Cow::Borrowed(bytes),
+            Self::There(spill, at, len) => Cow::Owned(spill.get(*at, *len)),
+        }
+    }
+
     fn read(&self) -> Value {
         // Whoever stored them checks that they came back as they were.
-        let value = match self {
-            Self::Here(bytes) => Value::decode(bytes),
-            Self::There(spill, at, len) => Value::decode(&spill.get(*at, *len)),
-        };
-        value.unwrap_or_default()
+        Value::decode(&self.bytes()).unwrap_or_default()
     }
+
+    /// On a full disk they stay in memory.
+    fn of(bytes: &[u8], spill: Option<&Arc<Spill>>) -> Self {
+        let spill = spill.filter(|_| !bytes.is_empty());
+        let there = spill.and_then(|spill| Some((spill, spill.put(bytes).ok()?)));
+        match there {
+            Some((spill, at)) => Self::There(spill.clone(), at, bytes.len()),
+            None => Self::Here(bytes.into()),
+        }
+    }
+}
+
+/// The stored form of a file that waits until all files are parsed. It takes far less
+/// memory than the file, and leaves no gaps between what the parser needs for a moment.
+pub struct Packed {
+    apart: [Stored; 2],
+    rest: Stored,
+}
+
+impl Packed {
+    /// Parts of what `Doc::encode` made. The facts of `APART` stay in `spill`.
+    pub fn new(stored: &[u8], spill: Option<&Arc<Spill>>) -> Option<Self> {
+        let mut rest = stored;
+        let [a, b] = [part(&mut rest)?, part(&mut rest)?];
+        Some(Self {
+            apart: [Stored::of(a, spill), Stored::of(b, spill)],
+            rest: Stored::of(rest, spill),
+        })
+    }
+
+    pub fn open(self) -> Option<Doc> {
+        Doc::with(self.apart, &self.rest.bytes())
+    }
+}
+
+/// Take the next part of what `Doc::encode` made.
+fn part<'s>(rest: &mut &'s [u8]) -> Option<&'s [u8]> {
+    let (len, after) = rest.split_first_chunk()?;
+    let len = usize::try_from(u64::from_le_bytes(*len)).ok()?;
+    let part;
+    (part, *rest) = after.split_at_checked(len)?;
+    Some(part)
 }
 
 /// One decoded file, with lookups that are made when they are first needed.
@@ -138,7 +183,7 @@ impl Doc {
         match self.apart[i].len() {
             0 => {
                 let map = self.value.as_object();
-                Cow::Borrowed(map.map_or(&NONE, |map| &map[APART[i]]))
+                Cow::Borrowed(map.and_then(|map| map.get(APART[i])).unwrap_or(&NONE))
             }
             size if keep && size <= SMALL.1 => Cow::Borrowed(self.read[i].get_or_init(read)),
             _ => Cow::Owned(read()),
@@ -226,18 +271,13 @@ impl Doc {
     /// Read what `encode` made. `None` if it is damaged.
     pub fn decode(stored: &[u8]) -> Option<Self> {
         let mut rest = stored;
-        let mut part = || {
-            let (len, after) = rest.split_first_chunk()?;
-            let len = usize::try_from(u64::from_le_bytes(*len)).ok()?;
-            let part;
-            (part, rest) = after.split_at_checked(len)?;
-            Some(part)
-        };
-        let mut apart: [Stored; 2] = Default::default();
-        for slot in &mut apart {
-            *slot = Stored::Here(part()?.into());
-        }
-        let script = match part()? {
+        let [a, b] = [part(&mut rest)?, part(&mut rest)?];
+        Self::with([a, b].map(|bytes| Stored::of(bytes, None)), rest)
+    }
+
+    /// `rest` is what follows the facts of `APART`.
+    fn with(apart: [Stored; 2], mut rest: &[u8]) -> Option<Self> {
+        let script = match part(&mut rest)? {
             [] => None,
             script => Some(Arc::new(Flat::read(script)?)),
         };
@@ -273,11 +313,8 @@ impl Doc {
         }
         let mut apart = self.apart.clone();
         for slot in &mut apart {
-            if let (Some(spill), Stored::Here(bytes)) = (spill, &*slot) {
-                // On a full disk they stay in memory.
-                if let Some(at) = (!bytes.is_empty()).then(|| spill.put(bytes).ok()).flatten() {
-                    *slot = Stored::There(spill.clone(), at, bytes.len());
-                }
+            if let (Some(_), Stored::Here(bytes)) = (spill, &*slot) {
+                *slot = Stored::of(bytes, spill);
             }
         }
         // Its texts are in one piece with those that went.

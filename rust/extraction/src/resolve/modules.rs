@@ -12,7 +12,7 @@
 
 use super::{list, script_module, Files, Outline};
 use crate::files::{Fast, FastMap};
-use crate::value::{flat::Flat, json, Map, Value};
+use crate::value::{flat::Flat, json, Map, Object, Value};
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::ops::Deref;
@@ -115,7 +115,7 @@ fn targets(value: &Value, found: &mut Vec<Value>) {
 }
 
 /// `[name, files]` of each entry.
-fn entries(map: &Map) -> Vec<Value> {
+fn entries(map: Object<'_>) -> Vec<Value> {
     let entry = |(name, value): (&str, &Value)| {
         let mut found = Vec::new();
         targets(value, &mut found);
@@ -153,7 +153,7 @@ pub(crate) fn annotate(file: &mut Value, path: &str, source: &str) {
         npm["exports"] = match exports.as_object() {
             Some(map) if map.keys().any(|k| k.starts_with('.')) => entries(map).into(),
             _ if exports.is_null() => Value::Null,
-            _ => entries(&Map::from_iter([(".".to_owned(), exports.clone())])).into(),
+            _ => entries(Map::from_iter([(".", exports.clone())]).view()).into(),
         };
         if let Some(map) = data["imports"].as_object() {
             npm["imports"] = entries(map).into();

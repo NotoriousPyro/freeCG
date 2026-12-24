@@ -336,7 +336,10 @@ pub fn add(file: &mut Value, source: &str, ilean: &[u8], check: bool) -> bool {
     if let Some(all) = file["uses"].as_array_mut() {
         for mut site in std::mem::take(all) {
             let name = site["referenceName"].as_str().unwrap_or_default();
-            let at: Vec<Value> = site["at"].as_array().cloned().unwrap_or_default();
+            let at: Vec<Value> = site["at"]
+                .as_array()
+                .map(<[Value]>::to_vec)
+                .unwrap_or_default();
             let mut open: Vec<Value> = Vec::new();
             let mut source = None;
             let mut rest = at.iter();

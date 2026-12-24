@@ -35,6 +35,10 @@ impl Writer {
         let thread = std::thread::spawn(move || {
             let triggers = drop_triggers(&db)?;
             let count = write(&db, waiting)?;
+            // Only the index of ids needed so many pages at once. Those that were
+            // written are free after a commit, before links take most of the memory.
+            db.execute_batch("COMMIT; PRAGMA shrink_memory; PRAGMA cache_size=-65536; BEGIN")
+                .map_err(storage)?;
             // Without a sender the links have failed.
             let renames = renamed.recv().map_err(|_| Error::Cancelled)?;
             index_words(&db, &renames, &triggers)?;

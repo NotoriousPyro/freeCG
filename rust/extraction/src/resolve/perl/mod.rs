@@ -173,7 +173,7 @@ impl<'a> Index<'a> {
             index.files.push(File {
                 path,
                 facts,
-                nodes: file["nodes"].as_array().map_or(&[], Vec::as_slice),
+                nodes: file["nodes"].as_array().unwrap_or_default(),
                 test: tested(path),
             });
             for (i, package) in list(&facts["packages"]).enumerate() {

@@ -38,6 +38,20 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
 - **Edits in more languages, after 1.2.0.** Java, Kotlin, Scala, C, C++, Objective-C, Go, C#, VB.NET, Dart and Swift are now resolved on several threads. The graphs of 157 projects stay the same, order included. After an edit, medians on 6 threads at idle priority: OkHttp 539 to 297 ms, Humanizer 378 to 243 ms, yaml-cpp 455 to 335 ms, Alamofire 244 to 214 ms, client_golang 105 to 97 ms. Worse: peak memory, by 42 MB in staxrip (218 to 260 MB) and by up to 10 MB in most others. Python, PHP, Ruby and Lua stay on one thread, where more gave no gain or another graph.
 - **Problems that agents logged, after 1.2.0.** A partial clone of Git, which lacks the contents of some files, was refused with "the Git checkout moved or changed" or as a damaged cache. freeCG now indexes what is there. When a commit is looked at without a checkout, it says how many files are missing, and the team server refuses such a clone. `freecg_explore` now says which of the named symbols have no definition in the index, and when a named file is left out because of its folder, such as `build`. Not solved: a question in plain words can still bring back unrelated code.
 - **Files that a question names, after 1.2.0.** `freecg_explore` read a path as words and symbols, so a file with dots in its name could be missing from an answer that asked for it. Paths are now recognised first, also with a line or as absolute paths, and the file leads the answer. On the 47 tuning questions of `baseline/explore-eval` recall (0.759) and first file (0.660) are as before. Worse: the share of the answer that is in expected files is 0.427, before 0.434. The 22 recorded agent calls lose no file. Few of these questions name a file, so they show that nothing got worse, not how much better it is.
+- **2.0.0 against the published 1.2.2**, commit 4db9229, both at idle priority on 6 of 24 threads of a Windows PC in use, medians of alternating rounds of `baseline/large_project.py measure` (3, for VS Code 2). Edits are asked for with `freecg_status` in one server (TypeORM 21 later edits, VS Code 5). Worse: VS Code answers 4% later after an edit, OkHttp takes 4% longer to index, and the Windows program grew from 110.4 to 113.1 MB.
+
+  | | 1.2.2 | 2.0.0 |
+  | --- | ---: | ---: |
+  | First index of TypeORM | 2.52 s, 273 MB | 2.50 s, 246 MB |
+  | Django | 4.33 s, 586 MB | 4.37 s, 524 MB |
+  | OkHttp | 1.40 s, 245 MB | 1.45 s, 236 MB |
+  | Tokio | 1.24 s, 157 MB | 1.24 s, 146 MB |
+  | VS Code | 51.9 s, 2,644 MB | 50.6 s, 2,041 MB |
+  | Cache of VS Code on disk | 1,109 MB | 1,119 MB |
+  | Later answers after an edit, TypeORM | 0.42 s | 0.42 s |
+  | Later answers after an edit, VS Code | 5.56 s | 5.81 s |
+  | Peak memory while editing VS Code | 3,710 MB | 3,568 MB |
+
 - **1.2.0 against the published 1.1.0**, both at idle priority on 6 of 24 threads of a Windows PC in use, medians of alternating rounds (5 for TypeORM, 3 for VS Code). Only their ratio counts. VS Code takes 3% longer to index and up to 6% more memory, partly for its pages, style sheets and scripts, which 1.1.0 did not read:
 
   | | TypeORM, 1.1.0 | TypeORM, 1.2.0 | VS Code, 1.1.0 | VS Code, 1.2.0 |
@@ -179,7 +193,21 @@ Sonnet 5.6 Low and Mistral. No Astra subagents.
   | TypeScript, 8,000 files | 13.6 to 0.9 s | 13.3 to 0.8 s | 0.66 to 0.49 GB |
   | TypeORM | 0.46 to 0.42 s | 0.39 to 0.33 s | 0.26 to 0.27 GB |
 
-  Worse: the invented Rust project takes 9% more memory, though real Rust projects take the same, and Java was linear before and gains nothing. Linking Ruby takes seven times as long for four times the files (0.11 to 0.78 s for 2,000 and 8,000 files), but the whole index four times (1.2 to 4.8 s). An edit still links the whole project. What it takes to [keep links](rust/overlay/README.md#keep-links-between-edits) is not built.
+  Worse: the invented Rust project takes 9% more memory, though real Rust projects take the same, and Java was linear before and gains nothing. Linking Ruby took seven times as long for four times the files (0.11 to 0.78 s for 2,000 and 8,000 files), but the whole index four times (1.2 to 4.8 s). That is [solved since](#ruby-and-memory). An edit still links the whole project. What it takes to [keep links](rust/overlay/README.md#keep-links-between-edits) is not built.
+- <a id="ruby-and-memory"></a>**Large Ruby projects, and less memory for a first index** ([#47](https://github.com/getfreecg/freeCG/issues/47), for 2.0). Three things in Ruby grew faster than the files: the set of files that each file requires, a module that many files reopen, such as `module App`, and the same method looked up again and again. Files that reach the same files now share one set, large modules have an index, and a lookup is remembered if a repeat would give the same answer. For all languages, parsed files wait in their stored form until all are read, lists and objects that nobody changes take one block of memory instead of two, and SQLite gives its large cache back after the nodes. The graphs of 127 projects, Rails, RuboCop, Spring and VS Code are unchanged, row by row (10.97 million rows). `baseline/differential.py` with 40 steps on TypeORM and OkHttp gave the graph of a fresh index each time. Medians of alternating runs of `baseline/large_project.py measure`, on 6 threads at idle priority of a Windows PC in use, before and after both changes:
+
+  | | Rounds | Time | Peak memory |
+  | --- | --- | --- | --- |
+  | Ruby, 2,000 files with one shared module | 3 | 6.7 to 1.5 s | 0.18 to 0.10 GB |
+  | Ruby, 8,000 files with one shared module | 1 before, 6 after | 101 to 5.3 s | 1.49 to 0.26 GB |
+  | Ruby, 2,000 files | 5 | 1.21 to 1.17 s | 0.10 to 0.08 GB |
+  | Ruby, 8,000 files | 5 | 4.9 to 4.1 s | 0.27 to 0.23 GB |
+  | Rails | 3 | 17.4 to 8.3 s | 0.49 to 0.43 GB |
+  | VS Code | 5 | 54.2 to 50.8 s | 2.64 to 2.04 GB |
+  | Spring | 3 | 11.3 to 11.3 s | 1.50 to 1.21 GB |
+  | TypeORM | 5 | 2.53 to 2.50 s | 0.28 to 0.24 GB |
+
+  Four times the Ruby files now take 3.5 to 3.6 times as long. The invented Ruby projects come from [shared_names.py](baseline/shared_names.py), with `ruby` and `ruby=`. VS Code took between 50 and 57 s in both versions, so its time is the same rather than better. Edits in a running server are not slower: VS Code 5.6 to 5.4 s, TypeORM 0.43 to 0.43 s. Worse: parsed files take more space in the temporary folder during an index, and `value.rs` has some `unsafe` code for its lists. TypeORM saves only 12%, as little of its memory is parsed files. An edit still peaks at 3.6 GB in VS Code (3.7 before).
 - <a id="edits-in-typescript"></a>**Edits in large TypeScript projects.** During the work on 1.1 later edits of VS Code became nearly three times as slow as in 1.0: 8.5 to 9.0 s, where 1.0 took about 3.0 s. The cause was one commit, 3c8ba92, which gives callback parameters their type. The work to save memory did not slow them. Each part of the scripts decoded the facts of the checker again, about ten times their stored size, and freed them afterwards. Now they stay in memory in a compact form that is read in place. A name that a file uses often is looked up once, links of a file share their description, and scans of all files that ran on one thread use all of them. What a thread knows of types no longer goes from one file to the next, so it cannot decide a link there. The graphs of 127 projects and VS Code are unchanged, row by row. In 40 runs of 40 random edits on TypeORM, Hono, Vue and Gin each step gave the graph of a fresh index. AFNetworking (Objective-C) did not in some runs, in 1.0 as well: of two equal properties in one file, any could be the target. It is the first one now, and 8 more runs on AFNetworking and Masonry are equal. Medians of three alternating rounds with five edits each in one server, on a Windows PC in use:
 
   | VS Code | 1.0 | Before this change | Now |

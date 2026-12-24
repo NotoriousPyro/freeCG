@@ -2189,7 +2189,7 @@ fn links(row: &Value, out: &mut Vec<usize>, change: Option<&HashMap<usize, usize
         Some(list) => list,
         None => return row.clone(),
     };
-    let mut row = list.clone();
+    let mut row = list.to_vec();
     let mut at = |value: &mut Value| {
         if let Some(n) = value.as_u64() {
             out.push(n as usize);
@@ -2377,7 +2377,7 @@ impl Reader<'_> {
         let mut size = 0;
         for old in &kept {
             change.insert(*old, size);
-            size += 1 + self.rows[*old].as_array().map_or(0, Vec::len);
+            size += 1 + self.rows[*old].as_array().map_or(0, <[Value]>::len);
         }
         let mut sink = Vec::new();
         // A local variable is only another name for the row of its value.
@@ -2395,7 +2395,7 @@ impl Reader<'_> {
                 changed = links(row, &mut sink, Some(&change));
                 row = &changed;
             }
-            let row = row.as_array().map_or(&[][..], Vec::as_slice);
+            let row = row.as_array().unwrap_or_default();
             cells.push(row.len().into());
             cells.extend(row.iter().cloned());
         }

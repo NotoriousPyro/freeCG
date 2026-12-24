@@ -18,15 +18,17 @@
 //! two definitions.
 
 use super::{file_path_hit, nodes, ranked, Files, Hit, Names};
+use crate::files::{FastMap as HashMap, FastSet as HashSet};
 use crate::value::Value;
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 mod facts;
+mod reach;
 #[cfg(test)]
 mod tests;
 pub(crate) use facts::annotate;
+use reach::Reach;
 
 const MAX_NESTING: usize = 40;
 const MAX_DEPTH: usize = 24;
@@ -231,6 +233,9 @@ struct Learned<'a> {
     growth: HashMap<(Name, bool), HashMap<&'a str, Ty>>,
 }
 
+/// By name, with how many lookups deep each went.
+type Lookups<'a> = HashMap<Box<str>, (Found<'a>, usize)>;
+
 #[derive(Clone)]
 enum Found<'a> {
     /// Facts of a method, in this file.
@@ -248,11 +253,35 @@ enum Constant<'a> {
 }
 
 struct File<'a> {
+    path: &'a str,
     facts: &'a Value,
     nodes: HashMap<(u64, u64), &'a Value>,
     names: Vec<Option<Name>>,
     /// Files that this one requires, and itself.
-    required: HashSet<usize>,
+    required: Rc<Reach>,
+}
+
+/// A module with more bodies than this has a `Crowd`.
+const CROWD: usize = 8;
+
+/// What a module with many bodies has where, as one that is written around the classes
+/// of every file. No lookup may visit all of its bodies.
+#[derive(Default)]
+struct Crowd<'a> {
+    /// Bodies with mixins or a superclass.
+    mixing: Vec<Id>,
+    /// Bodies with methods or aliases of a name.
+    methods: HashMap<&'a str, Vec<Id>>,
+    /// Names of aliases.
+    aliases: HashSet<&'a str>,
+    /// Bodies with instance variables of a name.
+    variables: HashMap<&'a str, Vec<Id>>,
+    /// Files with their first node of it. The best place comes first.
+    places: Vec<(usize, &'a Value)>,
+    /// Positions in `places` by file.
+    ranks: HashMap<usize, usize>,
+    /// Whether several of `places` name a superclass.
+    several: bool,
 }
 
 pub(super) struct Index<'a> {
@@ -260,6 +289,11 @@ pub(super) struct Index<'a> {
     paths: HashMap<&'a str, usize>,
     /// Bodies of each module by full name.
     modules: HashMap<Name, Vec<Id>>,
+    crowds: HashMap<Name, Crowd<'a>>,
+    /// Files with methods outside of any class, by the names of the methods.
+    functions: HashMap<&'a str, Vec<usize>>,
+    /// Files that give modules to every test.
+    suites: Vec<usize>,
     constants: HashMap<String, Vec<(usize, &'a Value)>>,
     /// Modules and the classes that include them, or that they extend.
     users: HashMap<Name, Vec<(Name, bool)>>,
@@ -270,7 +304,14 @@ pub(super) struct Index<'a> {
     /// Modules that a method such as `add(mixin)` includes: file and row.
     extra: HashMap<Name, Vec<Id>>,
     learned: Learned<'a>,
-    types: RefCell<HashMap<Id, Ty>>,
+    /// With whether the type is known. Before that it is unknown for its own parts.
+    types: RefCell<HashMap<Id, (Ty, bool)>>,
+    /// What `method` found.
+    lookups: RefCell<HashMap<Name, [Lookups<'a>; 2]>>,
+    /// How often an answer was one of this moment, which another time can differ.
+    passing: Cell<usize>,
+    /// The deepest lookup since this was set.
+    deepest: Cell<usize>,
     nesting: Cell<usize>,
 }
 
@@ -395,20 +436,26 @@ impl<'a> Index<'a> {
     pub(super) fn new(all: &'a Files) -> Self {
         let mut index = Self {
             files: Vec::new(),
-            paths: HashMap::new(),
-            modules: HashMap::new(),
-            constants: HashMap::new(),
-            users: HashMap::new(),
-            below: HashMap::new(),
-            nested: HashMap::new(),
-            extra: HashMap::new(),
+            paths: HashMap::default(),
+            modules: HashMap::default(),
+            crowds: HashMap::default(),
+            functions: HashMap::default(),
+            suites: Vec::new(),
+            constants: HashMap::default(),
+            users: HashMap::default(),
+            below: HashMap::default(),
+            nested: HashMap::default(),
+            extra: HashMap::default(),
             learned: Learned::default(),
             types: RefCell::default(),
+            lookups: RefCell::default(),
+            passing: Cell::new(0),
+            deepest: Cell::new(0),
             nesting: Cell::new(0),
         };
         for (path, file) in all.iter().filter(|(_, file)| file["ruby"].is_object()) {
             index.paths.insert(path, index.files.len());
-            let mut places = HashMap::new();
+            let mut places = HashMap::default();
             for node in
                 nodes(file).filter(|n| !matches!(n["kind"].as_str(), Some("file" | "import")))
             {
@@ -417,15 +464,16 @@ impl<'a> Index<'a> {
                 }
             }
             index.files.push(File {
+                path,
                 facts: &file["ruby"],
                 nodes: places,
                 names: Vec::new(),
-                required: HashSet::new(),
+                required: Rc::default(),
             });
         }
         // `class A::B` needs the place of `A`, which the first round finds.
         for round in 0..2 {
-            let mut modules: HashMap<Name, Vec<Id>> = HashMap::new();
+            let mut modules: HashMap<Name, Vec<Id>> = HashMap::default();
             let mut all_names = Vec::new();
             for (file, own) in index.files.iter().enumerate() {
                 let mut names: Vec<Option<Name>> = Vec::new();
@@ -477,8 +525,11 @@ impl<'a> Index<'a> {
             }
         }
         index.required(all);
-        let mut users: HashMap<Name, Vec<(Name, bool)>> = HashMap::new();
+        index.find_functions();
+        index.crowds = index.crowded();
+        let mut users: HashMap<Name, Vec<(Name, bool)>> = HashMap::default();
         let mut hooks = Vec::new();
+        let mut known = HashSet::default();
         for (file, own) in index.files.iter().enumerate() {
             for (at, scope) in rows(&own.facts["scopes"]).enumerate() {
                 let Some(user) = &own.names[at] else { continue };
@@ -492,9 +543,8 @@ impl<'a> Index<'a> {
                             continue;
                         }
                         let entry = (user.clone(), list == "ext");
-                        let list = users.entry(name).or_default();
-                        if !list.contains(&entry) {
-                            list.push(entry);
+                        if known.insert((name.clone(), entry.clone())) {
+                            users.entry(name).or_default().push(entry);
                         }
                     }
                 }
@@ -511,21 +561,21 @@ impl<'a> Index<'a> {
             list.extend(hosts);
         }
         index.users = users;
-        let mut below: HashMap<Name, Vec<Name>> = HashMap::new();
+        let mut below: HashMap<Name, Vec<Name>> = HashMap::default();
+        let mut known = HashSet::default();
         for name in index
             .files
             .iter()
             .flat_map(|file| file.names.iter().flatten())
         {
             if let Some(Some(base)) = index.superclass(name) {
-                let list = below.entry(base).or_default();
-                if !list.contains(name) {
-                    list.push(name.clone());
+                if known.insert((base.clone(), name.clone())) {
+                    below.entry(base).or_default().push(name.clone());
                 }
             }
         }
         index.below = below;
-        let mut nested: HashMap<Name, Vec<Name>> = HashMap::new();
+        let mut nested: HashMap<Name, Vec<Name>> = HashMap::default();
         for name in index.modules.keys().filter(|name| !name.contains('#')) {
             if let Some((outer, _)) = name.rsplit_once("::") {
                 nested.entry(outer.into()).or_default().push(name.clone());
@@ -535,12 +585,12 @@ impl<'a> Index<'a> {
             list.sort_unstable();
         }
         index.nested = nested;
-        index.types.take();
+        index.forget();
         index.extra = index.mixed();
-        index.types.take();
+        index.forget();
         for _ in 0..ROUNDS {
             let learned = index.learn();
-            index.types.take();
+            index.forget();
             if learned == index.learned {
                 break;
             }
@@ -551,7 +601,7 @@ impl<'a> Index<'a> {
 
     /// Calls of methods that include their parameter.
     fn mixed(&self) -> HashMap<Name, Vec<Id>> {
-        let mut names = HashSet::new();
+        let mut names = HashSet::default();
         for scope in self
             .files
             .iter()
@@ -563,7 +613,7 @@ impl<'a> Index<'a> {
                 }
             }
         }
-        let mut extra: HashMap<Name, Vec<Id>> = HashMap::new();
+        let mut extra: HashMap<Name, Vec<Id>> = HashMap::default();
         for (file, own) in self.files.iter().enumerate().filter(|_| !names.is_empty()) {
             for call in rows(&own.facts["calls"]) {
                 let row = &own.facts["types"][number(&call[0])];
@@ -590,9 +640,9 @@ impl<'a> Index<'a> {
     /// Types of parameters by the arguments of the calls that lead to a method, and
     /// types of variables by what is put into them from outside.
     fn learn(&self) -> Learned<'a> {
-        let mut parameters: HashMap<_, HashMap<&str, Vec<Ty>>> = HashMap::new();
-        let mut variables: HashMap<_, HashMap<&str, Vec<Ty>>> = HashMap::new();
-        let mut growth: HashMap<_, HashMap<&str, Vec<Ty>>> = HashMap::new();
+        let mut parameters: HashMap<_, HashMap<&str, Vec<Ty>>> = HashMap::default();
+        let mut variables: HashMap<_, HashMap<&str, Vec<Ty>>> = HashMap::default();
+        let mut growth: HashMap<_, HashMap<&str, Vec<Ty>>> = HashMap::default();
         for (file, own) in self.files.iter().enumerate() {
             for call in rows(&own.facts["calls"]) {
                 let at = number(&call[0]);
@@ -753,7 +803,7 @@ impl<'a> Index<'a> {
     fn names_in(&self, module: &Name, head: &str, single: bool) -> Vec<&'a str> {
         let mut names = Vec::new();
         let mut pending = vec![module.clone()];
-        let mut seen = HashSet::new();
+        let mut seen = HashSet::default();
         while let Some(module) = pending.pop() {
             if !seen.insert(module.clone()) {
                 continue;
@@ -881,14 +931,74 @@ impl<'a> Index<'a> {
                     .collect(),
             );
         }
-        for file in 0..self.files.len() {
-            let mut reached = HashSet::from([file]);
-            let mut pending = vec![file];
-            while let Some(next) = pending.pop() {
-                pending.extend(direct[next].iter().copied().filter(|&n| reached.insert(n)));
-            }
-            self.files[file].required = reached;
+        for (file, required) in self.files.iter_mut().zip(reach::all(&direct)) {
+            file.required = required;
         }
+    }
+
+    fn find_functions(&mut self) {
+        for (at, file) in self.files.iter().enumerate() {
+            if rows(&file.facts["suite"]).next().is_some() {
+                self.suites.push(at);
+            }
+            let top = &file.facts["scopes"][0];
+            let methods = top["m"].as_object().into_iter().flatten();
+            let aliases = rows(&top["al"]).map(|pair| text(&pair[0]));
+            for name in methods.map(|(name, _)| name).chain(aliases) {
+                let list = self.functions.entry(name).or_default();
+                if list.last() != Some(&at) {
+                    list.push(at);
+                }
+            }
+        }
+    }
+
+    fn crowded(&self) -> HashMap<Name, Crowd<'a>> {
+        fn note<'a>(all: &mut HashMap<&'a str, Vec<Id>>, name: &'a str, id: Id) {
+            let list = all.entry(name).or_default();
+            if list.last() != Some(&id) {
+                list.push(id);
+            }
+        }
+        let crowded = self.modules.iter().filter(|(_, ids)| ids.len() > CROWD);
+        let crowd = |(name, ids): (&Name, &Vec<Id>)| {
+            let mut crowd = Crowd::default();
+            for &id in ids {
+                let scope = self.scope(id);
+                let mixes = |key: &&str| !scope[*key].is_null();
+                if ["inc", "pre", "ext", "hook", "sup"].iter().any(mixes) {
+                    crowd.mixing.push(id);
+                }
+                for key in ["m", "s"] {
+                    for (name, _) in scope[key].as_object().into_iter().flatten() {
+                        note(&mut crowd.methods, name, id);
+                    }
+                }
+                for key in ["al", "sal"] {
+                    for pair in rows(&scope[key]) {
+                        note(&mut crowd.methods, text(&pair[0]), id);
+                        crowd.aliases.insert(text(&pair[0]));
+                    }
+                }
+                for key in ["iv", "siv", "ig", "sig"] {
+                    for (name, _) in scope[key].as_object().into_iter().flatten() {
+                        note(&mut crowd.variables, name, id);
+                    }
+                }
+            }
+            let mut places = self.places(name);
+            crowd.several = several(&places);
+            // Equal ones keep their order, so the first is what `min_by_key` finds.
+            places.sort_by_cached_key(|place| fit(name, place));
+            for (file, node, _) in places {
+                if !crowd.ranks.contains_key(&file) {
+                    crowd.ranks.insert(file, crowd.places.len());
+                    crowd.places.push((file, node));
+                }
+            }
+            (name.clone(), crowd)
+        };
+        crowded.map(crowd).collect()
     }
 
     /// The file of `require` or `require_relative`.
@@ -916,6 +1026,28 @@ impl<'a> Index<'a> {
 
     fn bodies(&self, name: &str) -> &[Id] {
         self.modules.get(name).map_or(&[], Vec::as_slice)
+    }
+
+    /// Bodies with mixins or a superclass, and maybe others.
+    fn mixing(&self, name: &str) -> &[Id] {
+        let crowd = self.crowds.get(name);
+        crowd.map_or_else(|| self.bodies(name), |crowd| &crowd.mixing)
+    }
+
+    /// Bodies with methods or aliases of a name, and maybe others.
+    fn defining(&self, module: &str, name: &str) -> &[Id] {
+        match self.crowds.get(module) {
+            Some(crowd) => crowd.methods.get(name).map_or(&[], Vec::as_slice),
+            None => self.bodies(module),
+        }
+    }
+
+    /// Bodies with instance variables of a name, and maybe others.
+    fn assigning(&self, module: &str, name: &str) -> &[Id] {
+        match self.crowds.get(module) {
+            Some(crowd) => crowd.variables.get(name).map_or(&[], Vec::as_slice),
+            None => self.bodies(module),
+        }
     }
 
     // Constants
@@ -1011,7 +1143,7 @@ impl<'a> Index<'a> {
     /// Modules in lists of all bodies, the last one first.
     fn mixins(&self, module: &str, list: &str) -> Vec<(Id, Option<Name>)> {
         let mut found = Vec::new();
-        for &id in self.bodies(module).iter().rev() {
+        for &id in self.mixing(module).iter().rev() {
             for row in rows(&self.scope(id)[list]).rev() {
                 let ty = self.ty((id.0, number(row)));
                 found.push((
@@ -1030,7 +1162,7 @@ impl<'a> Index<'a> {
     /// `Some(None)` is a class outside the project.
     fn superclass(&self, module: &str) -> Option<Option<Name>> {
         let (id, row) = self
-            .bodies(module)
+            .mixing(module)
             .iter()
             .find_map(|&id| self.scope(id)["sup"].as_u64().map(|row| (id, row)))?;
         match row as usize {
@@ -1047,19 +1179,25 @@ impl<'a> Index<'a> {
     fn own(&self, module: &str, name: &str, single: bool, depth: usize) -> Found<'a> {
         let (list, aliases) = if single { ("s", "sal") } else { ("m", "al") };
         let mut found = Found::Missing;
-        let mut add = |own: Found<'a>| {
-            found = match (&found, own) {
-                (Found::Missing, own) => own,
-                (_, Found::Missing) => return,
-                (Found::Here(file, method), Found::Here(other, again))
-                    if file == &other && std::ptr::eq(*method, again) =>
-                {
-                    return
-                }
-                _ => Found::Open,
+        // What an alias means can decide a type in a cycle, so each has its turn.
+        let crowd = self.crowds.get(module);
+        let plain = crowd.is_some_and(|crowd| !crowd.aliases.contains(name));
+        for &id in self.defining(module, name) {
+            if plain && matches!(found, Found::Open) {
+                break;
             }
-        };
-        for &id in self.bodies(module) {
+            let mut add = |own: Found<'a>| {
+                found = match (&found, own) {
+                    (Found::Missing, own) => own,
+                    (_, Found::Missing) => return,
+                    (Found::Here(file, method), Found::Here(other, again))
+                        if file == &other && std::ptr::eq(*method, again) =>
+                    {
+                        return
+                    }
+                    _ => Found::Open,
+                }
+            };
             let scope = self.scope(id);
             let mut method = scope[list].get(name);
             // `module_function` copies methods to the module.
@@ -1079,17 +1217,58 @@ impl<'a> Index<'a> {
             for pair in rows(&scope[aliases]).filter(|pair| pair[0] == name && pair[1] != name) {
                 if depth < MAX_DEPTH {
                     add(self.method(module, text(&pair[1]), single, depth + 1));
+                } else {
+                    self.passed();
                 }
             }
         }
         found
     }
 
-    /// Follow the method order of an instance, or of the module itself.
+    /// Types and lookups are out of date.
+    fn forget(&self) {
+        self.types.take();
+        self.lookups.take();
+    }
+
+    /// An answer that holds only for the moment.
+    fn passed(&self) {
+        self.passing.set(self.passing.get() + 1);
+    }
+
+    /// Follow the method order of an instance, or of the module itself. An answer is kept
+    /// if asking again would give the same: all types that it met are known, and it is not
+    /// from a limit.
     fn method(&self, module: &str, name: &str, single: bool, depth: usize) -> Found<'a> {
         if depth > MAX_DEPTH {
+            self.passed();
             return Found::Open;
         }
+        if let Some(known) = self.lookups.borrow().get(module) {
+            if let Some((found, height)) = known[usize::from(single)].get(name) {
+                if depth + height <= MAX_DEPTH {
+                    self.deepest.set(self.deepest.get().max(depth + height));
+                    return found.clone();
+                }
+            }
+        }
+        let (passing, deepest) = (self.passing.get(), self.deepest.replace(depth));
+        let found = self.find_method(module, name, single, depth);
+        let reached = self.deepest.get();
+        self.deepest.set(deepest.max(reached));
+        if passing == self.passing.get() {
+            let mut all = self.lookups.borrow_mut();
+            if !all.contains_key(module) {
+                all.insert(module.into(), Default::default());
+            }
+            if let Some(own) = all.get_mut(module) {
+                own[usize::from(single)].insert(name.into(), (found.clone(), reached - depth));
+            }
+        }
+        found
+    }
+
+    fn find_method(&self, module: &str, name: &str, single: bool, depth: usize) -> Found<'a> {
         for (_, before) in self.mixins(module, "pre").into_iter().filter(|_| !single) {
             match before.map_or(Found::Open, |m| self.method(&m, name, false, depth + 1)) {
                 Found::Missing => {}
@@ -1105,7 +1284,7 @@ impl<'a> Index<'a> {
     /// Search what comes after the own methods of a module.
     fn above(&self, module: &str, name: &str, single: bool, depth: usize) -> Found<'a> {
         let mut mixed: Vec<(Id, usize, bool)> = Vec::new();
-        for &id in self.bodies(module).iter().rev() {
+        for &id in self.mixing(module).iter().rev() {
             for row in rows(&self.scope(id)[if single { "ext" } else { "inc" }]).rev() {
                 mixed.push((id, number(row), false));
             }
@@ -1142,7 +1321,7 @@ impl<'a> Index<'a> {
                 return Found::Open;
             };
             if hook {
-                for &body in self.bodies(&mixin) {
+                for &body in self.mixing(&mixin) {
                     for row in rows(&self.scope(body)["hook"]) {
                         if let Ty::Module(extra) = self.ty((body.0, number(row))) {
                             match self.method(&extra, name, false, depth + 1) {
@@ -1186,7 +1365,7 @@ impl<'a> Index<'a> {
                 .framework(module, name, single)
                 .unwrap_or(Found::Missing),
             Some(None) => {
-                let base = self.bodies(module).iter().find_map(|&id| {
+                let base = self.mixing(module).iter().find_map(|&id| {
                     let row = self.scope(id)["sup"].as_u64()?;
                     self.files[id.0].facts["types"][row as usize][2].as_str()
                 });
@@ -1374,9 +1553,9 @@ impl<'a> Index<'a> {
     /// Method of the modules that the configuration of RSpec includes into every test.
     fn in_suite(&self, from: usize, name: &str) -> Found<'a> {
         let mut only = Found::Missing;
-        let own = self.files.iter().enumerate();
-        for (file, own) in own.filter(|(file, _)| self.files[from].required.contains(file)) {
-            for row in rows(&own.facts["suite"]) {
+        let required = &self.files[from].required;
+        for &file in self.suites.iter().filter(|file| required.contains(**file)) {
+            for row in rows(&self.files[file].facts["suite"]) {
                 let Ty::Module(module) = self.ty((file, number(row))) else {
                     continue;
                 };
@@ -1394,8 +1573,16 @@ impl<'a> Index<'a> {
     /// Methods outside of any class, in this file or one that it requires.
     fn function(&self, file: usize, name: &str) -> Found<'a> {
         let mut found = Found::Missing;
-        let mut here: Vec<_> = self.files[file].required.iter().copied().collect();
-        here.sort_unstable();
+        let required = &self.files[file].required;
+        let with = self.functions.get(name).map_or(&[][..], Vec::as_slice);
+        // Whichever are fewer. Their order does not matter.
+        let (mut a, mut b) = (None, None);
+        if with.len() <= required.len() {
+            a = Some(with.iter().copied().filter(|file| required.contains(*file)));
+        } else {
+            b = Some(required.iter());
+        }
+        let here = a.iter_mut().flatten().chain(b.iter_mut().flatten());
         for file in here {
             let top = &self.files[file].facts["scopes"][0];
             let alias = rows(&top["al"]).find(|pair| pair[0] == name);
@@ -1459,18 +1646,22 @@ impl<'a> Index<'a> {
         if id.1 == 0 {
             return Ty::Unknown;
         }
-        if let Some(known) = self.types.borrow().get(&id) {
-            return known.clone();
+        if let Some((ty, known)) = self.types.borrow().get(&id) {
+            if !known {
+                self.passed();
+            }
+            return ty.clone();
         }
         if self.nesting.get() >= MAX_NESTING {
+            self.passed();
             return Ty::Unknown;
         }
         // A type that needs itself is unknown for the inner use.
-        self.types.borrow_mut().insert(id, Ty::Unknown);
+        self.types.borrow_mut().insert(id, (Ty::Unknown, false));
         self.nesting.set(self.nesting.get() + 1);
         let ty = self.compute(id);
         self.nesting.set(self.nesting.get() - 1);
-        self.types.borrow_mut().insert(id, ty.clone());
+        self.types.borrow_mut().insert(id, (ty.clone(), true));
         ty
     }
 
@@ -1730,7 +1921,7 @@ impl<'a> Index<'a> {
         let mut next = Some(module.clone());
         for _ in 0..MAX_DEPTH {
             let Some(module) = next else { break };
-            for &id in self.bodies(&module) {
+            for &id in self.assigning(&module, name) {
                 types.extend(
                     rows(&self.scope(id)[list][name]).map(|row| self.ty((id.0, number(row)))),
                 );
@@ -1764,59 +1955,39 @@ impl<'a> Index<'a> {
 
     // Sites
 
+    /// The bodies of a module that have a node: file, node and facts.
+    fn places(&self, name: &str) -> Vec<Place<'a>> {
+        let place = |&(file, at): &Id| {
+            let scope = self.scope((file, at));
+            let place = (scope["l"][0].as_u64()?, scope["l"][1].as_u64()?);
+            Some((file, *self.files[file].nodes.get(&place)?, scope))
+        };
+        self.bodies(name).iter().filter_map(place).collect()
+    }
+
     /// Of several bodies of a module, the one in the file named after it. Files
     /// that `from` requires come first, because others can be of another program.
     fn module_node(&self, from: usize, name: &str) -> Option<&'a Value> {
-        let mut bodies: Vec<_> = self
-            .bodies(name)
-            .iter()
-            .filter_map(|&(file, at)| {
-                let place = &self.scope((file, at))["l"];
-                let node = self.files[file]
-                    .nodes
-                    .get(&(place[0].as_u64()?, place[1].as_u64()?))
-                    .copied()?;
-                Some((
-                    node,
-                    self.scope((file, at)),
-                    self.files[from].required.contains(&file),
-                ))
-            })
-            .collect();
-        if bodies.iter().any(|(_, _, required)| *required) {
-            bodies.retain(|(_, _, required)| *required);
-        } else if bodies
-            .iter()
-            .filter(|(_, scope, _)| !scope["sup"].is_null())
-            .count()
-            > 1
-        {
+        let required = &self.files[from].required;
+        if let Some(crowd) = self.crowds.get(name) {
+            let first = if required.len() < crowd.places.len() {
+                let ranks = required.iter().filter_map(|file| crowd.ranks.get(&file));
+                ranks.min().map(|&rank| &crowd.places[rank])
+            } else {
+                let mut places = crowd.places.iter();
+                places.find(|(file, _)| required.contains(*file))
+            };
+            let any = || crowd.places.first().filter(|_| !crowd.several);
+            return first.or_else(any).map(|(_, node)| *node);
+        }
+        let mut bodies = self.places(name);
+        if bodies.iter().any(|(file, ..)| required.contains(*file)) {
+            bodies.retain(|(file, ..)| required.contains(*file));
+        } else if several(&bodies) {
             return None;
         }
-        let last: String = name
-            .rsplit("::")
-            .next()?
-            .chars()
-            .filter(|c| *c != '_')
-            .collect();
-        bodies
-            .into_iter()
-            .min_by_key(|(node, scope, _)| {
-                let path = text(&node["filePath"]);
-                let stem = path
-                    .rsplit('/')
-                    .next()
-                    .unwrap_or(path)
-                    .trim_end_matches(".rb")
-                    .replace('_', "");
-                (
-                    !stem.eq_ignore_ascii_case(&last),
-                    scope["sup"].is_null(),
-                    path.matches('/').count(),
-                    path,
-                )
-            })
-            .map(|(node, _, _)| node)
+        let best = bodies.into_iter().min_by_key(|place| fit(name, place));
+        best.map(|(_, node, _)| node)
     }
 
     fn node(&self, found: Found<'a>) -> Option<&'a Value> {
@@ -1876,8 +2047,7 @@ impl<'a> Index<'a> {
         if kind == "imports" {
             // The kernel adds a site with the suffix for each path.
             let target = self.file(path, name).filter(|_| name.ends_with(".rb"))?;
-            let (own, _) = self.paths.iter().find(|(_, &file)| file == target)?;
-            return file_path_hit(names, path, own);
+            return file_path_hit(names, path, self.files[target].path);
         }
         let node = self.target(file, site["ruby"].as_u64()? as usize)?;
         if let (Some((object, _)), "method") = (name.rsplit_once('.'), text(&node["kind"])) {
@@ -1896,6 +2066,31 @@ impl<'a> Index<'a> {
             confidence,
         })
     }
+}
+
+/// A body with a node: file, node and facts.
+type Place<'a> = (usize, &'a Value, &'a Value);
+
+/// Whether several bodies name a superclass.
+fn several(places: &[Place<'_>]) -> bool {
+    let with = places
+        .iter()
+        .filter(|(_, _, scope)| !scope["sup"].is_null());
+    with.count() > 1
+}
+
+/// How well a place fits the name of a module. The least fits best.
+fn fit<'a>(name: &str, (_, node, scope): &Place<'a>) -> (bool, bool, usize, &'a str) {
+    let last = name.rsplit("::").next().unwrap_or(name).replace('_', "");
+    let path = text(&node["filePath"]);
+    let stem = path.rsplit('/').next().unwrap_or(path);
+    let stem = stem.trim_end_matches(".rb").replace('_', "");
+    (
+        !stem.eq_ignore_ascii_case(&last),
+        scope["sup"].is_null(),
+        path.matches('/').count(),
+        path,
+    )
 }
 
 /// Whether the parent of a scope is a block, which is no part of a name.

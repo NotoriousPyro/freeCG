@@ -30,7 +30,7 @@ type Range = (u64, u64);
 pub(super) type Clauses = Box<[(Text, Text, Binding)]>;
 
 fn list<'a>(file: &'a Value, key: &str) -> &'a [Value] {
-    file[key].as_array().map_or(&[], Vec::as_slice)
+    file[key].as_array().unwrap_or_default()
 }
 
 fn qualified(node: &Value) -> Option<&str> {

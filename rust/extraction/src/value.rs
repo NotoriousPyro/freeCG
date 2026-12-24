@@ -13,13 +13,16 @@
 use serde::de::{DeserializeSeed, Deserializer, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::ser::{SerializeMap, SerializeSeq};
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::ops::{Index, IndexMut};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock};
 
 mod codec;
 pub(crate) mod flat;
+mod slab;
+use slab::{Count, Itself, Slab};
 
 const INLINE: usize = 14;
 
@@ -121,6 +124,27 @@ pub enum Value {
     Text(Text),
     Array(Box<Vec<Value>>),
     Object(Box<Map>),
+    /// As `Array` and `Object`, for values that nobody changes. The first change makes
+    /// them one of those.
+    List(Slab<Itself>),
+    Packed(Slab<Fields>),
+}
+
+/// The number is that of a shape in `NUMBERED`.
+pub struct Fields;
+
+impl Count for Fields {
+    fn of(number: u32) -> usize {
+        shape(number).keys.len()
+    }
+}
+
+/// The shapes of `SHAPES` by number.
+static NUMBERED: [OnceLock<&'static Shape>; POOL] = [const { OnceLock::new() }; POOL];
+
+fn shape(number: u32) -> &'static Shape {
+    let shape = NUMBERED[number as usize].get();
+    shape.expect("only a known shape has a number")
 }
 
 const _: () = assert!(std::mem::size_of::<Value>() == 16);
@@ -132,6 +156,7 @@ pub struct Shape {
     keys: Box<[Text]>,
     /// Position of a key by a cheap hash, `NONE` without one or `MANY`.
     slots: [u8; SLOTS],
+    number: u32,
 }
 
 const SLOTS: usize = 64;
@@ -147,7 +172,7 @@ fn slot(key: &[u8]) -> usize {
 }
 
 impl Shape {
-    fn new(keys: Box<[Text]>) -> Self {
+    fn new(keys: Box<[Text]>, number: u32) -> Self {
         let mut slots = [NONE; SLOTS];
         for (i, key) in keys.iter().enumerate() {
             let slot = &mut slots[slot(key.as_bytes())];
@@ -157,7 +182,11 @@ impl Shape {
                 MANY
             };
         }
-        Self { keys, slots }
+        Self {
+            keys,
+            slots,
+            number,
+        }
     }
 
     fn find(&self, key: &str) -> Option<usize> {
@@ -181,6 +210,63 @@ pub enum Map {
     Packed(&'static Shape, Box<[Value]>),
 }
 
+/// An object to read.
+#[derive(Clone, Copy)]
+pub enum Object<'v> {
+    Open(&'v [(Text, Value)]),
+    Packed(&'static Shape, &'v [Value]),
+}
+
+impl<'v> Object<'v> {
+    pub fn len(self) -> usize {
+        match self {
+            Self::Open(items) => items.len(),
+            Self::Packed(_, values) => values.len(),
+        }
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn get(self, key: &str) -> Option<&'v Value> {
+        match self {
+            Self::Open(items) => Some(&items[Map::position(items, key).ok()?].1),
+            Self::Packed(shape, values) => Some(&values[shape.find(key)?]),
+        }
+    }
+
+    pub fn contains_key(self, key: &str) -> bool {
+        self.get(key).is_some()
+    }
+
+    pub fn iter(self) -> Iter<'v> {
+        Iter { map: self, at: 0 }
+    }
+
+    pub fn keys(self) -> impl Iterator<Item = &'v str> {
+        self.iter().map(|(k, _)| k)
+    }
+
+    pub fn values(self) -> impl Iterator<Item = &'v Value> {
+        self.iter().map(|(_, v)| v)
+    }
+}
+
+impl<'v> IntoIterator for Object<'v> {
+    type Item = (&'v str, &'v Value);
+    type IntoIter = Iter<'v>;
+    fn into_iter(self) -> Iter<'v> {
+        self.iter()
+    }
+}
+
+impl PartialEq for Object<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.len() == other.len() && self.iter().eq(other.iter())
+    }
+}
+
 impl Default for Map {
     fn default() -> Self {
         Map::Open(Vec::new())
@@ -192,11 +278,15 @@ impl Map {
         Self::default()
     }
 
-    pub fn len(&self) -> usize {
+    pub fn view(&self) -> Object<'_> {
         match self {
-            Map::Open(items) => items.len(),
-            Map::Packed(_, values) => values.len(),
+            Map::Open(items) => Object::Open(items),
+            Map::Packed(shape, values) => Object::Packed(shape, values),
         }
+    }
+
+    pub fn len(&self) -> usize {
+        self.view().len()
     }
 
     pub fn is_empty(&self) -> bool {
@@ -208,10 +298,7 @@ impl Map {
     }
 
     pub fn get(&self, key: &str) -> Option<&Value> {
-        match self {
-            Map::Open(items) => Some(&items[Self::position(items, key).ok()?].1),
-            Map::Packed(shape, values) => Some(&values[shape.find(key)?]),
-        }
+        self.view().get(key)
     }
 
     pub fn contains_key(&self, key: &str) -> bool {
@@ -279,7 +366,7 @@ impl Map {
     }
 
     pub fn iter(&self) -> Iter<'_> {
-        Iter { map: self, at: 0 }
+        self.view().iter()
     }
 
     pub fn keys(&self) -> impl Iterator<Item = &str> {
@@ -325,7 +412,7 @@ impl<'m> Entry<'m> {
 }
 
 pub struct Iter<'m> {
-    map: &'m Map,
+    map: Object<'m>,
     at: usize,
 }
 
@@ -335,8 +422,8 @@ impl<'m> Iterator for Iter<'m> {
         let at = self.at;
         self.at += 1;
         match self.map {
-            Map::Open(items) => items.get(at).map(|(k, v)| (k.as_str(), v)),
-            Map::Packed(shape, values) => Some((shape.keys.get(at)?.as_str(), values.get(at)?)),
+            Object::Open(items) => items.get(at).map(|(k, v)| (k.as_str(), v)),
+            Object::Packed(shape, values) => Some((shape.keys.get(at)?.as_str(), values.get(at)?)),
         }
     }
 }
@@ -372,7 +459,7 @@ impl<K: AsRef<str>, V: Into<Value>> FromIterator<(K, V)> for Map {
 
 impl PartialEq for Map {
     fn eq(&self, other: &Self) -> bool {
-        self.len() == other.len() && self.iter().eq(other.iter())
+        self.view() == other.view()
     }
 }
 
@@ -391,9 +478,14 @@ impl PartialEq for Value {
             (Value::Int(a), Value::Int(b)) => a == b,
             (Value::Float(a), Value::Float(b)) => a == b,
             (Value::Text(a), Value::Text(b)) => a == b,
-            (Value::Array(a), Value::Array(b)) => a == b,
-            (Value::Object(a), Value::Object(b)) => a == b,
-            _ => false,
+            _ => match (self.as_array(), other.as_array()) {
+                (Some(a), Some(b)) => a == b,
+                (None, None) => match (self.as_object(), other.as_object()) {
+                    (Some(a), Some(b)) => a == b,
+                    _ => false,
+                },
+                _ => false,
+            },
         }
     }
 }
@@ -408,8 +500,11 @@ impl std::hash::Hash for Value {
             Value::Int(n) => n.hash(state),
             Value::Float(n) => n.to_bits().hash(state),
             Value::Text(text) => text.hash(state),
-            Value::Array(items) => items.hash(state),
-            Value::Object(map) => map.iter().for_each(|item| item.hash(state)),
+            Value::Array(_) | Value::List(_) => self.as_array().hash(state),
+            Value::Object(_) | Value::Packed(_) => {
+                let items = self.as_object().into_iter().flatten();
+                items.for_each(|item| item.hash(state));
+            }
         }
     }
 }
@@ -437,16 +532,15 @@ impl Key for str {
         if value.is_null() {
             *value = Value::Object(Box::default());
         }
-        match value {
-            Value::Object(map) => {
-                // Looking twice keeps a packed object packed.
-                if map.contains_key(self) {
-                    return map.get_mut(self).expect("known key");
-                }
-                map.slot(self).0
-            }
-            other => panic!("no key {self:?} in {other}"),
+        if !value.is_object() {
+            panic!("no key {self:?} in {value}");
         }
+        let map = value.as_object_mut().expect("an object");
+        // Looking twice keeps a packed object packed.
+        if map.contains_key(self) {
+            return map.get_mut(self).expect("known key");
+        }
+        map.slot(self).0
     }
 }
 
@@ -464,10 +558,10 @@ impl Key for usize {
         value.as_array()?.get(*self)
     }
     fn slot<'v>(&self, value: &'v mut Value) -> &'v mut Value {
-        match value {
-            Value::Array(items) => &mut items[*self],
-            other => panic!("no index {self} in {other}"),
+        if !value.is_array() {
+            panic!("no index {self} in {value}");
         }
+        &mut value.as_array_mut().expect("a list")[*self]
     }
 }
 
@@ -509,28 +603,47 @@ impl Value {
         }
     }
 
-    pub fn as_array(&self) -> Option<&Vec<Value>> {
+    pub fn as_array(&self) -> Option<&[Value]> {
         match self {
             Value::Array(items) => Some(items),
+            Value::List(items) => Some(items.values()),
             _ => None,
         }
+    }
+
+    /// The form that can change.
+    fn thaw(&mut self) {
+        if !matches!(self, Value::List(_) | Value::Packed(_)) {
+            return;
+        }
+        *self = match std::mem::take(self) {
+            Value::List(items) => Value::Array(Box::new(items.into_vec())),
+            Value::Packed(items) => {
+                let shape = shape(items.number());
+                Value::Object(Box::new(Map::Packed(shape, items.into_vec().into())))
+            }
+            other => other,
+        };
     }
 
     pub fn as_array_mut(&mut self) -> Option<&mut Vec<Value>> {
+        self.thaw();
         match self {
             Value::Array(items) => Some(items),
             _ => None,
         }
     }
 
-    pub fn as_object(&self) -> Option<&Map> {
+    pub fn as_object(&self) -> Option<Object<'_>> {
         match self {
-            Value::Object(map) => Some(map),
+            Value::Object(map) => Some(map.view()),
+            Value::Packed(items) => Some(Object::Packed(shape(items.number()), items.values())),
             _ => None,
         }
     }
 
     pub fn as_object_mut(&mut self) -> Option<&mut Map> {
+        self.thaw();
         match self {
             Value::Object(map) => Some(map),
             _ => None,
@@ -572,11 +685,11 @@ impl Value {
     }
 
     pub fn is_array(&self) -> bool {
-        matches!(self, Value::Array(_))
+        matches!(self, Value::Array(_) | Value::List(_))
     }
 
     pub fn is_object(&self) -> bool {
-        matches!(self, Value::Object(_))
+        matches!(self, Value::Object(_) | Value::Packed(_))
     }
 
     pub fn is_u64(&self) -> bool {
@@ -598,6 +711,18 @@ impl Value {
         .deserialize(&mut input)?;
         input.end()?;
         Ok(value)
+    }
+
+    /// An object with few kinds of keys in as little memory as an element of an array.
+    pub fn compact(mut self) -> Value {
+        thread_local! {
+            static PACKER: RefCell<Packer> = RefCell::default();
+        }
+        let Some(map) = self.as_object_mut() else {
+            return self;
+        };
+        let (keys, values): (Vec<_>, Vec<_>) = std::mem::take(map.open()).into_iter().unzip();
+        PACKER.with_borrow_mut(|packer| packer.element(&keys, values))
     }
 
     /// Share repeated strings and key lists, and release spare capacity.
@@ -690,7 +815,9 @@ impl Packer {
             Some(shape) => *shape,
             None if pool.len() >= POOL => return None,
             None => {
-                let shape: &'static Shape = Box::leak(Box::new(Shape::new(keys)));
+                let number = pool.len() as u32;
+                let shape: &'static Shape = Box::leak(Box::new(Shape::new(keys, number)));
+                let _ = NUMBERED[number as usize].set(shape);
                 pool.insert(&shape.keys, shape);
                 shape
             }
@@ -711,10 +838,25 @@ impl Packer {
     }
 
     /// An element of an array from its sorted keys and their values.
-    fn element(&mut self, keys: &[Text], values: Vec<Value>) -> Map {
-        match self.shape(keys.iter()).filter(|_| !keys.is_empty()) {
-            Some(shape) => Map::Packed(shape, values.into()),
-            None => Map::Open(keys.iter().cloned().zip(values).collect()),
+    fn element(&mut self, keys: &[Text], values: Vec<Value>) -> Value {
+        let shape = self.shape(keys.iter()).filter(|_| !keys.is_empty());
+        let packed = match shape {
+            Some(shape) => Slab::new(shape.number, values),
+            None => Err(values),
+        };
+        packed.map_or_else(
+            |values| Map::Open(keys.iter().cloned().zip(values).collect()).into(),
+            Value::Packed,
+        )
+    }
+
+    /// A list that nobody changes.
+    fn list(items: Vec<Value>) -> Value {
+        let list = u32::try_from(items.len()).map(|len| Slab::new(len, items));
+        match list {
+            Ok(Ok(list)) => Value::List(list),
+            Ok(Err(items)) => Value::Array(Box::new(items)),
+            Err(_) => unreachable!("no file has so many values"),
         }
     }
 }
@@ -804,7 +946,9 @@ impl<'de> serde::Deserialize<'de> for Value {
 
 impl<'de> serde::Deserialize<'de> for Map {
     fn deserialize<D: Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
-        match Value::deserialize(input)? {
+        let mut value = Value::deserialize(input)?;
+        value.thaw();
+        match value {
             Value::Object(map) => Ok(*map),
             _ => Err(D::Error::custom("not an object")),
         }
@@ -819,16 +963,18 @@ impl serde::Serialize for Value {
             Value::Int(n) => out.serialize_i64(*n),
             Value::Float(n) => out.serialize_f64(*n),
             Value::Text(text) => out.serialize_str(text.as_str()),
-            Value::Array(items) => {
+            Value::Array(_) | Value::List(_) => {
+                let items = self.as_array().unwrap_or_default();
                 let mut seq = out.serialize_seq(Some(items.len()))?;
                 for item in items.iter() {
                     seq.serialize_element(item)?;
                 }
                 seq.end()
             }
-            Value::Object(map) => {
+            Value::Object(_) | Value::Packed(_) => {
+                let map = self.as_object().unwrap_or(Object::Open(&[]));
                 let mut all = out.serialize_map(Some(map.len()))?;
-                for (key, value) in map.iter() {
+                for (key, value) in map {
                     all.serialize_entry(key, value)?;
                 }
                 all.end()
