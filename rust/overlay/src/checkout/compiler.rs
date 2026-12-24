@@ -7,7 +7,7 @@
 use super::*;
 use freecg_extraction::scip::{wire, Overlay};
 use freecg_sqlite::layout;
-use std::io::Read;
+use std::{collections::HashSet, io::Read};
 
 const MAX_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_ARTIFACTS: usize = 4096;
@@ -219,15 +219,25 @@ pub(super) fn persist(db: &Connection, overlay: &Overlay, cancel: &AtomicBool) -
     Ok(())
 }
 
+/// Drop the references that the compiler answers. It knows nothing of the routes of a web
+/// framework, so what those refer to stays.
 pub(super) fn retain_imports(file: &mut Facts) -> Result<()> {
-    let import =
-        |site: &Facts| matches!(site["referenceKind"].as_str(), Some("imports" | "exports"));
+    let nodes = file["nodes"].as_array().ok_or(Error::Corrupt)?;
+    let routes: HashSet<String> = nodes
+        .iter()
+        .filter(|n| n["kind"] == "route")
+        .filter_map(|n| Some(n["id"].as_str()?.to_owned()))
+        .collect();
+    let keep = |site: &Facts| {
+        matches!(site["referenceKind"].as_str(), Some("imports" | "exports"))
+            || (site["fromNodeId"].as_str()).is_some_and(|from| routes.contains(from))
+    };
     file["unresolvedReferences"]
         .as_array_mut()
         .ok_or(Error::Corrupt)?
-        .retain(import);
+        .retain(keep);
     if let Some(uses) = file["uses"].as_array_mut() {
-        uses.retain(import);
+        uses.retain(keep);
     }
     Ok(())
 }

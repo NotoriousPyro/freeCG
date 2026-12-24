@@ -217,3 +217,39 @@ fn calls_inside_a_rust_macro_are_linked() {
         ["log src/lib.rs", "show src/lib.rs"]
     );
 }
+
+/// Issues 52 and 51: a call through an injected service goes to its declared type, although
+/// both classes have a method of this name, and it stays when the file is edited.
+#[test]
+fn injected_services_are_told_apart_also_after_an_edit() {
+    let service = "import { UserRepository } from './repository';
+export class UserService {
+  constructor(private _userRepository: UserRepository) {}
+  save(name: string) { return this._userRepository.save(name); }
+}
+";
+    let project = Project::new(
+        "injected",
+        &[
+            (
+                "src/repository.ts",
+                "export class UserRepository {\n  save(name: string) { return name; }\n}\n",
+            ),
+            ("src/service.ts", service),
+            (
+                "src/job.ts",
+                "import { UserService } from './service';
+export function runJob(service: UserService) { return service.save('b'); }
+",
+            ),
+        ],
+    );
+    let expected = ["runJob src/job.ts", "save src/service.ts"];
+    let called = ["UserService src/service.ts", "save src/service.ts"];
+    assert_eq!(project.linked("callers", "save"), expected);
+    assert_eq!(project.linked("callees", "runJob"), called);
+    let edited = format!("{service}// a comment\n");
+    fs::write(project.0.join("repo/src/service.ts"), edited).unwrap();
+    assert_eq!(project.linked("callers", "save"), expected);
+    assert_eq!(project.linked("callees", "runJob"), called);
+}
