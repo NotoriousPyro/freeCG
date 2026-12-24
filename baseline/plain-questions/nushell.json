@@ -1,0 +1,128 @@
+{
+ "repository": "nushell",
+ "url": "https://github.com/nushell/nushell",
+ "commit": "3818d54f82a20e66461066a8ffaa95cc70ca10b8",
+ "languages": [
+  "rust"
+ ],
+ "split": "tuning",
+ "questions": [
+  {
+   "id": "nushell-01",
+   "style": "mixed",
+   "question": "`$in | print` doesn't insert line ending for `string (stream)` (`print $in` does)",
+   "expected": [
+    "crates/nu-cli/src/commands/print.rs"
+   ],
+   "issue": "https://github.com/nushell/nushell/issues/14179",
+   "pull": "https://github.com/nushell/nushell/pull/19937"
+  },
+  {
+   "id": "nushell-02",
+   "style": "mixed",
+   "question": "`kill` command fails in a non-English Windows environment",
+   "expected": [
+    "crates/nu-command/src/platform/kill.rs"
+   ],
+   "issue": "https://github.com/nushell/nushell/issues/13476",
+   "pull": "https://github.com/nushell/nushell/pull/20054"
+  },
+  {
+   "id": "nushell-03",
+   "style": "plain",
+   "question": "let binding an existing variable to an invalid object drops the previous binding",
+   "expected": [
+    "crates/nu-cli/src/util.rs"
+   ],
+   "issue": "https://github.com/nushell/nushell/issues/11799",
+   "pull": "https://github.com/nushell/nushell/pull/20056"
+  },
+  {
+   "id": "nushell-04",
+   "style": "mixed",
+   "question": "Panic in HTTP client, silenced by `par-each`",
+   "expected": [
+    "crates/nu-command/src/network/http/client.rs"
+   ],
+   "issue": "https://github.com/nushell/nushell/issues/13535",
+   "pull": "https://github.com/nushell/nushell/pull/20045"
+  },
+  {
+   "id": "nushell-05",
+   "style": "plain",
+   "question": "alias expansion not working if used in a nested way",
+   "expected": [
+    "crates/nu-parser/src/parse_alias.rs",
+    "crates/nu-protocol/src/ast/expression.rs",
+    "crates/nu-protocol/src/engine/state_working_set.rs"
+   ],
+   "issue": "https://github.com/nushell/nushell/issues/7562",
+   "pull": "https://github.com/nushell/nushell/pull/20059"
+  },
+  {
+   "id": "nushell-06",
+   "style": "mixed",
+   "question": "polars collect does not print all values of `cat` type columns",
+   "expected": [
+    "crates/nu_plugin_polars/src/dataframe/values/nu_dataframe/conversion.rs"
+   ],
+   "issue": "https://github.com/nushell/nushell/issues/15799",
+   "pull": "https://github.com/nushell/nushell/pull/20077"
+  },
+  {
+   "id": "nushell-07",
+   "style": "mixed",
+   "question": "`cp -r src/. dst` copies the directory itself and not its contents",
+   "expected": [
+    "crates/nu-command/src/filesystem/ucp.rs"
+   ],
+   "issue": "https://github.com/nushell/nushell/issues/13717",
+   "pull": "https://github.com/nushell/nushell/pull/20105"
+  },
+  {
+   "id": "nushell-08",
+   "style": "plain",
+   "question": "opening a locked sql does not respond to ctrl-c",
+   "expected": [
+    "crates/nu-command/src/database/commands/into_sqlite.rs",
+    "crates/nu-command/src/database/commands/query_db.rs",
+    "crates/nu-command/src/database/commands/schema.rs",
+    "crates/nu-command/src/database/values/sqlite.rs"
+   ],
+   "issue": "https://github.com/nushell/nushell/issues/12026",
+   "pull": "https://github.com/nushell/nushell/pull/20104"
+  },
+  {
+   "id": "nushell-09",
+   "style": "mixed",
+   "question": "job spawn terminates direct child but leaves grandchild processes orphaned",
+   "expected": [
+    "crates/nu-protocol/src/engine/jobs.rs",
+    "crates/nu-system/src/util.rs"
+   ],
+   "issue": "https://github.com/nushell/nushell/issues/17378",
+   "pull": "https://github.com/nushell/nushell/pull/20101"
+  },
+  {
+   "id": "nushell-10",
+   "style": "mixed",
+   "question": "`du` does not return the actual disk usage",
+   "expected": [
+    "crates/nu-command/src/filesystem/du.rs",
+    "crates/nu-command/src/platform/dir_info.rs"
+   ],
+   "issue": "https://github.com/nushell/nushell/issues/11040",
+   "pull": "https://github.com/nushell/nushell/pull/20115"
+  },
+  {
+   "id": "nushell-11",
+   "style": "plain",
+   "question": "Let nu accept -- (double dash) to be able to parse files starting with a dash",
+   "expected": [
+    "src/command.rs"
+   ],
+   "issue": "https://github.com/nushell/nushell/issues/7898",
+   "pull": "https://github.com/nushell/nushell/pull/20130"
+  }
+ ]
+}

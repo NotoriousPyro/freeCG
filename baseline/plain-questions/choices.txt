@@ -1,0 +1,326 @@
+@ vitejs/vite tuning typescript
+23922 p Preload <link> load/error listeners are never removed, retaining the preload scope
+23959 m Dep optimizer resolves a pre-bundled package's #subpath imports without resolve.conditions (development is lost)
+23956 p Nested worker not emitted when its module is tree-shaken from the main bundle
+24021 p
+23869 p
+23699 p
+23833 p consider adding an option to scaffold Vite DevTools integration
+24075 p
+24302 m
+24481 p
+24414 m
+24530 m
+24533 p
+24549 p
+@ scrapy/scrapy tuning python
+8257 p
+8197 p Adding support to FTP file listing. If the path of the request ends in / in a FTP URL, calls FTP list.
+8224 p request slips through dupefilter after retry/redirect
+8062 m MEMUSAGE_ENABLED - default. The default for this is `True`, except the extension doesn't work on Windows apparently.
+7992 m
+8272 p Refactor engine starting and stopping flow
+8292 m
+8057 m
+8116 p
+8386 m
+8434 m
+8472 n
+@ junit-team/junit-framework tuning java
+5103 p
+5170 p
+5176 m
+5186 m
+5145 p
+5524 m
+5750 m
+5812 m
+5792 m
+6415 m
+@ cli/cli tuning go
+13787 p Implement proper waiting for kwallet authentication. When using gh cli after the kwallet has closed I need to type the password for opening it again.
+14072 p
+14007 m
+14215 m
+14313 m
+14429 m
+14648 m
+15175 p
+15288 m
+15407 p
+@ nushell/nushell tuning rust
+19937 m
+20054 m
+20056 p
+20045 m
+20059 p
+20077 m
+20105 m
+20104 p
+20101 m
+20115 m
+20130 p
+@ valkey-io/valkey tuning c
+4446 p
+4775 p Tracking table evictions have unbounded effort
+4800 m
+4417 p Valkey 9.0 performs worse than Redis 8.6 on my read-heavy workloads. there are ~100k hashes of a few dozen keys each. Readers generally constantly scan the whole dataset.
+4952 m Atomic slot migration with cluster-databases > 1: a write streamed after the snapshot is applied to the wrong database on the target
+4863 n ValkeyModule_BlockClient / ValkeyModule_BlockClientOnAuth silently return NULL for RESP3 clients in Pub/Sub mode
+5033 p Respect NOFAILOVER preference during shutdown failover
+4951 m MSETEX is executed on a node that does not own the slot (no MOVED/CROSSSLOT) and is not sent to the target during atomic slot migration
+5644 m Incorrectly reported used_memory_dataset and used_memory_dataset_perc
+4973 p Atomic slot migration (and AOF rewrite without RDB preamble) drops consumer-group pending entries whose stream entry was deleted
+5446 p A replica that cannot reach its primary gets it voted out, although the other primaries see it as up
+4857 p Missing and incorrect options in valkey-cli help
+4792 p It may lead to incomplete printing of the buffer content when a protocol error occurs
+@ PrismLauncher/PrismLauncher tuning cpp
+6229 p
+6305 p
+6365 p
+6556 p
+6342 p
+6618 p
+6456 p
+6574 p Buttons to open instance folders (and folders such as configs, mods, resourcepacks) for the selected instance in the "Folders" dropdown of the Tool Bar
+6620 p
+6652 p
+6668 p
+6698 m
+6701 p
+@ jellyfin/jellyfin tuning csharp
+17805 p Multiple episodes in one file are displayed in reverse order
+17819 p Media not identified correctly. When you have the title and the year you do not grab the first result your search gives you and call it a match
+17775 p Cold image resizes take ~4.5s each since the SkiaSharp 3 update; first load of an uncached library view takes minutes
+17155 p
+17299 m
+18573 p
+18494 m Legacy ItemFields enum value throws FormatException per-request, causing high CPU from exception unwinding
+18275 p automount hostname lookup .ignore. This happens when Jellyfin asks for /net/.ignore. The library path is /net/
+18506 p
+18910 m
+18957 p
+18798 p
+18813 m
+18966 p
+18986 p Screensavers are not respecting user ratings rules
+18741 p
+@ mastodon/mastodon tuning ruby,typescript
+41698 p
+41725 p
+41761 m
+41834 p
+41908 p
+41958 p
+41993 p
+42017 p
+42073 p
+42096 p Redesign: toots in the Global timeline can't be quoted until the user opens them
+42329 m
+42421 p
+42423 p
+@ phpmyadmin/phpmyadmin tuning php,typescript
+19722 p Drag and drop in ENUM/SET editor
+19937 p On search in the tree, all tables show up
+19947 p
+20109 p
+20080 p Exported event contains html entities
+20166 p XML import fails when table has data
+20217 p
+20126 p Columns are missing on Find and replace
+20257 m $cfg['TablePrimaryKeyOrder'] = 'desc'. Are values required to be upper case here? I'd swear lowercase used to work too
+20266 p Export raw query doesn't work due to missing db param in /table/export
+20267 p
+19802 p
+20265 p Routines are duplicated when edited a few times
+20398 p IP address is not quoted when searching in a field of type INET4
+@ streetcomplete/StreetComplete tuning kotlin
+7091 p
+7100 p Add Grandstand and Stadium icons. the Grandstand and Stadium building types use the same sports-related icon that is also used for Sports Complex.
+7137 m
+7139 p
+7149 m
+7194 p
+7214 p Crash in building overlay. My guess is that it occurs if the value of a building height or levels is not a number.
+7338 m
+7396 p
+7431 p
+7456 p
+@ swiftlang/swift-package-manager tuning swift
+10247 p
+10305 m
+10295 p
+10332 p
+10346 p
+10337 p
+10334 p
+9950 p
+10416 m
+10461 p Static library product shared by two dynamic products errors
+10547 p Regression: "exhausted attempts to resolve the dependencies graph"
+10595 m
+10802 m `swift package generate-sbom` output differs on every run (random UUIDs, wall-clock time, timestamped file name)
+10810 p
+@ excalidraw/excalidraw held-out typescript
+10543 p
+10588 p
+10600 p
+10693 p link Icon opacity is not changed when element opacity is adjusted
+10702 p 2 scenarios where arrow elements are not updated. Distribute action on elements with bound elements. When editing bound text exceeds its associated container's height
+10721 p
+10726 p
+10905 m
+11286 p Visual duplication of the ‘Lasso selection’ tool icon on the top toolbar when switching quickly
+11441 p
+11473 p
+11789 p Inconsistent effect of the "Escape" Key. in the "save to," "export image," and "help" menus, hitting escape will eject you from fullscreen mode in addition to backing you out of the menu.
+11782 p
+11814 p
+@ sphinx-doc/sphinx held-out python
+13686 m
+13808 m
+13483 m Possible regression in linkcheck_allowed_redirects default
+13836 m
+14007 m
+14025 p
+13762 p
+13356 p
+13569 p
+14144 p
+14202 m
+14213 m literalinclude xml: TeX capacity exceeded, sorry
+14639 n
+@ micrometer-metrics/micrometer held-out java
+6032 m
+6008 n
+6102 p
+6593 n
+6825 m
+6846 m
+7082 p
+7322 p
+7509 m
+7502 p
+6003 m
+@ gohugoio/hugo held-out go
+15610 m
+15617 p Inconsistent goat rendering. When generating my atom feed, goat diagrams will flip flop back and forth between rendering
+15628 p
+15629 p
+15640 p Pages containing a Markdown table are rendered again for each non-HTML output format
+15637 p
+15671 m
+15669 p
+15697 p
+15712 p
+15723 m Allow empty pagination.path. pager links are wrong, though the pager files are written to the right place
+15770 p
+15776 m
+@ helix-editor/helix held-out rust
+15246 m
+15001 m
+15380 p
+15365 p
+15351 p
+15333 m Command preview: `Aliases` not shown when `doc` length is 81-90 characters
+15527 p
+15342 m
+13997 p
+15732 p
+15490 m
+15515 m
+15825 p
+15780 p
+@ neovim/neovim held-out c,lua
+42932 m
+42957 m
+42819 m restore `:connect!` with a new meaning. make connect! NOT stop the old server.
+42685 m
+43005 p nvim0.13 doesn't wait for multi-char non-latin langmap mappings
+43012 p Memory grows ~0.6 MB per reload of a markdown buffer changed on disk (treesitter)
+43024 m
+43095 m
+43135 m
+43132 n
+43214 m `try` and `catch` don't work as expected in :checkhealth. an error from `:lua` inside a Vimscript `try` block is not raised as a Vimscript exception
+42683 m
+43325 m
+43383 m
+@ keepassxreboot/keepassxc held-out cpp
+13798 p
+13761 m
+13810 p Clipboard is no longer cleared on GNOME Wayland
+13987 p Context menus no longer show action icons or keyboard shortcuts
+13990 p
+13988 p
+14083 p
+13837 p TOTP progress bar changed behaviour / moving wrong
+14169 p
+13724 p
+14088 p
+13922 p
+14288 p
+@ nunit/nunit held-out csharp
+5536 m
+5603 p
+5594 m
+5606 m
+5645 m
+5653 p
+5661 p
+5627 m
+5633 p Assertion Doesn't Handle Non-printible Characters Correctly in Message
+5668 p
+5680 p Discovery regression: NUnit accepts a top-level open generic fixture without type arguments
+@ fastlane/fastlane held-out ruby
+30753 m
+30758 m
+30739 m
+30759 m
+30765 m
+30734 m
+30764 m
+30784 m
+30787 m
+30789 m
+30797 m
+30807 m
+30895 m
+30904 p
+@ composer/composer held-out php
+13048 p
+13049 m
+13050 p
+13081 p
+13018 p
+13014 m
+13224 m
+13259 p
+13269 m
+13351 p
+13306 m
+13286 p Issue with generated autoload_static.php on Windows. Rather than a relative directory it uses an absolute path containing the windows drive letter.
+13275 m
+13358 p Regression in Composer 2.11: pool optimization selects dev packages despite prefer-stable
+@ detekt/detekt held-out kotlin
+9871 p
+9752 p
+9894 m
+9931 p Invalid Configuration leads to useless exception
+9924 m
+9936 m
+9943 m
+9954 m
+9946 p
+9914 p
+@ scalameta/metals held-out scala
+8265 m
+8295 p
+8325 p Java home has been updated. if I click the restart button, the thing will pop-up a minute later.
+8465 p
+8463 p
+8549 p
+8489 p
+8737 p
+8895 p
+9156 p

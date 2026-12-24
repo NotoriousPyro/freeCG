@@ -1,0 +1,144 @@
+{
+ "repository": "valkey",
+ "url": "https://github.com/valkey-io/valkey",
+ "commit": "75215a56cb9fbf1b8aeb20a596204b0cda7929af",
+ "languages": [
+  "c"
+ ],
+ "split": "tuning",
+ "questions": [
+  {
+   "id": "valkey-01",
+   "style": "plain",
+   "question": "Expose a digest of the loaded ACL (e.g. ACL DIGEST) so controllers can confirm a live ACL LOAD",
+   "expected": [
+    "src/acl.c"
+   ],
+   "issue": "https://github.com/valkey-io/valkey/issues/4355",
+   "pull": "https://github.com/valkey-io/valkey/pull/4446"
+  },
+  {
+   "id": "valkey-02",
+   "style": "plain",
+   "question": "Tracking table evictions have unbounded effort",
+   "expected": [
+    "src/tracking.c"
+   ],
+   "issue": "https://github.com/valkey-io/valkey/issues/4736",
+   "pull": "https://github.com/valkey-io/valkey/pull/4775"
+  },
+  {
+   "id": "valkey-03",
+   "style": "mixed",
+   "question": "valkey-cli --cluster: support bracketed IPv6 endpoint literals",
+   "expected": [
+    "src/valkey-cli.c"
+   ],
+   "issue": "https://github.com/valkey-io/valkey/issues/4799",
+   "pull": "https://github.com/valkey-io/valkey/pull/4800"
+  },
+  {
+   "id": "valkey-04",
+   "style": "plain",
+   "question": "Valkey 9.0 performs worse than Redis 8.6 on my read-heavy workloads. there are ~100k hashes of a few dozen keys each. Readers generally constantly scan the whole dataset.",
+   "expected": [
+    "src/networking.c",
+    "src/t_hash.c"
+   ],
+   "issue": "https://github.com/valkey-io/valkey/issues/3451",
+   "pull": "https://github.com/valkey-io/valkey/pull/4417"
+  },
+  {
+   "id": "valkey-05",
+   "style": "mixed",
+   "question": "Atomic slot migration with cluster-databases > 1: a write streamed after the snapshot is applied to the wrong database on the target",
+   "expected": [
+    "src/cluster_migrateslots.c",
+    "src/server.h"
+   ],
+   "issue": "https://github.com/valkey-io/valkey/issues/4937",
+   "pull": "https://github.com/valkey-io/valkey/pull/4952"
+  },
+  {
+   "id": "valkey-06",
+   "style": "names",
+   "question": "ValkeyModule_BlockClient / ValkeyModule_BlockClientOnAuth silently return NULL for RESP3 clients in Pub/Sub mode",
+   "expected": [
+    "src/module.c"
+   ],
+   "issue": "https://github.com/valkey-io/valkey/issues/4862",
+   "pull": "https://github.com/valkey-io/valkey/pull/4863"
+  },
+  {
+   "id": "valkey-07",
+   "style": "plain",
+   "question": "Respect NOFAILOVER preference during shutdown failover",
+   "expected": [
+    "src/cluster_legacy.c"
+   ],
+   "issue": "https://github.com/valkey-io/valkey/issues/5031",
+   "pull": "https://github.com/valkey-io/valkey/pull/5033"
+  },
+  {
+   "id": "valkey-08",
+   "style": "mixed",
+   "question": "MSETEX is executed on a node that does not own the slot (no MOVED/CROSSSLOT) and is not sent to the target during atomic slot migration",
+   "expected": [
+    "src/db.c",
+    "src/server.h"
+   ],
+   "issue": "https://github.com/valkey-io/valkey/issues/4936",
+   "pull": "https://github.com/valkey-io/valkey/pull/4951"
+  },
+  {
+   "id": "valkey-09",
+   "style": "mixed",
+   "question": "Incorrectly reported used_memory_dataset and used_memory_dataset_perc",
+   "expected": [
+    "src/object.c"
+   ],
+   "issue": "https://github.com/valkey-io/valkey/issues/1373",
+   "pull": "https://github.com/valkey-io/valkey/pull/5644"
+  },
+  {
+   "id": "valkey-10",
+   "style": "plain",
+   "question": "Atomic slot migration (and AOF rewrite without RDB preamble) drops consumer-group pending entries whose stream entry was deleted",
+   "expected": [
+    "src/t_stream.c"
+   ],
+   "issue": "https://github.com/valkey-io/valkey/issues/4935",
+   "pull": "https://github.com/valkey-io/valkey/pull/4973"
+  },
+  {
+   "id": "valkey-11",
+   "style": "plain",
+   "question": "A replica that cannot reach its primary gets it voted out, although the other primaries see it as up",
+   "expected": [
+    "src/cluster_legacy.c"
+   ],
+   "issue": "https://github.com/valkey-io/valkey/issues/5403",
+   "pull": "https://github.com/valkey-io/valkey/pull/5446"
+  },
+  {
+   "id": "valkey-12",
+   "style": "plain",
+   "question": "Missing and incorrect options in valkey-cli help",
+   "expected": [
+    "src/valkey-cli.c"
+   ],
+   "issue": "https://github.com/valkey-io/valkey/issues/4847",
+   "pull": "https://github.com/valkey-io/valkey/pull/4857"
+  },
+  {
+   "id": "valkey-13",
+   "style": "plain",
+   "question": "It may lead to incomplete printing of the buffer content when a protocol error occurs",
+   "expected": [
+    "src/networking.c"
+   ],
+   "issue": "https://github.com/valkey-io/valkey/issues/2218",
+   "pull": "https://github.com/valkey-io/valkey/pull/4792"
+  }
+ ]
+}

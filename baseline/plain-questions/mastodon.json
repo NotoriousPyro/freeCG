@@ -1,0 +1,145 @@
+{
+ "repository": "mastodon",
+ "url": "https://github.com/mastodon/mastodon",
+ "commit": "9b0437fb68476eb5b989d6215be8f656d151abd6",
+ "languages": [
+  "ruby",
+  "typescript"
+ ],
+ "split": "tuning",
+ "questions": [
+  {
+   "id": "mastodon-01",
+   "style": "plain",
+   "question": "Videos have two show/hide buttons that sometimes overlap",
+   "expected": [
+    "app/javascript/mastodon/features/video/index.tsx"
+   ],
+   "issue": "https://github.com/mastodon/mastodon/issues/41694",
+   "pull": "https://github.com/mastodon/mastodon/pull/41698"
+  },
+  {
+   "id": "mastodon-02",
+   "style": "plain",
+   "question": "Post detail page has two save buttons and one still says “Bookmark”",
+   "expected": [
+    "app/javascript/mastodon/features/status/index.tsx"
+   ],
+   "issue": "https://github.com/mastodon/mastodon/issues/41693",
+   "pull": "https://github.com/mastodon/mastodon/pull/41725"
+  },
+  {
+   "id": "mastodon-03",
+   "style": "mixed",
+   "question": "ActionView::MissingTemplate (Missing template redirects/show...)",
+   "expected": [
+    "config/routes.rb"
+   ],
+   "issue": "https://github.com/mastodon/mastodon/issues/41756",
+   "pull": "https://github.com/mastodon/mastodon/pull/41761"
+  },
+  {
+   "id": "mastodon-04",
+   "style": "plain",
+   "question": "Server Health Reports Errors Checking Media Privacy because it tries to connect to aws when not using aws",
+   "expected": [
+    "app/models/admin/server_check/media_privacy_runner.rb"
+   ],
+   "issue": "https://github.com/mastodon/mastodon/issues/41831",
+   "pull": "https://github.com/mastodon/mastodon/pull/41834"
+  },
+  {
+   "id": "mastodon-05",
+   "style": "plain",
+   "question": "Avoid advancing browser tab history when a new post is made",
+   "expected": [
+    "app/javascript/mastodon/hooks/useCloseOnHistoryBack.ts"
+   ],
+   "issue": "https://github.com/mastodon/mastodon/issues/41806",
+   "pull": "https://github.com/mastodon/mastodon/pull/41908"
+  },
+  {
+   "id": "mastodon-06",
+   "style": "plain",
+   "question": "\"View full post\" buttons don't work on the Messages page",
+   "expected": [
+    "app/javascript/mastodon/features/direct_timeline/components/conversation.tsx"
+   ],
+   "issue": "https://github.com/mastodon/mastodon/issues/41912",
+   "pull": "https://github.com/mastodon/mastodon/pull/41958"
+  },
+  {
+   "id": "mastodon-07",
+   "style": "plain",
+   "question": "Editing a post focuses the content warning field; the text area doesn’t appear editable",
+   "expected": [
+    "app/javascript/mastodon/features/compose/components/sensitive.tsx"
+   ],
+   "issue": "https://github.com/mastodon/mastodon/issues/41986",
+   "pull": "https://github.com/mastodon/mastodon/pull/41993"
+  },
+  {
+   "id": "mastodon-08",
+   "style": "plain",
+   "question": "Searching for a post with random capital letters in https returns posts with that text in them.",
+   "expected": [
+    "app/services/search_service.rb"
+   ],
+   "issue": "https://github.com/mastodon/mastodon/issues/42016",
+   "pull": "https://github.com/mastodon/mastodon/pull/42017"
+  },
+  {
+   "id": "mastodon-09",
+   "style": "plain",
+   "question": "Messages to myself don’t always appear at the top of Messages",
+   "expected": [
+    "app/javascript/mastodon/compare_id.ts",
+    "app/javascript/mastodon/reducers/conversations.js"
+   ],
+   "issue": "https://github.com/mastodon/mastodon/issues/41211",
+   "pull": "https://github.com/mastodon/mastodon/pull/42073"
+  },
+  {
+   "id": "mastodon-10",
+   "style": "plain",
+   "question": "Redesign: toots in the Global timeline can't be quoted until the user opens them",
+   "expected": [
+    "app/javascript/mastodon/components/status/action_bar.tsx"
+   ],
+   "issue": "https://github.com/mastodon/mastodon/issues/41053",
+   "pull": "https://github.com/mastodon/mastodon/pull/42096"
+  },
+  {
+   "id": "mastodon-11",
+   "style": "mixed",
+   "question": "Excessively long tags break IndexingScheduler",
+   "expected": [
+    "app/chewy/tags_index.rb",
+    "app/models/tag.rb"
+   ],
+   "issue": "https://github.com/mastodon/mastodon/issues/42288",
+   "pull": "https://github.com/mastodon/mastodon/pull/42329"
+  },
+  {
+   "id": "mastodon-12",
+   "style": "plain",
+   "question": "Deeply-nested HTML in a status gets silently dropped and doesn't display",
+   "expected": [
+    "app/javascript/mastodon/utils/html.ts"
+   ],
+   "issue": "https://github.com/mastodon/mastodon/issues/42319",
+   "pull": "https://github.com/mastodon/mastodon/pull/42421"
+  },
+  {
+   "id": "mastodon-13",
+   "style": "plain",
+   "question": "Removing a profile image leaves its description in the public account API",
+   "expected": [
+    "app/models/concerns/account/avatar.rb",
+    "app/models/concerns/account/header.rb"
+   ],
+   "issue": "https://github.com/mastodon/mastodon/issues/42410",
+   "pull": "https://github.com/mastodon/mastodon/pull/42423"
+  }
+ ]
+}

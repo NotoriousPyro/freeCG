@@ -1,0 +1,158 @@
+{
+ "repository": "neovim",
+ "url": "https://github.com/neovim/neovim",
+ "commit": "4eb30dba5de4197ba0cadb5c1aaa896e051575b2",
+ "languages": [
+  "c",
+  "lua"
+ ],
+ "split": "held-out",
+ "questions": [
+  {
+   "id": "neovim-01",
+   "style": "mixed",
+   "question": "remote-ssh: support `Include` directives in `:connect` host list",
+   "expected": [
+    "runtime/lua/vim/net/_ssh.lua"
+   ],
+   "issue": "https://github.com/neovim/neovim/issues/42931",
+   "pull": "https://github.com/neovim/neovim/pull/42932"
+  },
+  {
+   "id": "neovim-02",
+   "style": "mixed",
+   "question": "UI2 displays file write message for files with \"progress\" in their name in the `msg` target area instead of the `cmd` target area when `cmd` target is set as default and progress target is set to `msg`",
+   "expected": [
+    "runtime/lua/vim/_core/ui2.lua",
+    "runtime/lua/vim/_core/ui2/messages.lua"
+   ],
+   "issue": "https://github.com/neovim/neovim/issues/42910",
+   "pull": "https://github.com/neovim/neovim/pull/42957"
+  },
+  {
+   "id": "neovim-03",
+   "style": "mixed",
+   "question": "restore `:connect!` with a new meaning. make connect! NOT stop the old server.",
+   "expected": [
+    "src/nvim/ex_docmd.c"
+   ],
+   "issue": "https://github.com/neovim/neovim/issues/42792",
+   "pull": "https://github.com/neovim/neovim/pull/42819"
+  },
+  {
+   "id": "neovim-04",
+   "style": "mixed",
+   "question": "on_lines callback called on deletion of empty buffer after nvim_buf_set_lines(0, 0, -1, true, { '' })",
+   "expected": [
+    "src/nvim/change.c"
+   ],
+   "issue": "https://github.com/neovim/neovim/issues/16258",
+   "pull": "https://github.com/neovim/neovim/pull/42685"
+  },
+  {
+   "id": "neovim-05",
+   "style": "plain",
+   "question": "nvim0.13 doesn't wait for multi-char non-latin langmap mappings",
+   "expected": [
+    "src/nvim/input.c"
+   ],
+   "issue": "https://github.com/neovim/neovim/issues/43003",
+   "pull": "https://github.com/neovim/neovim/pull/43005"
+  },
+  {
+   "id": "neovim-06",
+   "style": "plain",
+   "question": "Memory grows ~0.6 MB per reload of a markdown buffer changed on disk (treesitter)",
+   "expected": [
+    "runtime/lua/vim/treesitter.lua",
+    "runtime/lua/vim/treesitter/_fold.lua",
+    "runtime/lua/vim/treesitter/highlighter.lua",
+    "runtime/lua/vim/treesitter/languagetree.lua"
+   ],
+   "issue": "https://github.com/neovim/neovim/issues/42952",
+   "pull": "https://github.com/neovim/neovim/pull/43012"
+  },
+  {
+   "id": "neovim-07",
+   "style": "mixed",
+   "question": "TUI: exepath is set to PATH twice on Windows",
+   "expected": [
+    "src/nvim/os/env.c"
+   ],
+   "issue": "https://github.com/neovim/neovim/issues/22572",
+   "pull": "https://github.com/neovim/neovim/pull/43024"
+  },
+  {
+   "id": "neovim-08",
+   "style": "mixed",
+   "question": "diff: whole line highlighted as added with `iwhite` + `inline:char` when the change is at end of line",
+   "expected": [
+    "src/nvim/diff.c"
+   ],
+   "issue": "https://github.com/neovim/neovim/issues/42876",
+   "pull": "https://github.com/neovim/neovim/pull/43095"
+  },
+  {
+   "id": "neovim-09",
+   "style": "mixed",
+   "question": "`vim._watch` causes EPERM error when trying to rename the grandparent directory of an opened buffer on Windows",
+   "expected": [
+    "runtime/lua/vim/_watch.lua"
+   ],
+   "issue": "https://github.com/neovim/neovim/issues/43106",
+   "pull": "https://github.com/neovim/neovim/pull/43135"
+  },
+  {
+   "id": "neovim-10",
+   "style": "names",
+   "question": "crash in `ins_compl_next`",
+   "expected": [
+    "src/nvim/insexpand.c"
+   ],
+   "issue": "https://github.com/neovim/neovim/issues/40199",
+   "pull": "https://github.com/neovim/neovim/pull/43132"
+  },
+  {
+   "id": "neovim-11",
+   "style": "mixed",
+   "question": "`try` and `catch` don't work as expected in :checkhealth. an error from `:lua` inside a Vimscript `try` block is not raised as a Vimscript exception",
+   "expected": [
+    "src/nvim/ex_docmd.c",
+    "src/nvim/lua/executor.c"
+   ],
+   "issue": "https://github.com/neovim/neovim/issues/43211",
+   "pull": "https://github.com/neovim/neovim/pull/43214"
+  },
+  {
+   "id": "neovim-12",
+   "style": "mixed",
+   "question": "vim.pack: version cannot match branches when git column.ui is set",
+   "expected": [
+    "runtime/lua/vim/pack.lua"
+   ],
+   "issue": "https://github.com/neovim/neovim/issues/42682",
+   "pull": "https://github.com/neovim/neovim/pull/42683"
+  },
+  {
+   "id": "neovim-13",
+   "style": "mixed",
+   "question": "prompt_setcallback combined with `scrollback` option modifies the previous buffer unintentionally",
+   "expected": [
+    "src/nvim/eval/buffer.c"
+   ],
+   "issue": "https://github.com/neovim/neovim/issues/43307",
+   "pull": "https://github.com/neovim/neovim/pull/43325"
+  },
+  {
+   "id": "neovim-14",
+   "style": "mixed",
+   "question": "`'showcmd'` displays garbled key labels and can split UTF-8 characters",
+   "expected": [
+    "src/nvim/input.c",
+    "src/nvim/normal.c"
+   ],
+   "issue": "https://github.com/neovim/neovim/issues/43227",
+   "pull": "https://github.com/neovim/neovim/pull/43383"
+  }
+ ]
+}

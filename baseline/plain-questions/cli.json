@@ -1,0 +1,116 @@
+{
+ "repository": "cli",
+ "url": "https://github.com/cli/cli",
+ "commit": "10c3f78c1f43bd609001ef30ff4c23ac57d74ffc",
+ "languages": [
+  "go"
+ ],
+ "split": "tuning",
+ "questions": [
+  {
+   "id": "cli-01",
+   "style": "plain",
+   "question": "Implement proper waiting for kwallet authentication. When using gh cli after the kwallet has closed I need to type the password for opening it again.",
+   "expected": [
+    "internal/keyring/keyring.go"
+   ],
+   "issue": "https://github.com/cli/cli/issues/11005",
+   "pull": "https://github.com/cli/cli/pull/13787"
+  },
+  {
+   "id": "cli-02",
+   "style": "plain",
+   "question": "Tell extensions when they are run as extensions and not standalone",
+   "expected": [
+    "pkg/cmd/extension/manager.go",
+    "pkg/cmd/root/help_topic.go"
+   ],
+   "issue": "https://github.com/cli/cli/issues/14071",
+   "pull": "https://github.com/cli/cli/pull/14072"
+  },
+  {
+   "id": "cli-03",
+   "style": "mixed",
+   "question": "Support `gh pr merge -d` with git worktrees",
+   "expected": [
+    "git/client.go",
+    "git/objects.go",
+    "pkg/cmd/pr/merge/merge.go"
+   ],
+   "issue": "https://github.com/cli/cli/issues/3442",
+   "pull": "https://github.com/cli/cli/pull/14007"
+  },
+  {
+   "id": "cli-04",
+   "style": "mixed",
+   "question": "`issue view --comments --json` silently ignores `--comments`",
+   "expected": [
+    "pkg/cmd/discussion/view/view.go",
+    "pkg/cmd/issue/view/view.go",
+    "pkg/cmd/pr/view/view.go"
+   ],
+   "issue": "https://github.com/cli/cli/issues/14214",
+   "pull": "https://github.com/cli/cli/pull/14215"
+  },
+  {
+   "id": "cli-05",
+   "style": "mixed",
+   "question": "GH repo create accepts empty repo names",
+   "expected": [
+    "pkg/cmd/repo/create/create.go"
+   ],
+   "issue": "https://github.com/cli/cli/issues/14297",
+   "pull": "https://github.com/cli/cli/pull/14313"
+  },
+  {
+   "id": "cli-06",
+   "style": "mixed",
+   "question": "`gh pr merge NNN --delete-branch` fails to delete branch when repo owner from `remote.origin.url` case mismatches github's canonical owner",
+   "expected": [
+    "pkg/cmd/pr/merge/merge.go"
+   ],
+   "issue": "https://github.com/cli/cli/issues/14404",
+   "pull": "https://github.com/cli/cli/pull/14429"
+  },
+  {
+   "id": "cli-07",
+   "style": "mixed",
+   "question": "`gh search code` leaves highlight background active when terminal scrolls",
+   "expected": [
+    "pkg/cmd/search/code/code.go"
+   ],
+   "issue": "https://github.com/cli/cli/issues/14649",
+   "pull": "https://github.com/cli/cli/pull/14648"
+  },
+  {
+   "id": "cli-08",
+   "style": "plain",
+   "question": "gh skill: add support for WordPress Studio agent",
+   "expected": [
+    "internal/skills/registry/registry.go"
+   ],
+   "issue": "https://github.com/cli/cli/issues/15174",
+   "pull": "https://github.com/cli/cli/pull/15175"
+  },
+  {
+   "id": "cli-09",
+   "style": "mixed",
+   "question": "Bug with the --exclude option for pr diff",
+   "expected": [
+    "pkg/cmd/pr/diff/diff.go"
+   ],
+   "issue": "https://github.com/cli/cli/issues/13022",
+   "pull": "https://github.com/cli/cli/pull/15288"
+  },
+  {
+   "id": "cli-10",
+   "style": "plain",
+   "question": "Git credentials helper must be prefixed with !",
+   "expected": [
+    "pkg/cmd/auth/shared/gitcredentials/helper_config.go"
+   ],
+   "issue": "https://github.com/cli/cli/issues/15390",
+   "pull": "https://github.com/cli/cli/pull/15407"
+  }
+ ]
+}

@@ -1,0 +1,150 @@
+{
+ "repository": "keepassxc",
+ "url": "https://github.com/keepassxreboot/keepassxc",
+ "commit": "5abafd28052b7d70a1e60251dd0e3c37243aacd4",
+ "languages": [
+  "cpp"
+ ],
+ "split": "held-out",
+ "questions": [
+  {
+   "id": "keepassxc-01",
+   "style": "plain",
+   "question": "Passkey group created in different database than passkey itself when that database tab was open",
+   "expected": [
+    "src/browser/BrowserService.cpp",
+    "src/browser/BrowserService.h"
+   ],
+   "issue": "https://github.com/keepassxreboot/keepassxc/issues/13797",
+   "pull": "https://github.com/keepassxreboot/keepassxc/pull/13798"
+  },
+  {
+   "id": "keepassxc-02",
+   "style": "mixed",
+   "question": "Segfault at startup under QT_QPA_PLATFORM=offscreen: DefaultRootWindow() on a null display",
+   "expected": [
+    "src/gui/osutils/nixutils/NixUtils.cpp"
+   ],
+   "issue": "https://github.com/keepassxreboot/keepassxc/issues/13759",
+   "pull": "https://github.com/keepassxreboot/keepassxc/pull/13761"
+  },
+  {
+   "id": "keepassxc-03",
+   "style": "plain",
+   "question": "Clipboard is no longer cleared on GNOME Wayland",
+   "expected": [
+    "src/gui/osutils/nixutils/NixUtils.cpp"
+   ],
+   "issue": "https://github.com/keepassxreboot/keepassxc/issues/13809",
+   "pull": "https://github.com/keepassxreboot/keepassxc/pull/13810"
+  },
+  {
+   "id": "keepassxc-04",
+   "style": "plain",
+   "question": "Context menus no longer show action icons or keyboard shortcuts",
+   "expected": [
+    "src/gui/Application.cpp"
+   ],
+   "issue": "https://github.com/keepassxreboot/keepassxc/issues/13985",
+   "pull": "https://github.com/keepassxreboot/keepassxc/pull/13987"
+  },
+  {
+   "id": "keepassxc-05",
+   "style": "plain",
+   "question": "Preview panel occasionally gets collapsed",
+   "expected": [
+    "src/gui/MainWindow.cpp",
+    "src/gui/MainWindow.h"
+   ],
+   "issue": "https://github.com/keepassxreboot/keepassxc/issues/12044",
+   "pull": "https://github.com/keepassxreboot/keepassxc/pull/13990"
+  },
+  {
+   "id": "keepassxc-06",
+   "style": "plain",
+   "question": "Instabilities and crashes in case KeeShare-referenced databases are not available",
+   "expected": [
+    "src/keeshare/KeeShareSettings.cpp",
+    "src/keeshare/ShareObserver.cpp",
+    "src/keeshare/ShareObserver.h"
+   ],
+   "issue": "https://github.com/keepassxreboot/keepassxc/issues/11981",
+   "pull": "https://github.com/keepassxreboot/keepassxc/pull/13988"
+  },
+  {
+   "id": "keepassxc-07",
+   "style": "plain",
+   "question": "For entries created by browser extension, include the port number in the title",
+   "expected": [
+    "src/browser/BrowserService.cpp"
+   ],
+   "issue": "https://github.com/keepassxreboot/keepassxc/issues/14062",
+   "pull": "https://github.com/keepassxreboot/keepassxc/pull/14083"
+  },
+  {
+   "id": "keepassxc-08",
+   "style": "plain",
+   "question": "TOTP progress bar changed behaviour / moving wrong",
+   "expected": [
+    "src/gui/styles/base/BaseStyle.cpp"
+   ],
+   "issue": "https://github.com/keepassxreboot/keepassxc/issues/13825",
+   "pull": "https://github.com/keepassxreboot/keepassxc/pull/13837"
+  },
+  {
+   "id": "keepassxc-09",
+   "style": "plain",
+   "question": "macOS: Focus not returned to the browser after a Touch ID unlock",
+   "expected": [
+    "src/gui/osutils/macutils/AppKitImpl.mm"
+   ],
+   "issue": "https://github.com/keepassxreboot/keepassxc/issues/14168",
+   "pull": "https://github.com/keepassxreboot/keepassxc/pull/14169"
+  },
+  {
+   "id": "keepassxc-10",
+   "style": "plain",
+   "question": "Warn user if spaces at beginning or end of passwords and username on edit",
+   "expected": [
+    "src/gui/entry/EditEntryWidget.cpp"
+   ],
+   "issue": "https://github.com/keepassxreboot/keepassxc/issues/11023",
+   "pull": "https://github.com/keepassxreboot/keepassxc/pull/13724"
+  },
+  {
+   "id": "keepassxc-11",
+   "style": "plain",
+   "question": "\"Database created\" in Database Reports Ignores Computer's Timezone",
+   "expected": [
+    "src/cli/DatabaseInfo.cpp",
+    "src/core/PasswordHealth.cpp",
+    "src/gui/EntryPreviewWidget.cpp",
+    "src/gui/reports/ReportsWidgetStatistics.cpp"
+   ],
+   "issue": "https://github.com/keepassxreboot/keepassxc/issues/12017",
+   "pull": "https://github.com/keepassxreboot/keepassxc/pull/14088"
+  },
+  {
+   "id": "keepassxc-12",
+   "style": "plain",
+   "question": "AutoOpen: Item auto kdbx tab-open/unlock could be skipped if item is expired",
+   "expected": [
+    "src/gui/DatabaseWidget.cpp"
+   ],
+   "issue": "https://github.com/keepassxreboot/keepassxc/issues/13903",
+   "pull": "https://github.com/keepassxreboot/keepassxc/pull/13922"
+  },
+  {
+   "id": "keepassxc-13",
+   "style": "plain",
+   "question": "Some registry settings work correctly but do not gray-out the settings UI",
+   "expected": [
+    "src/browser/BrowserSettingsWidget.cpp",
+    "src/gui/ApplicationSettingsWidget.cpp",
+    "src/sshagent/AgentSettingsWidget.cpp"
+   ],
+   "issue": "https://github.com/keepassxreboot/keepassxc/issues/13904",
+   "pull": "https://github.com/keepassxreboot/keepassxc/pull/14288"
+  }
+ ]
+}

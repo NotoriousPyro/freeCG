@@ -1,0 +1,3972 @@
+{
+ "summary": {
+  "tuning": {
+   "freecg": {
+    "questions": 151,
+    "recall": 0.469,
+    "first": 0.318,
+    "first_related": 0.318,
+    "share": 0.193,
+    "share_related": 0.193,
+    "size": 19984,
+    "p50": 70.0,
+    "p95": 456.2
+   }
+  },
+  "cli": {
+   "freecg": {
+    "questions": 10,
+    "recall": 0.617,
+    "first": 0.7,
+    "first_related": 0.7,
+    "share": 0.373,
+    "share_related": 0.373,
+    "size": 20797,
+    "p50": 47.7,
+    "p95": 68.1
+   }
+  },
+  "jellyfin": {
+   "freecg": {
+    "questions": 16,
+    "recall": 0.25,
+    "first": 0.312,
+    "first_related": 0.312,
+    "share": 0.114,
+    "share_related": 0.114,
+    "size": 20744,
+    "p50": 109.1,
+    "p95": 607.9
+   }
+  },
+  "junit-framework": {
+   "freecg": {
+    "questions": 10,
+    "recall": 0.35,
+    "first": 0.1,
+    "first_related": 0.1,
+    "share": 0.123,
+    "share_related": 0.123,
+    "size": 22182,
+    "p50": 166.4,
+    "p95": 669.7
+   }
+  },
+  "mastodon": {
+   "freecg": {
+    "questions": 13,
+    "recall": 0.192,
+    "first": 0.077,
+    "first_related": 0.077,
+    "share": 0.046,
+    "share_related": 0.046,
+    "size": 15538,
+    "p50": 52.5,
+    "p95": 15994.6
+   }
+  },
+  "nushell": {
+   "freecg": {
+    "questions": 11,
+    "recall": 0.447,
+    "first": 0.273,
+    "first_related": 0.273,
+    "share": 0.226,
+    "share_related": 0.226,
+    "size": 20223,
+    "p50": 172.4,
+    "p95": 11520.2
+   }
+  },
+  "phpmyadmin": {
+   "freecg": {
+    "questions": 14,
+    "recall": 0.786,
+    "first": 0.286,
+    "first_related": 0.286,
+    "share": 0.229,
+    "share_related": 0.229,
+    "size": 20770,
+    "p50": 73.6,
+    "p95": 289.6
+   }
+  },
+  "prismlauncher": {
+   "freecg": {
+    "questions": 13,
+    "recall": 0.308,
+    "first": 0.154,
+    "first_related": 0.154,
+    "share": 0.108,
+    "share_related": 0.108,
+    "size": 22039,
+    "p50": 34.6,
+    "p95": 161.2
+   }
+  },
+  "scrapy": {
+   "freecg": {
+    "questions": 12,
+    "recall": 0.597,
+    "first": 0.583,
+    "first_related": 0.583,
+    "share": 0.333,
+    "share_related": 0.333,
+    "size": 16906,
+    "p50": 46.0,
+    "p95": 149.1
+   }
+  },
+  "streetcomplete": {
+   "freecg": {
+    "questions": 11,
+    "recall": 0.455,
+    "first": 0.364,
+    "first_related": 0.364,
+    "share": 0.138,
+    "share_related": 0.138,
+    "size": 20696,
+    "p50": 108.7,
+    "p95": 492.5
+   }
+  },
+  "swift-package-manager": {
+   "freecg": {
+    "questions": 14,
+    "recall": 0.399,
+    "first": 0.286,
+    "first_related": 0.286,
+    "share": 0.143,
+    "share_related": 0.143,
+    "size": 21359,
+    "p50": 68.7,
+    "p95": 512.9
+   }
+  },
+  "valkey": {
+   "freecg": {
+    "questions": 13,
+    "recall": 0.731,
+    "first": 0.538,
+    "first_related": 0.538,
+    "share": 0.353,
+    "share_related": 0.353,
+    "size": 22515,
+    "p50": 90.4,
+    "p95": 457.7
+   }
+  },
+  "vite": {
+   "freecg": {
+    "questions": 14,
+    "recall": 0.536,
+    "first": 0.214,
+    "first_related": 0.214,
+    "share": 0.183,
+    "share_related": 0.183,
+    "size": 16572,
+    "p50": 28.1,
+    "p95": 39.1
+   }
+  },
+  "plain": {
+   "freecg": {
+    "questions": 100,
+    "recall": 0.467,
+    "first": 0.31,
+    "first_related": 0.31,
+    "share": 0.193,
+    "share_related": 0.193,
+    "size": 20338,
+    "p50": 63.0,
+    "p95": 492.5
+   }
+  },
+  "mixed": {
+   "freecg": {
+    "questions": 49,
+    "recall": 0.452,
+    "first": 0.327,
+    "first_related": 0.327,
+    "share": 0.189,
+    "share_related": 0.189,
+    "size": 19125,
+    "p50": 85.1,
+    "p95": 223.4
+   }
+  },
+  "names": {
+   "freecg": {
+    "questions": 2,
+    "recall": 1.0,
+    "first": 0.5,
+    "first_related": 0.5,
+    "share": 0.291,
+    "share_related": 0.291,
+    "size": 23352,
+    "p50": 119.7,
+    "p95": 197.6
+   }
+  }
+ },
+ "rows": [
+  {
+   "server": "freecg",
+   "id": "cli-01",
+   "repository": "cli",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 19683,
+   "shown": [
+    "pkg/cmd/discussion/list/list.go",
+    "internal/ghcmd/update_enabled.go",
+    "internal/config/config.go",
+    "internal/ghcmd/cmd.go",
+    "pkg/cmd/codespace/ssh.go"
+   ],
+   "missed": [
+    "internal/keyring/keyring.go"
+   ],
+   "times": [
+    61.85
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "cli-02",
+   "repository": "cli",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.5557819001386962,
+   "share_related": 0.5557819001386962,
+   "size": 23072,
+   "shown": [
+    "pkg/cmd/extension/manager.go",
+    "pkg/cmd/root/official_extension_stub.go",
+    "pkg/extensions/extension.go",
+    "pkg/extensions/manager_mock.go"
+   ],
+   "missed": [
+    "pkg/cmd/root/help_topic.go"
+   ],
+   "times": [
+    29.19
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "cli-03",
+   "repository": "cli",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.3333333333333333,
+   "first": true,
+   "first_related": true,
+   "share": 0.5567945823927766,
+   "share_related": 0.5567945823927766,
+   "size": 22150,
+   "shown": [
+    "pkg/cmd/pr/merge/merge.go",
+    "pkg/cmd/pr/merge/http.go",
+    "pkg/cmd/repo/edit/edit.go"
+   ],
+   "missed": [
+    "git/client.go",
+    "git/objects.go"
+   ],
+   "times": [
+    54.17
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "cli-04",
+   "repository": "cli",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.3333333333333333,
+   "first": true,
+   "first_related": true,
+   "share": 0.5697710881153967,
+   "share_related": 0.5697710881153967,
+   "size": 22323,
+   "shown": [
+    "pkg/cmd/discussion/view/view.go",
+    "api/query_builder.go",
+    "pkg/cmd/issue/view/http.go",
+    "pkg/cmd/repo/gitignore/view/view.go"
+   ],
+   "missed": [
+    "pkg/cmd/issue/view/view.go",
+    "pkg/cmd/pr/view/view.go"
+   ],
+   "times": [
+    44.56
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "cli-05",
+   "repository": "cli",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5696055684454756,
+   "share_related": 0.5696055684454756,
+   "size": 20688,
+   "shown": [
+    "pkg/cmd/repo/create/create.go",
+    "internal/ghrepo/repo.go",
+    "pkg/cmd/gist/create/create.go"
+   ],
+   "missed": [],
+   "times": [
+    52.72
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "cli-06",
+   "repository": "cli",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.4888004594683295,
+   "share_related": 0.4888004594683295,
+   "size": 24376,
+   "shown": [
+    "pkg/cmd/pr/merge/merge.go",
+    "pkg/cmd/pr/shared/find_refs_resolution.go",
+    "internal/ghrepo/repo.go",
+    "git/client.go"
+   ],
+   "missed": [],
+   "times": [
+    68.13
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "cli-07",
+   "repository": "cli",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 19287,
+   "shown": [
+    "pkg/cmd/gist/list/list.go",
+    "pkg/iostreams/iostreams.go",
+    "internal/prompter/multi_select_with_search.go",
+    "pkg/cmd/extension/browse/browse.go",
+    "internal/config/config.go"
+   ],
+   "missed": [
+    "pkg/cmd/search/code/code.go"
+   ],
+   "times": [
+    23.06
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "cli-08",
+   "repository": "cli",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.10627473148671567,
+   "share_related": 0.10627473148671567,
+   "size": 24766,
+   "shown": [
+    "pkg/cmd/skills/list/list.go",
+    "internal/skills/registry/registry.go",
+    "pkg/cmd/skills/publish/publish.go",
+    "internal/skills/source/source.go",
+    "pkg/cmd/skills/update/update.go"
+   ],
+   "missed": [],
+   "times": [
+    50.93
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "cli-09",
+   "repository": "cli",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6555948317893711,
+   "share_related": 0.6555948317893711,
+   "size": 16408,
+   "shown": [
+    "pkg/cmd/pr/diff/diff.go",
+    "pkg/cmd/pr/shared/editable_http.go"
+   ],
+   "missed": [],
+   "times": [
+    36.91
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "cli-10",
+   "repository": "cli",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.23098665614934596,
+   "share_related": 0.23098665614934596,
+   "size": 15213,
+   "shown": [
+    "pkg/cmd/auth/shared/gitcredentials/helper_config.go",
+    "pkg/cmd/auth/shared/git_credential.go",
+    "pkg/cmd/auth/shared/gitcredentials/fake_helper_config.go",
+    "pkg/cmd/auth/setupgit/setupgit.go"
+   ],
+   "missed": [],
+   "times": [
+    30.24
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "jellyfin-01",
+   "repository": "jellyfin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 21774,
+   "shown": [
+    "MediaBrowser.Controller/Providers/EpisodeInfo.cs",
+    "Emby.Server.Implementations/Sorting/AiredEpisodeOrderComparer.cs",
+    "MediaBrowser.Controller/Entities/IHasDisplayOrder.cs",
+    "MediaBrowser.Controller/Entities/TV/Series.cs",
+    "MediaBrowser.Controller/Entities/TV/Episode.cs",
+    "MediaBrowser.Providers/Plugins/Omdb/OmdbEpisodeProvider.cs",
+    "MediaBrowser.Providers/Plugins/Tmdb/TV/TmdbEpisodeProvider.cs",
+    "MediaBrowser.Controller/Entities/TV/Season.cs"
+   ],
+   "missed": [
+    "Emby.Naming/TV/EpisodePathParser.cs",
+    "MediaBrowser.Providers/TV/EpisodeMetadataService.cs",
+    "MediaBrowser.XbmcMetadata/Parsers/EpisodeNfoParser.cs"
+   ],
+   "times": [
+    607.91
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "jellyfin-02",
+   "repository": "jellyfin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 24643,
+   "shown": [
+    "MediaBrowser.Providers/Plugins/Omdb/OmdbItemProvider.cs",
+    "MediaBrowser.Model/Providers/RemoteSearchResult.cs",
+    "MediaBrowser.Controller/Library/SearchResult.cs",
+    "MediaBrowser.Controller/Library/ISearchManager.cs",
+    "MediaBrowser.Controller/Library/SearchProviderQuery.cs"
+   ],
+   "missed": [
+    "MediaBrowser.Providers/Plugins/Tmdb/Movies/TmdbMovieProvider.cs",
+    "MediaBrowser.Providers/Plugins/Tmdb/TV/TmdbSeriesProvider.cs",
+    "MediaBrowser.Providers/Plugins/Tmdb/TmdbUtils.cs"
+   ],
+   "times": [
+    394.87
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "jellyfin-03",
+   "repository": "jellyfin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.44405919661733617,
+   "share_related": 0.44405919661733617,
+   "size": 23650,
+   "shown": [
+    "src/Jellyfin.Drawing.Skia/SkiaEncoder.cs",
+    "src/Jellyfin.Drawing.Skia/SkiaHelper.cs",
+    "src/Jellyfin.Drawing.Skia/SkiaExtensions.cs",
+    "src/Jellyfin.Drawing.Skia/StripCollageBuilder.cs",
+    "Emby.Server.Implementations/Library/LibraryManager.cs"
+   ],
+   "missed": [],
+   "times": [
+    205.66
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "jellyfin-04",
+   "repository": "jellyfin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.6666666666666666,
+   "first": true,
+   "first_related": true,
+   "share": 0.26396302564770213,
+   "share_related": 0.26396302564770213,
+   "size": 15362,
+   "shown": [
+    "Jellyfin.Api/Controllers/ApiKeyController.cs",
+    "src/Jellyfin.Database/Jellyfin.Database.Implementations/Entities/Security/ApiKey.cs",
+    "MediaBrowser.Controller/Security/IAuthenticationManager.cs",
+    "Jellyfin.Api/Controllers/ConfigurationController.cs"
+   ],
+   "missed": [
+    "Jellyfin.Server.Implementations/Security/AuthenticationManager.cs"
+   ],
+   "times": [
+    58.75
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "jellyfin-05",
+   "repository": "jellyfin",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 22164,
+   "shown": [
+    "Jellyfin.Api/Helpers/HlsHelpers.cs",
+    "MediaBrowser.Controller/Streaming/StreamState.cs",
+    "Jellyfin.Api/Controllers/DynamicHlsController.cs",
+    "Jellyfin.Api/Controllers/HlsSegmentController.cs",
+    "src/Jellyfin.MediaEncoding.Keyframes/Matroska/MatroskaConstants.cs"
+   ],
+   "missed": [
+    "Jellyfin.Api/Controllers/SubtitleController.cs",
+    "Jellyfin.Api/Helpers/DynamicHlsHelper.cs"
+   ],
+   "times": [
+    138.4
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "jellyfin-06",
+   "repository": "jellyfin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5116694243664548,
+   "share_related": 0.5116694243664548,
+   "size": 22966,
+   "shown": [
+    "MediaBrowser.MediaEncoding/Attachments/AttachmentExtractor.cs",
+    "MediaBrowser.Controller/MediaEncoding/IAttachmentExtractor.cs",
+    "Jellyfin.Server/Migrations/Routines/20250420210000_MoveExtractedFiles.cs",
+    "Jellyfin.Api/Controllers/VideoAttachmentsController.cs"
+   ],
+   "missed": [],
+   "times": [
+    67.4
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "jellyfin-07",
+   "repository": "jellyfin",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 11187,
+   "shown": [
+    "MediaBrowser.Model/Drawing/ImageFormatExtensions.cs",
+    "MediaBrowser.Common/FfmpegException.cs",
+    "MediaBrowser.Controller/Net/SecurityException.cs",
+    "src/Jellyfin.Database/Jellyfin.Database.Implementations/Entities/BaseItemMetadataField.cs",
+    "Jellyfin.Data/Enums/AudioSpatialFormat.cs",
+    "src/Jellyfin.Database/Jellyfin.Database.Implementations/ModelConfiguration/BaseItemMetadataFieldConfiguration.cs"
+   ],
+   "missed": [
+    "Jellyfin.Api/ModelBinders/CommaDelimitedCollectionModelBinder.cs"
+   ],
+   "times": [
+    196.52
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "jellyfin-08",
+   "repository": "jellyfin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.3333333333333333,
+   "first": true,
+   "first_related": true,
+   "share": 0.5230528010848376,
+   "share_related": 0.5230528010848376,
+   "size": 23598,
+   "shown": [
+    "Emby.Server.Implementations/Library/DotIgnoreIgnoreRule.cs",
+    "Emby.Server.Implementations/Library/CoreResolutionIgnoreRule.cs",
+    "Emby.Server.Implementations/Library/IgnorePatterns.cs"
+   ],
+   "missed": [
+    "Emby.Server.Implementations/ApplicationHost.cs",
+    "Emby.Server.Implementations/Library/LibraryManager.cs"
+   ],
+   "times": [
+    104.45
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "jellyfin-09",
+   "repository": "jellyfin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 23810,
+   "shown": [
+    "MediaBrowser.Controller/LibraryTaskScheduler/LimitedConcurrencyLibraryScheduler.cs",
+    "Emby.Server.Implementations/Library/Validators/MusicGenresValidator.cs",
+    "src/Jellyfin.Database/Jellyfin.Database.Implementations/Entities/Libraries/Movie.cs",
+    "Emby.Server.Implementations/Library/Validators/MusicGenresPostScanTask.cs",
+    "src/Jellyfin.Database/Jellyfin.Database.Implementations/Entities/Libraries/MusicAlbum.cs",
+    "Emby.Server.Implementations/Library/SimilarItems/MusicAlbumSimilarItemsProvider.cs"
+   ],
+   "missed": [
+    "MediaBrowser.Controller/Entities/BaseItem.cs"
+   ],
+   "times": [
+    79.91
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "jellyfin-10",
+   "repository": "jellyfin",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 24173,
+   "shown": [
+    "MediaBrowser.Controller/MediaEncoding/ITranscodeManager.cs",
+    "MediaBrowser.Controller/MediaEncoding/TranscodingJob.cs",
+    "MediaBrowser.MediaEncoding/Transcoding/TranscodeManager.cs",
+    "MediaBrowser.Controller/Streaming/StreamState.cs",
+    "Jellyfin.Api/Controllers/DynamicHlsController.cs"
+   ],
+   "missed": [
+    "MediaBrowser.Model/Dlna/ResolutionNormalizer.cs"
+   ],
+   "times": [
+    113.72
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "jellyfin-11",
+   "repository": "jellyfin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 18563,
+   "shown": [
+    "src/Jellyfin.Database/Jellyfin.Database.Implementations/Entities/Libraries/Season.cs",
+    "src/Jellyfin.Database/Jellyfin.Database.Implementations/Entities/Libraries/Episode.cs",
+    "Emby.Server.Implementations/Library/MusicManager.cs",
+    "MediaBrowser.Controller/Library/IMusicManager.cs",
+    "Jellyfin.Api/Controllers/InstantMixController.cs",
+    "src/Jellyfin.Database/Jellyfin.Database.Implementations/Entities/Libraries/SeasonMetadata.cs",
+    "src/Jellyfin.Database/Jellyfin.Database.Implementations/Entities/Libraries/Series.cs"
+   ],
+   "missed": [
+    "Emby.Naming/TV/SeasonPathParser.cs"
+   ],
+   "times": [
+    72.44
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "jellyfin-12",
+   "repository": "jellyfin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 14113,
+   "shown": [
+    "Jellyfin.Api/Controllers/ClientLogController.cs",
+    "Jellyfin.Api/Models/ClientLogDtos/ClientLogDocumentResponseDto.cs",
+    "Jellyfin.Api/Controllers/ActivityLogController.cs",
+    "Jellyfin.Api/WebSocketListeners/ActivityLogWebSocketListener.cs"
+   ],
+   "missed": [
+    "Jellyfin.Api/Controllers/SystemController.cs"
+   ],
+   "times": [
+    55.6
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "jellyfin-13",
+   "repository": "jellyfin",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.07733420086443277,
+   "share_related": 0.07733420086443277,
+   "size": 21517,
+   "shown": [
+    "src/Jellyfin.MediaEncoding.Hls/Extractors/MatroskaKeyframeExtractor.cs",
+    "src/Jellyfin.MediaEncoding.Hls/Extractors/IKeyframeExtractor.cs",
+    "src/Jellyfin.MediaEncoding.Keyframes/Matroska/MatroskaKeyframeExtractor.cs",
+    "src/Jellyfin.MediaEncoding.Hls/Extractors/FfProbeKeyframeExtractor.cs",
+    "src/Jellyfin.MediaEncoding.Hls/Playlist/DynamicHlsPlaylistGenerator.cs",
+    "src/Jellyfin.MediaEncoding.Hls/Cache/CacheDecorator.cs",
+    "src/Jellyfin.MediaEncoding.Hls/ScheduledTasks/KeyframeExtractionScheduledTask.cs"
+   ],
+   "missed": [],
+   "times": [
+    91.2
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "jellyfin-14",
+   "repository": "jellyfin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 21973,
+   "shown": [
+    "MediaBrowser.Providers/Music/ArtistMetadataService.cs",
+    "MediaBrowser.XbmcMetadata/Savers/ArtistNfoSaver.cs",
+    "Emby.Server.Implementations/Library/Search/SqlSearchProvider.cs",
+    "MediaBrowser.XbmcMetadata/Providers/ArtistNfoProvider.cs",
+    "MediaBrowser.Providers/Plugins/AudioDb/AudioDbArtistProvider.cs",
+    "MediaBrowser.Controller/Entities/Audio/MusicArtist.cs",
+    "MediaBrowser.Providers/Manager/MetadataService.cs"
+   ],
+   "missed": [
+    "MediaBrowser.Providers/Plugins/MusicBrainz/MusicBrainzArtistProvider.cs",
+    "MediaBrowser.Providers/Plugins/MusicBrainz/MusicBrainzQueryExtensions.cs"
+   ],
+   "times": [
+    165.55
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "jellyfin-15",
+   "repository": "jellyfin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 23478,
+   "shown": [
+    "Jellyfin.Api/Controllers/UserLibraryController.cs",
+    "src/Jellyfin.Database/Jellyfin.Database.Implementations/Entities/Libraries/Rating.cs",
+    "MediaBrowser.Model/Dto/UserItemDataDto.cs",
+    "src/Jellyfin.Database/Jellyfin.Database.Implementations/Entities/User.cs",
+    "MediaBrowser.Controller/Entities/BaseItem.cs",
+    "MediaBrowser.XbmcMetadata/Parsers/BaseNfoParser.cs"
+   ],
+   "missed": [
+    "Jellyfin.Api/Controllers/ItemsController.cs",
+    "Jellyfin.Server.Implementations/Item/BaseItemRepository.TranslateQuery.cs"
+   ],
+   "times": [
+    144.57
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "jellyfin-16",
+   "repository": "jellyfin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 18927,
+   "shown": [
+    "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20260113233000_AddForeignKeyToOwnerId.cs",
+    "MediaBrowser.Controller/Entities/Movies/Movie.cs",
+    "MediaBrowser.Controller/Entities/IHasTrailers.cs",
+    "src/Jellyfin.Database/Jellyfin.Database.Providers.Sqlite/Migrations/20260113233000_AddForeignKeyToOwnerId.Designer.cs",
+    "MediaBrowser.Providers/Movies/TrailerMetadataService.cs"
+   ],
+   "missed": [
+    "Emby.Server.Implementations/Library/LibraryManager.cs"
+   ],
+   "times": [
+    74.13
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "junit-framework-01",
+   "repository": "junit-framework",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.4283865121998576,
+   "share_related": 0.4283865121998576,
+   "size": 15451,
+   "shown": [
+    "junit-platform-commons/src/main/java/org/junit/platform/commons/util/KotlinReflectionUtils.java",
+    "junit-platform-commons/src/main/java/org/junit/platform/commons/util/KotlinSuspendingFunctionUtils.java"
+   ],
+   "missed": [
+    "junit-jupiter-engine/src/main/java/org/junit/jupiter/engine/discovery/predicates/IsTestableMethod.java"
+   ],
+   "times": [
+    669.67
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "junit-framework-02",
+   "repository": "junit-framework",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 23447,
+   "shown": [
+    "platform-tests/src/test/java/org/junit/platform/engine/support/descriptor/TestDescriptorOrderChildrenTests.java",
+    "junit-jupiter-engine/src/main/java/org/junit/jupiter/engine/discovery/AbstractOrderingVisitor.java",
+    "junit-platform-engine/src/main/java/org/junit/platform/engine/support/descriptor/AbstractTestDescriptor.java",
+    "junit-jupiter-engine/src/main/java/org/junit/jupiter/engine/descriptor/ClassTemplateTestDescriptor.java"
+   ],
+   "missed": [
+    "junit-platform-engine/src/main/java/org/junit/platform/engine/TestDescriptor.java"
+   ],
+   "times": [
+    456.25
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "junit-framework-03",
+   "repository": "junit-framework",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 24482,
+   "shown": [
+    "junit-jupiter-api/src/main/java/org/junit/jupiter/api/parallel/ResourceLock.java",
+    "junit-jupiter-api/src/main/java/org/junit/jupiter/api/parallel/ResourceLocksProvider.java",
+    "junit-jupiter-engine/src/main/java/org/junit/jupiter/engine/descriptor/ResourceLockAware.java",
+    "junit-jupiter-api/src/main/java/org/junit/jupiter/api/parallel/ResourceLocks.java"
+   ],
+   "missed": [
+    "junit-jupiter-engine/src/main/java/org/junit/jupiter/engine/descriptor/ClassTemplateInvocationTestDescriptor.java"
+   ],
+   "times": [
+    87.85
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "junit-framework-04",
+   "repository": "junit-framework",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 24848,
+   "shown": [
+    "junit-platform-launcher/src/main/java/org/junit/platform/launcher/ExcludeMethodFilter.java",
+    "junit-platform-launcher/src/main/java/org/junit/platform/launcher/MethodFilter.java",
+    "junit-platform-console/src/main/java/org/junit/platform/console/options/TestDiscoveryOptions.java",
+    "junit-platform-commons/src/main/java/org/junit/platform/commons/support/conversion/ConversionSupport.java",
+    "junit-platform-suite-engine/src/main/java/org/junit/platform/suite/engine/SuiteLauncherDiscoveryRequestBuilder.java"
+   ],
+   "missed": [
+    "junit-platform-commons/src/main/java/org/junit/platform/commons/support/conversion/FallbackStringToObjectConverter.java"
+   ],
+   "times": [
+    40.63
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "junit-framework-05",
+   "repository": "junit-framework",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.3103286605091659,
+   "share_related": 0.3103286605091659,
+   "size": 21329,
+   "shown": [
+    "junit-jupiter-api/src/main/java/org/junit/jupiter/api/extension/support/TypeBasedParameterResolver.java",
+    "junit-platform-engine/src/main/java/org/junit/platform/engine/support/discovery/EngineDiscoveryRequestResolver.java",
+    "junit-platform-commons/src/main/java/org/junit/platform/commons/util/KotlinSuspendingFunctionUtils.java",
+    "junit-platform-commons/src/main/java/org/junit/platform/commons/util/KotlinReflectionUtils.java"
+   ],
+   "missed": [
+    "junit-jupiter-engine/src/main/java/org/junit/jupiter/engine/support/MethodReflectionUtils.java"
+   ],
+   "times": [
+    81.6
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "junit-framework-06",
+   "repository": "junit-framework",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.017259679726798653,
+   "share_related": 0.017259679726798653,
+   "size": 21669,
+   "shown": [
+    "junit-platform-reporting/src/main/java/org/junit/platform/reporting/legacy/xml/LegacyXmlReportGeneratingListener.java",
+    "platform-tests/src/test/java/org/junit/platform/reporting/legacy/xml/LegacyXmlReportGeneratingListenerTests.java",
+    "platform-tests/src/test/java/org/junit/platform/reporting/legacy/xml/XmlReportWriterTests.java",
+    "platform-tests/src/test/java/org/junit/platform/reporting/legacy/xml/XmlReportDataTests.java",
+    "junit-platform-reporting/src/main/java/org/junit/platform/reporting/legacy/xml/XmlReportWriter.java",
+    "platform-tests/src/test/java/org/junit/platform/reporting/legacy/xml/XmlReportAssertions.java"
+   ],
+   "missed": [],
+   "times": [
+    182.09
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "junit-framework-07",
+   "repository": "junit-framework",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 20004,
+   "shown": [
+    "documentation/documentation.gradle.kts",
+    "gradle/plugins/common/src/main/kotlin/junitbuild/exec/GenerateStandaloneConsoleLauncherShadowedArtifactsFile.kt",
+    "junit-platform-console/src/main/java/org/junit/platform/console/output/TreeNode.java",
+    "junit-platform-console/src/main/java/org/junit/platform/console/command/DiscoveryRequestCreator.java",
+    "junit-platform-console/src/main/java/org/junit/platform/console/output/TreePrintingListener.java"
+   ],
+   "missed": [
+    "junit-bom/junit-bom.gradle.kts"
+   ],
+   "times": [
+    186.5
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "junit-framework-08",
+   "repository": "junit-framework",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 20407,
+   "shown": [
+    "jupiter-tests/src/test/java/org/junit/jupiter/params/ParameterizedTestExtensionTests.java",
+    "junit-jupiter-params/src/main/java/org/junit/jupiter/params/provider/ArgumentsProvider.java",
+    "junit-jupiter-params/src/main/java/org/junit/jupiter/params/ArgumentCountValidationMode.java"
+   ],
+   "missed": [
+    "junit-jupiter-params/src/main/java/org/junit/jupiter/params/ParameterizedInvocationNameFormatter.java"
+   ],
+   "times": [
+    415.36
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "junit-framework-09",
+   "repository": "junit-framework",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.1290517172042146,
+   "share_related": 0.1290517172042146,
+   "size": 24866,
+   "shown": [
+    "junit-platform-suite-api/src/main/java/org/junit/platform/suite/api/DisableParentConfigurationParameters.java",
+    "junit-platform-suite-api/src/main/java/org/junit/platform/suite/api/Suite.java",
+    "junit-jupiter-api/src/main/java/org/junit/jupiter/api/condition/DisabledIf.java",
+    "junit-jupiter-api/src/main/java/org/junit/jupiter/api/condition/DisabledOnJre.java",
+    "junit-jupiter-api/src/main/java/org/junit/jupiter/api/condition/DisabledOnOs.java",
+    "junit-jupiter-api/src/main/java/org/junit/jupiter/api/condition/DisabledForJreRange.java",
+    "junit-platform-suite-engine/src/main/java/org/junit/platform/suite/engine/IsSuiteClass.java"
+   ],
+   "missed": [
+    "junit-platform-suite-engine/src/main/java/org/junit/platform/suite/engine/SuiteTestDescriptor.java"
+   ],
+   "times": [
+    72.66
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "junit-framework-10",
+   "repository": "junit-framework",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.3432487951331279,
+   "share_related": 0.3432487951331279,
+   "size": 25314,
+   "shown": [
+    "junit-jupiter-params/src/main/java/org/junit/jupiter/params/provider/CsvFileSource.java",
+    "junit-jupiter-params/src/main/java/org/junit/jupiter/params/provider/CsvSource.java",
+    "junit-jupiter-params/src/main/java/org/junit/jupiter/params/provider/CsvReaderFactory.java",
+    "junit-jupiter-params/src/main/java/org/junit/jupiter/params/provider/CsvSources.java"
+   ],
+   "missed": [],
+   "times": [
+    150.64
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "mastodon-01",
+   "repository": "mastodon",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 22405,
+   "shown": [
+    "app/javascript/mastodon/features/status/components/card.tsx",
+    "app/javascript/mastodon/features/ui/components/video_modal.jsx",
+    "app/javascript/mastodon/features/ui/components/confirmation_modals/hide_featured_tab.tsx",
+    "db/migrate/20220304195405_migrate_hide_network_preference.rb",
+    "db/migrate/20191212163405_add_hide_collections_to_accounts.rb",
+    "db/migrate/20170716191202_add_hide_notifications_to_mute.rb",
+    "app/lib/video_metadata_extractor.rb"
+   ],
+   "missed": [
+    "app/javascript/mastodon/features/video/index.tsx"
+   ],
+   "times": [
+    15994.65
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "mastodon-02",
+   "repository": "mastodon",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 24137,
+   "shown": [
+    "app/javascript/mastodon/features/collections/detail/index.tsx",
+    "app/javascript/mastodon/actions/bookmarks.js",
+    "app/controllers/api/v1/bookmarks_controller.rb",
+    "app/javascript/mastodon/features/ui/components/confirmation_modals/quiet_post_quote_info.tsx",
+    "app/lib/link_details_extractor.rb",
+    "app/javascript/mastodon/features/collections/editor/details.tsx"
+   ],
+   "missed": [
+    "app/javascript/mastodon/features/status/index.tsx"
+   ],
+   "times": [
+    53.45
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "mastodon-03",
+   "repository": "mastodon",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 4163,
+   "shown": [
+    "app/models/remote_follow.rb"
+   ],
+   "missed": [
+    "config/routes.rb"
+   ],
+   "times": [
+    49.8
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "mastodon-04",
+   "repository": "mastodon",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.2409250175192712,
+   "share_related": 0.2409250175192712,
+   "size": 14270,
+   "shown": [
+    "app/models/admin/server_check/media_privacy_runner.rb",
+    "app/lib/admin/system_check/media_privacy_check.rb",
+    "app/helpers/admin/server_checks_helper.rb",
+    "app/javascript/mastodon/models/server.ts",
+    "lib/mastodon/cli/media.rb"
+   ],
+   "missed": [],
+   "times": [
+    42.92
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "mastodon-05",
+   "repository": "mastodon",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.16637709936295192,
+   "share_related": 0.16637709936295192,
+   "size": 12087,
+   "shown": [
+    "app/javascript/mastodon/features/annual_report/new_posts.tsx",
+    "app/javascript/mastodon/hooks/useCloseOnHistoryBack.ts",
+    "app/javascript/mastodon/components/router.tsx",
+    "app/javascript/mastodon/features/annual_report/annual_report.stories.tsx",
+    "db/post_migrate/20250129144440_add_new_public_index_to_statuses.rb"
+   ],
+   "missed": [],
+   "times": [
+    50.76
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "mastodon-06",
+   "repository": "mastodon",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 24063,
+   "shown": [
+    "app/javascript/mastodon/components/follow_button.tsx",
+    "db/post_migrate/20260804081821_convert_materialized_views_to_tables.rb",
+    "app/javascript/mastodon/features/ui/components/confirmation_modals/quiet_post_quote_info.tsx",
+    "app/javascript/mastodon/components/account_header/buttons.tsx",
+    "app/javascript/mastodon/features/annual_report/share_button.tsx"
+   ],
+   "missed": [
+    "app/javascript/mastodon/features/direct_timeline/components/conversation.tsx"
+   ],
+   "times": [
+    45.4
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "mastodon-07",
+   "repository": "mastodon",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 17067,
+   "shown": [
+    "app/javascript/mastodon/components/form_fields/text_area_field.tsx",
+    "app/javascript/mastodon/components/form_fields/text_area_field.stories.tsx",
+    "app/javascript/mastodon/components/form_fields/emoji_text_field.tsx",
+    "app/javascript/mastodon/components/form_fields/emoji_text_field.stories.tsx",
+    "app/javascript/mastodon/components/form_fields/text_input_field.tsx"
+   ],
+   "missed": [
+    "app/javascript/mastodon/features/compose/components/sensitive.tsx"
+   ],
+   "times": [
+    50.52
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "mastodon-08",
+   "repository": "mastodon",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 17995,
+   "shown": [
+    "app/models/concerns/account/search.rb",
+    "app/models/concerns/status/search_concern.rb",
+    "app/services/tag_search_service.rb",
+    "app/serializers/seo/social_media_posting_serializer.rb"
+   ],
+   "missed": [
+    "app/services/search_service.rb"
+   ],
+   "times": [
+    64.06
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "mastodon-09",
+   "repository": "mastodon",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 9535,
+   "shown": [
+    "app/lib/annual_report/top_hashtags.rb",
+    "app/lib/annual_report/top_statuses.rb",
+    "app/javascript/mastodon/features/ui/components/confirmation_modals/quiet_post_quote_info.tsx",
+    "app/javascript/mastodon/components/column/context.ts",
+    "app/javascript/mastodon/scroll.ts"
+   ],
+   "missed": [
+    "app/javascript/mastodon/compare_id.ts",
+    "app/javascript/mastodon/reducers/conversations.js"
+   ],
+   "times": [
+    44.83
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "mastodon-10",
+   "repository": "mastodon",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 11231,
+   "shown": [
+    "app/javascript/mastodon/features/home_timeline/components/column_settings_redesign.tsx",
+    "app/javascript/mastodon/api_types/quotes.ts",
+    "app/controllers/activitypub/quote_authorizations_controller.rb",
+    "db/migrate/20250911163952_fill_default_quote_policy_setting.rb",
+    "app/javascript/mastodon/actions/interactions_typed.ts"
+   ],
+   "missed": [
+    "app/javascript/mastodon/components/status/action_bar.tsx"
+   ],
+   "times": [
+    52.46
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "mastodon-11",
+   "repository": "mastodon",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.1921864290610007,
+   "share_related": 0.1921864290610007,
+   "size": 7295,
+   "shown": [
+    "app/workers/scheduler/indexing_scheduler.rb",
+    "app/lib/importer/tags_index_importer.rb",
+    "db/post_migrate/20220310060614_optimize_null_index_media_attachments_scheduled_status_id.rb",
+    "app/chewy/tags_index.rb",
+    "db/migrate/20221021055441_add_index_featured_tags_on_account_id_and_tag_id.rb",
+    "db/migrate/20170322162804_add_search_index_to_tags.rb"
+   ],
+   "missed": [
+    "app/models/tag.rb"
+   ],
+   "times": [
+    68.62
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "mastodon-12",
+   "repository": "mastodon",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 15518,
+   "shown": [
+    "app/javascript/mastodon/components/status/warning.tsx",
+    "app/lib/antispam.rb",
+    "app/services/translate_status_service.rb",
+    "app/javascript/mastodon/components/status/status.stories.tsx",
+    "db/migrate/20250410144908_drop_imports.rb",
+    "db/post_migrate/20190715031050_drop_subscriptions.rb",
+    "app/javascript/mastodon/components/emoji/html.tsx"
+   ],
+   "missed": [
+    "app/javascript/mastodon/utils/html.ts"
+   ],
+   "times": [
+    75.19
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "mastodon-13",
+   "repository": "mastodon",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 22227,
+   "shown": [
+    "app/javascript/mastodon/reducers/slices/profile_edit.ts",
+    "app/javascript/mastodon/api/accounts.ts",
+    "app/controllers/api/v1/profiles_controller.rb",
+    "db/migrate/20230725213448_add_image_description_to_preview_cards.rb",
+    "app/workers/remove_from_public_statuses_index_worker.rb",
+    "db/post_migrate/20250129144813_remove_old_public_index_to_statuses.rb",
+    "app/javascript/mastodon/api_types/profile.ts",
+    "app/models/concerns/account/statuses_search.rb"
+   ],
+   "missed": [
+    "app/models/concerns/account/avatar.rb",
+    "app/models/concerns/account/header.rb"
+   ],
+   "times": [
+    80.38
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "nushell-01",
+   "repository": "nushell",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 24013,
+   "shown": [
+    "crates/nu-protocol/src/pipeline/byte_stream.rs",
+    "crates/nu-command/src/strings/str_/ends_with.rs",
+    "crates/nu-command/src/strings/str_/stats.rs",
+    "crates/nu-command/src/strings/ansi/opt.rs",
+    "crates/nu-table/src/table.rs"
+   ],
+   "missed": [
+    "crates/nu-cli/src/commands/print.rs"
+   ],
+   "times": [
+    11520.24
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "nushell-02",
+   "repository": "nushell",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 18022,
+   "shown": [
+    "crates/nu-path/src/trailing_slash.rs",
+    "crates/nu-system/src/util.rs",
+    "crates/nu-protocol/src/engine/jobs.rs",
+    "crates/nu-engine/src/exit.rs"
+   ],
+   "missed": [
+    "crates/nu-command/src/platform/kill.rs"
+   ],
+   "times": [
+    85.13
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "nushell-03",
+   "repository": "nushell",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 22988,
+   "shown": [
+    "crates/nu-parser/src/parse_patterns.rs",
+    "crates/nu-parser/src/parse_bindings.rs",
+    "crates/nu-lsp/src/ast.rs",
+    "crates/nu-protocol/src/engine/state_working_set.rs"
+   ],
+   "missed": [
+    "crates/nu-cli/src/util.rs"
+   ],
+   "times": [
+    187.14
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "nushell-04",
+   "repository": "nushell",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6939386380643552,
+   "share_related": 0.6939386380643552,
+   "size": 16036,
+   "shown": [
+    "crates/nu-command/src/network/http/client.rs",
+    "src/main.rs",
+    "crates/nu-command/src/misc/panic.rs"
+   ],
+   "missed": [],
+   "times": [
+    148.21
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "nushell-05",
+   "repository": "nushell",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.6666666666666666,
+   "first": true,
+   "first_related": true,
+   "share": 0.6903283777160595,
+   "share_related": 0.6903283777160595,
+   "size": 24484,
+   "shown": [
+    "crates/nu-protocol/src/engine/state_working_set.rs",
+    "crates/nu-parser/src/parse_alias.rs",
+    "crates/nu-cli/src/completions/custom_completions/input.rs",
+    "crates/nu-command/src/formats/alias_converter.rs"
+   ],
+   "missed": [
+    "crates/nu-protocol/src/ast/expression.rs"
+   ],
+   "times": [
+    172.45
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "nushell-06",
+   "repository": "nushell",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.15382942634714913,
+   "share_related": 0.15382942634714913,
+   "size": 22993,
+   "shown": [
+    "crates/nu_plugin_polars/src/dataframe/values/nu_dataframe/mod.rs",
+    "crates/nu_plugin_polars/src/dataframe/values/nu_dataframe/conversion.rs",
+    "crates/nu-explore/src/explore/nu_common/value.rs",
+    "crates/nu-protocol/src/collection_columns.rs"
+   ],
+   "missed": [],
+   "times": [
+    223.43
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "nushell-07",
+   "repository": "nushell",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.15097469929489837,
+   "share_related": 0.15097469929489837,
+   "size": 7233,
+   "shown": [
+    "src/main.rs",
+    "crates/nu-command/src/filesystem/ucp.rs"
+   ],
+   "missed": [],
+   "times": [
+    204.56
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "nushell-08",
+   "repository": "nushell",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.25,
+   "first": true,
+   "first_related": true,
+   "share": 0.5280371892250861,
+   "share_related": 0.5280371892250861,
+   "size": 24093,
+   "shown": [
+    "crates/nu-command/src/database/values/sqlite.rs",
+    "crates/nu_plugin_polars/src/dataframe/command/data/sql_expr.rs"
+   ],
+   "missed": [
+    "crates/nu-command/src/database/commands/into_sqlite.rs",
+    "crates/nu-command/src/database/commands/query_db.rs",
+    "crates/nu-command/src/database/commands/schema.rs"
+   ],
+   "times": [
+    189.94
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "nushell-09",
+   "repository": "nushell",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.11893563278460065,
+   "share_related": 0.11893563278460065,
+   "size": 22962,
+   "shown": [
+    "crates/nu-system/src/foreground.rs",
+    "crates/nu-protocol/src/engine/jobs.rs",
+    "crates/nu-protocol/src/process/child.rs",
+    "crates/nu-command/src/experimental/job_spawn.rs"
+   ],
+   "missed": [
+    "crates/nu-system/src/util.rs"
+   ],
+   "times": [
+    165.18
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "nushell-10",
+   "repository": "nushell",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.1455395923822252,
+   "share_related": 0.1455395923822252,
+   "size": 14965,
+   "shown": [
+    "crates/nu-system/src/process.rs",
+    "crates/nu-command/src/filesystem/du.rs",
+    "crates/nu-path/src/dots.rs"
+   ],
+   "missed": [
+    "crates/nu-command/src/platform/dir_info.rs"
+   ],
+   "times": [
+    155.85
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "nushell-11",
+   "repository": "nushell",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 24660,
+   "shown": [
+    "crates/nu-glob/src/dc_glob/mod.rs",
+    "crates/nu-parser/src/deparse.rs",
+    "crates/nu-parser/src/parse_patterns.rs"
+   ],
+   "missed": [
+    "src/command.rs"
+   ],
+   "times": [
+    119.25
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "phpmyadmin-01",
+   "repository": "phpmyadmin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.1720864570148963,
+   "share_related": 0.1720864570148963,
+   "size": 20542,
+   "shown": [
+    "resources/js/drag_drop_import.ts",
+    "resources/js/modules/functions.ts",
+    "src/Controllers/Sql/EnumValuesController.php"
+   ],
+   "missed": [],
+   "times": [
+    58.97
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "phpmyadmin-02",
+   "repository": "phpmyadmin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.519886593762657,
+   "share_related": 0.519886593762657,
+   "size": 24690,
+   "shown": [
+    "src/Navigation/NavigationTree.php",
+    "src/Database/Search.php",
+    "src/Controllers/Table/SearchController.php",
+    "src/Controllers/Table/ZoomSearchController.php"
+   ],
+   "missed": [],
+   "times": [
+    50.26
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "phpmyadmin-03",
+   "repository": "phpmyadmin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.1754755091735398,
+   "share_related": 0.1754755091735398,
+   "size": 23764,
+   "shown": [
+    "src/Plugins/Export/ExportOds.php",
+    "src/Config/Settings/Export.php",
+    "src/Config/Settings/Import.php",
+    "src/Plugins/Import/ImportOds.php"
+   ],
+   "missed": [],
+   "times": [
+    77.41
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "phpmyadmin-04",
+   "repository": "phpmyadmin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.4162558234203266,
+   "share_related": 0.4162558234203266,
+   "size": 22109,
+   "shown": [
+    "resources/js/table/gis_visualization.ts",
+    "src/Gis/GisVisualization.php",
+    "src/Controllers/Table/GisVisualizationController.php",
+    "src/Gis/GisVisualizationSettings.php",
+    "resources/js/gis_data_editor.ts"
+   ],
+   "missed": [],
+   "times": [
+    45.69
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "phpmyadmin-05",
+   "repository": "phpmyadmin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 22705,
+   "shown": [
+    "src/Navigation/Nodes/NodeEventContainer.php",
+    "resources/js/server/privileges.ts",
+    "src/Export/Export.php",
+    "resources/js/modules/themes-manager.ts",
+    "src/Plugins/Export/ExportXml.php",
+    "src/Config/Settings/Export.php",
+    "resources/js/modules/functions.ts",
+    "src/Navigation/NavigationTree.php"
+   ],
+   "missed": [
+    "src/Controllers/Database/EventsController.php"
+   ],
+   "times": [
+    69.83
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "phpmyadmin-06",
+   "repository": "phpmyadmin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.3748525403734288,
+   "share_related": 0.3748525403734288,
+   "size": 24583,
+   "shown": [
+    "src/Plugins/Import/ImportXml.php",
+    "src/Plugins/Export/ExportXml.php",
+    "src/Plugins/Import/ImportOds.php",
+    "src/Config/Settings/Export.php",
+    "src/Plugins/Import/ImportMediawiki.php"
+   ],
+   "missed": [],
+   "times": [
+    96.89
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "phpmyadmin-07",
+   "repository": "phpmyadmin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.24305454545454547,
+   "share_related": 0.24305454545454547,
+   "size": 13750,
+   "shown": [
+    "src/Server/Status/Monitor.php",
+    "resources/js/server/status/monitor.ts",
+    "src/Controllers/Server/Status/Monitor/ChartingDataController.php",
+    "resources/js/modules/functions/createProfilingChart.ts"
+   ],
+   "missed": [],
+   "times": [
+    29.39
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "phpmyadmin-08",
+   "repository": "phpmyadmin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.7492125984251968,
+   "share_related": 0.7492125984251968,
+   "size": 10160,
+   "shown": [
+    "src/Controllers/Table/FindReplaceController.php"
+   ],
+   "missed": [],
+   "times": [
+    81.24
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "phpmyadmin-09",
+   "repository": "phpmyadmin",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.16916737582299457,
+   "share_related": 0.16916737582299457,
+   "size": 22327,
+   "shown": [
+    "src/Config/Settings/Schema.php",
+    "src/Config/Settings/Console.php",
+    "src/Config/Settings.php",
+    "resources/js/table/structure.ts"
+   ],
+   "missed": [],
+   "times": [
+    50.9
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "phpmyadmin-10",
+   "repository": "phpmyadmin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 22263,
+   "shown": [
+    "src/Plugins/Export/ExportJson.php",
+    "src/Plugins/Export/ExportMediawiki.php",
+    "src/Plugins/Export/ExportYaml.php",
+    "src/Plugins/Export/ExportPhparray.php",
+    "src/Plugins/Export/ExportOds.php",
+    "src/Plugins/Export/ExportPdf.php",
+    "src/Plugins/Export/ExportCsv.php",
+    "src/Export/Export.php"
+   ],
+   "missed": [
+    "src/Controllers/Table/ExportController.php",
+    "src/Display/Results.php"
+   ],
+   "times": [
+    94.32
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "phpmyadmin-11",
+   "repository": "phpmyadmin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.15518139907797154,
+   "share_related": 0.15518139907797154,
+   "size": 24945,
+   "shown": [
+    "resources/js/table/change.ts",
+    "src/Controllers/Table/Structure/ChangeController.php",
+    "src/Database/CentralColumns.php",
+    "src/Query/Compatibility.php"
+   ],
+   "missed": [],
+   "times": [
+    68.44
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "phpmyadmin-12",
+   "repository": "phpmyadmin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.15211093698057654,
+   "share_related": 0.15211093698057654,
+   "size": 21057,
+   "shown": [
+    "src/Config/Settings/Import.php",
+    "src/Plugins/Import/ImportCsv.php",
+    "src/Plugins/Import/AbstractImportCsv.php",
+    "src/Plugins/Export/ExportCsv.php"
+   ],
+   "missed": [],
+   "times": [
+    167.94
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "phpmyadmin-13",
+   "repository": "phpmyadmin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 15061,
+   "shown": [
+    "src/Database/Routines.php"
+   ],
+   "missed": [
+    "resources/js/database/events.ts",
+    "resources/js/database/routines.ts",
+    "resources/js/triggers.ts"
+   ],
+   "times": [
+    289.65
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "phpmyadmin-14",
+   "repository": "phpmyadmin",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.07367498904949628,
+   "share_related": 0.07367498904949628,
+   "size": 22830,
+   "shown": [
+    "src/IpAllowDeny.php",
+    "src/Plugins/Transformations/Input/Text_Plain_Iptolong.php",
+    "src/Plugins/Transformations/Input/Text_Plain_Iptobinary.php",
+    "src/Plugins/Transformations/Output/Text_Plain_Binarytoip.php",
+    "src/Table/Search.php"
+   ],
+   "missed": [],
+   "times": [
+    162.47
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "prismlauncher-01",
+   "repository": "prismlauncher",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 21624,
+   "shown": [
+    "launcher/ui/pages/instance/WorldListPage.cpp",
+    "launcher/minecraft/WorldList.cpp",
+    "launcher/minecraft/mod/WorldSave.h",
+    "launcher/ui/dialogs/CreateShortcutDialog.cpp"
+   ],
+   "missed": [
+    "launcher/ui/pages/instance/ServersPage.cpp",
+    "launcher/ui/pages/instance/ServersPage.h"
+   ],
+   "times": [
+    24.57
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "prismlauncher-02",
+   "repository": "prismlauncher",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.07754777772873725,
+   "share_related": 0.07754777772873725,
+   "size": 22657,
+   "shown": [
+    "launcher/ui/dialogs/NewInstanceDialog.cpp",
+    "launcher/ui/dialogs/IconPickerDialog.cpp",
+    "launcher/ui/dialogs/NewInstanceDialog.h",
+    "launcher/ui/MainWindow.cpp"
+   ],
+   "missed": [],
+   "times": [
+    36.11
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "prismlauncher-03",
+   "repository": "prismlauncher",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 14765,
+   "shown": [
+    "launcher/ui/pages/modplatform/atlauncher/AtlOptionalModDialog.h",
+    "launcher/InstanceCopyPrefs.cpp",
+    "launcher/minecraft/mod/ModFolderModel.cpp"
+   ],
+   "missed": [
+    "launcher/minecraft/mod/ResourceFolderModel.cpp"
+   ],
+   "times": [
+    21.69
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "prismlauncher-04",
+   "repository": "prismlauncher",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 18960,
+   "shown": [
+    "launcher/console/WindowsConsole.cpp",
+    "launcher/console/WindowsConsole.h",
+    "launcher/ui/InstanceWindow.cpp",
+    "launcher/ui/InstanceWindow.h",
+    "launcher/ui/MainWindow.cpp"
+   ],
+   "missed": [
+    "launcher/Application.cpp"
+   ],
+   "times": [
+    34.42
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "prismlauncher-05",
+   "repository": "prismlauncher",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 23263,
+   "shown": [
+    "launcher/modplatform/modrinth/ModrinthInstanceCreationTask.cpp",
+    "launcher/modplatform/modrinth/ModrinthInstanceCreationTask.h",
+    "launcher/ui/pages/modplatform/modrinth/ModrinthPage.cpp",
+    "launcher/modplatform/modrinth/ModrinthPackIndex.cpp",
+    "launcher/ui/pages/modplatform/modrinth/ModrinthPage.h"
+   ],
+   "missed": [
+    "launcher/Application.cpp",
+    "launcher/ui/widgets/ModFilterWidget.cpp"
+   ],
+   "times": [
+    65.45
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "prismlauncher-06",
+   "repository": "prismlauncher",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.44677894048397643,
+   "share_related": 0.44677894048397643,
+   "size": 24464,
+   "shown": [
+    "launcher/ui/MainWindow.cpp",
+    "libraries/launcher/org/prismlauncher/launcher/impl/AbstractLauncher.java",
+    "launcher/ui/MainWindow.h",
+    "launcher/updater/PrismExternalUpdater.h",
+    "launcher/filelink/filelink_main.cpp"
+   ],
+   "missed": [],
+   "times": [
+    48.46
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "prismlauncher-07",
+   "repository": "prismlauncher",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 22246,
+   "shown": [
+    "launcher/updater/prismupdater/PrismUpdater.cpp",
+    "launcher/minecraft/mod/ResourcePackFolderModel.cpp",
+    "launcher/minecraft/mod/ResourcePackFolderModel.h",
+    "launcher/minecraft/mod/DataPackFolderModel.cpp"
+   ],
+   "missed": [
+    "launcher/modplatform/flame/FileResolvingTask.cpp",
+    "launcher/modplatform/flame/FlameInstanceCreationTask.cpp"
+   ],
+   "times": [
+    44.15
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "prismlauncher-08",
+   "repository": "prismlauncher",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.5512888598390457,
+   "share_related": 0.5512888598390457,
+   "size": 24479,
+   "shown": [
+    "launcher/ui/MainWindow.cpp",
+    "launcher/ui/pages/instance/ModFolderPage.h",
+    "launcher/ui/widgets/LabeledToolButton.cpp"
+   ],
+   "missed": [
+    "launcher/ui/MainWindow.h"
+   ],
+   "times": [
+    33.66
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "prismlauncher-09",
+   "repository": "prismlauncher",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 22151,
+   "shown": [
+    "launcher/InstanceList.cpp",
+    "launcher/BaseInstance.h",
+    "launcher/PSaveFile.h",
+    "launcher/InstanceList.h"
+   ],
+   "missed": [
+    "launcher/minecraft/mod/ResourceFolderModel.cpp",
+    "launcher/ui/pages/instance/ExternalResourcesPage.cpp",
+    "launcher/ui/pages/instance/ExternalResourcesPage.h"
+   ],
+   "times": [
+    29.78
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "prismlauncher-10",
+   "repository": "prismlauncher",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.5,
+   "first": false,
+   "first_related": false,
+   "share": 0.21563885530028215,
+   "share_related": 0.21563885530028215,
+   "size": 22329,
+   "shown": [
+    "launcher/ui/widgets/AppearanceWidget.cpp",
+    "launcher/ui/themes/CustomTheme.cpp",
+    "launcher/ui/themes/FusionTheme.cpp",
+    "launcher/ui/themes/ITheme.h",
+    "launcher/ui/themes/SystemTheme.cpp",
+    "launcher/ui/themes/IconTheme.cpp"
+   ],
+   "missed": [
+    "launcher/ui/themes/SystemTheme.h"
+   ],
+   "times": [
+    22.14
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "prismlauncher-11",
+   "repository": "prismlauncher",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 24023,
+   "shown": [
+    "launcher/ui/MainWindow.cpp",
+    "launcher/ui/InstanceWindow.h",
+    "launcher/ui/InstanceWindow.cpp",
+    "launcher/ui/MainWindow.h",
+    "launcher/Application.cpp"
+   ],
+   "missed": [
+    "launcher/ui/pages/instance/ManagedPackPage.cpp"
+   ],
+   "times": [
+    34.57
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "prismlauncher-12",
+   "repository": "prismlauncher",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.11227406473308113,
+   "share_related": 0.11227406473308113,
+   "size": 23790,
+   "shown": [
+    "launcher/minecraft/mod/Mod.cpp",
+    "launcher/minecraft/World.h",
+    "launcher/minecraft/mod/tasks/LocalModParseTask.cpp",
+    "launcher/minecraft/mod/Mod.h",
+    "launcher/modplatform/ModIndex.h"
+   ],
+   "missed": [],
+   "times": [
+    161.22
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "prismlauncher-13",
+   "repository": "prismlauncher",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 21753,
+   "shown": [
+    "launcher/ui/pages/modplatform/CustomPage.cpp",
+    "launcher/modplatform/ModIndex.h",
+    "launcher/ui/widgets/VersionSelectWidget.cpp",
+    "launcher/modplatform/atlauncher/ATLPackManifest.cpp",
+    "launcher/minecraft/mod/Mod.cpp"
+   ],
+   "missed": [
+    "launcher/ui/widgets/ModFilterWidget.cpp",
+    "launcher/ui/widgets/ModFilterWidget.h"
+   ],
+   "times": [
+    42.97
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "scrapy-01",
+   "repository": "scrapy",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5462457337883959,
+   "share_related": 0.5462457337883959,
+   "size": 23440,
+   "shown": [
+    "scrapy/core/downloader/__init__.py",
+    "scrapy/settings/default_settings.py",
+    "scrapy/extensions/throttle.py",
+    "scrapy/utils/reactor.py"
+   ],
+   "missed": [],
+   "times": [
+    50.74
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "scrapy-02",
+   "repository": "scrapy",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.2945296523517382,
+   "share_related": 0.2945296523517382,
+   "size": 19560,
+   "shown": [
+    "scrapy/utils/url.py",
+    "scrapy/core/downloader/handlers/ftp.py",
+    "scrapy/commands/genspider.py",
+    "scrapy/pipelines/files.py"
+   ],
+   "missed": [],
+   "times": [
+    59.1
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "scrapy-03",
+   "repository": "scrapy",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.3333333333333333,
+   "first": true,
+   "first_related": true,
+   "share": 0.5210293698317651,
+   "share_related": 0.5210293698317651,
+   "size": 14028,
+   "shown": [
+    "scrapy/downloadermiddlewares/retry.py",
+    "scrapy/downloadermiddlewares/redirect.py",
+    "scrapy/settings/default_settings.py"
+   ],
+   "missed": [
+    "scrapy/core/engine.py",
+    "scrapy/core/scheduler.py"
+   ],
+   "times": [
+    40.48
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "scrapy-04",
+   "repository": "scrapy",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 3872,
+   "shown": [
+    "scrapy/settings/default_settings.py",
+    "scrapy/utils/_colorize.py"
+   ],
+   "missed": [
+    "scrapy/extensions/memusage.py"
+   ],
+   "times": [
+    37.31
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "scrapy-05",
+   "repository": "scrapy",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.3988461751816719,
+   "share_related": 0.3988461751816719,
+   "size": 18027,
+   "shown": [
+    "scrapy/spidermiddlewares/base.py",
+    "scrapy/spidermiddlewares/depth.py",
+    "scrapy/core/spidermw.py",
+    "scrapy/core/downloader/middleware.py"
+   ],
+   "missed": [
+    "scrapy/core/scraper.py",
+    "scrapy/spidermiddlewares/start.py"
+   ],
+   "times": [
+    55.16
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "scrapy-06",
+   "repository": "scrapy",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.3333333333333333,
+   "first": true,
+   "first_related": true,
+   "share": 0.546287347144598,
+   "share_related": 0.546287347144598,
+   "size": 23797,
+   "shown": [
+    "scrapy/core/engine.py",
+    "scrapy/extensions/memusage.py",
+    "scrapy/signals.py"
+   ],
+   "missed": [
+    "scrapy/crawler.py",
+    "scrapy/shell.py"
+   ],
+   "times": [
+    39.71
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "scrapy-07",
+   "repository": "scrapy",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.27994019693767075,
+   "share_related": 0.27994019693767075,
+   "size": 19397,
+   "shown": [
+    "scrapy/http/request/__init__.py",
+    "scrapy/utils/curl.py",
+    "scrapy/utils/request.py"
+   ],
+   "missed": [],
+   "times": [
+    149.05
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "scrapy-08",
+   "repository": "scrapy",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.7042277531537675,
+   "share_related": 0.7042277531537675,
+   "size": 17598,
+   "shown": [
+    "scrapy/exporters.py",
+    "scrapy/extensions/feedexport.py"
+   ],
+   "missed": [],
+   "times": [
+    26.37
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "scrapy-09",
+   "repository": "scrapy",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 11671,
+   "shown": [
+    "scrapy/downloadermiddlewares/httpproxy.py",
+    "tests/utils/bases/download_handlers_http.py",
+    "scrapy/core/downloader/handlers/_base_streaming.py"
+   ],
+   "missed": [
+    "scrapy/core/downloader/handlers/http11.py",
+    "scrapy/utils/_deps_compat.py"
+   ],
+   "times": [
+    40.94
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "scrapy-10",
+   "repository": "scrapy",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 13752,
+   "shown": [
+    "scrapy/dupefilters.py",
+    "scrapy/core/scheduler.py"
+   ],
+   "missed": [
+    "scrapy/downloadermiddlewares/robotstxt.py"
+   ],
+   "times": [
+    115.21
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "scrapy-11",
+   "repository": "scrapy",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.27484994393509665,
+   "share_related": 0.27484994393509665,
+   "size": 15161,
+   "shown": [
+    "scrapy/utils/_sitemap.py",
+    "scrapy/spiders/sitemap.py",
+    "scrapy/downloadermiddlewares/robotstxt.py"
+   ],
+   "missed": [],
+   "times": [
+    50.23
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "scrapy-12",
+   "repository": "scrapy",
+   "split": "tuning",
+   "style": "names",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.4256780712639603,
+   "share_related": 0.4256780712639603,
+   "size": 22564,
+   "shown": [
+    "scrapy/downloadermiddlewares/retry.py",
+    "scrapy/spiders/__init__.py",
+    "scrapy/spidermiddlewares/metacopy.py",
+    "scrapy/downloadermiddlewares/redirect.py",
+    "scrapy/settings/default_settings.py"
+   ],
+   "missed": [],
+   "times": [
+    41.85
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "streetcomplete-01",
+   "repository": "streetcomplete",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.3917830290010741,
+   "share_related": 0.3917830290010741,
+   "size": 18620,
+   "shown": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/smoothness/AddRoadSmoothness.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/smoothness/AddPathSmoothness.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/barrier_type/AddBarrierOnRoad.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/smoothness/AddSmoothnessForm.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/smoothness/SmoothnessAnswer.kt"
+   ],
+   "missed": [],
+   "times": [
+    492.47
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "streetcomplete-02",
+   "repository": "streetcomplete",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.10091625825697847,
+   "share_related": 0.10091625825697847,
+   "size": 23465,
+   "shown": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/building_type/AddBuildingType.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/building_type/AddBuildingTypeForm.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/osm/building/BuildingType.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/sport/AddSport.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/sport/AddSportForm.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/building_levels/AddBuildingLevels.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/osm/building/BuildingTypeItem.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/osm/building/BuildingTypeCategoryItem.kt"
+   ],
+   "missed": [],
+   "times": [
+    281.71
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "streetcomplete-03",
+   "repository": "streetcomplete",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5443107221006565,
+   "share_related": 0.5443107221006565,
+   "size": 9140,
+   "shown": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/step_count/AddStepCountStile.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/step_count/AddStepCount.kt"
+   ],
+   "missed": [],
+   "times": [
+    78.79
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "streetcomplete-04",
+   "repository": "streetcomplete",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.2615946701053084,
+   "share_related": 0.2615946701053084,
+   "size": 23265,
+   "shown": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/surface/SidewalkSurfaceAnswer.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/surface/AddSidewalkSurfaceForm.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/surface/AddSidewalkSurface.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/osm/sidewalk/SidewalkParser.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/surface/SidewalkSurfaceForm.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/osm/sidewalk_surface/SidewalkSurface.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/osm/sidewalk_surface/SidewalksSurfaceParser.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/osm/sidewalk_surface/SidewalksSurfaceCreator.kt"
+   ],
+   "missed": [],
+   "times": [
+    79.71
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "streetcomplete-05",
+   "repository": "streetcomplete",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.1897514844952716,
+   "share_related": 0.1897514844952716,
+   "size": 22735,
+   "shown": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/barrier_opening/AddBarrierOpening.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/wheelchair_access/AddWheelchairAccessPublicTransport.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/wheelchair_access/AddWheelchairAccessToilets.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/wheelchair_access/AddWheelchairAccessOutside.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/wheelchair_access/AddWheelchairAccessBusiness.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/barrier_bicycle_barrier_type/AddBicycleBarrierType.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/wheelchair_access/AddWheelchairAccessForm.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/wheelchair_access/WheelchairAccess.kt"
+   ],
+   "missed": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/width/AddWidthForm.kt"
+   ],
+   "times": [
+    170.72
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "streetcomplete-06",
+   "repository": "streetcomplete",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 21855,
+   "shown": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/screens/about/CreditsScreen.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/screens/about/ChangelogScreen.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/screens/about/ChangelogViewModel.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/screens/about/CreditsViewModel.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/screens/about/AboutNavHost.kt"
+   ],
+   "missed": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/ui/common/HtmlText.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/ui/util/Html.kt"
+   ],
+   "times": [
+    69.99
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "streetcomplete-07",
+   "repository": "streetcomplete",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.03227370927207795,
+   "share_related": 0.03227370927207795,
+   "size": 22681,
+   "shown": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/osm/BuildingHeightUtils.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/building_levels/BuildingLevelsForm.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/building_levels/BuildingLevelsIllustration.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/building_levels/AddBuildingLevelsForm.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/building_levels/BuildingLevels.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/building_levels/BuildingLevelsButtonContent.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/building_levels/AddBuildingLevels.kt"
+   ],
+   "missed": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/data/elementfilter/NumberWithUnitParser.kt"
+   ],
+   "times": [
+    91.3
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "streetcomplete-08",
+   "repository": "streetcomplete",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 16695,
+   "shown": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/overlays/surface/SurfaceOverlayForm.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/overlays/surface/SurfaceOverlayAnswerParser.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/data/preferences/Preferences.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/overlays/surface/SurfaceOverlayAnswer.kt"
+   ],
+   "missed": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/data/user/achievements/EditTypeAliases.kt"
+   ],
+   "times": [
+    144.11
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "streetcomplete-09",
+   "repository": "streetcomplete",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 21454,
+   "shown": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/overlays/places/AskReplacePlaceDialog.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/osm/PrivateAccessUtils.kt",
+    "buildSrc/src/main/java/GenerateQuestListTask.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/ui/common/localized_name/LocalizedNamesForm.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/osm/localized_name/LocalizedName.kt"
+   ],
+   "missed": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/place_name/AddPlaceName.kt"
+   ],
+   "times": [
+    108.68
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "streetcomplete-10",
+   "repository": "streetcomplete",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 23681,
+   "shown": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/data/osm/edits/upload/changesets/OpenChangesetsTable.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/data/osm/edits/upload/changesets/OpenChangesetsManager.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/data/osm/edits/upload/ElementEditsUploader.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/data/osm/edits/upload/ElementEditUploader.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/data/osm/edits/upload/changesets/ChangesetApiClient.kt"
+   ],
+   "missed": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/data/osm/edits/ElementEditsControllerImpl.kt"
+   ],
+   "times": [
+    202.01
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "streetcomplete-11",
+   "repository": "streetcomplete",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 24070,
+   "shown": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/data/preferences/ResurveyIntervals.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/osm/WaysCrossingUtils.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/crossing_kerb_height/AddCrossingKerbHeight.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/crossing_markings/AddCrossingMarkings.kt",
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/crossing/AddCrossingForm.kt"
+   ],
+   "missed": [
+    "app/src/commonMain/kotlin/de/westnordost/streetcomplete/quests/crossing/AddCrossing.kt"
+   ],
+   "times": [
+    90.33
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "swift-package-manager-01",
+   "repository": "swift-package-manager",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 21307,
+   "shown": [
+    "Sources/swift-bootstrap/main.swift",
+    "Sources/Runtimes/PackagePlugin/PackageManagerProxy.swift",
+    "Sources/XCBuildSupport/XCBuildDelegate.swift",
+    "Sources/SPMBuildCore/BuildParameters/BuildParameters+Output.swift"
+   ],
+   "missed": [
+    "Sources/SwiftBuildSupport/SwiftBuildSystemMessageHandler.swift"
+   ],
+   "times": [
+    82.07
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "swift-package-manager-02",
+   "repository": "swift-package-manager",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.1888766276760097,
+   "share_related": 0.1888766276760097,
+   "size": 22655,
+   "shown": [
+    "Sources/Commands/PackageCommands/CompletionCommand.swift",
+    "Sources/SPMBuildCore/Plugins/DefaultPluginScriptRunner.swift",
+    "Sources/CoreCommands/SwiftCommandState.swift",
+    "Sources/SwiftBuildSupport/PackagePIFProjectBuilder.swift",
+    "Sources/swift-bootstrap/main.swift",
+    "Sources/SwiftBuildSupport/PackagePIFBuilder.swift"
+   ],
+   "missed": [],
+   "times": [
+    100.82
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "swift-package-manager-03",
+   "repository": "swift-package-manager",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.3333333333333333,
+   "first": false,
+   "first_related": false,
+   "share": 0.030110521277521538,
+   "share_related": 0.030110521277521538,
+   "size": 22982,
+   "shown": [
+    "Sources/PackageModel/SwiftSDKs/SwiftSDKBundleStore.swift",
+    "Sources/PackageLoading/TargetSourcesBuilder.swift",
+    "Sources/PackageModel/SwiftSDKs/SwiftSDKBundle.swift",
+    "Sources/SPMBuildCore/WarningControlFlags.swift"
+   ],
+   "missed": [
+    "Sources/CoreCommands/BuildSystemSupport.swift",
+    "Sources/CoreCommands/SwiftCommandState.swift"
+   ],
+   "times": [
+    53.67
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "swift-package-manager-04",
+   "repository": "swift-package-manager",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 18332,
+   "shown": [
+    "Sources/Basics/HTTPClient/HTTPClientResponse.swift",
+    "Sources/PackageRegistry/RegistryClient.swift",
+    "Sources/PackageCollections/Providers/GitHubPackageMetadataProvider.swift",
+    "Sources/Basics/HTTPClient/HTTPClientRequest.swift",
+    "Sources/Basics/HTTPClient/LegacyHTTPClientRequest.swift"
+   ],
+   "missed": [
+    "Sources/Basics/HTTPClient/URLSessionHTTPClient.swift"
+   ],
+   "times": [
+    90.84
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "swift-package-manager-05",
+   "repository": "swift-package-manager",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 23559,
+   "shown": [
+    "Sources/XCBuildSupport/XCBuildOutputParser.swift",
+    "Sources/Commands/Utilities/PluginDelegate.swift",
+    "Sources/SPMBuildCore/Plugins/PluginInvocation.swift",
+    "Sources/SPMBuildCore/BuildSystem/BuildSystem.swift",
+    "Sources/XCBuildSupport/XCBuildDelegate.swift",
+    "Sources/SwiftBuildSupport/SwiftBuildSystem.swift",
+    "Sources/XCBuildSupport/XCBuildMessage.swift"
+   ],
+   "missed": [
+    "Sources/SPMBuildCore/Plugins/DefaultPluginScriptRunner.swift"
+   ],
+   "times": [
+    52.22
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "swift-package-manager-06",
+   "repository": "swift-package-manager",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.13817073170731708,
+   "share_related": 0.13817073170731708,
+   "size": 24600,
+   "shown": [
+    "Sources/_InternalBuildTestSupport/MockBuildTestHelper.swift",
+    "Sources/SPMBuildCore/Plugins/PluginInvocation.swift",
+    "Sources/SwiftBuildSupport/PackagePIFBuilder+Plugins.swift",
+    "Sources/SPMBuildCore/Plugins/DefaultPluginScriptRunner.swift",
+    "Sources/Runtimes/PackageDescription/Target.swift",
+    "Sources/Runtimes/PackagePlugin/Plugin.swift"
+   ],
+   "missed": [],
+   "times": [
+    108.23
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "swift-package-manager-07",
+   "repository": "swift-package-manager",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.427476287409589,
+   "share_related": 0.427476287409589,
+   "size": 23089,
+   "shown": [
+    "Sources/PackageLoading/Diagnostics.swift",
+    "Sources/Runtimes/PackageDescription/Product.swift",
+    "Sources/PackageLoading/PackageBuilder.swift",
+    "Sources/Runtimes/PackageDescription/Target.swift",
+    "Sources/Runtimes/PackagePlugin/PackageModel.swift",
+    "Sources/Runtimes/PackagePlugin/PluginContextDeserializer.swift"
+   ],
+   "missed": [],
+   "times": [
+    51.39
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "swift-package-manager-08",
+   "repository": "swift-package-manager",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5381235827664399,
+   "share_related": 0.5381235827664399,
+   "size": 14112,
+   "shown": [
+    "Sources/Commands/PackageCommands/Config.swift",
+    "Sources/Workspace/Workspace+Configuration.swift",
+    "Sources/PackageRegistryCommand/PackageRegistryCommand.swift",
+    "Sources/PackageCollectionsCommand/PackageCollectionsCommand.swift"
+   ],
+   "missed": [],
+   "times": [
+    41.1
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "swift-package-manager-09",
+   "repository": "swift-package-manager",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 12588,
+   "shown": [
+    "Sources/SwiftSDKCommand/SwiftSDKSubcommand.swift",
+    "Tests/CommandsTests/SwiftSDKCommandTests.swift",
+    "Sources/Commands/PackageCommands/SwiftPackageCommand.swift"
+   ],
+   "missed": [
+    "Sources/Commands/SwiftTestCommand.swift"
+   ],
+   "times": [
+    59.68
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "swift-package-manager-10",
+   "repository": "swift-package-manager",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.25,
+   "first": false,
+   "first_related": false,
+   "share": 0.14095089505665956,
+   "share_related": 0.14095089505665956,
+   "size": 24356,
+   "shown": [
+    "Sources/Commands/PackageCommands/AddProduct.swift",
+    "Sources/Runtimes/PackageDescription/Product.swift",
+    "Sources/SwiftBuildSupport/PackagePIFBuilder.swift",
+    "Sources/PackageModel/Product.swift",
+    "Sources/SwiftBuildSupport/PackagePIFProjectBuilder+Products.swift",
+    "Sources/Runtimes/PackagePlugin/PackageModel.swift",
+    "Sources/CoreCommands/SwiftCommandState.swift",
+    "Sources/PackageLoading/Target+PkgConfig.swift"
+   ],
+   "missed": [
+    "Sources/SwiftBuildSupport/PackagePIFProjectBuilder+Modules.swift",
+    "Sources/SwiftBuildSupport/PackagePIFProjectBuilder.swift",
+    "Sources/SwiftBuildSupport/SwiftBuildSystem.swift"
+   ],
+   "times": [
+    50.64
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "swift-package-manager-11",
+   "repository": "swift-package-manager",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 23583,
+   "shown": [
+    "Sources/PackageGraph/Resolution/PubGrub/PubGrubDependencyResolver.swift",
+    "Sources/PackageGraph/Resolution/ResolvedModule.swift",
+    "Sources/PackageGraph/Resolution/DependencyResolverDelegate.swift"
+   ],
+   "missed": [
+    "Sources/Workspace/Workspace+Manifests.swift"
+   ],
+   "times": [
+    34.32
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "swift-package-manager-12",
+   "repository": "swift-package-manager",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 22653,
+   "shown": [
+    "Sources/Commands/Utilities/APIDigester.swift",
+    "Sources/_InternalTestSupport/SwiftTesting+Tags.swift"
+   ],
+   "missed": [
+    "Sources/Commands/PackageCommands/APIDiff.swift"
+   ],
+   "times": [
+    77.7
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "swift-package-manager-13",
+   "repository": "swift-package-manager",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 22048,
+   "shown": [
+    "Sources/Commands/PackageCommands/APIDiff.swift",
+    "Sources/Commands/PackageCommands/GenerateSBOM.swift",
+    "Sources/_InternalTestSupport/SwiftTesting+Helpers.swift",
+    "Sources/SBOMModel/SBOMCreator.swift"
+   ],
+   "missed": [
+    "Sources/SBOMModel/Converter/SPDXConverter.swift",
+    "Sources/SBOMModel/Core/SBOMIdentifier.swift",
+    "Sources/SBOMModel/Encoder/SBOMEncoder.swift",
+    "Sources/SBOMModel/Extractor/SBOMExtractor.swift"
+   ],
+   "times": [
+    119.01
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "swift-package-manager-14",
+   "repository": "swift-package-manager",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5444770705587701,
+   "share_related": 0.5444770705587701,
+   "size": 23158,
+   "shown": [
+    "Sources/PackageRegistryCommand/PackageRegistryCommand+Auth.swift",
+    "Sources/Basics/Netrc.swift"
+   ],
+   "missed": [],
+   "times": [
+    512.94
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "valkey-01",
+   "repository": "valkey",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5479349498814624,
+   "share_related": 0.5479349498814624,
+   "size": 24043,
+   "shown": [
+    "src/acl.c",
+    "src/module.h",
+    "src/modules/helloacl.c",
+    "src/valkeymodule.h"
+   ],
+   "missed": [],
+   "times": [
+    82.93
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "valkey-02",
+   "repository": "valkey",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.507425235559197,
+   "share_related": 0.507425235559197,
+   "size": 19528,
+   "shown": [
+    "src/tracking.c",
+    "src/evict.c",
+    "src/lazyfree.c"
+   ],
+   "missed": [],
+   "times": [
+    57.4
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "valkey-03",
+   "repository": "valkey",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6082919355587539,
+   "share_related": 0.6082919355587539,
+   "size": 21539,
+   "shown": [
+    "src/valkey-cli.c",
+    "src/cli_common.c",
+    "deps/libvalkey/src/cluster.c"
+   ],
+   "missed": [],
+   "times": [
+    80.87
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "valkey-04",
+   "repository": "valkey",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 24710,
+   "shown": [
+    "src/valkey-benchmark.c",
+    "src/db.c",
+    "src/kvstore.c",
+    "src/defrag.c"
+   ],
+   "missed": [
+    "src/networking.c",
+    "src/t_hash.c"
+   ],
+   "times": [
+    103.58
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "valkey-05",
+   "repository": "valkey",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.6872737943852099,
+   "share_related": 0.6872737943852099,
+   "size": 20446,
+   "shown": [
+    "src/cluster_migrateslots.c",
+    "src/valkey-cli.c"
+   ],
+   "missed": [
+    "src/server.h"
+   ],
+   "times": [
+    84.97
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "valkey-06",
+   "repository": "valkey",
+   "split": "tuning",
+   "style": "names",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.1571665285832643,
+   "share_related": 0.1571665285832643,
+   "size": 24140,
+   "shown": [
+    "src/pubsub.c",
+    "src/module.c",
+    "src/server.h"
+   ],
+   "missed": [],
+   "times": [
+    197.55
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "valkey-07",
+   "repository": "valkey",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.559059563656894,
+   "share_related": 0.559059563656894,
+   "size": 24797,
+   "shown": [
+    "src/cluster_legacy.c",
+    "src/sentinel.c",
+    "src/server.h",
+    "src/cluster_migrateslots.c"
+   ],
+   "missed": [],
+   "times": [
+    457.67
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "valkey-08",
+   "repository": "valkey",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 23335,
+   "shown": [
+    "src/cluster_migrateslots.c",
+    "src/valkey-cli.c",
+    "src/cluster_legacy.c"
+   ],
+   "missed": [
+    "src/db.c",
+    "src/server.h"
+   ],
+   "times": [
+    90.94
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "valkey-09",
+   "repository": "valkey",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 23563,
+   "shown": [
+    "src/debug.c",
+    "src/valkey-benchmark.c",
+    "src/valkey-benchmark-dataset.c",
+    "src/valkey-benchmark-dataset.h"
+   ],
+   "missed": [
+    "src/object.c"
+   ],
+   "times": [
+    90.36
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "valkey-10",
+   "repository": "valkey",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.5489123830356057,
+   "share_related": 0.5489123830356057,
+   "size": 24687,
+   "shown": [
+    "src/t_stream.c",
+    "src/aof.c",
+    "src/stream.h",
+    "src/rdb.c"
+   ],
+   "missed": [],
+   "times": [
+    96.94
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "valkey-11",
+   "repository": "valkey",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.16832482993197279,
+   "share_related": 0.16832482993197279,
+   "size": 23520,
+   "shown": [
+    "src/sentinel.c",
+    "src/replication.c",
+    "src/cluster_legacy.c"
+   ],
+   "missed": [],
+   "times": [
+    73.51
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "valkey-12",
+   "repository": "valkey",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.6861155859846959,
+   "share_related": 0.6861155859846959,
+   "size": 19864,
+   "shown": [
+    "src/valkey-cli.c",
+    "src/cli_common.c",
+    "src/cli_commands.h"
+   ],
+   "missed": [],
+   "times": [
+    74.58
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "valkey-13",
+   "repository": "valkey",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.12338012958963283,
+   "share_related": 0.12338012958963283,
+   "size": 18520,
+   "shown": [
+    "deps/libvalkey/src/net.c",
+    "src/anet.c",
+    "src/networking.c",
+    "deps/libvalkey/src/valkey.c",
+    "deps/lua/src/lua.c",
+    "deps/libvalkey/src/read.c"
+   ],
+   "missed": [],
+   "times": [
+    91.55
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "vite-01",
+   "repository": "vite",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.3473707178703906,
+   "share_related": 0.3473707178703906,
+   "size": 9166,
+   "shown": [
+    "playground/assets/preload-module.js",
+    "playground/preload/src/main.js",
+    "packages/vite/src/node/plugins/importAnalysisBuild.ts",
+    "packages/vite/src/node/plugins/modulePreloadPolyfill.ts",
+    "docs/.vitepress/theme/components/ScrimbaLink.vue"
+   ],
+   "missed": [],
+   "times": [
+    32.32
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "vite-02",
+   "repository": "vite",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 22124,
+   "shown": [
+    "packages/vite/src/node/plugins/resolve.ts",
+    "playground/optimize-deps/dep-with-asset-ext/dep1/index.mjs",
+    "packages/vite/src/node/plugins/preAlias.ts",
+    "packages/vite/src/node/optimizer/resolve.ts",
+    "playground/resolve/index.html",
+    "packages/vite/src/node/optimizer/optimizer.ts"
+   ],
+   "missed": [
+    "packages/vite/src/node/optimizer/rolldownDepPlugin.ts"
+   ],
+   "times": [
+    39.14
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "vite-03",
+   "repository": "vite",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.2518857948537187,
+   "share_related": 0.2518857948537187,
+   "size": 14185,
+   "shown": [
+    "playground/worker/emit-chunk-nested-worker.js",
+    "playground/worker/worker/main-module.js",
+    "packages/vite/src/node/plugins/worker.ts"
+   ],
+   "missed": [],
+   "times": [
+    19.42
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "vite-04",
+   "repository": "vite",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 6170,
+   "shown": [
+    "packages/vite/src/node/plugins/json.ts",
+    "packages/vite/src/node/plugins/oxc.ts",
+    "packages/vite/src/node/plugins/importAnalysis.ts"
+   ],
+   "missed": [
+    "packages/vite/src/node/nativeConfigCompat.ts"
+   ],
+   "times": [
+    30.44
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "vite-05",
+   "repository": "vite",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 11074,
+   "shown": [
+    "playground/assets/css/nested/at-imported-css-url.css",
+    "playground/assets/css/css-url.css",
+    "playground/resolve-tsconfig-paths/src/imported.css",
+    "playground/css-lightningcss/css-url.css",
+    "packages/vite/src/node/plugins/assetImportMetaUrl.ts",
+    "packages/vite/src/node/plugins/workerImportMetaUrl.ts"
+   ],
+   "missed": [
+    "packages/vite/src/node/plugins/css.ts"
+   ],
+   "times": [
+    25.12
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "vite-06",
+   "repository": "vite",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.5,
+   "first": true,
+   "first_related": true,
+   "share": 0.2772528326584039,
+   "share_related": 0.2772528326584039,
+   "size": 24447,
+   "shown": [
+    "packages/vite/src/node/plugins/manifest.ts",
+    "packages/vite/src/node/plugins/importAnalysisBuild.ts",
+    "packages/vite/src/node/ssr/ssrManifestPlugin.ts",
+    "packages/vite/src/node/build.ts",
+    "packages/vite/src/node/plugins/workerImportMetaUrl.ts"
+   ],
+   "missed": [
+    "packages/vite/src/node/plugins/worker.ts"
+   ],
+   "times": [
+    28.08
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "vite-07",
+   "repository": "vite",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 24413,
+   "shown": [
+    "packages/vite/src/node/config.ts",
+    "packages/vite/src/node/build.ts",
+    "packages/vite/types/internal/devtoolsOptions.d.ts",
+    "packages/vite/src/client/bundledDevClient.ts",
+    "playground/backend-integration/vite.config.js",
+    "packages/vite/src/client/bundledDevHmrClient.ts"
+   ],
+   "missed": [
+    "packages/create-vite/src/index.ts"
+   ],
+   "times": [
+    28.21
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "vite-08",
+   "repository": "vite",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.15390835579514825,
+   "share_related": 0.15390835579514825,
+   "size": 22260,
+   "shown": [
+    "packages/vite/src/node/build.ts",
+    "packages/vite/src/node/plugins/importAnalysisBuild.ts",
+    "packages/vite/src/node/plugins/css.ts",
+    "packages/vite/src/shared/ssrTransform.ts"
+   ],
+   "missed": [],
+   "times": [
+    32.59
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "vite-09",
+   "repository": "vite",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 18620,
+   "shown": [
+    "playground/test-utils.ts",
+    "packages/vite/src/client/bundledDevHmrClient.ts",
+    "packages/vite/src/node/plugins/assetImportMetaUrl.ts",
+    "packages/vite/src/client/bundledDevClient.ts",
+    "packages/vite/src/node/server/bundledDev.ts",
+    "packages/vite/src/node/plugins/asset.ts",
+    "packages/vite/src/node/plugins/forwardConsole.ts"
+   ],
+   "missed": [
+    "packages/vite/src/node/plugins/css.ts"
+   ],
+   "times": [
+    30.29
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "vite-10",
+   "repository": "vite",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.7557687732931567,
+   "share_related": 0.7557687732931567,
+   "size": 12611,
+   "shown": [
+    "packages/vite/src/node/optimizer/scan.ts",
+    "playground/ssr-deps/external-entry/entry.js"
+   ],
+   "missed": [],
+   "times": [
+    23.91
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "vite-11",
+   "repository": "vite",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 0.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.0,
+   "share_related": 0.0,
+   "size": 22172,
+   "shown": [
+    "packages/vite/src/node/http.ts",
+    "packages/vite/src/node/logger.ts",
+    "playground/fs-serve/root/safeModulePathPlugin.ts",
+    "packages/vite/src/node/server/searchRoot.ts",
+    "packages/vite/src/node/server/middlewares/proxy.ts",
+    "packages/vite/src/node/server/sourcemap.ts"
+   ],
+   "missed": [
+    "packages/vite/src/node/utils.ts"
+   ],
+   "times": [
+    23.31
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "vite-12",
+   "repository": "vite",
+   "split": "tuning",
+   "style": "mixed",
+   "recall": 1.0,
+   "first": true,
+   "first_related": true,
+   "share": 0.24906890130353818,
+   "share_related": 0.24906890130353818,
+   "size": 19332,
+   "shown": [
+    "packages/vite/src/node/plugins/license.ts",
+    "packages/vite/rollupLicensePlugin.ts",
+    "packages/vite/src/node/server/middlewares/error.ts"
+   ],
+   "missed": [],
+   "times": [
+    30.37
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "vite-13",
+   "repository": "vite",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.2975956590887829,
+   "share_related": 0.2975956590887829,
+   "size": 10689,
+   "shown": [
+    "packages/vite/scripts/generateTarget.ts",
+    "packages/vite/src/node/build.ts",
+    "packages/vite/src/module-runner/sourcemap/index.ts",
+    "packages/vite/src/node/plugins/css.ts",
+    "packages/vite/types/internal/lightningcssOptions.d.ts"
+   ],
+   "missed": [],
+   "times": [
+    21.58
+   ]
+  },
+  {
+   "server": "freecg",
+   "id": "vite-14",
+   "repository": "vite",
+   "split": "tuning",
+   "style": "plain",
+   "recall": 1.0,
+   "first": false,
+   "first_related": false,
+   "share": 0.22467946543653755,
+   "share_related": 0.22467946543653755,
+   "size": 14741,
+   "shown": [
+    "packages/vite/scripts/generateTarget.ts",
+    "packages/vite/src/node/plugins/wasm.ts",
+    "playground/ssr-wasm/src/direct-add.js",
+    "playground/ssr-wasm/src/direct-light.js",
+    "packages/vite/scripts/benchCircularImport.ts"
+   ],
+   "missed": [],
+   "times": [
+    19.42
+   ]
+  }
+ ]
+}

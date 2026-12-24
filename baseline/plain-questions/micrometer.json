@@ -1,0 +1,126 @@
+{
+ "repository": "micrometer",
+ "url": "https://github.com/micrometer-metrics/micrometer",
+ "commit": "a3a14d39a31df108fa1c96774e32054586273174",
+ "languages": [
+  "java"
+ ],
+ "split": "held-out",
+ "questions": [
+  {
+   "id": "micrometer-01",
+   "style": "mixed",
+   "question": "Prometheus/OpenMetrics `_created` timestamp",
+   "expected": [
+    "implementations/micrometer-registry-prometheus/src/main/java/io/micrometer/prometheusmetrics/PrometheusMeterRegistry.java"
+   ],
+   "issue": "https://github.com/micrometer-metrics/micrometer/issues/2625",
+   "pull": "https://github.com/micrometer-metrics/micrometer/pull/6032"
+  },
+  {
+   "id": "micrometer-02",
+   "style": "names",
+   "question": "Metrics for Executors.newVirtualThreadPerTaskExecutor()",
+   "expected": [
+    "micrometer-core/src/main/java/io/micrometer/core/instrument/binder/jvm/ExecutorServiceMetrics.java"
+   ],
+   "issue": "https://github.com/micrometer-metrics/micrometer/issues/5488",
+   "pull": "https://github.com/micrometer-metrics/micrometer/pull/6008"
+  },
+  {
+   "id": "micrometer-03",
+   "style": "plain",
+   "question": "More flexible OTLP per meter configuration",
+   "expected": [
+    "implementations/micrometer-registry-otlp/src/main/java/io/micrometer/registry/otlp/OtlpConfig.java",
+    "implementations/micrometer-registry-otlp/src/main/java/io/micrometer/registry/otlp/OtlpMeterRegistry.java"
+   ],
+   "issue": "https://github.com/micrometer-metrics/micrometer/issues/6099",
+   "pull": "https://github.com/micrometer-metrics/micrometer/pull/6102"
+  },
+  {
+   "id": "micrometer-04",
+   "style": "names",
+   "question": "Support custom tags in NettyEventExecutorMetrics",
+   "expected": [
+    "micrometer-core/src/main/java/io/micrometer/core/instrument/binder/netty4/NettyEventExecutorMetrics.java"
+   ],
+   "issue": "https://github.com/micrometer-metrics/micrometer/issues/6592",
+   "pull": "https://github.com/micrometer-metrics/micrometer/pull/6593"
+  },
+  {
+   "id": "micrometer-05",
+   "style": "mixed",
+   "question": "Support Postgresql 17 in PostgreSQLDatabaseMetrics",
+   "expected": [
+    "micrometer-core/src/main/java/io/micrometer/core/instrument/binder/db/PostgreSQLDatabaseMetrics.java"
+   ],
+   "issue": "https://github.com/micrometer-metrics/micrometer/issues/6657",
+   "pull": "https://github.com/micrometer-metrics/micrometer/pull/6825"
+  },
+  {
+   "id": "micrometer-06",
+   "style": "mixed",
+   "question": "Improve Scalar Replacement consistency in AbstractCompositeMeter to avoid unnecessary allocation",
+   "expected": [
+    "micrometer-core/src/main/java/io/micrometer/core/instrument/composite/AbstractCompositeMeter.java"
+   ],
+   "issue": "https://github.com/micrometer-metrics/micrometer/issues/6811",
+   "pull": "https://github.com/micrometer-metrics/micrometer/pull/6846"
+  },
+  {
+   "id": "micrometer-07",
+   "style": "plain",
+   "question": "Fix escaping for Telegraf StatsD",
+   "expected": [
+    "implementations/micrometer-registry-statsd/src/main/java/io/micrometer/statsd/internal/TelegrafStatsdLineBuilder.java"
+   ],
+   "issue": "https://github.com/micrometer-metrics/micrometer/issues/6513",
+   "pull": "https://github.com/micrometer-metrics/micrometer/pull/7082"
+  },
+  {
+   "id": "micrometer-08",
+   "style": "plain",
+   "question": "Log warning when a registry is added to composite after meter registration",
+   "expected": [
+    "micrometer-core/src/main/java/io/micrometer/core/instrument/composite/CompositeMeterRegistry.java"
+   ],
+   "issue": "https://github.com/micrometer-metrics/micrometer/issues/6908",
+   "pull": "https://github.com/micrometer-metrics/micrometer/pull/7322"
+  },
+  {
+   "id": "micrometer-09",
+   "style": "mixed",
+   "question": "Race condition in registry searching and MeterNotFoundException creation may result in a failure that looks as if it should have succeeded",
+   "expected": [
+    "micrometer-core/src/main/java/io/micrometer/core/instrument/search/MeterNotFoundException.java",
+    "micrometer-core/src/main/java/io/micrometer/core/instrument/search/RequiredSearch.java"
+   ],
+   "issue": "https://github.com/micrometer-metrics/micrometer/issues/2307",
+   "pull": "https://github.com/micrometer-metrics/micrometer/pull/7509"
+  },
+  {
+   "id": "micrometer-10",
+   "style": "plain",
+   "question": "Add config option to compress Datadog payload",
+   "expected": [
+    "implementations/micrometer-registry-datadog/src/main/java/io/micrometer/datadog/DatadogConfig.java",
+    "implementations/micrometer-registry-datadog/src/main/java/io/micrometer/datadog/DatadogMeterRegistry.java"
+   ],
+   "issue": "https://github.com/micrometer-metrics/micrometer/issues/2297",
+   "pull": "https://github.com/micrometer-metrics/micrometer/pull/7502"
+  },
+  {
+   "id": "micrometer-11",
+   "style": "mixed",
+   "question": "KeyValue support for Observation.Event",
+   "expected": [
+    "micrometer-observation-test/src/main/java/io/micrometer/observation/tck/ObservationRegistryCompatibilityKit.java",
+    "micrometer-observation/src/main/java/io/micrometer/observation/Observation.java",
+    "micrometer-observation/src/main/java/io/micrometer/observation/SimpleEvent.java"
+   ],
+   "issue": "https://github.com/micrometer-metrics/micrometer/issues/5238",
+   "pull": "https://github.com/micrometer-metrics/micrometer/pull/6003"
+  }
+ ]
+}
