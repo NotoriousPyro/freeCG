@@ -7,7 +7,7 @@
 //! Which files a question is about. Each file is a bag of word stems from its
 //! path, the names it defines and their comments. A word counts by its rarity,
 //! and several different words in one file count more than one word many times.
-use super::{rank, storage, Catalog, Symbol};
+use super::{bodies, rank, storage, Catalog, Symbol};
 use crate::check;
 use freecg_contracts::Result;
 use freecg_extraction::files::FastMap;
@@ -28,7 +28,14 @@ const DIRECTORY: f32 = 2.0;
 const SATURATION: f64 = 2.0;
 /// How much a long file has to repeat a word, from 0 to 1.
 const LENGTH: f64 = 0.5;
+/// What the words of the whole text count next to those of names, comments and
+/// path, and the same two rules for them.
+const BODY: f64 = 2.0;
+const BODY_SATURATION: f64 = 2.0;
+const BODY_LENGTH: f64 = 0.75;
 const LONE: f64 = 0.6;
+/// Lines of a symbol after which the words in it count half.
+const INSIDE: f64 = 60.0;
 const TEST: f64 = 0.4;
 /// Files outside a folder that the question names, in the same part of the
 /// repository and elsewhere.
@@ -57,6 +64,59 @@ pub(super) struct Words {
     files: Vec<(String, f32)>,
     postings: HashMap<String, Vec<Posting>>,
     length: f64,
+    bodies: Bodies,
+}
+
+/// The words in the text of the files, apart from the words of names.
+#[derive(Default)]
+struct Bodies {
+    /// Path and number of words by row in the graph, or by number here.
+    files: Vec<(String, u32)>,
+    length: f64,
+    /// Only for changed files. The baseline has them in its database.
+    uses: HashMap<String, Vec<(u32, u32)>>,
+}
+
+impl Bodies {
+    /// Those of a baseline. The first row has number 1.
+    fn read(db: &Connection) -> rusqlite::Result<Self> {
+        let mut out = Self::default();
+        let Some(lengths) = bodies::lengths(db)? else {
+            return Ok(out);
+        };
+        out.files = vec![Default::default(); lengths.len() + 1];
+        let mut stmt = db.prepare("SELECT rowid,path FROM files")?;
+        let mut rows = stmt.query([])?;
+        while let Some(r) = rows.next()? {
+            let row: usize = r.get(0)?;
+            if let Some(length) = row.checked_sub(1).and_then(|at| lengths.get(at)) {
+                out.files[row] = (r.get(1)?, *length);
+                out.length += f64::from(*length);
+            }
+        }
+        Ok(out)
+    }
+
+    fn add(&mut self, path: &str, words: &[u8]) {
+        let file = self.files.len() as u32;
+        let mut length = 0;
+        bodies::stems(words, |stem, n| {
+            length += n;
+            match self.uses.get_mut(stem) {
+                Some(list) => list.push((file, n)),
+                None => {
+                    self.uses.insert(stem.to_owned(), vec![(file, n)]);
+                }
+            }
+        });
+        self.length += f64::from(length);
+        self.files.push((path.to_owned(), length));
+    }
+}
+
+fn rarity(total: f64, hits: usize) -> f64 {
+    let hits = hits as f64;
+    (1.0 + (total - hits + 0.5).max(0.5) / (hits + 0.5)).ln()
 }
 
 /// One stem for the usual forms of an English word. Both sides are reduced the
@@ -101,7 +161,7 @@ pub fn stem(word: &str) -> String {
 }
 
 /// Words of a text in lower case, split inside compound names.
-fn split(text: &str, mut add: impl FnMut(&str)) {
+pub(super) fn split(text: &str, mut add: impl FnMut(&str)) {
     let mut word = String::new();
     let mut before = ' ';
     let mut chars = text.chars().peekable();
@@ -354,7 +414,9 @@ fn baseline(base: &Arc<SqliteReader>, cancel: &AtomicBool) -> Result<Arc<Words>>
         Ok(())
     })?;
     parts.push(builder.finish());
-    let words = Arc::new(merge(parts));
+    let mut words = merge(parts);
+    words.bodies = base.query(Bodies::read)?;
+    let words = Arc::new(words);
     let mut known = KNOWN.lock().map_err(storage)?;
     if let Some(words) = find(&mut known) {
         return Ok(words);
@@ -413,6 +475,40 @@ impl Topic {
         self.scores.get(file).copied().unwrap_or(0.0)
     }
 
+    /// For each line of a text, which words of the question it has. A number says
+    /// which of `words` it is.
+    pub fn lines(&self, text: &str) -> Vec<(u32, usize)> {
+        let mut known: HashMap<String, Option<usize>> = HashMap::new();
+        let mut out = Vec::new();
+        for (line, text) in (1..).zip(text.lines()) {
+            split(text, |word| {
+                let at = known.get(word).copied().unwrap_or_else(|| {
+                    let stem = stem(word);
+                    let at = self.words.iter().position(|(known, _)| *known == stem);
+                    known.insert(word.to_owned(), at);
+                    at
+                });
+                out.extend(at.map(|at| (line, at)));
+            });
+        }
+        out
+    }
+
+    /// How much of the question the text of a symbol covers. `lines` are those of
+    /// its file. A class of a thousand lines has every word, so length costs.
+    pub fn covers_inside(&self, n: &Symbol, lines: &[(u32, usize)]) -> f64 {
+        let end = n.detail.end_line;
+        let from = lines.partition_point(|(line, _)| *line < n.line);
+        let mut has = vec![false; self.words.len()];
+        for (_, word) in lines[from..].iter().take_while(|(line, _)| *line <= end) {
+            has[*word] = true;
+        }
+        let found = self.words.iter().zip(has).filter(|(_, has)| *has);
+        let sum: f64 = found.map(|((_, rarity), _)| rarity).sum();
+        let length = f64::from(end.saturating_sub(n.line) + 1);
+        sum / (1.0 + length / INSIDE)
+    }
+
     /// How much of the question a symbol covers with its name and comment.
     pub fn covers(&self, n: &Symbol) -> f64 {
         let name = stems_of(&n.name);
@@ -455,12 +551,24 @@ impl Catalog {
                         }
                     }
                 }
-                self.own_words.get_or_init(|| builder.finish())
+                let mut words = builder.finish();
+                if let Some(overlay) = &self.snapshot.overlay {
+                    let db = overlay.db.lock().map_err(storage)?;
+                    for path in &self.snapshot.replaced {
+                        check(cancel)?;
+                        // Only a file that is there has words.
+                        if let Some(found) = bodies::own(&db, path).map_err(storage)? {
+                            words.bodies.add(path, &found);
+                        }
+                    }
+                }
+                self.own_words.get_or_init(|| words)
             }
         };
         let changed: HashSet<&str> = self.snapshot.replaced.iter().map(String::as_str).collect();
         let total = self.files.len().max(1) as f64;
         let average = ((base.length + own.length) / total).max(1.0);
+        let wide = ((base.bodies.length + own.bodies.length) / total).max(1.0);
         let mut sums: HashMap<&str, (f64, usize)> = HashMap::new();
         let mut words = Vec::new();
         for stem in &stems {
@@ -476,14 +584,45 @@ impl Catalog {
                     found.push((path, uses / (uses + SATURATION)));
                 }
             }
-            let hits = found.len() as f64;
-            let rarity = (1.0 + (total - hits + 0.5).max(0.5) / (hits + 0.5)).ln();
+            let rare = rarity(total, found.len());
+            let mut known = HashSet::new();
             for (path, uses) in found {
                 let sum = sums.entry(path).or_default();
-                sum.0 += rarity * uses;
+                sum.0 += rare * uses;
                 sum.1 += 1;
+                known.insert(path);
             }
-            words.push((stem.clone(), rarity));
+            words.push((stem.clone(), rare));
+
+            // Error messages, literals and comments inside of functions.
+            let listed = match base.bodies.files.is_empty() {
+                true => vec![],
+                false => (self.snapshot.base).query(|db| bodies::files(db, stem))?,
+            };
+            let edited = own.bodies.uses.get(stem).map_or(&[][..], Vec::as_slice);
+            let mut found: Vec<(&str, f64)> = Vec::new();
+            for (side, list, masked) in [
+                (&base.bodies, &listed[..], true),
+                (&own.bodies, edited, false),
+            ] {
+                for (file, n) in list {
+                    let Some((path, length)) = side.files.get(*file as usize) else {
+                        continue;
+                    };
+                    if path.is_empty() || (masked && changed.contains(path.as_str())) {
+                        continue;
+                    }
+                    let norm = 1.0 - BODY_LENGTH + BODY_LENGTH * f64::from(*length) / wide;
+                    let uses = f64::from(*n) / norm;
+                    found.push((path, uses / (uses + BODY_SATURATION)));
+                }
+            }
+            let rare = rarity(total, found.len());
+            for (path, uses) in found {
+                let sum = sums.entry(path).or_default();
+                sum.0 += BODY * rare * uses;
+                sum.1 += usize::from(!known.contains(path));
+            }
         }
         let tests = rank::words_about_tests(query);
         let aside = self.asks_for_aside(query);
@@ -556,6 +695,35 @@ mod tests {
             [uses("a.sql"), uses("b.sql"), uses("c.rs")],
             [1.0, COLUMN, 1.0]
         );
+    }
+
+    #[test]
+    fn words_inside_of_a_symbol_count_by_its_length() {
+        let topic = Topic {
+            words: vec![("lock".into(), 2.0), ("wait".into(), 1.0)],
+            ..Topic::default()
+        };
+        let lines = topic.lines("fn a() {\n  // waiting for locks\n}\nfn b() { lock() }\n");
+        assert_eq!(lines, [(2, 1), (2, 0), (4, 0)]);
+        let covers = |line, end_line| {
+            let detail = super::super::Detail {
+                end_line,
+                ..Default::default()
+            };
+            let symbol = Symbol {
+                id: String::new(),
+                kind: "function".into(),
+                name: "a".into(),
+                file: "a.rs".into(),
+                line,
+                column: 0,
+                detail,
+            };
+            topic.covers_inside(&symbol, &lines)
+        };
+        assert!(covers(1, 3) > covers(4, 4) && covers(4, 4) > 1.9);
+        assert_eq!(covers(3, 3), 0.0);
+        assert!(covers(1, 600) < 0.3);
     }
 
     #[test]

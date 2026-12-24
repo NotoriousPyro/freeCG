@@ -9,6 +9,7 @@
 //! wait between two steps, so the text of a file and its stored form are gone
 //! before the next ones arrive.
 use super::{nodes::Give, *};
+use crate::catalog::bodies;
 use freecg_extraction::lean::compiled;
 use freecg_extraction::resolve::lean::part::{words, Brief};
 use freecg_extraction::spill::Spill;
@@ -88,6 +89,8 @@ pub(super) struct Decoded {
     whole: Option<Arc<Doc>>,
     /// Bytes of the source, if the job had them.
     pub size: usize,
+    /// The words of its text, also only then.
+    pub words: Vec<u8>,
 }
 
 /// What the cache does not have yet.
@@ -157,6 +160,8 @@ fn file(
         Content::Known(digest, key) => (digest, key, None),
     };
     let size = bytes.as_ref().map_or(0, Vec::len);
+    let own = (bytes.as_ref()).map(|raw| bodies::count(&path, project.language(&path), raw));
+    let own = own.unwrap_or_default();
     let source = |digest: &str| match bytes {
         Some(bytes) => Ok(bytes),
         None => inventory::matching(read(&path)?, digest).ok_or(Error::Conflict),
@@ -170,6 +175,7 @@ fn file(
             whole: split.map(|_| doc.clone()),
             doc: part.unwrap_or(doc),
             size,
+            words: own,
         }
     };
     // A cache that cannot be read only costs time.

@@ -28,6 +28,8 @@ const MIN_SCORE: f64 = 0.2;
 /// Files whose symbols join the entry points, and their least score.
 const TOPIC_FILES: usize = 6;
 const TOPIC_MIN: f64 = 0.4;
+/// The words inside a symbol count only in files with this score.
+const INSIDE_MIN: f64 = 0.2;
 /// Pairs of words to look up as one name, and the most symbols such a name may have.
 const MAX_PAIRS: usize = 12;
 const PAIR_SYMBOLS: usize = 4;
@@ -474,7 +476,23 @@ fn on_topic(
             }
         }
     }
-    let covers: Vec<f64> = pool.iter().map(|n| topic.covers(n)).collect();
+    let mut lines: HashMap<&str, Vec<(u32, usize)>> = HashMap::new();
+    let mut covers = Vec::with_capacity(pool.len());
+    for n in &pool {
+        let mut score = topic.covers(n);
+        if topic.score(&n.file) >= INSIDE_MIN {
+            if !lines.contains_key(n.file.as_str()) {
+                g.check()?;
+                // A file that is gone by now has no lines.
+                let source = g.source(&n.file);
+                let found = source.map_or_else(|_| vec![], |s| topic.lines(&s.text));
+                lines.insert(&n.file, found);
+            }
+            score += topic.covers_inside(n, &lines[n.file.as_str()]);
+        }
+        covers.push(score);
+    }
+    drop(lines);
     let most = covers.iter().copied().fold(1e-9, f64::max);
     let mut hits: Vec<Hit> = (pool.into_iter().zip(covers))
         .map(|(n, covers)| {
