@@ -9,6 +9,7 @@ static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 mod cache;
 mod dashboard;
+mod hooks;
 mod mcp;
 mod migrate;
 mod query;
@@ -41,6 +42,7 @@ freecg mcp [--cache DIR] [--repo DIR] [--traversal direct|csr|csr-wait]
 freecg index|status [--cache DIR] [--repo DIR]
 freecg report FILE [--cache DIR] [--repo DIR]
 freecg dashboard [--port PORT] [--server PORT] [--cache DIR] [--repo DIR]
+freecg hooks install|remove [--cache DIR] [--repo DIR]
 freecg migrate [--write] [--repo DIR]
 freecg list --port PORT
 freecg fetch|refresh --cache DIR --repository NAME --port PORT --generation N
@@ -56,6 +58,8 @@ report writes one HTML page about a checkout. It works offline.
 dashboard serves a page on this machine with search across repositories, branches
 and tags. It lists clones that were indexed with this cache. --server adds the
 repositories of a running team server.
+hooks install lets Git start an index after a commit, switch, merge or rebase, in
+the background and only for a clone that was indexed before.
 migrate shows how to move a checkout from spannercg. --write creates freecg.json.
 Local commands index current changes. Without --cache they use the per-user cache directory.
 A cache directory must be private, exist already and lie outside the checkout.
@@ -238,7 +242,7 @@ fn run() -> Result<Value, String> {
         };
     }
     let argument = match command {
-        "search" | "node" | "callers" | "callees" | "report" => Some(
+        "search" | "node" | "callers" | "callees" | "report" | "hooks" => Some(
             args.next()
                 .and_then(|v| v.into_string().ok())
                 .filter(|v| !v.trim().is_empty())
@@ -265,7 +269,7 @@ fn run() -> Result<Value, String> {
     if server.is_some() && command != "dashboard" {
         return Err(USAGE.into());
     }
-    if limit.is_some() && (argument.is_none() || matches!(command, "node" | "report")) {
+    if limit.is_some() && (argument.is_none() || matches!(command, "node" | "report" | "hooks")) {
         return Err(USAGE.into());
     }
     let limit = limit.unwrap_or(20);
@@ -288,7 +292,10 @@ fn run() -> Result<Value, String> {
             report::write(&work, Path::new(&file), &cancel)?;
             Ok(json!({ "report": file }))
         }
-        ("report", ..) => Err(USAGE.into()),
+        ("hooks", Some(action), cache, repo, None, None, None) => {
+            hooks::run(&action, cache, &repo.unwrap_or_else(|| ".".into()))
+        }
+        ("report" | "hooks", ..) => Err(USAGE.into()),
         ("list", None, None, None, None, Some(port), None) => remote::list(send(port)),
         (
             "fetch" | "refresh",
