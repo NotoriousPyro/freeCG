@@ -158,6 +158,27 @@ JDK and standard library signatures supply types but are never a target.
 Anything ambiguous stays unresolved. `baseline/jvm-audit` checks them
 against javac, kotlinc and scalac.
 
+### Library jars
+
+In `client.newCall(request).execute().use { parse(it) }` the type of `it` can come from a
+library. If a build has already downloaded its jar, freeCG reads the signatures in the class
+files ([`jars`](src/jars/mod.rs)). They only tell types: a library gets no nodes and no links.
+
+- **Which jars.** Those that the build files name with an exact version: `pom.xml`, Gradle
+  files, version catalogs, `gradle.properties`, `gradle.lockfile`,
+  `verification-metadata.xml`, sbt and Mill. The caches of Maven, Gradle, Ivy and Coursier
+  are searched. freeCG downloads nothing and runs no build. A jar that only another library
+  needs is used only if a lock file names it.
+- **Who wins.** Code of the project and the built-in signatures of the JDK, Kotlin and Scala
+  come before a jar. A jar with a class of the project is an older build of it and is not
+  used. Of several versions of a library the newest counts.
+- **Jars are not trusted.** All lengths are checked, and sizes, entries and nesting are
+  limited. A jar that breaks a rule is left out.
+- **Two machines can have different links.** They depend on the jars that each has. A few
+  more or less links into the project are the only difference. `freecg_status` shows how
+  many jars are used. The graph of a commit and the team server use none, so they are the
+  same everywhere.
+
 Rust edges follow imports, workspace crates, declared types, fields and
 generics. Standard library names and ambiguous matches stay unresolved, as do
 generic trait calls and macro-generated items. Crate names are derived from

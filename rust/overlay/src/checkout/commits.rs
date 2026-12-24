@@ -41,13 +41,14 @@ fn with_build(
         return Ok((git, None));
     };
     let mut tree = None;
-    if !builds.expected() {
+    if !builds.expected() && !builds.jars.expected() {
         // Only a new baseline is worth a look for packages below the root.
         if cache::has(root, &git)? {
             return Ok((git, None));
         }
         let read = Tree::read(&git, source.1, cancel)?;
-        if !builds.below(read.packages()) {
+        builds.jars.update(read.paths(), read.build_files())?;
+        if !builds.below(read.packages()) && builds.jars.key()?.is_empty() {
             return Ok((git, Some(read)));
         }
         tree = Some(read);
@@ -57,7 +58,12 @@ fn with_build(
         None => Tree::read(&git, source.1, cancel)?,
     };
     builds.update(tree.paths(), tree.packages(), true)?;
+    builds.jars.update(tree.paths(), tree.build_files())?;
     git.key.build = builds.key(tree.paths())?;
+    let jars = builds.jars.key()?;
+    if !jars.is_empty() {
+        git.key.build = hash(json!([git.key.build, jars]).to_string());
+    }
     Ok((git, Some(tree)))
 }
 
@@ -210,6 +216,7 @@ impl Checkout {
         // which only costs a new one. A full disk must not prevent answers.
         if cache::record(root, &git, &found.pin.key).is_ok() {
             let _ = tidy(root, &git);
+            builds.jars.tidy();
         }
         let mut own = Self::over(root, git, found.pin, found.head, config)?;
         own.builds = Some(builds);

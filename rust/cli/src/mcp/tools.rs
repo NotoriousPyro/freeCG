@@ -660,6 +660,15 @@ impl Context<'_> {
                 ),
             ]);
         }
+        if snapshot.libraries > 0 {
+            lines.extend([
+                String::new(),
+                format!(
+                    "**Library jars read for types (Java, Kotlin, Scala):** {}",
+                    snapshot.libraries
+                ),
+            ]);
+        }
         if !snapshot.degraded.is_empty() {
             lines.extend([
                 String::new(),

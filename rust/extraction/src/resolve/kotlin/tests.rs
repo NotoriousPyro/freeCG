@@ -455,3 +455,23 @@ object Tool { fun run(s: String) {} }
         ]
     );
 }
+
+#[test]
+fn a_receiver_is_not_widened() {
+    let main = "\
+fun run(b: Byte, i: Int) {
+    take(b and 1)
+    take(i and 1)
+    take(i and 1L)
+}
+fun take(i: Int) {}
+fun take(s: String) {}
+fun take(l: Long) {}
+infix fun Byte.and(mask: Int): String = \"\"
+infix fun Short.and(mask: Int): Int = 1
+infix fun Int.and(mask: Long): Long = 1
+";
+    let found = calls(&[("a.kt", main)]);
+    // `Int.and(Int)` is a member, and its result is not told.
+    assert_eq!(found, ["2 take > a.kt:7", "3 take > -", "4 take > a.kt:8"]);
+}

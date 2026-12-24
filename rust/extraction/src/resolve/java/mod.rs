@@ -25,6 +25,7 @@ mod reader;
 pub(crate) mod tests;
 
 use super::{nodes, Files, Hit, Names};
+use crate::jars::{self, Wanted};
 use crate::value::Value;
 use facts::{Builder, Facts, Member, Op, Parameter};
 pub(crate) use index::Index;
@@ -99,6 +100,7 @@ impl<'a> Index<'a> {
                 path: "",
                 language,
                 library: true,
+                jar: false,
                 facts: Cow::Borrowed(facts),
                 nodes: HashMap::new(),
             });
@@ -123,13 +125,61 @@ impl<'a> Index<'a> {
                 path,
                 language: language.unwrap_or("java"),
                 library: false,
+                jar: false,
                 facts: Cow::Owned(Facts::decode(&file["jvm"])),
                 nodes: known,
             });
             index.generated(file);
         }
+        index.libraries(files);
         index.settle();
         index
+    }
+
+    /// Add what the project can reach in the jars of its libraries.
+    fn libraries(&mut self, files: &Files) {
+        // One with a class of the project is an older build of it.
+        let set = files
+            .libraries()
+            .without(|package, name| self.is_own(package, name));
+        if set.is_empty() {
+            return;
+        }
+        let mut wanted = Wanted::default();
+        let own = self.files.iter().filter(|f| !f.library);
+        for facts in own.map(|f| &f.facts) {
+            for scope in &facts.scopes {
+                wanted.open.extend(scope.package.as_deref());
+                for import in &scope.imports {
+                    let path = import.path.as_str();
+                    wanted.paths.insert(path);
+                    if import.name.is_empty() {
+                        wanted.open.insert(path);
+                    } else {
+                        wanted.names.insert(&import.name);
+                    }
+                    wanted.names.extend(path.rsplit('.').next());
+                }
+            }
+            for row in &facts.rows {
+                if row.op == Op::Type && row.name.contains('.') {
+                    wanted.paths.insert(&row.name);
+                }
+                wanted.names.extend(row.name.split('.'));
+            }
+        }
+        let known = |package: &str, name: &str, sort| self.knows(package, name, sort);
+        let found = jars::reach(&set, &wanted, &known);
+        for (language, facts) in found {
+            self.add(File {
+                path: "",
+                language,
+                library: true,
+                jar: true,
+                facts: Cow::Owned(facts),
+                nodes: HashMap::new(),
+            });
+        }
     }
 
     /// Methods that extraction derives from Lombok annotations.

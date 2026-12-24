@@ -81,7 +81,7 @@ impl View {
         match self {
             Self::Disk(work) => {
                 let snapshot = work.catalog.snapshot();
-                // A build of Lean changes links without an edit. Its files have a mark.
+                // A build of Lean or other library jars change links without an edit. Their files have a mark.
                 let built = (snapshot.files.iter())
                     .filter(|(_, digest)| inventory::content(digest) != digest.as_str())
                     .map(|(path, digest)| (path, Some(digest)));

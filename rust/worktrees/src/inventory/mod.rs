@@ -94,9 +94,30 @@ pub fn committed(
 }
 
 /// A digest of an inventory without the mark of compiler output that belongs to it:
-/// `+` or `~` with the hash of that output.
+/// `+` or `~` with the hash of that output, or `^` with that of the jars of libraries.
 pub fn content(digest: &str) -> &str {
-    digest.split(['+', '~']).next().unwrap_or(digest)
+    digest.split(['+', '~', '^']).next().unwrap_or(digest)
+}
+
+/// Whether a digest has the mark of compiler output.
+pub fn compiled(digest: &str) -> bool {
+    digest.contains(['+', '~'])
+}
+
+/// The path of a file in which a build of Java, Kotlin or Scala can name libraries.
+fn build_file(path: &[u8]) -> Option<String> {
+    let path = std::str::from_utf8(path).ok()?;
+    let name = path.rsplit('/').next()?;
+    let ends = |end: &&str| name.ends_with(*end);
+    let own = matches!(
+        name,
+        "pom.xml" | "gradle.properties" | "gradle.lockfile" | "build.sc"
+    ) || path.ends_with("gradle/verification-metadata.xml")
+        || [".versions.toml", ".gradle", ".gradle.kts", ".sbt", ".mill"]
+            .iter()
+            .any(ends)
+        || name.ends_with(".scala") && path.rsplit('/').nth(1) == Some("project");
+    own.then(|| path.to_owned())
 }
 
 /// Whether a file with this name says that Lake builds its directory.
@@ -107,8 +128,14 @@ fn package(path: &[u8]) -> Option<String> {
 }
 
 /// Blob IDs of the committed source files by path, the directories that Lake builds, and
-/// the number of files whose content a partial clone has not downloaded.
-pub struct Tree(BTreeMap<String, String>, BTreeSet<String>, usize);
+/// the number of files whose content a partial clone has not downloaded. Then the files
+/// in which a build can name libraries.
+pub struct Tree(
+    BTreeMap<String, String>,
+    BTreeSet<String>,
+    usize,
+    BTreeSet<String>,
+);
 
 impl Tree {
     pub fn len(&self) -> usize {
@@ -133,6 +160,11 @@ impl Tree {
     /// Directories that Lake builds.
     pub fn packages(&self) -> &BTreeSet<String> {
         &self.1
+    }
+
+    /// Files in which a build of Java, Kotlin or Scala can name libraries.
+    pub fn build_files(&self) -> &BTreeSet<String> {
+        &self.3
     }
 
     /// Committed files that this clone does not hold, so that they are not in the tree.
@@ -196,7 +228,7 @@ impl Tree {
             return Err(Error::Cancelled);
         }
         if git.status == crate::Status::Unborn {
-            return Ok(Self(BTreeMap::new(), BTreeSet::new(), 0));
+            return Ok(Self(BTreeMap::new(), BTreeSet::new(), 0, BTreeSet::new()));
         }
         // Older versions of Git end when they are asked for the size of a file that a
         // partial clone has not downloaded.
@@ -230,6 +262,7 @@ impl Tree {
         )?;
         let mut tree = BTreeMap::<String, String>::new();
         let mut packages = BTreeSet::new();
+        let mut builds = BTreeSet::new();
         for entry in output.stdout.split(|&c| c == 0).filter(|e| !e.is_empty()) {
             if cancel.load(Ordering::Relaxed) {
                 return Err(Error::Cancelled);
@@ -239,6 +272,7 @@ impl Tree {
                 .position(|b| *b == b'\t')
                 .ok_or(Error::Corrupt)?;
             packages.extend(package(&entry[split + 1..]));
+            builds.extend(build_file(&entry[split + 1..]));
             let Some(path) = classify_entry(&entry[split + 1..], project)? else {
                 continue;
             };
@@ -287,7 +321,7 @@ impl Tree {
                 Ok(())
             })?;
         }
-        Ok(Self(tree, packages, absent))
+        Ok(Self(tree, packages, absent, builds))
     }
 }
 
@@ -771,6 +805,8 @@ pub struct Seen {
     files: HashMap<String, (u64, SystemTime, String)>,
     /// Directories that Lake builds, from the last scan.
     pub packages: BTreeSet<String>,
+    /// Files in which a build can name libraries, also from the last scan.
+    pub builds: BTreeSet<String>,
     listed: Option<Listed>,
 }
 
@@ -782,6 +818,7 @@ struct Listed {
     project: Project,
     names: Vec<String>,
     packages: BTreeSet<String>,
+    builds: BTreeSet<String>,
 }
 
 impl Seen {
@@ -950,11 +987,13 @@ pub fn scan_against(
         }
         let mut names = BTreeSet::new();
         let mut packages = BTreeSet::new();
+        let mut builds = BTreeSet::new();
         for raw in stdout.split(|b| *b == 0).filter(|raw| !raw.is_empty()) {
             packages.extend(package(raw));
             if links.contains(raw) {
                 continue;
             }
+            builds.extend(build_file(raw));
             // Git lists a path with merge conflicts once per stage, and
             // `included` can repeat a tracked path.
             if let Some(name) = classify_entry(raw, project)?.filter(|n| !scope.excludes(n)) {
@@ -970,12 +1009,14 @@ pub fn scan_against(
             project: project.clone(),
             names,
             packages,
+            builds,
         };
         Ok((Some(listed), found))
     })?;
     seen.listed = listed.or(last);
     if let Some(listed) = &seen.listed {
         seen.packages.clone_from(&listed.packages);
+        seen.builds.clone_from(&listed.builds);
     }
     let mut inventory = Inventory::new();
     for part in found {
