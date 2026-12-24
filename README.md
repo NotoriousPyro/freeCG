@@ -217,7 +217,7 @@ flowchart TB
 
 | Part | Job |
 | --- | --- |
-| [`cli`](rust/cli) | Commands, MCP server, ranking, reports |
+| [`cli`](rust/cli) | Commands, MCP server, [language server for editors](rust/cli/README.md#use-it-from-an-editor), ranking, reports |
 | [`extraction`](rust/extraction) | Parsing and linking for each language |
 | [`worktrees`](rust/worktrees), [`overlay`](rust/overlay) | Shared commits and private edits |
 | [`sqlite`](rust/sqlite), [`postgres`](rust/postgres) | Storage |

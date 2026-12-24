@@ -12,11 +12,11 @@
 //! the next one finds more done.
 mod explore;
 mod files;
-mod folder;
+pub mod folder;
 mod symbols;
 mod tools;
 
-use crate::workspace::{Traversal, Workspace};
+use crate::{projects::Projects, uri::file_uri, workspace::Traversal};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -27,18 +27,14 @@ use std::{
         mpsc::{channel, Receiver, RecvTimeoutError},
         Arc, Mutex,
     },
-    thread::{self, JoinHandle},
-    time::{Duration, Instant},
+    thread,
+    time::Duration,
 };
 
 const PROTOCOL: &str = "2024-11-05";
 const MAX_MESSAGE: u64 = 16 * 1024 * 1024;
-const MAX_OPEN: usize = 8;
-const STACK: usize = 64 * 1024 * 1024;
 /// The longest wait for an index. Several clients give up after 60 seconds.
 const PATIENCE: Duration = Duration::from_secs(45);
-/// How often a waiting request looks whether it was cancelled.
-const LOOK: Duration = Duration::from_millis(20);
 const ROOTS_REQUEST: &str = "freecg-roots";
 /// A session began, or its client named the folder.
 const BEGIN: &str = "notifications/initialized";
@@ -67,7 +63,7 @@ pub fn serve(cache: PathBuf, repo: Option<PathBuf>, traversal: Traversal) -> Res
         let running = running.clone();
         // Extraction runs on its own large stacks. Resolution runs here.
         thread::Builder::new()
-            .stack_size(STACK)
+            .stack_size(crate::projects::STACK)
             .spawn(move || Server::new(cache, repo, traversal, running, answers).run(queue))
             .map_err(|e| e.to_string())?
     };
@@ -138,61 +134,13 @@ pub fn serve(cache: PathBuf, repo: Option<PathBuf>, traversal: Traversal) -> Res
         .map_err(|_| "server stopped unexpectedly".into())
 }
 
-/// A project that a thread opens or brings up to date.
-struct Opening {
-    root: PathBuf,
-    thread: JoinHandle<()>,
-    /// Nothing if no request waited for work that began with the session.
-    done: Receiver<Result<Option<Workspace>, String>>,
-    stop: Arc<AtomicBool>,
-    asked: Arc<AtomicBool>,
-    began: Instant,
-}
-
-impl Opening {
-    fn start(
-        root: PathBuf,
-        asked: bool,
-        work: impl FnOnce(&AtomicBool) -> Result<Workspace, String> + Send + 'static,
-    ) -> Result<Self, String> {
-        let stop = Arc::new(AtomicBool::new(false));
-        let asked = Arc::new(AtomicBool::new(asked));
-        let (send, done) = channel();
-        let (flag, wanted) = (stop.clone(), asked.clone());
-        let thread = thread::Builder::new()
-            .stack_size(STACK)
-            .spawn(move || {
-                let found = work(&flag);
-                // A session that never asks keeps the index on disk only.
-                let _ = send.send(found.map(|w| wanted.load(Ordering::Relaxed).then_some(w)));
-            })
-            .map_err(|e| e.to_string())?;
-        Ok(Self {
-            root,
-            thread,
-            done,
-            stop,
-            asked,
-            began: Instant::now(),
-        })
-    }
-}
-
 struct Server {
-    patience: Duration,
-    /// One at a time, since two large projects may not fit into memory.
-    opening: Option<Opening>,
-    /// Goes on while a project that is open already answers.
-    other: Option<Opening>,
-    cache: PathBuf,
+    projects: Projects,
     repo: Option<PathBuf>,
-    traversal: Traversal,
     client_roots: bool,
     asked_roots: bool,
     running: Running,
     answers: Receiver<Value>,
-    /// Most recently used last.
-    open: Vec<(PathBuf, Workspace)>,
 }
 
 impl Server {
@@ -204,17 +152,12 @@ impl Server {
         answers: Receiver<Value>,
     ) -> Self {
         Self {
-            patience: PATIENCE,
-            opening: None,
-            other: None,
-            cache,
+            projects: Projects::new(cache, traversal, PATIENCE),
             repo,
-            traversal,
             client_roots: false,
             asked_roots: false,
             running,
             answers,
-            open: Vec::new(),
         }
     }
 
@@ -239,14 +182,7 @@ impl Server {
                 break;
             }
         }
-        // Let it clean up.
-        for opening in [self.opening.take(), self.other.take()]
-            .into_iter()
-            .flatten()
-        {
-            opening.stop.store(true, Ordering::Relaxed);
-            let _ = opening.thread.join();
-        }
+        self.projects.stop();
     }
 
     fn handle(&mut self, id: &Value, message: &Value, cancel: &AtomicBool) -> bool {
@@ -330,10 +266,10 @@ impl Server {
         };
         // A file saved during the call would mix two states. Start over then.
         for again in [false, true, true] {
-            if let Some(wait) = self.workspace(&root, again, cancel)? {
+            if let Some(wait) = self.projects.workspace(&root, again, cancel)? {
                 return Ok(note + &wait);
             }
-            let (_, workspace) = self.open.last().ok_or("no open project")?;
+            let workspace = self.projects.last().ok_or("no open project")?;
             match tools::run(workspace, name, args, cancel) {
                 Err(tools::Failure::Changed) => {}
                 Err(tools::Failure::Message(m)) => return Err(m),
@@ -343,81 +279,9 @@ impl Server {
         Err("files kept changing while they were read. Try again".into())
     }
 
-    /// As `bring`. A project that is open does not wait for the index of another one.
-    fn workspace(
-        &mut self,
-        root: &Path,
-        force: bool,
-        cancel: &AtomicBool,
-    ) -> Result<Option<String>, String> {
-        let known = self.open.iter().any(|(path, _)| path == root);
-        if known && self.other.is_none() && self.opening.as_ref().is_some_and(|o| o.root != root) {
-            self.other = self.opening.take();
-        }
-        let found = self.bring(root, force, cancel);
-        if self.opening.is_none() {
-            self.opening = self.other.take();
-        }
-        found
-    }
-
-    /// Put the current workspace of a checkout last in `open`, or tell the client to
-    /// come back.
-    fn bring(
-        &mut self,
-        root: &Path,
-        force: bool,
-        cancel: &AtomicBool,
-    ) -> Result<Option<String>, String> {
-        let asked = Instant::now();
-        loop {
-            let opening = match self.opening.take() {
-                Some(opening) => opening,
-                None => self.start(root.into(), force, true)?,
-            };
-            opening.asked.store(true, Ordering::Relaxed);
-            let found = loop {
-                match opening.done.recv_timeout(LOOK) {
-                    Err(RecvTimeoutError::Timeout) => {}
-                    Ok(found) => break found,
-                    Err(RecvTimeoutError::Disconnected) => {
-                        let _ = opening.thread.join();
-                        return Err("indexing stopped unexpectedly".into());
-                    }
-                }
-                let cancelled = cancel.load(Ordering::Relaxed);
-                if cancelled || asked.elapsed() >= self.patience {
-                    let wait = waiting(&opening);
-                    self.opening = Some(opening);
-                    return match cancelled {
-                        true => Err("cancelled".into()),
-                        false => Ok(Some(wait)),
-                    };
-                }
-            };
-            let wanted = opening.root == root;
-            match found {
-                Ok(None) => continue,
-                Ok(Some(workspace)) => {
-                    if self.open.len() == MAX_OPEN {
-                        self.open.remove(0);
-                    }
-                    self.open.push((opening.root, workspace));
-                }
-                // The error of another project tells this client nothing.
-                Err(e) if wanted => return Err(e),
-                Err(_) => {}
-            }
-            // One that an earlier request began can have missed a later edit.
-            if wanted && opening.began >= asked {
-                return Ok(None);
-            }
-        }
-    }
-
     /// Index the client's project before its first question.
     fn begin(&mut self) {
-        if self.opening.is_some() || !self.open.is_empty() {
+        if self.projects.busy() {
             return;
         }
         if self.repo.is_none() && self.client_roots && !self.asked_roots {
@@ -428,24 +292,13 @@ impl Server {
             .and_then(|repo| freecg_worktrees::discover(&repo, &Value::Null).ok());
         // A question reports what is wrong.
         if let Some(git) = root {
-            self.opening = self.start(git.checkout_root, false, false).ok();
+            self.projects.prepare(git.checkout_root, false);
         }
     }
 
     fn ask_roots(&mut self) {
         self.asked_roots = true;
         send(&json!({"jsonrpc":"2.0","id":ROOTS_REQUEST,"method":"roots/list"}));
-    }
-
-    fn start(&mut self, root: PathBuf, force: bool, asked: bool) -> Result<Opening, String> {
-        let known = self.open.iter().position(|(path, _)| *path == root);
-        // A failed refresh drops the entry, so the next call starts clean.
-        let known = known.map(|i| self.open.remove(i).1);
-        let (cache, path, traversal) = (self.cache.clone(), root.clone(), self.traversal);
-        Opening::start(root, asked, move |stop| match known {
-            Some(mut workspace) => workspace.refresh(force, stop).map(|()| workspace),
-            None => Workspace::open(&cache, &path, traversal, stop),
-        })
     }
 
     fn default_repo(&mut self) -> Result<PathBuf, String> {
@@ -466,41 +319,10 @@ impl Server {
     }
 }
 
-fn waiting(opening: &Opening) -> String {
-    let root = opening.root.display().to_string();
-    format!(
-        "No answer yet: freeCG is still indexing {}, for {} seconds so far. It goes on in the \
-         background, so do not wait for it. Work on something else or search the files \
-         directly, and call this tool again in a minute.",
-        root.trim_start_matches(r"\\?\"),
-        opening.began.elapsed().as_secs()
-    )
-}
-
-/// Local path of a `file:` URI.
-fn file_uri(uri: &str) -> Option<PathBuf> {
-    let rest = uri.strip_prefix("file://")?;
-    let raw = &rest[rest.find('/')?..];
-    let mut bytes = Vec::with_capacity(raw.len());
-    let mut chars = raw.bytes();
-    while let Some(b) = chars.next() {
-        if b == b'%' {
-            let hex = [chars.next()?, chars.next()?];
-            bytes.push(u8::from_str_radix(std::str::from_utf8(&hex).ok()?, 16).ok()?);
-        } else {
-            bytes.push(b);
-        }
-    }
-    let path = String::from_utf8(bytes).ok()?;
-    if cfg!(windows) && path.as_bytes().get(2) == Some(&b':') {
-        return Some(path[1..].into());
-    }
-    Some(path.into())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{projects::Opening, workspace::Workspace};
 
     #[test]
     fn an_index_goes_on_without_the_request_that_began_it() {
@@ -547,9 +369,9 @@ mod tests {
             assert!(!stop.load(Ordering::Relaxed));
             Workspace::open(&cache, &opened, Traversal::Direct, stop)
         });
-        server.opening = Some(opening.unwrap());
+        server.projects.opening = Some(opening.unwrap());
         let mut ask = |patience: u64, cancelled: bool, name: &str| {
-            server.patience = Duration::from_secs(patience);
+            server.projects.patience = Duration::from_secs(patience);
             let cancel = AtomicBool::new(cancelled);
             server.call("freecg_search", &json!({"query": name}), &cancel)
         };
@@ -569,26 +391,14 @@ mod tests {
             gate.recv().unwrap();
             Err("other".into())
         });
-        server.opening = Some(other.unwrap());
-        server.patience = Duration::from_secs(60);
+        server.projects.opening = Some(other.unwrap());
+        server.projects.patience = Duration::from_secs(60);
         let args = json!({"query": "early"});
         let found = server.call("freecg_search", &args, &AtomicBool::new(false));
         assert!(found.unwrap().contains("a.ts"));
-        assert!(server.opening.is_some());
+        assert!(server.projects.opening.is_some());
         go.send(()).unwrap();
         drop(server);
         std::fs::remove_dir_all(base).unwrap();
-    }
-
-    #[test]
-    fn decodes_file_uris() {
-        assert_eq!(file_uri("https://example.com/a"), None);
-        assert_eq!(file_uri("file:///a%2"), None);
-        let expected = if cfg!(windows) {
-            "C:/my dir"
-        } else {
-            "/C:/my dir"
-        };
-        assert_eq!(file_uri("file:///C%3A/my%20dir"), Some(expected.into()));
     }
 }

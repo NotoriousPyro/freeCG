@@ -10,11 +10,14 @@ static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 mod cache;
 mod dashboard;
 mod hooks;
+mod lsp;
 mod mcp;
 mod migrate;
+mod projects;
 mod query;
 mod remote;
 mod report;
+mod uri;
 #[cfg(windows)]
 mod watch;
 mod workspace;
@@ -39,6 +42,7 @@ use workspace::{Traversal, Workspace};
 
 const USAGE: &str = "Experimental native CLI
 freecg mcp [--cache DIR] [--repo DIR] [--traversal direct|csr|csr-wait]
+freecg lsp [--cache DIR] [--repo DIR]
 freecg index|status [--cache DIR] [--repo DIR]
 freecg report FILE [--cache DIR] [--repo DIR]
 freecg dashboard [--port PORT] [--cache DIR] [--repo DIR] [SERVER [--ca FILE]]
@@ -58,6 +62,7 @@ SERVER is one of
   --server PORT                                 this machine
 mcp serves an agent over standard input and output. Its --traversal option is
 experimental: csr reads edges from a snapshot in memory, csr-wait builds it first.
+lsp is a language server for editors: definitions, references, symbols and calls.
 report writes one HTML page about a checkout. It works offline.
 dashboard serves a page on this machine with search across repositories, branches
 and tags. It lists clones that were indexed with this cache. SERVER adds the
@@ -249,6 +254,24 @@ fn run() -> Result<Value, String> {
                 limit: None,
                 traversal: None,
             } => migrate::run(&repo.unwrap_or_else(|| ".".into()), write),
+            _ => Err(USAGE.into()),
+        };
+    }
+    if command == "lsp" {
+        // Some clients add `--stdio`, which is the only way it works.
+        let args = args.filter(|a| a != "--stdio");
+        return match options(args)? {
+            Options {
+                repo,
+                cache,
+                repository: None,
+                port: None,
+                server: None,
+                ca: None,
+                generation: None,
+                limit: None,
+                traversal: None,
+            } => lsp::serve(own(cache)?, repo).map(|()| Value::Null),
             _ => Err(USAGE.into()),
         };
     }
