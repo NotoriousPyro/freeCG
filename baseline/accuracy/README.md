@@ -182,7 +182,8 @@ Both rounds were on the build of commit 39fe8245, before freeCG recorded uses ou
 - The Rust crates are the newest versions on crates.io, because the ones of the earlier audit were not recorded.
 - Files above 1 MB are not indexed by SpannerCG, above 2 MB not by freeCG: one in picocli and one in http (Dart) are between. They count as missed for SpannerCG.
 - Index times are from one run on a busy machine.
-- VB.NET was added later. Six projects were used to improve freeCG, three were not looked at before. Their first result was 100.00 / 99.8 (WinNUT-Client), 99.79 / 97.7 (Owl) and 99.91 / 99.0 (DiskImageTool), see [summary.json](../dotnet-audit/summary.json) of the .NET audit. freeCG leaves out most links to VB.NET values: with them it finds 9% to 60% per project, CodeGraph 49% to 89%. Nobody has read a sample by hand.
+- VB.NET was added later. Six projects were used to improve freeCG, three were not looked at before. Their first result was 100.00 / 99.8 (WinNUT-Client), 99.79 / 97.7 (Owl) and 99.91 / 99.0 (DiskImageTool), see [summary.json](../dotnet-audit/summary.json) of the .NET audit. freeCG leaves out most links to VB.NET values: with them it finds 9% to 62% per project, CodeGraph 49% to 89%. Nobody has read a sample by hand.
+- Since v70, a VB.NET constant is linked to the declarations of its own file that use it, as in C#. `python baseline/accuracy/constants.py vbnet REPO rows.jsonl freecg.sqlite` compares these links with Roslyn. On the 9 projects 1,230 are correct, none is wrong, and 99.4% are found. DiskImageTool was scored once, at the end: 859 correct, none wrong, 99.3% found. Uses in other files are left out on purpose, 1,283 of them. The other links did not change.
 
 ## Lua and Luau
 
