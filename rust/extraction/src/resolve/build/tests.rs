@@ -160,6 +160,105 @@ fn modules_of_maven_need_each_other() {
     );
 }
 
+/// A pom with a property outside of profiles, uses of it, and profiles.
+fn profiled(plain: &str, profiles: &[(&str, &str)]) -> String {
+    let profiles = profiles.iter().map(|(when, body)| {
+        let when = if when.is_empty() {
+            String::new()
+        } else {
+            format!("<activation>{when}</activation>")
+        };
+        format!("<profile>{when}<properties>{body}</properties></profile>\n")
+    });
+    format!(
+        "<project><groupId>g</groupId><artifactId>a</artifactId>\n<name>${{p}}</name>\n\
+         <properties>{plain}</properties>\n<profiles>\n{}</profiles></project>",
+        profiles.collect::<String>()
+    )
+}
+
+/// The lines of the declarations that uses of `p` lead to: `use > declaration`.
+fn uses(source: &str) -> Vec<String> {
+    let links = links(&files(&[("pom.xml", source)]));
+    let short = |l: &String| {
+        let l = l.replace("pom.xml:", "").replace(" references", "");
+        l.replace(" a > ", " > ").replace(" p", "")
+    };
+    links.iter().map(short).collect()
+}
+
+#[test]
+fn a_property_means_the_declaration_of_a_plain_build() {
+    let (p1, p2) = ("<p>1</p>", "<p>2</p>");
+    let default = "<activeByDefault>true</activeByDefault>";
+    let jdk = "<jdk>[17,)</jdk>";
+    let given = "<property><name>x</name></property>";
+    let absent = "<property><name>!x</name></property>";
+    let system = "<property><name>!java.vendor</name></property>";
+    type Case<'a> = (&'a str, &'a [(&'a str, &'a str)], &'a [&'a str]);
+    let cases: [Case; 14] = [
+        // One that needs an option or a machine does not win.
+        (p1, &[("", p2)], &["2 > 3"]),
+        (p1, &[(given, p2)], &["2 > 3"]),
+        (p1, &[(jdk, p2)], &["2 > 3"]),
+        (p1, &[(system, p2)], &["2 > 3"]),
+        (p1, &[(&format!("{jdk}{given}"), p2)], &["2 > 3"]),
+        // One that is active for sure does.
+        (p1, &[(default, p2)], &["2 > 5"]),
+        (p1, &[(absent, p2)], &["2 > 5"]),
+        (p1, &[(&format!("{given}{default}"), p2)], &["2 > 5"]),
+        // Another active one turns off those by default, and the JDK could do that.
+        (p1, &[(default, p2), (absent, "")], &["2 > 3"]),
+        (p1, &[(default, p2), (jdk, "")], &[]),
+        // Nothing holds without the profile.
+        ("", &[("", p1)], &[]),
+        ("", &[(jdk, p1)], &[]),
+        // A use in a profile has the value of that profile, unless a later one can win.
+        (p1, &[("", "<p>2</p><q>${p}</q>")], &["2 > 3", "5 > 5"]),
+        (p1, &[(jdk, "<p>2</p><q>${p}</q>"), (jdk, p2)], &["2 > 3"]),
+    ];
+    for (plain, profiles, expected) in cases {
+        let source = profiled(plain, profiles);
+        assert_eq!(uses(&source), expected, "{source}");
+    }
+}
+
+#[test]
+fn a_name_with_a_property_has_the_value_of_a_plain_build() {
+    let root = |second: &str| {
+        let own = "<groupId>g</groupId><artifactId>top</artifactId><version>1</version>";
+        let profiles = "<profile><id>s</id><activation><jdk>17</jdk></activation>";
+        format!(
+            "<project>{own}\n<modules><module>lib</module><module>app</module></modules>\n\
+             <properties><s>2.12</s></properties>\n<profiles>{profiles}\n\
+             <properties><s>{second}</s></properties></profile></profiles></project>"
+        )
+    };
+    let parent =
+        "<parent><groupId>g</groupId><artifactId>top</artifactId><version>1</version></parent>";
+    let lib = format!("<project>{parent}\n<artifactId>lib_${{s}}</artifactId></project>");
+    let need = "<dependency><groupId>g</groupId>\n<artifactId>lib_2.12</artifactId></dependency>";
+    let app = format!(
+        "<project>{parent}\n<artifactId>app</artifactId>\n<dependencies>{need}</dependencies></project>"
+    );
+    let mut files = files(&[
+        ("app/pom.xml", &app),
+        ("lib/pom.xml", &lib),
+        ("pom.xml", &root("2.12")),
+    ]);
+    let wanted = "app/pom.xml:4 app > lib/pom.xml:1 lib_${s} imports".to_owned();
+    assert!(links(&files).contains(&wanted), "{:?}", links(&files));
+    // Also if the profile has another value, and not after an edit of the plain one.
+    for (source, found) in [
+        (root("2.13"), true),
+        (root("2.13").replace("<s>2.12", "<s>2.11"), false),
+    ] {
+        let (path, file) = read("pom.xml", &source);
+        files.insert(path, file);
+        assert_eq!(links(&files).contains(&wanted), found);
+    }
+}
+
 #[test]
 fn a_pom_keeps_its_file_and_other_xml_gets_nothing() {
     let (_, pom) = read("pom.xml", ROOT);

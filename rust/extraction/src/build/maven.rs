@@ -10,9 +10,10 @@
 //! - `own`: group, artifact and version as written, or null, and the node
 //! - `parent`: group, artifact, version, relative path or null, line and column
 //! - `children`: the path of a module, line and column
-//! - `names`: a property, its value, its node and whether a profile declares it
-//! - `needs`: how, group, artifact, version, line and column
-//! - `uses`: a property that `${...}` names, line and column
+//! - `profiles`: when each one is active: `on`, `default`, `machine` or `off`
+//! - `names`: a property, its value, its node and the number of its profile or null
+//! - `needs`: how, group, artifact, version, line, column and the number of its profile or null
+//! - `uses`: a property that `${...}` names, line, column and the number of its profile or null
 
 use super::Facts;
 use crate::sheet::Sheet;
@@ -121,6 +122,59 @@ fn elements<'a>(
     out
 }
 
+/// When a profile is active in a build without options.
+fn activation(profile: &Element) -> &'static str {
+    let Some(when) = profile.get("activation") else {
+        return "off";
+    };
+    let mut state = None;
+    for one in &when.inner {
+        let own = match one.name {
+            "activeByDefault" => continue,
+            "property" => property_state(one),
+            // The JDK, the system, files and what later versions of Maven add.
+            _ => "machine",
+        };
+        // All conditions have to hold.
+        state = Some(match (state, own) {
+            (Some("off"), _) | (_, "off") => "off",
+            (Some("machine"), _) | (_, "machine") => "machine",
+            _ => "on",
+        });
+    }
+    let default = when.value("activeByDefault") == Some("true");
+    match state {
+        Some("on") => "on",
+        _ if default => "default",
+        Some("machine") => "machine",
+        _ => "off",
+    }
+}
+
+/// Whether a condition on a property holds if nobody sets the property.
+fn property_state(condition: &Element) -> &'static str {
+    const KNOWN: [&str; 14] = [
+        "env.", "java.", "os.", "user.", "file.", "path.", "line.", "sun.", "maven.", "jdk.",
+        "native.", "awt.", "idea.", "m2e.",
+    ];
+    let Some(name) = condition.value("name") else {
+        return "machine";
+    };
+    let plain = name.trim_start_matches('!');
+    if plain.contains("${") || KNOWN.iter().any(|known| plain.starts_with(known)) {
+        return "machine";
+    }
+    let unlike = match condition.value("value") {
+        Some(value) => value.starts_with('!'),
+        None => name.starts_with('!'),
+    };
+    if unlike {
+        "on"
+    } else {
+        "off"
+    }
+}
+
 struct Reader<'r, 's, 'a> {
     sheet: &'r mut Sheet<'s>,
     facts: &'r mut Facts,
@@ -130,7 +184,7 @@ struct Reader<'r, 's, 'a> {
 
 impl Reader<'_, '_, '_> {
     /// The place of the artifact, which is the line that names the target.
-    fn need(&mut self, how: &str, one: &Element) {
+    fn need(&mut self, how: &str, one: &Element, profile: Option<usize>) {
         let Some(artifact) = one.get("artifactId") else {
             return;
         };
@@ -145,13 +199,14 @@ impl Reader<'_, '_, '_> {
             artifact.text,
             one.value("version"),
             line,
-            column
+            column,
+            profile
         ]);
         self.facts.add("needs", row);
     }
 
     /// What a project and a profile can both have.
-    fn base(&mut self, base: &Element, profile: bool) {
+    fn base(&mut self, base: &Element, profile: Option<usize>) {
         for module in base.all("modules").flat_map(|m| m.all("module")) {
             let (line, column) = self.sheet.place(module.at);
             self.facts
@@ -169,32 +224,32 @@ impl Reader<'_, '_, '_> {
                 .add("names", json!([one.name, one.text, node, profile]));
         }
         for one in base.all("dependencies").flat_map(|d| d.all("dependency")) {
-            self.need("dependency", one);
+            self.need("dependency", one, profile);
         }
         let managed = base
             .all("dependencyManagement")
             .flat_map(|m| m.all("dependencies"));
         for one in managed.flat_map(|d| d.all("dependency")) {
             let bom = one.value("scope") == Some("import");
-            self.need(if bom { "bom" } else { "managed" }, one);
+            self.need(if bom { "bom" } else { "managed" }, one, profile);
         }
         for build in base.all("build") {
             let managed = build.all("pluginManagement").map(|m| (m, "pluginManaged"));
             for (from, how) in std::iter::once((build, "plugin")).chain(managed) {
                 for one in from.all("plugins").flat_map(|p| p.all("plugin")) {
-                    self.need(how, one);
+                    self.need(how, one, profile);
                     for inner in one.all("dependencies").flat_map(|d| d.all("dependency")) {
-                        self.need("dependency", inner);
+                        self.need("dependency", inner, profile);
                     }
                 }
             }
             for one in build.all("extensions").flat_map(|e| e.all("extension")) {
-                self.need("dependency", one);
+                self.need("dependency", one, profile);
             }
         }
         for one in base.all("reporting").flat_map(|r| r.all("plugins")) {
             for one in one.all("plugin") {
-                self.need("plugin", one);
+                self.need("plugin", one, profile);
             }
         }
     }
@@ -248,9 +303,12 @@ pub(super) fn read(sheet: &mut Sheet, facts: &mut Facts) {
         own: Some(&qualified),
         module,
     };
-    reader.base(project, false);
+    reader.base(project, None);
+    let mut profiles = Vec::new();
     for profile in project.all("profiles").flat_map(|p| p.all("profile")) {
-        reader.base(profile, true);
+        reader.base(profile, Some(profiles.len()));
+        reader.facts.add("profiles", activation(profile).into());
+        profiles.push(&profile.range);
     }
     // Only names that Maven could know. Those of `env` and of the project have no node.
     let mut hole = holes.iter().peekable();
@@ -268,7 +326,8 @@ pub(super) fn read(sheet: &mut Sheet, facts: &mut Facts) {
         let name = name.unwrap_or_default();
         if !name.is_empty() && source[start + name.len()..].starts_with('}') {
             let (line, column) = sheet.place(start - 2);
-            facts.add("uses", json!([name, line, column]));
+            let profile = profiles.iter().position(|p| p.contains(&start));
+            facts.add("uses", json!([name, line, column, profile]));
         }
     }
 }

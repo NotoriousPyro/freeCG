@@ -21,9 +21,83 @@ struct Pom<'a> {
     parent: Option<usize>,
     /// The first pom of its build, by the modules that name each other.
     build: usize,
-    /// Its values, and its node if it is declared once, or once outside of profiles.
-    names: FastMap<&'a str, Vec<(&'a str, &'a Value, bool)>>,
+    names: FastMap<&'a str, Vec<Name<'a>>>,
+    /// When each profile is active: `on`, `default`, `machine` or `off`.
+    profiles: Vec<&'a str>,
 }
+
+/// A declaration of a property.
+#[derive(Clone, Copy)]
+struct Name<'a> {
+    value: &'a str,
+    node: &'a Value,
+    profile: Option<usize>,
+}
+
+/// What a property means in one pom.
+enum Meaning<'a> {
+    /// The declaration that holds without options, on any machine.
+    One(Name<'a>),
+    /// These could hold.
+    Some(Vec<Name<'a>>),
+    /// The parent decides.
+    None,
+}
+
+impl<'a> Pom<'a> {
+    /// The declaration that counts here for a use in the pom or in one of its profiles. A
+    /// profile that needs an option or a certain machine does not win over the others.
+    fn meaning(&self, name: &str, inside: Option<usize>) -> Meaning<'a> {
+        let Some(all) = self.names.get(name) else {
+            return Meaning::None;
+        };
+        let state = |at: usize| self.profiles.get(at).copied().unwrap_or("off");
+        let has = |state: &str| self.profiles.contains(&state);
+        // Those by default are only active if no other one of the pom is.
+        let default = match inside {
+            Some(at) if state(at) != "default" => "off",
+            Some(_) => "on",
+            None if has("on") => "off",
+            None if has("machine") => "maybe",
+            None => "on",
+        };
+        let state = |at: usize| match state(at) {
+            _ if inside == Some(at) => "on",
+            "default" => default,
+            state => state,
+        };
+        let of = |wanted: &str| {
+            let fits = |n: &&Name| n.profile.is_some_and(|at| state(at) == wanted);
+            all.iter().copied().filter(|n| fits(&n)).collect::<Vec<_>>()
+        };
+        let plain = all.iter().copied().rfind(|n| n.profile.is_none());
+        let on = of("on").last().copied();
+        let mut open = match on {
+            // Inside of a profile, a later one can be active as well.
+            Some(on) if inside.is_some() && on.profile == inside => {
+                let mut later = of("machine");
+                later.retain(|n| n.profile > on.profile);
+                later
+            }
+            Some(_) => Vec::new(),
+            None => of("maybe"),
+        };
+        match on.or(plain) {
+            Some(one) if open.is_empty() => Meaning::One(one),
+            one => {
+                open.extend(one);
+                if open.is_empty() {
+                    Meaning::None
+                } else {
+                    Meaning::Some(open)
+                }
+            }
+        }
+    }
+}
+
+/// A pom, and the profile in it if there is one.
+type Place = (usize, Option<usize>);
 
 struct Index<'a> {
     poms: Vec<Pom<'a>>,
@@ -52,7 +126,11 @@ impl<'a> Index<'a> {
                     (row[0].as_str(), row[1].as_str(), node(file, &row[2]))
                 {
                     let all = names.entry(name).or_default();
-                    all.push((value, node, row[3] == true));
+                    all.push(Name {
+                        value,
+                        node,
+                        profile: row[3].as_u64().map(|at| at as usize),
+                    });
                 }
             }
             let at = index.poms.len();
@@ -64,6 +142,7 @@ impl<'a> Index<'a> {
                 parent: None,
                 build: at,
                 names,
+                profiles: rows(facts, "profiles").filter_map(Value::as_str).collect(),
             });
         }
         index.builds();
@@ -74,7 +153,7 @@ impl<'a> Index<'a> {
         for at in 0..index.poms.len() {
             let own = &index.poms[at].facts["own"][0];
             let group = index.own(at, 0, 0);
-            let artifact = index.fill(at, own[1].as_str().unwrap_or_default(), 0);
+            let artifact = index.fill(at, own[1].as_str().unwrap_or_default(), None, 0);
             if let (Some(group), Some(artifact)) = (group, artifact) {
                 index.modules.entry((group, artifact)).or_default().push(at);
             }
@@ -139,9 +218,9 @@ impl<'a> Index<'a> {
             };
             let above = &self.poms[found].facts["parent"][0];
             let same = own[1] == artifact && group(row, &Value::Null) == group(own, above);
-            return (same && self.same_version(at, &row[2], found)).then_some(found);
+            return (same && self.same_version((at, None), &row[2], found)).then_some(found);
         }
-        self.module(at, row[0].as_str()?, artifact, &row[2])
+        self.module((at, None), row[0].as_str()?, artifact, &row[2])
             .filter(|found| *found != at)
     }
 
@@ -150,11 +229,11 @@ impl<'a> Index<'a> {
         let facts = self.poms[at].facts;
         let own = facts["own"][0][part].as_str();
         let text = own.or_else(|| facts["parent"][0][part].as_str())?;
-        self.fill(at, text, depth)
+        self.fill(at, text, None, depth)
     }
 
     /// The text with the values of properties in it. `None` if one is not known for sure.
-    fn fill(&self, at: usize, text: &str, depth: usize) -> Option<String> {
+    fn fill(&self, at: usize, text: &str, inside: Option<usize>, depth: usize) -> Option<String> {
         if depth > DEPTH {
             return None;
         }
@@ -169,31 +248,59 @@ impl<'a> Index<'a> {
             "groupId" => self.own(at, 0, depth + 1)?,
             "version" => self.own(at, 2, depth + 1)?,
             "artifactId" => self.poms[at].facts["own"][0][1].as_str()?.to_owned(),
-            "parent.groupId" => self.fill(at, above[0].as_str()?, depth + 1)?,
-            "parent.version" => self.fill(at, above[2].as_str()?, depth + 1)?,
+            "parent.groupId" => self.fill(at, above[0].as_str()?, None, depth + 1)?,
+            "parent.version" => self.fill(at, above[2].as_str()?, None, depth + 1)?,
             "parent.artifactId" => above[1].as_str()?.to_owned(),
             _ => {
-                let (mut from, mut steps) = (at, 0);
-                let all = loop {
-                    if let Some(all) = self.poms[from].names.get(name) {
-                        break all;
-                    }
-                    from = self.poms[from].parent.filter(|_| steps < DEPTH)?;
-                    steps += 1;
-                };
-                let [(value, _, _)] = all[..] else {
+                let all = self.names(at, name, inside)?;
+                // Several that could hold have to agree.
+                let value = all.first()?.value;
+                if all.iter().any(|n| n.value != value) {
                     return None;
-                };
-                self.fill(at, value, depth + 1)?
+                }
+                self.fill(at, value, inside, depth + 1)?
             }
         };
-        let rest = self.fill(at, &text[end + 1..], depth + 1)?;
+        let rest = self.fill(at, &text[end + 1..], inside, depth + 1)?;
         Some(format!("{}{value}{rest}", &text[..start]))
     }
 
+    /// The declarations that a property can mean for a use in a pom or in one of its profiles:
+    /// one if that is sure.
+    fn names(&self, at: usize, name: &str, inside: Option<usize>) -> Option<Vec<Name<'a>>> {
+        let (mut at, mut inside) = (at, inside);
+        let mut open: Vec<Name> = Vec::new();
+        for _ in 0..DEPTH {
+            match self.poms[at].meaning(name, inside) {
+                Meaning::One(one) => {
+                    open.push(one);
+                    return Some(open);
+                }
+                Meaning::Some(all) => {
+                    let sure = all
+                        .iter()
+                        .any(|n| n.profile.is_none() || n.profile == inside);
+                    open.extend(all);
+                    if sure {
+                        return Some(open);
+                    }
+                }
+                Meaning::None => (),
+            }
+            match self.poms[at].parent {
+                Some(parent) => (at, inside) = (parent, None),
+                None => break,
+            }
+        }
+        // One that may be off, and nothing for that case.
+        None
+    }
+
     /// False if both versions are known and differ, so that Maven takes one from elsewhere.
-    fn same_version(&self, from: usize, version: &Value, target: usize) -> bool {
-        let wanted = version.as_str().and_then(|v| self.fill(from, v, 0));
+    fn same_version(&self, from: Place, version: &Value, target: usize) -> bool {
+        let wanted = version
+            .as_str()
+            .and_then(|v| self.fill(from.0, v, from.1, 0));
         let range = |v: &str| v.starts_with(['[', '(']) || matches!(v, "LATEST" | "RELEASE");
         match (wanted, self.own(target, 2, 0)) {
             (Some(wanted), Some(own)) => range(&wanted) || wanted.contains('@') || wanted == own,
@@ -210,7 +317,7 @@ impl<'a> Index<'a> {
         let (mut at, mut steps) = (Some(from), 0);
         while let Some(pom) = at.filter(|_| steps < DEPTH) {
             for row in rows(self.poms[pom].facts, "needs") {
-                let part = |i: usize| self.fill(from, row[i].as_str()?, 0);
+                let part = |i: usize| self.fill(from, row[i].as_str()?, None, 0);
                 if row[0].as_str().is_some_and(|sort| sorts.contains(&sort))
                     && row[3].is_string()
                     && part(2).as_deref() == Some(artifact)
@@ -226,11 +333,12 @@ impl<'a> Index<'a> {
     }
 
     /// The module of the project that has this name.
-    fn module(&self, from: usize, group: &str, artifact: &str, version: &Value) -> Option<usize> {
-        let key = (self.fill(from, group, 0)?, self.fill(from, artifact, 0)?);
+    fn module(&self, from: Place, group: &str, artifact: &str, version: &Value) -> Option<usize> {
+        let fill = |text| self.fill(from.0, text, from.1, 0);
+        let key = (fill(group)?, fill(artifact)?);
         let all = self.modules.get(&key)?;
         let fits = |at: &usize| self.same_version(from, version, *at);
-        let build = self.poms[from].build;
+        let build = self.poms[from.0].build;
         let own: Vec<_> = (all.iter().copied())
             .filter(|at| self.poms[*at].build == build)
             .collect();
@@ -242,28 +350,17 @@ impl<'a> Index<'a> {
         // Another build of the project, but not one that is input for a test.
         let mut fit = all.iter().copied().filter(|at| {
             let root = folder(self.poms[self.poms[*at].build].path);
-            let around = root.is_empty() || self.poms[from].path.starts_with(&format!("{root}/"));
+            let around = root.is_empty() || self.poms[from.0].path.starts_with(&format!("{root}/"));
             fits(at) && (around || !self.poms[*at].path.contains("src/"))
         });
         let first = fit.next()?;
         fit.next().is_none().then_some(first)
     }
 
-    /// Where a property is declared for a pom: in itself or in the nearest parent.
-    fn property(&self, from: usize, name: &str) -> Option<&'a Value> {
-        let (mut at, mut steps) = (from, 0);
-        let all = loop {
-            if let Some(all) = self.poms[at].names.get(name) {
-                break all;
-            }
-            at = self.poms[at].parent.filter(|_| steps < DEPTH)?;
-            steps += 1;
-        };
-        // The one outside of profiles, or the only one in them.
-        let mut plain = all.iter().filter(|n| !n.2);
-        match (plain.next_back(), &all[..]) {
-            (Some(found), _) => Some(found.1),
-            (None, [one]) => Some(one.1),
+    /// The declaration that a property means, if that is sure.
+    fn property(&self, at: usize, name: &str, inside: Option<usize>) -> Option<&'a Value> {
+        match self.names(at, name, inside)?[..] {
+            [one] => Some(one.node),
             _ => None,
         }
     }
@@ -289,9 +386,11 @@ pub(super) fn link(files: &Files, out: &mut Out) {
             else {
                 continue;
             };
+            let inside = row[6].as_u64().map(|at| at as usize);
             let mut version = &row[3];
             if version.is_null() && matches!(how, "dependency" | "plugin") {
-                let name = (index.fill(at, group, 0), index.fill(at, artifact, 0));
+                let fill = |text| index.fill(at, text, inside, 0);
+                let name = (fill(group), fill(artifact));
                 if let (Some(group), Some(artifact)) = name {
                     if index
                         .modules
@@ -302,7 +401,7 @@ pub(super) fn link(files: &Files, out: &mut Out) {
                     }
                 }
             }
-            if let Some(found) = index.module(at, group, artifact, version) {
+            if let Some(found) = index.module((at, inside), group, artifact, version) {
                 let kind = match how {
                     "managed" | "pluginManaged" => "references",
                     _ => "imports",
@@ -315,7 +414,8 @@ pub(super) fn link(files: &Files, out: &mut Out) {
                 continue;
             };
             if known.insert((name, row[1].as_u64())) {
-                if let Some(found) = index.property(at, name) {
+                let inside = row[3].as_u64().map(|at| at as usize);
+                if let Some(found) = index.property(at, name, inside) {
                     out.add(pom.module, found, "references", &row[1], &row[2]);
                 }
             }
