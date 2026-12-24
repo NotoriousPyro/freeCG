@@ -1,0 +1,120 @@
+{
+ "repository": "thunderbird-android",
+ "url": "https://github.com/thunderbird/thunderbird-android",
+ "commit": "a86607cb8dcc5ddaf53436a2f78b32d9f735e430",
+ "languages": [
+  "kotlin"
+ ],
+ "split": "held-out-3",
+ "questions": [
+  {
+   "id": "thunderbird-android-01",
+   "style": "plain",
+   "question": "22.0b1 Sort type indicator symbol replicates each time overflow menu tapped",
+   "expected": [
+    "legacy/ui/legacy/src/main/java/com/fsck/k9/ui/messagelist/LegacyMessageListFragment.kt"
+   ],
+   "issue": "https://github.com/thunderbird/thunderbird-android/issues/11274",
+   "pull": "https://github.com/thunderbird/thunderbird-android/pull/11594"
+  },
+  {
+   "id": "thunderbird-android-02",
+   "style": "plain",
+   "question": "Attachments not rendered, lost upon saving draft",
+   "expected": [
+    "legacy/ui/legacy/src/main/java/com/fsck/k9/activity/MessageCompose.java",
+    "legacy/ui/legacy/src/main/java/com/fsck/k9/activity/compose/AttachmentPresenter.java"
+   ],
+   "issue": "https://github.com/thunderbird/thunderbird-android/issues/954",
+   "pull": "https://github.com/thunderbird/thunderbird-android/pull/11558"
+  },
+  {
+   "id": "thunderbird-android-03",
+   "style": "plain",
+   "question": "Notifications Remain in Shade After Deleting",
+   "expected": [
+    "legacy/common/src/main/java/com/fsck/k9/notification/K9NotificationResourceProvider.kt",
+    "legacy/core/src/main/java/com/fsck/k9/notification/NotificationResourceProvider.kt",
+    "legacy/core/src/main/java/com/fsck/k9/notification/SingleMessageNotificationCreator.kt",
+    "legacy/ui/legacy/src/main/java/com/fsck/k9/ui/notification/DeleteConfirmationActivity.kt"
+   ],
+   "issue": "https://github.com/thunderbird/thunderbird-android/issues/10936",
+   "pull": "https://github.com/thunderbird/thunderbird-android/pull/11587"
+  },
+  {
+   "id": "thunderbird-android-04",
+   "style": "plain",
+   "question": "Add Push Default On to QR-Imported Accounts",
+   "expected": [
+    "feature/migration/qrcode/build.gradle.kts",
+    "feature/migration/qrcode/src/main/kotlin/app/k9mail/feature/migration/qrcode/QrCodeModule.kt",
+    "feature/migration/qrcode/src/main/kotlin/app/k9mail/feature/migration/qrcode/settings/XmlSettingWriter.kt"
+   ],
+   "issue": "https://github.com/thunderbird/thunderbird-android/issues/11523",
+   "pull": "https://github.com/thunderbird/thunderbird-android/pull/11666"
+  },
+  {
+   "id": "thunderbird-android-05",
+   "style": "plain",
+   "question": "Write a reply in email thread that has multiple replys, turn phone in landscape mode and all you wrote disappears or K9 crasches",
+   "expected": [
+    "legacy/ui/legacy/src/main/java/com/fsck/k9/view/RecipientSelectView.java",
+    "library/token-auto-complete/src/main/java/com/tokenautocomplete/TokenCompleteTextView.java"
+   ],
+   "issue": "https://github.com/thunderbird/thunderbird-android/issues/11302",
+   "pull": "https://github.com/thunderbird/thunderbird-android/pull/11721"
+  },
+  {
+   "id": "thunderbird-android-06",
+   "style": "plain",
+   "question": "Reply all footer not dismissed after action",
+   "expected": [
+    "feature/mail/message/reader/impl/src/commonMain/kotlin/net/thunderbird/feature/mail/message/reader/impl/ui/MessageReaderViewModel.kt",
+    "legacy/ui/legacy/src/main/java/com/fsck/k9/ui/messageview/MessageViewFragment.kt"
+   ],
+   "issue": "https://github.com/thunderbird/thunderbird-android/issues/11797",
+   "pull": "https://github.com/thunderbird/thunderbird-android/pull/11834"
+  },
+  {
+   "id": "thunderbird-android-07",
+   "style": "plain",
+   "question": "Sync icon in navigation drawer rotates in reverse / against arrowheads",
+   "expected": [
+    "feature/navigation/drawer/dropdown/src/main/kotlin/net/thunderbird/feature/navigation/drawer/dropdown/ui/setting/SettingListItem.kt"
+   ],
+   "issue": "https://github.com/thunderbird/thunderbird-android/issues/11819",
+   "pull": "https://github.com/thunderbird/thunderbird-android/pull/11820"
+  },
+  {
+   "id": "thunderbird-android-08",
+   "style": "plain",
+   "question": "Incorrect numbering when saving duplicate attachments for application/octet-stream attachments",
+   "expected": [
+    "legacy/ui/legacy/src/main/java/com/fsck/k9/ui/messageview/MessageViewFragment.kt"
+   ],
+   "issue": "https://github.com/thunderbird/thunderbird-android/issues/9141",
+   "pull": "https://github.com/thunderbird/thunderbird-android/pull/11829"
+  },
+  {
+   "id": "thunderbird-android-09",
+   "style": "plain",
+   "question": "[Account setup] Display \"warning\" message when using POP3",
+   "expected": [
+    "feature/account/server/settings/src/main/kotlin/app/k9mail/feature/account/server/settings/ui/incoming/content/IncomingFormItems.kt"
+   ],
+   "issue": "https://github.com/thunderbird/thunderbird-android/issues/7551",
+   "pull": "https://github.com/thunderbird/thunderbird-android/pull/11821"
+  },
+  {
+   "id": "thunderbird-android-10",
+   "style": "plain",
+   "question": "ZWJ emoji as account symbol only shows the first element of the emoji",
+   "expected": [
+    "feature/account/avatar/impl/src/main/kotlin/net/thunderbird/feature/account/avatar/DefaultAvatarMonogramCreator.kt",
+    "feature/account/settings/impl/src/main/kotlin/net/thunderbird/feature/account/settings/impl/domain/usecase/ValidateAvatarMonogram.kt"
+   ],
+   "issue": "https://github.com/thunderbird/thunderbird-android/issues/9669",
+   "pull": "https://github.com/thunderbird/thunderbird-android/pull/11713"
+  }
+ ]
+}

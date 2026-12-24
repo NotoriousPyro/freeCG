@@ -1,0 +1,115 @@
+{
+ "repository": "keycloak",
+ "url": "https://github.com/keycloak/keycloak",
+ "commit": "ae9c6a33bb01a4e0e7249f610c6d97111388458b",
+ "languages": [
+  "java"
+ ],
+ "split": "held-out-3",
+ "questions": [
+  {
+   "id": "keycloak-01",
+   "style": "names",
+   "question": "Keep AuthenticatedClientSessionModel#getTimestamp/setTimestamp and remove their deprecation",
+   "expected": [
+    "server-spi/src/main/java/org/keycloak/models/AuthenticatedClientSessionModel.java"
+   ],
+   "issue": "https://github.com/keycloak/keycloak/issues/56221",
+   "pull": "https://github.com/keycloak/keycloak/pull/56222"
+  },
+  {
+   "id": "keycloak-02",
+   "style": "plain",
+   "question": "Privilege escalation: \"impersonation\" role can impersonate administrators of other realms",
+   "expected": [
+    "services/src/main/java/org/keycloak/services/resources/admin/fgap/UserPermissions.java"
+   ],
+   "issue": "https://github.com/keycloak/keycloak/issues/56246",
+   "pull": "https://github.com/keycloak/keycloak/pull/56285"
+  },
+  {
+   "id": "keycloak-03",
+   "style": "plain",
+   "question": "Unverified pushed claims accepted from public clients in UMA ticket requests",
+   "expected": [
+    "services/src/main/java/org/keycloak/authorization/authorization/AuthorizationTokenService.java"
+   ],
+   "issue": "https://github.com/keycloak/keycloak/issues/55746",
+   "pull": "https://github.com/keycloak/keycloak/pull/56147"
+  },
+  {
+   "id": "keycloak-04",
+   "style": "plain",
+   "question": "Link-only identity provider bypass via legacy external-to-internal token exchange",
+   "expected": [
+    "services/src/main/java/org/keycloak/protocol/oidc/grants/JWTAuthorizationGrantType.java",
+    "services/src/main/java/org/keycloak/protocol/oidc/tokenexchange/AbstractTokenExchangeProvider.java"
+   ],
+   "issue": "https://github.com/keycloak/keycloak/issues/56243",
+   "pull": "https://github.com/keycloak/keycloak/pull/56281"
+  },
+  {
+   "id": "keycloak-05",
+   "style": "plain",
+   "question": "Disabled client redirect URI configuration still respected for post-logout redirect URIs, leading to open redirects",
+   "expected": [
+    "services/src/main/java/org/keycloak/protocol/oidc/endpoints/LogoutEndpoint.java"
+   ],
+   "issue": "https://github.com/keycloak/keycloak/issues/55476",
+   "pull": "https://github.com/keycloak/keycloak/pull/56022"
+  },
+  {
+   "id": "keycloak-06",
+   "style": "plain",
+   "question": "UMA grant type and UMA discovery document stay available when the authorization feature is disabled",
+   "expected": [
+    "services/src/main/java/org/keycloak/authorization/config/UmaWellKnownProviderFactory.java",
+    "services/src/main/java/org/keycloak/protocol/oidc/grants/PermissionGrantTypeFactory.java"
+   ],
+   "issue": "https://github.com/keycloak/keycloak/issues/56226",
+   "pull": "https://github.com/keycloak/keycloak/pull/56227"
+  },
+  {
+   "id": "keycloak-07",
+   "style": "plain",
+   "question": "Revoking a UMA permission ticket does not update the backing policy when the authorization cache is disabled",
+   "expected": [
+    "model/infinispan/src/main/java/org/keycloak/models/cache/infinispan/authorization/StoreFactoryCacheSession.java",
+    "model/jpa/src/main/java/org/keycloak/authorization/jpa/store/JPAPermissionTicketStore.java"
+   ],
+   "issue": "https://github.com/keycloak/keycloak/issues/55742",
+   "pull": "https://github.com/keycloak/keycloak/pull/56349"
+  },
+  {
+   "id": "keycloak-08",
+   "style": "plain",
+   "question": "Client registration accepts bearer tokens after realm revocation, user disable, and client disable",
+   "expected": [
+    "services/src/main/java/org/keycloak/services/clientregistration/ClientRegistrationTokenUtils.java"
+   ],
+   "issue": "https://github.com/keycloak/keycloak/issues/56245",
+   "pull": "https://github.com/keycloak/keycloak/pull/56319"
+  },
+  {
+   "id": "keycloak-09",
+   "style": "mixed",
+   "question": "Identity provider import-config returns 500 for an unknown providerId",
+   "expected": [
+    "services/src/main/java/org/keycloak/services/resources/admin/IdentityProvidersResource.java"
+   ],
+   "issue": "https://github.com/keycloak/keycloak/issues/56390",
+   "pull": "https://github.com/keycloak/keycloak/pull/56397"
+  },
+  {
+   "id": "keycloak-10",
+   "style": "plain",
+   "question": "Client policy flow replacement can inherit an earlier LoA",
+   "expected": [
+    "services/src/main/java/org/keycloak/services/clientpolicy/executor/AuthenticationFlowSelectorExecutor.java",
+    "services/src/main/java/org/keycloak/services/clientpolicy/executor/AuthenticationFlowSelectorExecutorFactory.java"
+   ],
+   "issue": "https://github.com/keycloak/keycloak/issues/56198",
+   "pull": "https://github.com/keycloak/keycloak/pull/56322"
+  }
+ ]
+}

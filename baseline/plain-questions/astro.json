@@ -1,0 +1,112 @@
+{
+ "repository": "astro",
+ "url": "https://github.com/withastro/astro",
+ "commit": "e8ac84d6e1b3462c211ffaa52423ee91c192f53f",
+ "languages": [
+  "typescript"
+ ],
+ "split": "held-out-3",
+ "questions": [
+  {
+   "id": "astro-01",
+   "style": "mixed",
+   "question": "experimental.incrementalBuild restores pages linking a deleted stylesheet when CSS is generated after transform (UnoCSS)",
+   "expected": [
+    "packages/astro/src/core/build/generate.ts",
+    "packages/astro/src/core/build/plugins/plugin-incremental.ts"
+   ],
+   "issue": "https://github.com/withastro/astro/issues/18928",
+   "pull": "https://github.com/withastro/astro/pull/18935"
+  },
+  {
+   "id": "astro-02",
+   "style": "mixed",
+   "question": "@astrojs/node staticHeaders: direct .html output paths have no Content-Security-Policy header",
+   "expected": [
+    "packages/integrations/node/src/serve-static.ts"
+   ],
+   "issue": "https://github.com/withastro/astro/issues/18942",
+   "pull": "https://github.com/withastro/astro/pull/18943"
+  },
+  {
+   "id": "astro-03",
+   "style": "mixed",
+   "question": "@astrojs/sitemap: i18n fallback pages of dynamic routes are missing",
+   "expected": [
+    "packages/integrations/sitemap/src/index.ts"
+   ],
+   "issue": "https://github.com/withastro/astro/issues/18991",
+   "pull": "https://github.com/withastro/astro/pull/19017"
+  },
+  {
+   "id": "astro-04",
+   "style": "mixed",
+   "question": "@astrojs/vercel: pages excluded from ISR caching in Astro config still get CDN-cached per `Astro.cache.set()` directives",
+   "expected": [
+    "packages/integrations/vercel/src/serverless/middleware.ts"
+   ],
+   "issue": "https://github.com/withastro/astro/issues/18808",
+   "pull": "https://github.com/withastro/astro/pull/18867"
+  },
+  {
+   "id": "astro-05",
+   "style": "mixed",
+   "question": "Prefetch throws when navigator.connection is null (Samsung Internet)",
+   "expected": [
+    "packages/astro/src/prefetch/index.ts"
+   ],
+   "issue": "https://github.com/withastro/astro/issues/18946",
+   "pull": "https://github.com/withastro/astro/pull/19014"
+  },
+  {
+   "id": "astro-06",
+   "style": "mixed",
+   "question": "security.csp blocks Solid islands from hydrating: renderer's hydration script isn't hashed",
+   "expected": [
+    "packages/astro/src/core/fetch/fetch-state.ts"
+   ],
+   "issue": "https://github.com/withastro/astro/issues/19068",
+   "pull": "https://github.com/withastro/astro/pull/19070"
+  },
+  {
+   "id": "astro-07",
+   "style": "plain",
+   "question": "Astro Dev Server crash after saving any component when solid is installed and Fetch Routing API is used",
+   "expected": [
+    "packages/astro/src/vite-plugin-app/handle-request.ts"
+   ],
+   "issue": "https://github.com/withastro/astro/issues/19019",
+   "pull": "https://github.com/withastro/astro/pull/19041"
+  },
+  {
+   "id": "astro-08",
+   "style": "mixed",
+   "question": "`.d.ts` files in `src/pages` are treated as endpoints and emitted as empty files",
+   "expected": [
+    "packages/astro/src/core/routing/create-manifest.ts"
+   ],
+   "issue": "https://github.com/withastro/astro/issues/19045",
+   "pull": "https://github.com/withastro/astro/pull/19048"
+  },
+  {
+   "id": "astro-09",
+   "style": "plain",
+   "question": "Reference-style images being ignored  when collecting image paths",
+   "expected": [
+    "packages/markdown/satteri/src/satteri-processor.ts"
+   ],
+   "issue": "https://github.com/withastro/astro/issues/19012",
+   "pull": "https://github.com/withastro/astro/pull/19050"
+  },
+  {
+   "id": "astro-10",
+   "style": "mixed",
+   "question": "`security.csp`: `style-src` lists hashes of unmerged inline stylesheets that no `<style>` element matches",
+   "expected": [
+    "packages/astro/src/core/csp/common.ts"
+   ],
+   "issue": "https://github.com/withastro/astro/issues/19055",
+   "pull": "https://github.com/withastro/astro/pull/19090"
+  }
+ ]
+}

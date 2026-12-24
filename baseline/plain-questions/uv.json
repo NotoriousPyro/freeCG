@@ -1,0 +1,120 @@
+{
+ "repository": "uv",
+ "url": "https://github.com/astral-sh/uv",
+ "commit": "2146e062d9d97b0021fd6fdd403071e6df2085ec",
+ "languages": [
+  "rust"
+ ],
+ "split": "held-out-3",
+ "questions": [
+  {
+   "id": "uv-01",
+   "style": "mixed",
+   "question": "Panic (`OperatorLocalCombo`) when `python_full_version not in '<version>+local'` is combined with an upper bound",
+   "expected": [
+    "crates/uv-pep508/src/marker/algebra.rs",
+    "crates/uv-pep508/src/marker/tree.rs"
+   ],
+   "issue": "https://github.com/astral-sh/uv/issues/22804",
+   "pull": "https://github.com/astral-sh/uv/pull/22815"
+  },
+  {
+   "id": "uv-02",
+   "style": "mixed",
+   "question": "`uv python upgrade` doesn't upgrade free-threaded versions",
+   "expected": [
+    "crates/uv-python-managed/src/managed.rs"
+   ],
+   "issue": "https://github.com/astral-sh/uv/issues/22831",
+   "pull": "https://github.com/astral-sh/uv/pull/22836"
+  },
+  {
+   "id": "uv-03",
+   "style": "mixed",
+   "question": "`uv run --active --script` deletes the contents of a non-virtual-environment `VIRTUAL_ENV`",
+   "expected": [
+    "crates/uv-environment-operations/src/error.rs",
+    "crates/uv-environment-operations/src/lib.rs"
+   ],
+   "issue": "https://github.com/astral-sh/uv/issues/21364",
+   "pull": "https://github.com/astral-sh/uv/pull/21464"
+  },
+  {
+   "id": "uv-04",
+   "style": "mixed",
+   "question": "UV_INIT_BUILD_BACKEND invalidates --app flag",
+   "expected": [
+    "crates/uv-cli/src/lib.rs",
+    "crates/uv-cli/src/settings.rs",
+    "crates/uv-settings/src/lib.rs"
+   ],
+   "issue": "https://github.com/astral-sh/uv/issues/17335",
+   "pull": "https://github.com/astral-sh/uv/pull/22907"
+  },
+  {
+   "id": "uv-05",
+   "style": "mixed",
+   "question": "`uv audit` reports duplicate advisory with wrong fix version",
+   "expected": [
+    "crates/uv-audit-operations/src/lib.rs",
+    "crates/uv-audit/src/service/osv.rs",
+    "crates/uv-audit/src/types.rs"
+   ],
+   "issue": "https://github.com/astral-sh/uv/issues/22985",
+   "pull": "https://github.com/astral-sh/uv/pull/22990"
+  },
+  {
+   "id": "uv-06",
+   "style": "mixed",
+   "question": "`uvx` \"Failed to spawn\" on CPython dev builds with `+dev` version suffix",
+   "expected": [
+    "crates/uv-python-interpreter/src/environment.rs",
+    "crates/uv-python-interpreter/src/virtualenv.rs"
+   ],
+   "issue": "https://github.com/astral-sh/uv/issues/22989",
+   "pull": "https://github.com/astral-sh/uv/pull/23013"
+  },
+  {
+   "id": "uv-07",
+   "style": "mixed",
+   "question": "Concurrent uvx runs on a cold cache each build their own environment, orphaning all but one",
+   "expected": [
+    "crates/uv-environment-operations/src/environment.rs",
+    "crates/uv-environment-operations/src/error.rs"
+   ],
+   "issue": "https://github.com/astral-sh/uv/issues/23115",
+   "pull": "https://github.com/astral-sh/uv/pull/23123"
+  },
+  {
+   "id": "uv-08",
+   "style": "mixed",
+   "question": "activate.bat sets wrong VIRTUAL_ENV when the path contains an apostrophe",
+   "expected": [
+    "crates/uv-virtualenv/src/virtualenv.rs"
+   ],
+   "issue": "https://github.com/astral-sh/uv/issues/23149",
+   "pull": "https://github.com/astral-sh/uv/pull/23152"
+  },
+  {
+   "id": "uv-09",
+   "style": "mixed",
+   "question": "uv lock --check reports multiple matches when a dependency has no package entry",
+   "expected": [
+    "crates/uv-lock/src/lock/mod.rs"
+   ],
+   "issue": "https://github.com/astral-sh/uv/issues/23295",
+   "pull": "https://github.com/astral-sh/uv/pull/23304"
+  },
+  {
+   "id": "uv-10",
+   "style": "plain",
+   "question": "A non-standard HTTP status (618) is read as the wheel: no retry and a misleading zip error",
+   "expected": [
+    "crates/uv-client/src/base_client.rs",
+    "crates/uv-client/src/middleware.rs"
+   ],
+   "issue": "https://github.com/astral-sh/uv/issues/23500",
+   "pull": "https://github.com/astral-sh/uv/pull/23517"
+  }
+ ]
+}

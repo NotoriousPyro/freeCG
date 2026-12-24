@@ -1,0 +1,112 @@
+{
+ "repository": "pylint",
+ "url": "https://github.com/pylint-dev/pylint",
+ "commit": "45fb59aee6ecae5372de139eb2c686c9ce8e0248",
+ "languages": [
+  "python"
+ ],
+ "split": "held-out-3",
+ "questions": [
+  {
+   "id": "pylint-01",
+   "style": "plain",
+   "question": "False-positive unreachable code. No warning should be emitted, because the \"unreachable\" code is actually called when executed.",
+   "expected": [
+    "pylint/checkers/utils.py"
+   ],
+   "issue": "https://github.com/pylint-dev/pylint/issues/8567",
+   "pull": "https://github.com/pylint-dev/pylint/pull/11693"
+  },
+  {
+   "id": "pylint-02",
+   "style": "mixed",
+   "question": "False negative for ``implicit-str-concat`` when it happens on a single line inside a multiline string with ``check-str-concat-over-line-jumps=no``",
+   "expected": [
+    "pylint/checkers/strings.py"
+   ],
+   "issue": "https://github.com/pylint-dev/pylint/issues/6444",
+   "pull": "https://github.com/pylint-dev/pylint/pull/11808"
+  },
+  {
+   "id": "pylint-03",
+   "style": "mixed",
+   "question": "duplicate-code's ignore-comments truncates strings that contain #",
+   "expected": [
+    "pylint/checkers/symilar.py"
+   ],
+   "issue": "https://github.com/pylint-dev/pylint/issues/11681",
+   "pull": "https://github.com/pylint-dev/pylint/pull/11682"
+  },
+  {
+   "id": "pylint-04",
+   "style": "mixed",
+   "question": "False negative: no-member in conditional branch",
+   "expected": [
+    "pylint/checkers/typecheck.py"
+   ],
+   "issue": "https://github.com/pylint-dev/pylint/issues/9405",
+   "pull": "https://github.com/pylint-dev/pylint/pull/11782"
+  },
+  {
+   "id": "pylint-05",
+   "style": "mixed",
+   "question": "TypeAlias defined in class scope doesn't respect the typealias naming style",
+   "expected": [
+    "pylint/checkers/base/name_checker/checker.py"
+   ],
+   "issue": "https://github.com/pylint-dev/pylint/issues/11809",
+   "pull": "https://github.com/pylint-dev/pylint/pull/11811"
+  },
+  {
+   "id": "pylint-06",
+   "style": "mixed",
+   "question": "unused-import false positive when using type union in annotations",
+   "expected": [
+    "pylint/checkers/variables.py"
+   ],
+   "issue": "https://github.com/pylint-dev/pylint/issues/8831",
+   "pull": "https://github.com/pylint-dev/pylint/pull/11746"
+  },
+  {
+   "id": "pylint-07",
+   "style": "mixed",
+   "question": "F0010 on a directory without `__init__.py` when an installed package has a module with the same name",
+   "expected": [
+    "pylint/lint/expand_modules.py"
+   ],
+   "issue": "https://github.com/pylint-dev/pylint/issues/11902",
+   "pull": "https://github.com/pylint-dev/pylint/pull/11903"
+  },
+  {
+   "id": "pylint-08",
+   "style": "names",
+   "question": "Crash with --jobs > 1 when ProcessPoolExecutor cannot be created (PermissionError on SC_SEM_NSEMS_MAX)",
+   "expected": [
+    "pylint/lint/run.py"
+   ],
+   "issue": "https://github.com/pylint-dev/pylint/issues/11674",
+   "pull": "https://github.com/pylint-dev/pylint/pull/11675"
+  },
+  {
+   "id": "pylint-09",
+   "style": "mixed",
+   "question": "[used-before-assignment] False negative for for/if/else/continue pattern",
+   "expected": [
+    "pylint/checkers/variables.py"
+   ],
+   "issue": "https://github.com/pylint-dev/pylint/issues/9379",
+   "pull": "https://github.com/pylint-dev/pylint/pull/11816"
+  },
+  {
+   "id": "pylint-10",
+   "style": "mixed",
+   "question": "unnecessary-lambda false negative for positional-only arguments",
+   "expected": [
+    "pylint/checkers/base/basic_checker.py",
+    "pylint/checkers/typecheck.py"
+   ],
+   "issue": "https://github.com/pylint-dev/pylint/issues/11904",
+   "pull": "https://github.com/pylint-dev/pylint/pull/11905"
+  }
+ ]
+}

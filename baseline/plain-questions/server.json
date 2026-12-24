@@ -1,0 +1,114 @@
+{
+ "repository": "server",
+ "url": "https://github.com/nextcloud/server",
+ "commit": "08b6378dff6766a97e65b32f08926bdf9c12986c",
+ "languages": [
+  "php"
+ ],
+ "split": "held-out-3",
+ "questions": [
+  {
+   "id": "server-01",
+   "style": "plain",
+   "question": "Stale remember-me cookies cause repeated “Could not find the session token to renew” errors",
+   "expected": [
+    "lib/private/User/Session.php"
+   ],
+   "issue": "https://github.com/nextcloud/server/issues/66564",
+   "pull": "https://github.com/nextcloud/server/pull/66572"
+  },
+  {
+   "id": "server-02",
+   "style": "plain",
+   "question": "Explicitly expired permanent auth tokens remain listed and retained",
+   "expected": [
+    "lib/private/Authentication/Token/PublicKeyTokenMapper.php",
+    "lib/private/Authentication/Token/PublicKeyTokenProvider.php"
+   ],
+   "issue": "https://github.com/nextcloud/server/issues/61833",
+   "pull": "https://github.com/nextcloud/server/pull/66625"
+  },
+  {
+   "id": "server-03",
+   "style": "plain",
+   "question": "Custom favicon not showing up in Mac Safari",
+   "expected": [
+    "core/templates/layout.public.php",
+    "core/templates/layout.user.php"
+   ],
+   "issue": "https://github.com/nextcloud/server/issues/14818",
+   "pull": "https://github.com/nextcloud/server/pull/66050"
+  },
+  {
+   "id": "server-04",
+   "style": "plain",
+   "question": "Flow app not blocking requests coming from Android and iOS Web views",
+   "expected": [
+    "apps/workflowengine/lib/Check/RequestUserAgent.php",
+    "lib/public/IRequest.php"
+   ],
+   "issue": "https://github.com/nextcloud/server/issues/66987",
+   "pull": "https://github.com/nextcloud/server/pull/66988"
+  },
+  {
+   "id": "server-05",
+   "style": "plain",
+   "question": "iMIP REPLY does not update attendee status when email address contains uppercase letters",
+   "expected": [
+    "apps/dav/lib/CalDAV/TipBroker.php"
+   ],
+   "issue": "https://github.com/nextcloud/server/issues/66610",
+   "pull": "https://github.com/nextcloud/server/pull/66974"
+  },
+  {
+   "id": "server-06",
+   "style": "plain",
+   "question": "Check for 4-byte UTF-8 support before migrating to MySQL/MariaDB",
+   "expected": [
+    "core/Command/Db/ConvertType.php"
+   ],
+   "issue": "https://github.com/nextcloud/server/issues/28875",
+   "pull": "https://github.com/nextcloud/server/pull/65721"
+  },
+  {
+   "id": "server-07",
+   "style": "plain",
+   "question": "Use the email index for user lookups in apps",
+   "expected": [
+    "lib/private/User/Manager.php"
+   ],
+   "issue": "https://github.com/nextcloud/server/issues/67491",
+   "pull": "https://github.com/nextcloud/server/pull/67498"
+  },
+  {
+   "id": "server-08",
+   "style": "plain",
+   "question": "`Cannot write into 'config' directory` misleading when an upgrade is needed",
+   "expected": [
+    "lib/OC.php"
+   ],
+   "issue": "https://github.com/nextcloud/server/issues/29583",
+   "pull": "https://github.com/nextcloud/server/pull/65234"
+  },
+  {
+   "id": "server-09",
+   "style": "mixed",
+   "question": "S3 external storage created via `occ files_external:create` does not detect remote file changes",
+   "expected": [
+    "apps/files_external/lib/Service/StoragesService.php"
+   ],
+   "issue": "https://github.com/nextcloud/server/issues/53249",
+   "pull": "https://github.com/nextcloud/server/pull/64333"
+  },
+  {
+   "id": "server-10",
+   "style": "mixed",
+   "question": "Setup check for `X-Robot-Tag` expects exact match, resulting in a warning",
+   "expected": [
+    "apps/settings/lib/SetupChecks/SecurityHeaders.php"
+   ],
+   "issue": "https://github.com/nextcloud/server/issues/37409",
+   "pull": "https://github.com/nextcloud/server/pull/64573"
+  }
+ ]
+}
