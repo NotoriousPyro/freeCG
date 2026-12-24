@@ -147,6 +147,7 @@ pub fn rank(
     topic: Option<&Topic>,
     graph: &mut Subgraph,
     seeds: &Seeds,
+    chosen: &HashSet<String>,
 ) -> Outcome<Ranked> {
     let mut out = Ranked {
         entries: graph.roots.iter().chain(&seeds.all).cloned().collect(),
@@ -192,18 +193,21 @@ pub fn rank(
     let mut order: Vec<usize> = (0..out.groups.len())
         .filter(|i| out.groups[*i].score >= 3)
         .collect();
+    // What the query names stays, wherever it is.
+    let asked: HashSet<&str> = (seeds.first.iter())
+        .filter_map(|id| Some(graph.nodes.get(id)?.file.as_str()))
+        .collect();
     let about_tests = regex!(r"(?i-u:\b(test|tests|testing|spec|verify|verifies)\b)");
     if !about_tests.is_match(query) {
-        let useful = |i: &usize| !low_value(&out.groups[*i].file);
+        let useful = |i: &usize| {
+            let file = out.groups[*i].file.as_str();
+            !low_value(file) || asked.contains(file)
+        };
         if order.iter().filter(|i| useful(i)).count() >= 2 {
             order.retain(useful);
         }
     }
 
-    // What the query names stays, wherever it is.
-    let asked: HashSet<&str> = (seeds.first.iter())
-        .filter_map(|id| Some(graph.nodes.get(id)?.file.as_str()))
-        .collect();
     let front = |i: &usize| {
         let file = out.groups[*i].file.as_str();
         !g.last(file) || asked.contains(file)
@@ -235,7 +239,10 @@ pub fn rank(
 
     let mut weights: HashMap<String, f64> = HashMap::new();
     let mut found: Vec<&str> = Vec::new();
-    let relevance = relevance(&graph.nodes, &graph.edges, &out.entries);
+    // A named file leads anyway. It must not pull the rest to its surroundings.
+    let mut starts = out.entries.clone();
+    starts.retain(|id| graph.roots.contains(id) || !chosen.contains(id));
+    let relevance = relevance(&graph.nodes, &graph.edges, &starts);
     for (n, weight) in graph.nodes.iter().zip(relevance) {
         if !weights.contains_key(&n.file) {
             found.push(&n.file);

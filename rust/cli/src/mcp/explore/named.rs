@@ -16,6 +16,7 @@ use super::{
     excerpt::{tests_from, type_like, Excerpt},
     flow::Flow,
     graph::{callable, Graph, Node, Source},
+    paths::Path,
     seeds::precise,
     text::{opens_question, regex, single, space, spelled},
     CEILING,
@@ -178,7 +179,7 @@ fn qualified(g: &Graph, name: &str) -> Outcome<Vec<Node>> {
 
 /// The definitions that each name means. Namesakes are told apart by the other
 /// names of the query: their containers, files and directories.
-fn resolve(g: &Graph, query: &str, words: &Words) -> Outcome<Vec<Found>> {
+fn resolve(g: &Graph, query: &str, words: &Words, own: &HashSet<String>) -> Outcome<Vec<Found>> {
     let tests = words_about_tests(query);
     // A query of one word means that name, however common the word is.
     let alone = single(query);
@@ -256,8 +257,12 @@ fn resolve(g: &Graph, query: &str, words: &Words) -> Outcome<Vec<Found>> {
             if f.weak && !(callable(&n.kind) && (named || (inside && shared > 0))) {
                 continue;
             }
-            let users = g.edges(&n.id, Incoming)?.len();
+            let edges = g.edges(&n.id, Incoming)?;
+            // A named file tells which namesake is meant by using it.
+            let used = edges.iter().any(|e| own.contains(&e.source));
+            let users = edges.len();
             let score = f64::from(u8::from(inside)) * 3.0
+                + f64::from(u8::from(used)) * 3.0
                 + f64::from(u8::from(named)) * 2.0
                 + shared.min(3) as f64
                 + f64::from(u8::from(titled(&n.file, &segments))) * 1.5
@@ -287,6 +292,29 @@ fn resolve(g: &Graph, query: &str, words: &Words) -> Outcome<Vec<Found>> {
 fn titled_by(page: &Page, word: &str) -> bool {
     let word = word.to_lowercase();
     (page.files.iter()).any(|f| f.path.to_lowercase().contains(&word))
+}
+
+/// The definitions of a file that a query is about, best first: those that
+/// hold its lines, then those that share its words.
+pub fn ranked_in<'s>(
+    query: &str,
+    lines: Option<(u32, u32)>,
+    symbols: &'s [Symbol],
+) -> Vec<&'s Symbol> {
+    let subject = subject(query);
+    let mut out: Vec<(usize, &Symbol)> = (symbols.iter())
+        .filter(|n| callable(&n.kind) || type_like(&n.kind))
+        .map(|n| {
+            let name = stems_of(&n.name);
+            let shared = subject.iter().filter(|w| name.contains(*w)).count();
+            let holds = |(a, b): (u32, u32)| n.line <= b && n.detail.end_line >= a;
+            let inside = callable(&n.kind) && lines.is_some_and(holds);
+            (shared + usize::from(inside) * 100, n)
+        })
+        .filter(|(score, _)| *score > 0)
+        .collect();
+    out.sort_by_key(|(score, n)| (std::cmp::Reverse(*score), n.line));
+    out.into_iter().map(|(_, n)| n).collect()
 }
 
 struct File {
@@ -374,6 +402,50 @@ impl Page<'_> {
         self.add(&n.file, &ranges, limit)?;
         self.close_empty();
         Ok(false)
+    }
+
+    /// Show a file that the query names: whole, or else the lines or symbols
+    /// that the query is about, or else its first lines.
+    fn file(
+        &mut self,
+        path: &Path,
+        query: &str,
+        names: &HashSet<&str>,
+        largest: usize,
+        limit: usize,
+    ) -> Outcome<()> {
+        const SYMBOLS: usize = 4;
+        let language = (self.g.catalog.files().iter()).find(|f| f.path == path.file);
+        // The values of a configuration are often secret.
+        if language.is_none_or(|f| config(&f.language)) {
+            return Ok(());
+        }
+        let Some(i) = self.open(&path.file)? else {
+            return Ok(());
+        };
+        let last = self.files[i].excerpt.last();
+        let short = self.files[i].excerpt.cost(1, last) <= largest;
+        if short && self.add(&path.file, &[(1, last)], limit)? {
+            return Ok(());
+        }
+        // One file must not take the room of the others.
+        let limit = limit.min(self.size + largest);
+        let mut shown = false;
+        if let Some((a, b)) = path.lines.filter(|(a, _)| *a <= last) {
+            let range = (a.saturating_sub(AROUND).max(1), (b + AROUND).min(last));
+            shown = self.add(&path.file, &[range], limit)?;
+        }
+        let symbols = self.g.catalog.in_file(&path.file)?;
+        for n in ranked_in(query, path.lines, &symbols)
+            .into_iter()
+            .take(SYMBOLS)
+        {
+            shown |= self.show(n, names, largest / 2, limit)?;
+        }
+        if !shown {
+            self.add(&path.file, &[(1, last.min(TYPE_HEAD))], limit)?;
+        }
+        Ok(())
     }
 
     fn covers(&self, n: &Symbol) -> bool {
@@ -572,6 +644,7 @@ fn users(g: &Graph, targets: &[Node]) -> Outcome<Vec<String>> {
 pub fn answer(
     g: &Graph,
     query: &str,
+    paths: &[Path],
     flow: &Flow,
     budget: &Budget,
     most: Option<usize>,
@@ -584,15 +657,18 @@ pub fn answer(
             .min_by_key(|f| (is_test_file(&f.path), f.path.len()))
             .map(|f| f.path.clone())
     };
-    let words = words(query, is_file);
-    let found = resolve(g, query, &words)?;
+    let mut words = words(query, is_file);
+    let mut own: HashSet<String> = HashSet::new();
+    for path in paths {
+        words.files.retain(|f| *f != path.file);
+        words.files.push(path.file.clone());
+        own.extend(g.catalog.in_file(&path.file)?.into_iter().map(|n| n.id));
+    }
+    let found = resolve(g, query, &words, &own)?;
     g.phase("names");
-    if found
-        .iter()
-        .filter(|f| !f.nodes.is_empty() && !f.weak)
-        .count()
-        < if single(query) { 1 } else { 2 }
-    {
+    let known = (found.iter()).filter(|f| !f.nodes.is_empty() && !f.weak);
+    let alone = single(query) || (words.names.is_empty() && !paths.is_empty());
+    if known.count() + paths.len() < if alone { 1 } else { 2 } {
         return Ok(None);
     }
 
@@ -646,8 +722,12 @@ pub fn answer(
         .filter_map(|n| n.rsplit(['.', ':']).next())
         .filter(|n| precise(n))
         .collect();
-    let largest = (hard * 2 / targets.len().max(1)).clamp(hard / 5, hard / 2);
+    let asked = targets.len() + paths.len();
+    let largest = (hard * 2 / asked.max(1)).clamp(hard / 5, hard / 2);
     let mut cut: Vec<Node> = Vec::new();
+    for path in paths {
+        page.file(path, query, &names, largest, hard)?;
+    }
     for (i, n) in targets.iter().chain(&rest).enumerate() {
         g.check()?;
         // Namesakes leave room for the surroundings.
@@ -662,8 +742,11 @@ pub fn answer(
     }
     g.phase("bodies");
 
-    // A file that was named, whole unless it is long.
+    // A file name that several files have, whole unless it is long.
     for path in &words.files {
+        if paths.iter().any(|p| p.file == *path) {
+            continue;
+        }
         let known = page.files.iter().any(|f| f.path == *path);
         let language = g.catalog.files().iter().find(|f| f.path == *path);
         if language.is_none_or(|f| config(&f.language)) {
