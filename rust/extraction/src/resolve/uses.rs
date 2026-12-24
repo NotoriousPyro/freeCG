@@ -164,6 +164,7 @@ pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen<'_>, out: &mut V
         kind == "file" && matches!(hit.node["language"].as_str(), Some("powershell" | "bash"));
     let value = matches!(hit.node["language"].as_str(), Some("hcl" | "terraform"))
         || matches!(hit.node["language"].as_str(), Some("powershell" | "bash")) && kind != "file";
+    let elisp = hit.node["language"] == "elisp";
     let elixir = hit.node["language"] == "elixir";
     let haskell = hit.node["language"] == "haskell";
     // A module of Ruby is a type without instances.
@@ -174,7 +175,7 @@ pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen<'_>, out: &mut V
     let kind = match site["referenceKind"].as_str() {
         // A property of Objective-C with a written accessor.
         // Fields and constructors of Lean are functions.
-        Some("implements") if elixir || haskell => "implements",
+        Some("implements") if elixir || haskell || elisp => "implements",
         Some("extends") if is_type => "extends",
         Some("calls") if script => "calls",
         Some("calls") if called || lean && matches!(kind, "field" | "enum_member") => "calls",
@@ -191,7 +192,7 @@ pub(super) fn edges(site: &Value, hit: Hit<'_>, seen: &mut Seen<'_>, out: &mut V
         Some("decorates") if is_type => "decorates",
         Some("imports") if called || is_type || value || kind == "file" => "imports",
         // The links to values and modules are left out to keep the graph small.
-        _ if called || is_type || lean || sql || haskell || value => "references",
+        _ if called || is_type || lean || sql || haskell || elisp || value => "references",
         _ => return,
     };
     let key = (hit.confidence.to_bits(), hit.strategy, kind);

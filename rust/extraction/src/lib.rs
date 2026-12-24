@@ -7,10 +7,12 @@
 
 //! Native extraction only. A deferred file must use the TypeScript oracle.
 mod bash;
+mod builds;
 mod cfml;
 mod cfscript;
 mod cobol;
 pub mod decode;
+mod elisp;
 mod elixir;
 mod erlang;
 pub mod files;
@@ -260,6 +262,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
             };
         }
         "bash" => return bash::extract(path, content, hints),
+        "elisp" => return elisp::extract(path, content, hints),
         "html" => return page::html::extract(path, content, hints),
         "css" => return page::css::extract(path, content, hints),
         "powershell" => return powershell::extract(path, content, hints),
@@ -268,7 +271,7 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
         "liquid" => return liquid::extract(path, content),
         "razor" => return razor::extract(path, content),
         // Framework-specific symbols belong to a later resolution pass.
-        "yaml" | "json" | "twig" | "properties" => {
+        "yaml" | "json" | "twig" | "properties" | "gradle" => {
             return Ok(crate::value::json!({
                 "nodes":[],"edges":[],"unresolvedReferences":[],"errors":[]
             }))
