@@ -1462,16 +1462,13 @@ impl<'a> Snapshot<'a> {
                     own.resolve(files, local, path, site)
                 })
             }
-            Engine::CSharp => {
-                let index = csharp::index(files);
-                self.in_order(web, list, |local, path, site| {
-                    index.resolve(files, local, path, site)
-                })
-            }
-            Engine::Swift => {
-                let index = swift::index(files);
-                self.in_order(web, list, |local, path, site| {
-                    index.resolve(files, local, path, site)
+            Engine::CSharp | Engine::Swift => {
+                let index = match engine {
+                    Engine::Swift => swift::index(files),
+                    _ => csharp::index(files),
+                };
+                self.threads(web, list, index, |own, local, path, site| {
+                    own.resolve(files, local, path, site)
                 })
             }
             Engine::Cc => {
@@ -1497,9 +1494,9 @@ impl<'a> Snapshot<'a> {
                 })
             }
             Engine::Dart => {
-                let index = dart::index(files);
-                self.in_order(web, list, |local, path, site| {
-                    index.resolve(files, local, path, site)
+                let (index, packages) = dart::index(files);
+                self.threads(web, list, index, |own, local, path, site| {
+                    dart::resolve(own, &packages, files, local, path, site)
                 })
             }
             Engine::Php => {
@@ -1511,8 +1508,8 @@ impl<'a> Snapshot<'a> {
             }
             Engine::Basic => {
                 let index = vbnet::index(files);
-                self.in_order(web, list, |local, path, site| {
-                    vbnet::resolve(&index, files, local, path, site)
+                self.threads(web, list, index, |own, local, path, site| {
+                    vbnet::resolve(own, files, local, path, site)
                 })
             }
             Engine::Lua => {

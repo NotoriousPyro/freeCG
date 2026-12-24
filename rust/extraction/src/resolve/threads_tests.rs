@@ -77,6 +77,62 @@ fn go() {
 }
 
 #[test]
+fn csharp() {
+    check(
+        Engine::CSharp,
+        "cs",
+        "public class S { public void Step() {} }\n",
+        "public class A~ { public S s; public B~ Go() { return null; } }\npublic class B~ { public S s; public A~ Go() { return null; } }\n",
+        [
+            "class Use@ { void Run(A~ x) { x.Go().Go().s.Step(); var y = z; var z = y; y.Step(); } }\n",
+            "class Use@ { void Run(B~ x) { x.Go().Go().s.Step(); var y = z; var z = y; z.Step(); } }\n",
+        ],
+    );
+}
+
+#[test]
+fn dart() {
+    check(
+        Engine::Dart,
+        "dart",
+        "class S { void step() {} }\n",
+        "class A~ { S s = S(); B~ go() => B~(); }\nclass B~ { S s = S(); A~ go() => A~(); }\nfinal va~ = [vb~, S()];\nfinal vb~ = [va~, S()];\n",
+        [
+            "import 'kinds.dart';\nvoid run(A~ x) { x.go().go().s.step(); va#[1].step(); }\n",
+            "import 'kinds.dart';\nvoid run(B~ x) { x.go().go().s.step(); vb#[1].step(); }\n",
+        ],
+    );
+}
+
+#[test]
+fn swift() {
+    check(
+        Engine::Swift,
+        "swift",
+        "class S { func step() {} }\n",
+        "class A~ { var s = S()\n func go() -> B~ { return B~() } }\nclass B~ { var s = S()\n func go() -> A~ { return A~() } }\nlet va~ = (vb~, S())\nlet vb~ = (va~, S())\n",
+        [
+            "func run@(x: A~) { x.go().go().s.step(); va~.0.1.step() }\n",
+            "func run@(x: B~) { x.go().go().s.step(); vb~.0.1.step() }\n",
+        ],
+    );
+}
+
+#[test]
+fn vbnet() {
+    check(
+        Engine::Basic,
+        "vb",
+        "Public Class S\n Public Sub [Step]()\n End Sub\nEnd Class\n",
+        "Public Class A~\n Public T As S\n Public Function Go() As B~\n End Function\nEnd Class\nPublic Class B~\n Public T As S\n Public Function Go() As A~\n End Function\nEnd Class\n",
+        [
+            "Class Use@\n Sub Run(x As A~)\n  x.Go().Go().T.Step()\n  Dim y = z\n  Dim z = y\n  y.Step()\n End Sub\nEnd Class\n",
+            "Class Use@\n Sub Run(x As B~)\n  x.Go().Go().T.Step()\n  Dim y = z\n  Dim z = y\n  z.Step()\n End Sub\nEnd Class\n",
+        ],
+    );
+}
+
+#[test]
 fn cpp() {
     check(
         Engine::Cc,
