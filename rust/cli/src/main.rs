@@ -13,6 +13,7 @@ mod hooks;
 mod lsp;
 mod mcp;
 mod migrate;
+mod progress;
 mod projects;
 mod query;
 mod remote;
@@ -148,12 +149,14 @@ fn local(
     limit: usize,
 ) -> Result<Value, String> {
     let cancel = AtomicBool::new(false);
+    let progress = progress::Progress::start();
     let work = Workspace::open(
         &cache,
         &repo.unwrap_or_else(|| ".".into()),
         Traversal::Direct,
         &cancel,
     )?;
+    drop(progress);
     let snap = work.catalog.snapshot();
     if matches!(command, "index" | "status") {
         return Ok(

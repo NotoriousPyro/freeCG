@@ -36,7 +36,7 @@ pub(super) struct Known {
     unlinked: usize,
 }
 
-type Rows = (Vec<Change>, usize, usize);
+pub(super) type Rows = (Vec<Change>, usize, usize);
 
 fn is_lean(project: &Project, path: &str) -> bool {
     project.language(path) == Some("lean")

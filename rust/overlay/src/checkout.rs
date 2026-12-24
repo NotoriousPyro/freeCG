@@ -928,14 +928,14 @@ impl Checkout {
     }
 
     /// What the private database of a view holds, with the number of unresolved
-    /// references and of files parsed.
+    /// references and of files parsed. Then whether known links were used.
     fn changes(
         &self,
         view: &View,
         files: &Inventory,
         changed: &BTreeSet<String>,
         cancel: &AtomicBool,
-    ) -> Result<((Vec<Change>, usize, usize), bool)> {
+    ) -> Result<(part::Rows, bool)> {
         phase("view: read files");
         let (covered, links) = self.base.compiler_partition(changed, cancel)?;
         std::thread::scope(|scope| {
