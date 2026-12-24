@@ -1,5 +1,5 @@
 {
- "note": "Commands and rule: README.md, section Perl. The held-out projects were scored once, and nothing was changed after that. `run_time` counts links of the judge to a sub that the program makes while it runs, which no tool can have as a node. They are in no figure. `first_score` is the score of a project that was held out before.",
+ "note": "Commands and rule: README.md, section Perl. The held-out projects were scored once. A fix after the score of Catalyst is not in its figures. `run_time` counts links of the judge to a sub that the program makes while it runs, which no tool can have as a node. They are in no figure. `first_score` is the score of a project that was held out before.",
  "judge": "Perl 5.40 with a module that notes what each name is bound to, in perl@sha256:b4d45eeb88baa3e4f9d59bee90f2e6e88950cd5595f993ea93a68362fe3316d7",
  "projects": {
   "mojo": {
