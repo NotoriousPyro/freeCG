@@ -70,7 +70,7 @@ if (checkOnly) {
   if (dirty.length > 0) {
     console.error(`Plugin files out of sync with freecg ${version}:`);
     for (const f of dirty) console.error(`  - ${f}`);
-    console.error('Run `npm run sync:plugin-version` to update them.');
+    console.error('Run `node scripts/sync-plugin-version.mjs` to update them.');
     process.exit(1);
   }
   console.log(`All plugin files match freecg ${version}.`);
