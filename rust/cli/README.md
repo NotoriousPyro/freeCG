@@ -47,6 +47,8 @@ Names map to the reference by prefix: `spannercg_search` is `freecg_search`. `fr
 
 The folder has to be in a Git checkout with a commit. The server takes the workspace folders of the editor, or `--repo DIR`. A file in another checkout is answered from the index of that one.
 
+**Visual Studio Code:** the extension in [editors/vscode](../../editors/vscode/README.md). It is not in the Marketplace yet.
+
 **Neovim** 0.11 or later, in `init.lua`:
 
 ```lua
@@ -70,7 +72,7 @@ name = "python"
 language-servers = ["pyright", "freecg"]
 ```
 
-**Another client** starts `freecg` with the argument `lsp`, talks LSP 3.17 over its standard input and output, and sends its folder as `workspaceFolders` or `rootUri`. An added `--stdio` is accepted. There is no extension for VS Code.
+**Another client** starts `freecg` with the argument `lsp`, talks LSP 3.17 over its standard input and output, and sends its folder as `workspaceFolders` or `rootUri`. An added `--stdio` is accepted.
 
 What to expect:
 
