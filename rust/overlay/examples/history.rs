@@ -27,7 +27,7 @@ fn main() {
         let facts = Extractor::Native
             .extract_for_resolution(path, language(path)?, &text)
             .ok()?;
-        face(&facts)
+        face(&facts.into(), false)
     };
     let (mut commits, mut kept, mut files, mut same) = (0, 0, 0, 0);
     let mut why: BTreeMap<String, usize> = BTreeMap::new();

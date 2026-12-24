@@ -22,7 +22,7 @@ pub use freecg_extraction::local::Extractor;
 use freecg_extraction::{
     files::{Doc, Files},
     parallel,
-    resolve::RUN_TIME_NAME,
+    resolve::{kept::Kept, RUN_TIME_NAME},
     value::Value as Facts,
 };
 use freecg_sqlite::SqliteReader;
@@ -80,6 +80,8 @@ pub struct Checkout {
 struct Warm {
     files: Inventory,
     decoded: Files,
+    /// Links that still hold for `files`. Only for projects that are large.
+    kept: Kept,
 }
 
 pub struct Snapshot {
@@ -665,12 +667,22 @@ impl Checkout {
         let mut changed: Vec<_> = gone.map(|path| (path.clone(), None)).collect();
         let (data, parsed) = self.decoded(&fresh, cancel)?;
         changed.extend(data.into_iter().map(|(path, doc)| (path, Some(doc))));
-        warm.decoded.change(changed);
+        let Warm { decoded, kept, .. } = &mut *warm;
+        kept.change(decoded, &changed);
+        decoded.change(changed);
         warm.files.clone_from(files);
         if let Some(builds) = &self.builds {
             warm.decoded.set_libraries(builds.jars.set(files)?);
         }
         Ok((warm.decoded.clone(), parsed))
+    }
+
+    /// Take the known links of a view. Another edit that comes meanwhile has none.
+    fn kept(&self, files: &Inventory) -> Result<Mutex<Kept>> {
+        let mut warm = self.warm.lock().map_err(storage)?;
+        let kept = std::mem::take(&mut warm.kept);
+        let same = warm.files == *files;
+        Ok(Mutex::new(if same { kept } else { Kept::default() }))
     }
 
     /// Optional one-time cache fill for a verified clean checkout. Check the
@@ -839,11 +851,13 @@ impl Checkout {
             Err(Error::Cancelled) => return Err(Error::Cancelled),
             Err(_) => {
                 let short = self.part(&view, files, &replaced, cancel)?;
-                partial = short.is_some();
-                let (rows, unlinked, parsed) = match short {
-                    Some(found) => found,
+                let known = short.is_some();
+                let (found, kept) = match short {
+                    Some(found) => (found, false),
                     None => self.changes(&view, files, &replaced, cancel)?,
                 };
+                let (rows, unlinked, parsed) = found;
+                partial = known || kept;
                 let (mut db, volatile) = writable(&self.private)?;
                 let tx = db
                     .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -921,7 +935,7 @@ impl Checkout {
         files: &Inventory,
         changed: &BTreeSet<String>,
         cancel: &AtomicBool,
-    ) -> Result<(Vec<Change>, usize, usize)> {
+    ) -> Result<((Vec<Change>, usize, usize), bool)> {
         phase("view: read files");
         let (covered, links) = self.base.compiler_partition(changed, cancel)?;
         std::thread::scope(|scope| {
@@ -929,11 +943,25 @@ impl Checkout {
             let read = || Baseline::read(&self.base, cancel);
             let reading = (self.known.get().is_none()).then(|| scope.spawn(read));
             let (mut decoded, parsed) = self.extract(files, cancel)?;
+            let alone = covered.is_empty() && files.len() >= self.large;
             for path in covered {
                 compiler::retain_imports(decoded.get_mut(&path).ok_or(Error::Corrupt)?)?;
             }
-            let native = NativeGraph::with_compiler_edges(view.clone(), &decoded, links)?;
             let huge = files.len() >= part::HUGE;
+            let kept = self.kept(files)?;
+            let mut partial = false;
+            let native = if alone && !huge {
+                partial = kept.lock().map_err(storage)?.any();
+                NativeGraph::after(view.clone(), &decoded, links, &kept)?
+            } else {
+                NativeGraph::with_compiler_edges(view.clone(), &decoded, links)?
+            };
+            if let Ok(kept) = kept.into_inner() {
+                let mut warm = self.warm.lock().map_err(storage)?;
+                if alone && !huge && warm.files == *files {
+                    warm.kept = kept;
+                }
+            }
             let mut own = None;
             if let Some(reading) = reading {
                 let known = reading.join().map_err(|_| Error::Corrupt)??;
@@ -956,7 +984,7 @@ impl Checkout {
                 *self.warm.lock().map_err(storage)? = Warm::default();
                 self.builds.iter().for_each(|builds| builds.jars.close());
             }
-            Ok((rows, unlinked, parsed))
+            Ok(((rows, unlinked, parsed), partial))
         })
     }
 }

@@ -7,7 +7,10 @@
 //! What the links of other files can depend on in a script. An edit that leaves it as it
 //! is changes only links of its own file, and ids in those of others.
 use super::reader::{decl_links, links};
-use crate::value::{json, Map, Value};
+use crate::{
+    files::Doc,
+    value::{json, Map, Value},
+};
 use std::collections::{BTreeSet, HashMap};
 
 /// References that no other file asks for.
@@ -91,14 +94,50 @@ fn decl_of(decl: &Value) -> Value {
     decl
 }
 
-/// `None` if the file is no script.
-pub fn face(file: &Value) -> Option<Value> {
+/// Whether other files see the same in two versions of a script.
+pub fn same(old: &Doc, new: &Doc) -> bool {
+    let equal = |plain| face(old, plain).is_some_and(|old| face(new, plain) == Some(old));
+    // Git can store other line ends than it writes to the disk.
+    equal(false) || (returns(old) != returns(new) && equal(true))
+}
+
+/// Whether the texts of the nodes have line ends of Windows.
+fn returns(doc: &Doc) -> bool {
+    let nodes = doc.value()["nodes"].as_array().into_iter().flatten();
+    let mut texts = nodes.flat_map(|node| ["signature", "docstring"].map(|key| node[key].as_str()));
+    texts.any(|text| text.is_some_and(|text| text.contains('\r')))
+}
+
+/// A text as it is with either line ends. One that was cut has room for less of a text
+/// with those of Windows, and that part is what stays.
+fn ends(text: &str) -> String {
+    let plain = text.replace("\r\n", "\n").replace('\r', "\n");
+    if !text.ends_with("...") {
+        return plain;
+    }
+    let mut room = text.chars().count() - 3;
+    let mut fits = |c: &char| {
+        let size = if *c == '\n' { 2 } else { 1 };
+        room.checked_sub(size).map(|left| room = left).is_some()
+    };
+    plain
+        .trim_end_matches("...")
+        .chars()
+        .take_while(|c| fits(c))
+        .collect()
+}
+
+/// `None` if the file is no script. `plain` is for texts with other line ends.
+pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
+    let file = doc.value();
     let nodes = file["nodes"].as_array()?;
     let language = nodes.first()?["language"].as_str()?;
     if !matches!(language, "typescript" | "tsx" | "javascript" | "jsx") {
         return None;
     }
-    let script = &file["script"];
+    let script = doc
+        .script()
+        .map_or(Value::Null, |script| script.root().value());
     let cells = script["cells"].as_array().unwrap_or_default();
     let decls = &script["decls"];
     let all = || decls.as_object().into_iter().flat_map(|decls| decls.iter());
@@ -131,7 +170,8 @@ pub fn face(file: &Value) -> Option<Value> {
             rows.push(row);
         }
     }
-    for node in nodes {
+    // Where the file ends says nothing.
+    for node in nodes.iter().filter(|node| node["kind"] != "file") {
         lines.extend(
             ["startLine", "endLine"]
                 .iter()
@@ -173,7 +213,16 @@ pub fn face(file: &Value) -> Option<Value> {
         ["startLine", "endLine"]
             .iter()
             .for_each(|key| order.line(&mut node[*key]));
+        for key in ["signature", "docstring"].iter().filter(|_| plain) {
+            if let Some(text) = node[*key].as_str().map(ends) {
+                node[*key] = text.into();
+            }
+        }
+        let file = node["kind"] == "file";
         let map = node.as_object_mut()?;
+        if file {
+            map.remove("endLine");
+        }
         ["id", "updatedAt", "endColumn"]
             .iter()
             .for_each(|key| drop(map.remove(key)));
@@ -209,4 +258,48 @@ pub fn face(file: &Value) -> Option<Value> {
     Some(
         json!({"nodes": shown, "sites": sites, "decls": seen, "rows": rows, "top": top, "rest": Value::from(rest)}),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::local::Extractor;
+
+    const FILE: &str = "import { Base } from './base';\n/** A tool.\n * It runs. */\nexport class Tool extends Base {\n  run(x: string): number {\n    return 1;\n  }\n}\nexport const all = make({\n  one: 'a long text that is cut',\n  two: 'another long text that is cut at some place',\n  three: 'the rest of it',\n});\nexport function guess(tool: Tool) {\n  return tool.run('a');\n}\n";
+
+    fn read(text: &str) -> Doc {
+        let file = Extractor::Native.extract_for_resolution("a.ts", "typescript", text);
+        file.unwrap().into()
+    }
+
+    #[test]
+    fn other_files_see_declarations_and_not_bodies() {
+        let old = read(FILE);
+        for (from, to) in [
+            ("return 1;", "log(x);\n    new Other().go();\n    return 1;"),
+            ("import", "\n\nimport"),
+            ("\n", "\r\n"),
+        ] {
+            assert!(same(&old, &read(&FILE.replace(from, to))), "{to:?}");
+        }
+        for (from, to) in [
+            ("extends Base", "extends Other"),
+            ("): number", "): string"),
+            ("run(x", "go(x"),
+            // Its type follows from what it gives back.
+            ("return tool.run('a')", "return tool"),
+            ("export class", "class"),
+            ("one:", "uno:"),
+            ("export function", "export class More {}\nexport function"),
+        ] {
+            assert!(
+                FILE.contains(from) && !same(&old, &read(&FILE.replace(from, to))),
+                "{to:?}"
+            );
+        }
+        assert!(!same(
+            &old,
+            &read(&FILE.replace("one:", "uno:").replace('\n', "\r\n"))
+        ));
+    }
 }

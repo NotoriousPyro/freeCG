@@ -313,6 +313,7 @@ pub(super) fn build(
     let steps = Steps {
         nodes: Some(nodes),
         renames: Some(&rename),
+        ..Steps::default()
     };
     let view = View {
         repository: git.key.fingerprint(),
