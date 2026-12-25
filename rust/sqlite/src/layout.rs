@@ -27,6 +27,7 @@ DROP TABLE edges;
 DROP TABLE unresolved_refs;
 DROP INDEX idx_nodes_qualified_name;
 DROP INDEX idx_nodes_file_path;
+CREATE UNIQUE INDEX nodes_id ON nodes(id);
 CREATE TABLE labels(
     number INTEGER PRIMARY KEY,
     kind TEXT NOT NULL,
@@ -76,9 +77,13 @@ CREATE VIEW unresolved_refs AS
     LEFT JOIN files f ON f.rowid = r.file;
 ";
 
+/// The key of `nodes` in the reference. As an index of its own it can be made after the
+/// rows, which takes half the time. Queries see no difference.
+const KEY: [&str; 2] = ["id TEXT PRIMARY KEY,", "id TEXT NOT NULL,"];
+
 /// Create the tables of a new database.
 pub fn create(db: &Connection) -> Result<()> {
-    db.execute_batch(include_str!("../schema.sql"))?;
+    db.execute_batch(&include_str!("../schema.sql").replacen(KEY[0], KEY[1], 1))?;
     db.execute_batch(COMPACT)?;
     db.execute(
         "INSERT INTO schema_versions VALUES(?,0,'freeCG compact links')",
@@ -289,6 +294,10 @@ mod tests {
             (
                 "SELECT file_path FROM unresolved_refs WHERE reference_name=? AND candidates IS NOT NULL",
                 "INDEX refs_candidates",
+            ),
+            (
+                "SELECT rowid FROM nodes WHERE id=?",
+                "nodes USING COVERING INDEX nodes_id (id=?)",
             ),
         ] {
             let plan = plan(&db, sql);

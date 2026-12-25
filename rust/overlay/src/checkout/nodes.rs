@@ -7,9 +7,11 @@
 //! Write the nodes of a new baseline while its files are still being parsed, and
 //! index their words while links are made. So the linker can keep less of a file.
 use super::*;
-use crate::projection::{cells, complete, COLUMNS};
+use crate::projection::{cells, complete, Cell, COLUMNS};
 use rusqlite::params_from_iter;
 use std::{
+    collections::hash_map::{Entry, HashMap, RandomState},
+    hash::BuildHasher,
     sync::mpsc::{channel, sync_channel, Receiver, Sender, SyncSender},
     thread::JoinHandle,
 };
@@ -35,9 +37,9 @@ impl Writer {
         let thread = std::thread::spawn(move || {
             let triggers = drop_triggers(&db)?;
             let count = write(&db, waiting)?;
-            // Only the index of ids needed so many pages at once. Those that were
-            // written are free after a commit, before links take most of the memory.
-            db.execute_batch("COMMIT; PRAGMA shrink_memory; PRAGMA cache_size=-65536; BEGIN")
+            // Pages that were written are free after a commit, before links take most of
+            // the memory.
+            db.execute_batch("COMMIT; PRAGMA shrink_memory; BEGIN")
                 .map_err(storage)?;
             index_words(&db, &triggers)?;
             // Without a sender the links have failed.
@@ -93,17 +95,22 @@ impl Drop for Writer {
 /// ties. It also keeps the nodes of one file on neighbouring pages. A repeated id has
 /// the place of its first node and the content of its last.
 fn write(db: &Connection, files: Receiver<(usize, Arc<Doc>)>) -> Result<i64> {
-    let set: Vec<_> = COLUMNS[1..]
-        .iter()
-        .map(|name| format!("{name}=excluded.{name}"))
-        .collect();
-    let sql = format!(
-        "INSERT INTO nodes({},updated_at) VALUES({}0) ON CONFLICT(id) DO UPDATE SET {}",
-        COLUMNS.join(","),
-        "?,".repeat(COLUMNS.len()),
-        set.join(",")
-    );
-    let mut insert = db.prepare(&sql).map_err(storage)?;
+    let columns = COLUMNS.join(",");
+    let marks = "?,".repeat(COLUMNS.len());
+    let mut insert = db
+        .prepare(&format!(
+            "INSERT INTO nodes({columns},updated_at) VALUES({marks}0)"
+        ))
+        .map_err(storage)?;
+    let mut replace = db
+        .prepare(&format!(
+            "UPDATE nodes SET ({columns})=({}) WHERE rowid=?",
+            marks.trim_end_matches(',')
+        ))
+        .map_err(storage)?;
+    // There is no index of ids yet. Two hashes of an id stand for it.
+    let hashers = [RandomState::new(), RandomState::new()];
+    let mut rows: HashMap<[u64; 2], i64> = HashMap::new();
     let mut early = BTreeMap::new();
     let mut next = 0;
     for (at, file) in files {
@@ -112,9 +119,20 @@ fn write(db: &Connection, files: Receiver<(usize, Arc<Doc>)>) -> Result<i64> {
             next += 1;
             let nodes = file.value()["nodes"].as_array().ok_or(Error::Corrupt)?;
             for node in nodes.iter().filter(|node| complete(node).is_some()) {
-                insert
-                    .execute(params_from_iter(&cells(node)?))
-                    .map_err(storage)?;
+                let cells = cells(node)?;
+                let id = complete(node);
+                let row = rows.len() as i64 + 1;
+                match rows.entry(hashers.each_ref().map(|own| own.hash_one(id))) {
+                    Entry::Vacant(new) => {
+                        new.insert(row);
+                        insert.execute(params_from_iter(&cells))
+                    }
+                    Entry::Occupied(first) => {
+                        let row = Cell::Int(u32::try_from(*first.get()).map_err(storage)?);
+                        replace.execute(params_from_iter(cells.iter().chain([&row])))
+                    }
+                }
+                .map_err(storage)?;
             }
         }
     }
