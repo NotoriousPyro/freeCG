@@ -7,6 +7,7 @@
 //! Projects that a server keeps open. Another thread opens one or brings it up to date,
 //! so that a request can stop to wait and the next one finds more done.
 use crate::workspace::{Traversal, Workspace};
+use freecg_overlay::checkout::early;
 use std::{
     path::{Path, PathBuf},
     sync::{
@@ -66,6 +67,8 @@ impl Opening {
 pub struct Projects {
     /// The longest wait of a request.
     pub patience: Duration,
+    /// How long to wait if names of symbols are enough and can be read.
+    pub names: Option<Duration>,
     /// One at a time, since two large projects may not fit into memory.
     pub opening: Option<Opening>,
     /// Goes on while a project that is open already answers.
@@ -80,6 +83,7 @@ impl Projects {
     pub fn new(cache: PathBuf, traversal: Traversal, patience: Duration) -> Self {
         Self {
             patience,
+            names: None,
             opening: None,
             other: None,
             cache,
@@ -160,7 +164,10 @@ impl Projects {
                     }
                 }
                 let cancelled = cancel.load(Ordering::Relaxed);
-                if cancelled || asked.elapsed() >= self.patience {
+                let names = self.names.is_some_and(|names| {
+                    asked.elapsed() >= names && opening.root == root && early::ready(root)
+                });
+                if cancelled || names || asked.elapsed() >= self.patience {
                     let wait = waiting(&opening);
                     self.opening = Some(opening);
                     return match cancelled {
