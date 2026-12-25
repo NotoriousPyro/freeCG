@@ -18,7 +18,7 @@ use super::{
     graph::{callable, Graph, Node, Source},
     paths::Path,
     seeds::precise,
-    text::{opens_question, regex, single, space, spelled},
+    text::{only_qualified, opens_question, regex, single, space, spelled},
     CEILING,
 };
 use freecg_contracts::Direction::{Incoming, Outgoing};
@@ -680,7 +680,8 @@ pub fn answer(
     let found = resolve(g, query, &words, &own)?;
     g.phase("names");
     let known = (found.iter()).filter(|f| !f.nodes.is_empty() && !f.weak);
-    let alone = single(query) || (words.names.is_empty() && !paths.is_empty());
+    let alone =
+        single(query) || only_qualified(query) || (words.names.is_empty() && !paths.is_empty());
     if known.count() + paths.len() < if alone { 1 } else { 2 } {
         return Ok(None);
     }

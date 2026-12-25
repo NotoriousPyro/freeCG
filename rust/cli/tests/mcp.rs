@@ -763,3 +763,40 @@ fn a_running_server_sees_a_lean_build() {
     assert!(mcp.child.wait().unwrap().success());
     fs::remove_dir_all(root).unwrap();
 }
+
+/// Two exact names mean these two, however many others are spelled like them.
+#[test]
+fn explore_shows_exact_names_and_not_their_siblings() {
+    let root = std::env::temp_dir().join(format!("freecg-exact-{}", std::process::id()));
+    let (repo, cache) = (root.join("repo"), root.join("cache"));
+    fs::create_dir_all(&repo).unwrap();
+    fs::create_dir(&cache).unwrap();
+    assert!(git(&repo, &cache, &["init", "-q"]));
+    let cart = "namespace Shop.Cart\n\ndef total (n : Nat) : Nat := n\n\n\
+                theorem or (n : Nat) : total n = n := rfl\n\nend Shop.Cart\n";
+    fs::write(repo.join("Cart.lean"), cart).unwrap();
+    for i in 0..40 {
+        let near = format!(
+            "namespace Shop.Cart\n\ndef total_{i} (n : Nat) : Nat := n\n\n\
+             theorem or_{i} (n : Nat) : n = n := rfl\n\nend Shop.Cart\n"
+        );
+        fs::write(repo.join(format!("Near{i}.lean")), near).unwrap();
+    }
+    let mut mcp = Client::start(&repo, &cache, "direct");
+    mcp.request("initialize", json!({"capabilities": {}}));
+    let both = mcp.ok("explore", json!({"query": "Shop.Cart.total Shop.Cart.or"}));
+    assert!(both.contains("theorem or (n"), "{both}");
+    assert!(!both.contains("Near"), "{both}");
+    let half = mcp.ok(
+        "explore",
+        json!({"query": "Shop.Cart.or Shop.Cart.lost_one"}),
+    );
+    assert!(half.contains("theorem or (n"), "{half}");
+    assert!(half.contains("Shop.Cart.lost_one"), "{half}");
+    assert!(!half.contains("Near"), "{half}");
+    let none = mcp.ok("explore", json!({"query": "Shop.Cart.lost_one"}));
+    let note = "**No definition in the index: Shop.Cart.lost_one.**";
+    assert!(none.contains(note), "{none}");
+    drop(mcp);
+    let _ = fs::remove_dir_all(root);
+}

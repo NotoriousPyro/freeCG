@@ -184,7 +184,8 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
     let asked = asked.map(|n| n.clamp(1.0, 20.0).ceil() as usize);
     // Next to a file a few names are enough, unless they drown in other words.
     let exact = !paths.is_empty() && text::mostly_symbols(&symbols);
-    if exact || text::lists_symbols(&symbols) || text::single(&symbols) {
+    let names = text::lists_symbols(&symbols) || text::only_qualified(&symbols);
+    if exact || names || text::single(&symbols) {
         let flow = flow::build(g, &symbols, None)?;
         g.phase("flow");
         if let Some(text) = named::answer(g, &symbols, &paths, &flow, budget, asked)? {
@@ -220,7 +221,7 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
         }
     }
     let ranked = &ranked;
-    let lost = match text::lists_symbols(&symbols) {
+    let lost = match names {
         true => named::lost(g, &symbols)?,
         false => vec![],
     };

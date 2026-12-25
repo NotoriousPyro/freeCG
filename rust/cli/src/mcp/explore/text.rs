@@ -72,6 +72,14 @@ pub fn single(query: &str) -> bool {
     !query.trim().contains(separator) && tokens(query).len() == 1
 }
 
+/// Whether a query is nothing but names with their owners, such as
+/// `Cart.total Order.or`. They mean these definitions, not others like them.
+pub fn only_qualified(query: &str) -> bool {
+    let name = regex!(r"^[A-Za-z_$][0-9A-Za-z_$]*(?:(?:::|\.)[0-9A-Za-z_$]+)+$");
+    let mut words = query.split(separator).filter(|w| !w.is_empty()).peekable();
+    words.peek().is_some() && words.all(|w| name.is_match(w))
+}
+
 /// The first 16 distinct words that could name a symbol. A file extension is
 /// dropped, a qualifier is kept.
 pub fn tokens(query: &str) -> Vec<String> {
@@ -188,6 +196,16 @@ mod tests {
         );
         let many: Vec<String> = (0..40).map(|i| format!("name{i}")).collect();
         assert_eq!(tokens(&many.join(" ")).len(), 16);
+    }
+
+    #[test]
+    fn tells_names_with_owners_from_other_words() {
+        for query in ["Cart.or", "Shop.Cart.or, Shop.Cart.and", "a::b C.d"] {
+            assert!(only_qualified(query), "{query}");
+        }
+        for query in ["", "Cart", "Cart.or total", "how does Cart.or work"] {
+            assert!(!only_qualified(query), "{query}");
+        }
     }
 
     #[test]
