@@ -611,7 +611,11 @@ impl Checkout {
 
     fn bytes(&self, path: &str) -> Result<Vec<u8>> {
         match &self.blobs {
-            None => fs::read(self.git.checkout_root.join(path)).map_err(storage),
+            None => fs::read(self.git.checkout_root.join(path)).map_err(|e| match e.kind() {
+                // Deleted since the scan.
+                std::io::ErrorKind::NotFound => Error::Conflict,
+                _ => storage(e),
+            }),
             Some(blobs) => match blobs.get(path) {
                 Some(bytes) => Ok(bytes.clone()),
                 None => freecg_worktrees::refs::blob(&self.git, path)?.ok_or(Error::Corrupt),

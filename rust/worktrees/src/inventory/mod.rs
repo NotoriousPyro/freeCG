@@ -892,7 +892,12 @@ fn examine(
             continue;
         }
         let read = SystemTime::now();
-        let bytes = fs::read(&full).map_err(|e| io("source", e))?;
+        let bytes = match fs::read(&full) {
+            Ok(bytes) => bytes,
+            // Deleted since it was listed.
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+            Err(e) => return Err(io("source", e)),
+        };
         let mut digest = format!("{:x}", Sha256::digest(&bytes));
         if let Some(expected) = base.get(name).filter(|e| **e != digest) {
             if matching(bytes, expected).is_some() {
