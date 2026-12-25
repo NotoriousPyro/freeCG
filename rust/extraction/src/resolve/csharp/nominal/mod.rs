@@ -27,6 +27,8 @@ use build::{NAMED, OPTIONAL, RECEIVER, VARIADIC};
 
 /// Limits nested evaluation, which uses the stack.
 const MAX_NESTING: usize = 40;
+/// Limits function types in function types.
+const MAX_FUNCTIONS: usize = 8;
 /// Number types. Later ones hold the values of earlier ones.
 const WIDER: [&str; 10] = [
     "Byte", "Char", "Int16", "UInt16", "Int32", "UInt32", "Int64", "UInt64", "Single", "Double",
@@ -1860,6 +1862,14 @@ impl<'a> Index<'a> {
 
     /// Match a declared type against a concrete one.
     fn infer(&self, own: &Ty, given: &Ty, bind: &mut Binding) {
+        self.infer_in(own, given, bind, 0);
+    }
+
+    /// `within` counts the function types around. A delegate can take itself.
+    fn infer_in(&self, own: &Ty, given: &Ty, bind: &mut Binding, within: usize) {
+        if within > MAX_FUNCTIONS || !generic(own) {
+            return;
+        }
         match (own, given) {
             (_, Ty::Unknown | Ty::Null) => {}
             (Ty::Param(id, name), _) => {
@@ -1868,11 +1878,13 @@ impl<'a> Index<'a> {
                 }
             }
             (Ty::Tuple(a, _), Ty::Tuple(b, _)) => {
-                a.iter().zip(b).for_each(|(a, b)| self.infer(a, b, bind));
+                a.iter()
+                    .zip(b)
+                    .for_each(|(a, b)| self.infer_in(a, b, bind, within));
             }
             _ if self.present(own).is_some() && self.present(given).is_none() => {
                 if let Some(own) = self.present(own) {
-                    self.infer(own, given, bind);
+                    self.infer_in(own, given, bind, within);
                 }
             }
             (Ty::Own(number, args), Ty::Own(..) | Ty::Param(..))
@@ -1884,15 +1896,15 @@ impl<'a> Index<'a> {
                     _ => None,
                 });
                 for (a, b) in args.iter().zip(found.into_iter().flatten()) {
-                    self.infer(a, b, bind);
+                    self.infer_in(a, b, bind, within);
                 }
             }
             _ => {
                 if let (Some(a), Some(b)) = (self.function(own), self.function(given)) {
                     a.0.iter()
                         .zip(&b.0)
-                        .for_each(|(a, b)| self.infer(a, b, bind));
-                    self.infer(&a.1, &b.1, bind);
+                        .for_each(|(a, b)| self.infer_in(a, b, bind, within + 1));
+                    self.infer_in(&a.1, &b.1, bind, within + 1);
                 }
             }
         }
