@@ -5,7 +5,12 @@
 // https://opensource.org/licenses/MIT.
 
 //! The links of files from one edit to the next.
-use super::{jvm_links::Outside, list, nodes, script::face::same, Link};
+use super::{
+    go, list,
+    outside::{Modules, Outside},
+    script::face::{same, shown},
+    Link,
+};
 use crate::{
     files::{Doc, FastMap, Files},
     parallel,
@@ -55,6 +60,7 @@ impl Own {
 pub struct Kept {
     own: Vec<Option<Arc<Own>>>,
     pub(super) jvm: Outside,
+    pub(super) go: Modules,
 }
 
 impl Kept {
@@ -96,8 +102,10 @@ impl Kept {
         let pairs = parallel::map(changes, |(path, new)| {
             let (new, old) = (new.as_ref()?, files.shared(path)?);
             same(old, new).then_some(())?;
+            let imports = go::face::same_imports;
+            imports(&old.value()["go"], &new.value()["go"], &self.go.names).then_some(())?;
             // They have the same nodes in the same order.
-            let ids = nodes(old.value()).zip(nodes(new.value()));
+            let ids = shown(old.value()).zip(shown(new.value()));
             let ids = ids.filter(|(old, new)| old["id"] != new["id"]);
             let ids = ids.filter_map(|(old, new)| Some((old["id"].as_str()?, new["id"].clone())));
             Some((files.position(path)?, ids.collect::<Vec<_>>()))

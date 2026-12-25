@@ -462,7 +462,6 @@ pub(crate) use erlang_behaviour::annotate_erlang;
 mod factories;
 mod go;
 mod java;
-mod jvm_links;
 mod kotlin;
 pub(crate) use kotlin::mend as mend_kotlin;
 mod scala;
@@ -481,6 +480,7 @@ pub mod kept;
 mod lexical;
 mod lua;
 mod nix;
+mod outside;
 mod sql;
 mod vbnet;
 pub(crate) use vbnet::annotate as annotate_vbnet;
@@ -1393,7 +1393,9 @@ struct Snapshot<'a> {
     /// all files.
     limited: AtomicBool,
     /// What is known of Java, Kotlin and Scala files, and what was linked.
-    jvm: jvm_links::Turn,
+    jvm: outside::Run,
+    /// The same for Go files.
+    go_files: outside::Run,
 }
 
 impl<'a> Snapshot<'a> {
@@ -1530,9 +1532,31 @@ impl<'a> Snapshot<'a> {
             }
             Engine::Go => {
                 let index = go::Index::new(files, &self.go);
-                self.threads(web, list, index, |own, _, path, site| {
+                let _ = self.go_files.names.set(index.imported.clone());
+                let modules = index.modules;
+                let known = self.go_files.known(modules);
+                let new = |position: &&usize| !known.contains(position);
+                let mut todo: Vec<usize> = list.iter().filter(new).copied().collect();
+                let find = |own: &go::Index<'_, 'a>, _: &Names<'a>, path: &str, site: &Value| {
                     own.resolve(path, site)
-                })
+                };
+                let (mut found, limited) = self.try_threads(web, &todo, index, find);
+                if limited {
+                    self.go_files.limit();
+                    if todo.len() < list.len() {
+                        todo = list.to_vec();
+                        let index = go::Index::new(files, &self.go);
+                        found = self.try_threads(web, &todo, index, find).0;
+                    }
+                }
+                self.go_files
+                    .linked(modules, todo.iter().copied().collect());
+                let mut found = todo.into_iter().zip(found).peekable();
+                let each = list.iter().map(|position| {
+                    let own = found.next_if(|(new, _)| new == position);
+                    own.map(|(_, found)| found).unwrap_or_default()
+                });
+                each.collect()
             }
             Engine::Dart => {
                 let (index, packages) = dart::index(files);
@@ -1788,7 +1812,8 @@ fn engine_with(files: &Files, engine: Engine, alone: bool) -> Vec<Vec<Link>> {
         empty: Names::default(),
         alone,
         limited: AtomicBool::default(),
-        jvm: jvm_links::Turn::default(),
+        jvm: outside::Run::default(),
+        go_files: outside::Run::default(),
     };
     let modules = Modules::new(files);
     let web = web::Index::new(&modules, &snapshot.names, &snapshot.indexes);
@@ -1813,7 +1838,8 @@ fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
         empty: Names::default(),
         alone: false,
         limited: AtomicBool::default(),
-        jvm: jvm_links::Turn::default(),
+        jvm: outside::Run::default(),
+        go_files: outside::Run::default(),
     };
     let modules = Modules::new(files);
     let web = web::Index::new(&modules, &snapshot.names, &snapshot.indexes);
@@ -1885,7 +1911,8 @@ pub fn links_of<'a>(
         empty: Names::default(),
         alone: false,
         limited: AtomicBool::default(),
-        jvm: jvm_links::Turn::default(),
+        jvm: outside::Run::default(),
+        go_files: outside::Run::default(),
     };
     let Snapshot { names, indexes, .. } = &snapshot;
     let modules = Modules::new(files);
@@ -1941,6 +1968,8 @@ pub fn links_of<'a>(
     let mut known_python = Vec::new();
     let every_python = python.clone();
     let mut known_jvm = Vec::new();
+    let mut known_go = Vec::new();
+    let every_go = engines.get(&Engine::Go).cloned().unwrap_or_default();
     if let Some(kept) = &kept {
         for (list, known) in [(&mut plain, &mut known), (&mut python, &mut known_python)] {
             list.retain(|position| match kept.get(*position) {
@@ -1961,6 +1990,16 @@ pub fn links_of<'a>(
         } else {
             let known = known_jvm.iter().map(|(position, _)| *position);
             snapshot.jvm.start(kept.jvm.outside, known.collect());
+        }
+    }
+    if let Some(kept) = &kept {
+        let own = |position: &usize| Some((*position, kept.get(*position)?.clone()));
+        known_go.extend(every_go.iter().filter_map(own));
+        if known_go.len() == every_go.len() {
+            engines.remove(&Engine::Go);
+        } else {
+            let known = known_go.iter().map(|(position, _)| *position);
+            snapshot.go_files.start(kept.go.outside, known.collect());
         }
     }
     if !python.is_empty() {
@@ -2052,11 +2091,21 @@ pub fn links_of<'a>(
     }
     known.append(&mut known_python);
     if let (Some(kept), Some((outside, linked))) = (&mut kept, snapshot.jvm.done()) {
-        kept.jvm = jvm_links::Outside::new(*outside, files.libraries());
+        kept.jvm = outside::Outside::new(*outside, files.libraries());
         known_jvm.retain(|(position, _)| !linked.contains(position));
         plain.extend(linked);
     }
     known.append(&mut known_jvm);
+    if let (Some(kept), Some((modules, linked))) = (&mut kept, snapshot.go_files.done()) {
+        kept.go.outside = *modules;
+        kept.go.names = snapshot.go_files.names.get().cloned().unwrap_or_default();
+        known_go.retain(|(position, _)| !linked.contains(position));
+        match snapshot.go_files.limited() {
+            true => kept.forget(&every_go),
+            false => plain.extend(linked),
+        }
+    }
+    known.append(&mut known_go);
     result.edges.resize_with(files.len(), Vec::new);
     for (task, done) in tasks.iter().zip(done) {
         let (Task::Engine(_, list) | Task::Files(list)) = task;
