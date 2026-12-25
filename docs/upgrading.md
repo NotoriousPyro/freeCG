@@ -24,6 +24,7 @@ What happens next:
 - Answers include uncommitted edits as before.
 - The index of the old version stays until the next commit, so that both programs work. From 1.1 on, parsed files take less space: here the cache shrank from 96 MB to 71 MB.
 - From 2.0.0 to 2.0.1 the graph of a commit stays, but parsed files are kept in a new way. So a large Lean project reads all its files once more after the first edit.
+- 2.0.2 links some code differently than 2.0.1, so each checkout is parsed once more.
 - Two builds can print the same version between releases. Compare their SHA-256 if you must tell them apart.
 
 ## Roll back
