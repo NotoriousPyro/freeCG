@@ -5,7 +5,7 @@
 // https://opensource.org/licenses/MIT.
 
 //! The links of files from one edit to the next.
-use super::{list, nodes, script::face::same, Link};
+use super::{jvm_links::Outside, list, nodes, script::face::same, Link};
 use crate::{
     files::{Doc, FastMap, Files},
     parallel,
@@ -52,33 +52,36 @@ impl Own {
 
 /// Links by the position of their file. Empty if nothing is known.
 #[derive(Default)]
-pub struct Kept(Vec<Option<Arc<Own>>>);
+pub struct Kept {
+    own: Vec<Option<Arc<Own>>>,
+    pub(super) jvm: Outside,
+}
 
 impl Kept {
     pub fn any(&self) -> bool {
-        self.0.iter().any(Option::is_some)
+        self.own.iter().any(Option::is_some)
     }
 
     pub(super) fn get(&self, position: usize) -> Option<&Arc<Own>> {
-        self.0.get(position)?.as_ref()
+        self.own.get(position)?.as_ref()
     }
 
     /// Keep the links of these files, which are all that were linked again.
     pub(super) fn keep(&mut self, files: &Files, linked: &[usize], links: &super::Links) {
-        self.0.resize(files.len(), None);
+        self.own.resize(files.len(), None);
         let own = parallel::map(linked, |position| {
             let (path, file) = files.at(*position);
             let open = links.unresolved.get(path).map_or(&[][..], Vec::as_slice);
             Own::of(file, &links.edges[*position], open).map(Arc::new)
         });
         for (position, own) in linked.iter().zip(own) {
-            self.0[*position] = own;
+            self.own[*position] = own;
         }
     }
 
     pub(super) fn forget(&mut self, positions: &[usize]) {
         for position in positions {
-            if let Some(own) = self.0.get_mut(*position) {
+            if let Some(own) = self.own.get_mut(*position) {
                 *own = None;
             }
         }
@@ -87,7 +90,7 @@ impl Kept {
     /// Prepare for the next content of some files. If other files can see a change, or
     /// there are other files than before, nothing is kept.
     pub fn change(&mut self, files: &Files, changes: &[(String, Option<Arc<Doc>>)]) {
-        if self.0.is_empty() || changes.is_empty() {
+        if self.own.is_empty() || changes.is_empty() {
             return;
         }
         let pairs = parallel::map(changes, |(path, new)| {
@@ -100,19 +103,19 @@ impl Kept {
             Some((files.position(path)?, ids.collect::<Vec<_>>()))
         });
         let Some(pairs) = pairs.into_iter().collect::<Option<Vec<_>>>() else {
-            self.0.clear();
+            self.own.clear();
             return;
         };
         let mut moved: FastMap<&str, Value> = FastMap::default();
         for (position, ids) in pairs {
-            self.0[position] = None;
+            self.own[position] = None;
             moved.extend(ids);
         }
         if moved.is_empty() {
             return;
         }
         let new = |link: &Link| moved.get(link.target.as_str()?);
-        let all: Vec<usize> = (0..self.0.len()).collect();
+        let all: Vec<usize> = (0..self.own.len()).collect();
         let better = parallel::map(&all, |position| {
             let own = self.get(*position)?;
             if !own.links.iter().any(|link| new(link).is_some()) {
@@ -126,7 +129,7 @@ impl Kept {
             }
             Some(Arc::new(own))
         });
-        for (own, better) in self.0.iter_mut().zip(better) {
+        for (own, better) in self.own.iter_mut().zip(better) {
             if better.is_some() {
                 *own = better;
             }
@@ -144,5 +147,70 @@ mod tests {
         let file = |lean: Value| json!({"nodes":[],"unresolvedReferences":[],"lean":lean});
         assert!(Own::of(&file(json!({})), &[], &[]).is_none());
         assert!(Own::of(&file(Value::Null), &[], &[]).is_some());
+    }
+
+    #[test]
+    fn java_files_are_linked_again_by_group() {
+        use crate::{jars, local::Extractor, resolve};
+        use std::sync::Mutex;
+        let read = |path: &str, text: &str| -> Arc<Doc> {
+            let file = Extractor::Native.extract_for_resolution(path, "java", text);
+            Arc::new(file.unwrap().into())
+        };
+        let name = |i: usize| format!("T{i:02}.java");
+        let text = |i: usize, body: &str| {
+            let next = (i + 1) % 70;
+            format!("import lib.Box;\nclass T{i:02} {{\n  T{next:02} next() {{ {body} return null; }}\n  void go() {{ next().next().go(); }}\n}}\n")
+        };
+        let class = |class: &str, member: &str| {
+            format!("C\tlib/{class}\t-\t{class}\tLjava/lang/Object;\n{member}\n")
+        };
+        let jar = class("Box", "ms\tother\t()Llib/Other;") + &class("Other", "");
+        let mut set = jars::Set(vec![Arc::new(jars::Jar::of(jar))]);
+        let mut texts: Vec<String> = (0..70).map(|i| text(i, "")).collect();
+        let kept = Mutex::new(Kept::default());
+        let link = |texts: &[String], set: &jars::Set, edit: Option<usize>| -> Vec<bool> {
+            let docs = texts.iter().enumerate();
+            let docs = docs.map(|(i, text)| (name(i), read(&name(i), text)));
+            let mut files: Files = docs
+                .map(|(path, doc)| (path, doc.value().clone()))
+                .collect();
+            files.set_libraries(set.clone());
+            if let Some(i) = edit {
+                // The files from before, which only have the next content of one more.
+                let mut kept = kept.lock().unwrap();
+                kept.own[i] = None;
+            }
+            let before = kept.lock().unwrap().own.clone();
+            let hooks = resolve::Hooks {
+                kept: Some(&kept),
+                ..Default::default()
+            };
+            let part = resolve::links_of(&files, None, &hooks).0;
+            let all = resolve::links_of(&files, None, &Default::default()).0;
+            assert_eq!(part.edges, all.edges);
+            assert_eq!(part.unresolved, all.unresolved);
+            let now = &kept.lock().unwrap().own;
+            assert!(now.iter().all(Option::is_some));
+            let same = |i: usize| {
+                let old = before.get(i).and_then(Option::as_ref);
+                old.is_some_and(|old| Arc::ptr_eq(old, now[i].as_ref().unwrap()))
+            };
+            (0..texts.len()).map(same).collect()
+        };
+        assert!(link(&texts, &set, None).iter().all(|same| !same));
+        assert!(link(&texts, &set, None).iter().all(|same| *same));
+        texts[40] = text(40, "go();");
+        let same = link(&texts, &set, Some(40));
+        let expected: Vec<bool> = (0..70).map(|i| !(32..64).contains(&i)).collect();
+        assert_eq!(same, expected);
+        // The code asks for more of the library, so all files can know more.
+        texts[40] = text(40, "Box.other();");
+        assert!(link(&texts, &set, Some(40)).iter().all(|same| !same));
+        // The same jar, read again.
+        set.0[0] = Arc::new(jars::Jar::of(set.0[0].text().to_owned()));
+        assert!(link(&texts, &set, None).iter().all(|same| *same));
+        set.0.clear();
+        assert!(link(&texts, &set, None).iter().all(|same| !same));
     }
 }

@@ -96,6 +96,8 @@ pub(crate) struct Tables<'a> {
     pub(super) aliases: HashSet<Id>,
     /// Type that declares a member.
     pub(super) owners: HashMap<Id, Id>,
+    /// Tells apart what the jars of libraries give. Code in any file can ask for more.
+    pub(crate) outside: u64,
 }
 
 /// The tables with what one thread found out so far.

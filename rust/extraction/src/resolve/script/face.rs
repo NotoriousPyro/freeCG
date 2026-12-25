@@ -4,7 +4,8 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! What the links of other files can depend on in a script or a Python file. An edit that leaves it as it
+//! What the links of other files can depend on in a script, a Python file or one of
+//! Java, Kotlin or Scala. An edit that leaves it as it
 //! is changes only links of its own file, and ids in those of others.
 use super::reader::{decl_links, links};
 use crate::{
@@ -15,6 +16,8 @@ use std::collections::{BTreeSet, HashMap};
 
 /// References that no other file asks for.
 const OWN: &[&str] = &["calls", "instantiates", "function_ref"];
+/// In Java, Kotlin and Scala, whose tables tell what a declaration refers to.
+const OWN_JVM: &[&str] = &["references", "decorates"];
 /// Facts that only the file itself needs, or that steps read which run for all files.
 const APART: &[&str] = &[
     "uses",
@@ -23,6 +26,7 @@ const APART: &[&str] = &[
     "nodes",
     "script",
     "python",
+    "jvm",
     "unresolvedReferences",
     "synth",
     "dom",
@@ -176,11 +180,13 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
     let file = doc.value();
     let nodes = file["nodes"].as_array()?;
     let language = nodes.first()?["language"].as_str()?;
-    let mut python = match language {
-        "typescript" | "tsx" | "javascript" | "jsx" => Value::Null,
-        "python" => crate::resolve::python::face::face(&file["python"])?,
+    let (mut python, mut jvm) = (Value::Null, Value::Null);
+    match language {
+        "typescript" | "tsx" | "javascript" | "jsx" => {}
+        "python" => python = crate::resolve::python::face::face(&file["python"])?,
+        "java" | "kotlin" | "scala" => jvm = crate::resolve::java::face::face(&file["jvm"])?,
         _ => return None,
-    };
+    }
     let script = doc
         .script()
         .map_or(Value::Null, |script| script.root().value());
@@ -235,6 +241,11 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
     };
     placed("defs", &|def| def["l"].as_u64());
     placed("stars", &|star| star[1].as_u64());
+    // Types and members.
+    for table in [2, 3] {
+        let list = jvm[table].as_array().into_iter().flatten();
+        lines.extend(list.filter_map(|entry| entry[2].as_u64()));
+    }
     let mut exports = forwarded(file);
     for export in &exports {
         lines.extend(
@@ -250,7 +261,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
     let sites = sites.filter(|site| {
         !site["referenceKind"]
             .as_str()
-            .is_some_and(|k| OWN.contains(&k))
+            .is_some_and(|k| OWN.contains(&k) || !jvm.is_null() && OWN_JVM.contains(&k))
     });
     let mut shapes = Vec::new();
     for site in sites.clone() {
@@ -327,6 +338,12 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
             order.line(star.as_array_mut()?.get_mut(1)?);
         }
     }
+    for table in [2, 3] {
+        let list = jvm.as_array_mut().and_then(|jvm| jvm[table].as_array_mut());
+        for entry in list.into_iter().flatten() {
+            order.line(&mut entry[2]);
+        }
+    }
     for export in &mut exports {
         for key in ["line", "end"] {
             if export[key].as_u64().is_some() {
@@ -344,7 +361,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
         all_ends(&mut rest);
     }
     Some(
-        json!({"nodes": shown, "sites": sites, "decls": seen, "rows": rows, "python": python, "top": top, "exports": exports, "rest": rest}),
+        json!({"nodes": shown, "sites": sites, "decls": seen, "rows": rows, "python": python, "jvm": jvm, "top": top, "exports": exports, "rest": rest}),
     )
 }
 
@@ -434,5 +451,90 @@ mod tests {
                 "{to:?}"
             );
         }
+    }
+
+    /// Hidden and visible edits, each as what is replaced and with what.
+    fn check(path: &str, text: &str, hidden: &[(&str, &str)], visible: &[(&str, &str)]) {
+        let language = path.rsplit_once('.').unwrap().1;
+        let language = if language == "kt" { "kotlin" } else { language };
+        let read = |text: &str| -> Doc {
+            let file = Extractor::Native.extract_for_resolution(path, language, text);
+            file.unwrap().into()
+        };
+        let old = read(text);
+        let edits = hidden.iter().map(|edit| (edit, true));
+        for ((from, to), expected) in edits.chain(visible.iter().map(|edit| (edit, false))) {
+            assert!(text.contains(from), "{from:?}");
+            let new = read(&text.replace(from, to));
+            assert_eq!(same(&old, &new), expected, "{path}: {to:?}");
+        }
+    }
+
+    #[test]
+    fn other_files_see_what_java_declares() {
+        check(
+            "a/Tool.java",
+            "package a;\n\nimport b.Base;\n\npublic class Tool extends Base {\n  private final Part part = new Part();\n  public Part run(String x) {\n    int size = x.length();\n    return part.go(size);\n  }\n  Tool() { super(1); }\n}\n",
+            &[
+                ("int size = x.length();", "helper.call(x);\n    int size = 4;"),
+                ("int size = x.length();", "Third size = null;"),
+                ("part.go(size)", "null"),
+                ("super(1);", "this.run(null);"),
+                ("package a;", "// A note.\npackage a;"),
+                ("\n", "\r\n"),
+            ],
+            &[
+                ("extends Base", "extends Other"),
+                ("import b.Base", "import c.Base"),
+                ("Part run", "Other run"),
+                ("String x", "int x"),
+                ("run(", "go("),
+                ("package a;", "package b;"),
+                ("Tool() {", "Tool(int a) {"),
+                ("public Part", "public static Part"),
+                ("  Tool()", "  void more() {}\n  Tool()"),
+            ],
+        );
+    }
+
+    #[test]
+    fn other_files_see_what_kotlin_infers() {
+        check(
+            "a/Tool.kt",
+            "package a\n\nimport b.Base\n\nclass Tool(val size: Int) : Base() {\n  val part = Part()\n  fun run(x: String): Int {\n    val y = x.length\n    return part.go(y)\n  }\n  fun next() = part.next()\n}\n\nfun guess(tool: Tool) = tool.run(\"a\")\n",
+            &[
+                ("val y = x.length", "val y = 4\n    helper(y)"),
+                ("return part.go(y)", "return 1"),
+                ("package a", "// A note.\npackage a"),
+            ],
+            &[
+                ("= part.next()", "= part.last()"),
+                ("= Part()", "= Other()"),
+                ("tool.run(", "tool.next("),
+                ("x: String", "x: Int"),
+                ("size: Int", "size: Long"),
+                (": Base()", ": Other()"),
+            ],
+        );
+    }
+
+    #[test]
+    fn other_files_see_what_scala_infers() {
+        check(
+            "a/Tool.scala",
+            "package a\n\nimport b.Base\n\nclass Tool(val size: Int) extends Base {\n  val part = new Part()\n  def run(x: String): Int = {\n    val y = x.length\n    part.go(y)\n  }\n  def next() = part.next()\n}\n",
+            &[
+                ("val y = x.length", "val y = 4\n    helper(y)"),
+                ("part.go(y)", "1"),
+                ("package a", "// A note.\npackage a"),
+            ],
+            &[
+                ("= part.next()", "= part.last()"),
+                ("new Part()", "new Other()"),
+                ("x: String", "x: Int"),
+                ("extends Base", "extends Other"),
+                ("import b.Base", "import c.Base"),
+            ],
+        );
     }
 }

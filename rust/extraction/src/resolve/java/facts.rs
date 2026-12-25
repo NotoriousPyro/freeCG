@@ -21,7 +21,7 @@ pub(crate) type Place = (u64, u64);
 
 /// What a row means. `at` holds numbers of other entries, mostly rows. Row zero
 /// is unknown.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) enum Op {
     #[default]
     Unknown,
@@ -126,14 +126,14 @@ const OPS: [(Op, &str); 31] = [
     (Op::Member, "#"),
 ];
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Hash)]
 pub(crate) struct Row {
     pub op: Op,
     pub name: String,
     pub at: Vec<usize>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Hash)]
 pub(crate) struct Import {
     /// Name in this file. Empty for a wildcard.
     pub name: String,
@@ -151,7 +151,7 @@ impl Import {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Hash)]
 pub(crate) struct Scope {
     pub parent: usize,
     /// Type whose body this is, plus one.
@@ -166,7 +166,7 @@ pub(crate) struct Scope {
     pub package: Option<String>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Hash)]
 pub(crate) struct Type {
     pub name: String,
     /// `class`, `interface`, `enum`, `annotation`, `object`, `trait` or `alias`.
@@ -181,14 +181,14 @@ pub(crate) struct Type {
     pub marks: Vec<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Hash)]
 pub(crate) struct Parameter {
     pub name: String,
     pub ty: usize,
     pub optional: bool,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Hash)]
 pub(crate) struct Member {
     pub name: String,
     /// `method`, `field` or `new`.
@@ -217,7 +217,7 @@ impl Type {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Hash)]
 pub(crate) struct Facts {
     pub rows: Vec<Row>,
     pub scopes: Vec<Scope>,
