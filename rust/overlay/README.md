@@ -140,7 +140,11 @@ over combined overlays and native CLI cutover remain separate work.
 
 ## Keep links between edits
 
-Large Lean projects are linked in part after an edit. In projects of 4,096 files or
+Large Lean projects are linked in part after an edit. An edit of a file that is not Lean
+links all files that are not Lean twice, as they were in the last commit and as they are
+now, and changes the graph by the difference (`checkout/others.rs`). Lean files are only
+read again if an edited file names them. Library jars, or a named Lean file that came or
+went, still link everything. In projects of 4,096 files or
 more, an edit of scripts also keeps the links of all other files if they cannot see
 what changed. `resolve/script/face.rs` says what they can see: declarations, types
 that follow from what a function gives back, `extends`, type references and exports,

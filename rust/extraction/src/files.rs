@@ -173,6 +173,15 @@ impl From<Value> for Doc {
 
 static NONE: Value = Value::Null;
 
+fn ends_name(c: char) -> bool {
+    c.is_whitespace() || "/\\\"'`<>()?#,;".contains(c)
+}
+
+/// The part of a path that a text names it by.
+pub fn name_of(path: &str) -> &str {
+    path.rsplit(ends_name).next().unwrap_or(path)
+}
+
 impl Doc {
     pub fn value(&self) -> &Value {
         &self.value
@@ -229,27 +238,29 @@ impl Doc {
 
     /// Whether a text of the file is a path that ends with one of these file names.
     pub fn names_file(&self, names: &BTreeSet<&str>) -> bool {
-        fn end(c: char) -> bool {
-            c.is_whitespace() || "/\\\"'`<>()?#,;".contains(c)
-        }
-        fn any(value: &Value, names: &BTreeSet<&str>) -> bool {
+        let names: BTreeSet<&str> = names.iter().map(|name| name_of(name)).collect();
+        self.each_name(&mut |name| names.contains(name))
+    }
+
+    /// Pass everything in the texts of the file that can be the name of a file, see
+    /// `name_of`, until one is right.
+    pub fn each_name(&self, right: &mut dyn FnMut(&str) -> bool) -> bool {
+        fn any(value: &Value, right: &mut dyn FnMut(&str) -> bool) -> bool {
             if let Some(text) = value.as_str() {
-                return text.split(end).any(|part| names.contains(part));
+                return text.split(ends_name).any(right);
             }
             if let Some(list) = value.as_array() {
-                return list.iter().any(|value| any(value, names));
+                return list.iter().any(|value| any(value, right));
             }
             let map = value.as_object();
             map.is_some_and(|map| {
                 map.iter()
-                    .any(|(key, value)| names.contains(key) || any(value, names))
+                    .any(|(key, value)| right(key) || any(value, right))
             })
         }
-        let names = names.iter().filter_map(|name| name.rsplit(end).next());
-        let names = names.collect();
-        any(&self.value, &names)
-            || (0..APART.len()).any(|i| any(&self.apart(i, false), &names))
-            || (self.script()).is_some_and(|script| any(&script.root().value(), &names))
+        any(&self.value, right)
+            || (0..APART.len()).any(|i| any(&self.apart(i, false), right))
+            || (self.script()).is_some_and(|script| any(&script.root().value(), right))
     }
 
     /// The stored form of the facts of a file.

@@ -7,6 +7,7 @@
 //! The changes of an edit in a large project, without reading all of it. The rows are
 //! those of the full way in `changes`, or there are none. This knows Lean, where imports
 //! tell which files an edit can reach. The links of all others come from the baseline.
+//! Edits of files in other languages are left to `others`.
 use super::{
     decode::{Batch, Job},
     *,
@@ -33,19 +34,19 @@ pub(super) struct Known {
     lost: BTreeSet<String>,
     /// Unresolved references of the baseline by file, and all of them.
     open: HashMap<String, usize>,
-    unlinked: usize,
+    pub unlinked: usize,
 }
 
 pub(super) type Rows = (Vec<Change>, usize, usize);
 
 /// Why an edit needs all files.
-fn all_files<T>(why: &'static str) -> Result<Option<T>> {
+pub(super) fn needs_all<T>(why: &'static str) -> Result<Option<T>> {
     log::note("all files are needed", &[]);
     log::note(why, &[]);
     Ok(None)
 }
 
-fn is_lean(project: &Project, path: &str) -> bool {
+pub(super) fn is_lean(project: &Project, path: &str) -> bool {
     project.language(path) == Some("lean")
 }
 
@@ -128,7 +129,7 @@ impl Checkout {
     }
 
     /// The parsed files of the baseline at these paths. `None` if one is lost.
-    fn before(&self, paths: &[String], cancel: &AtomicBool) -> Result<Option<Batch>> {
+    pub(super) fn before(&self, paths: &[String], cancel: &AtomicBool) -> Result<Option<Batch>> {
         let db = cache_db(&self.root, &self.git)?;
         let mut jobs = Vec::new();
         for path in paths {
@@ -161,24 +162,60 @@ impl Checkout {
         {
             return Ok(None);
         }
-        if !changed.iter().all(|path| is_lean(&self.project, path)) {
-            return all_files("a changed file is not Lean");
-        }
         let mut known = self.briefed.lock().map_err(storage)?;
         if known.is_none() {
             phase("view: read briefs");
             *known = Some(self.known(cancel)?);
         }
         let Some(Some(known)) = known.as_ref() else {
-            return all_files("the project is not mostly Lean");
+            return needs_all("the project is not mostly Lean");
         };
-        if changed.iter().any(|path| known.lost.contains(path)) {
-            return all_files("a changed file could not be read");
-        }
         phase("view: plan");
         let (covered, links) = self.base.compiler_partition(changed, cancel)?;
         if !covered.is_empty() || !links.is_empty() {
-            return all_files("compiler links are involved");
+            return needs_all("compiler links are involved");
+        }
+        let (lean, others): (BTreeSet<_>, BTreeSet<_>) =
+            (changed.iter().cloned()).partition(|path| is_lean(&self.project, path));
+        if others.is_empty() {
+            return self.lean_part(view, files, &lean, known, cancel);
+        }
+        let Some(others) = self.others(view, files, &others, known, cancel)? else {
+            return Ok(None);
+        };
+        if lean.is_empty() {
+            return Ok(Some(others));
+        }
+        let Some(lean) = self.lean_part(view, files, &lean, known, cancel)? else {
+            return Ok(None);
+        };
+        // Each has the links of a node as if there was no other edit.
+        let both: BTreeSet<_> = others.0.iter().map(|(id, slot, _)| (id, slot)).collect();
+        if lean
+            .0
+            .iter()
+            .any(|(id, slot, _)| both.contains(&(id, slot)))
+        {
+            return needs_all("two edits change the links of one node");
+        }
+        let unlinked = (others.1 + lean.1).checked_sub(known.unlinked);
+        let mut rows = others.0;
+        rows.extend(lean.0);
+        let unlinked = unlinked.ok_or(Error::Corrupt)?;
+        Ok(Some((rows, unlinked, others.2 + lean.2)))
+    }
+
+    /// As `part` for changed files of Lean alone.
+    fn lean_part(
+        &self,
+        view: &View,
+        files: &Inventory,
+        changed: &BTreeSet<String>,
+        known: &Known,
+        cancel: &AtomicBool,
+    ) -> Result<Option<Rows>> {
+        if changed.iter().any(|path| known.lost.contains(path)) {
+            return needs_all("a changed file could not be read");
         }
         let split = |side: &Inventory| -> Vec<(String, String)> {
             let own = changed.iter().filter_map(|path| side.get_key_value(path));
@@ -188,7 +225,7 @@ impl Checkout {
         let fresh = split(files);
         let gone: Vec<_> = split(&self.inventory).into_iter().map(|f| f.0).collect();
         let Some(before) = self.before(&gone, cancel)? else {
-            return all_files("the old version of a file is not stored");
+            return needs_all("the old version of a file is not stored");
         };
         let (after, parsed) = self.decoded(&fresh, cancel)?;
         let before: BTreeMap<_, _> = before.into_iter().collect();
@@ -226,7 +263,7 @@ impl Checkout {
                     let (old, new) = ids.ok_or(Error::Corrupt)?;
                     let known = *renamed.entry(old).or_insert(new);
                     if known != new || *back.entry(new).or_insert(old) != old {
-                        return all_files("an edit repeats an ID");
+                        return needs_all("an edit repeats an ID");
                     }
                 }
                 if hidden {
@@ -277,7 +314,7 @@ impl Checkout {
                     doc.names_file(&paths) || known.lost.contains(path) && doc.names_any(&names)
                 });
                 if named.contains(&true) {
-                    return all_files("another file names one that came or went");
+                    return needs_all("another file names one that came or went");
                 }
             }
         }
@@ -287,7 +324,7 @@ impl Checkout {
             let brief = match after.get(path) {
                 Some(doc) => match Brief::of(doc.value()) {
                     Some(brief) => Some(Arc::new(brief)),
-                    None => return all_files("a changed file has no facts"),
+                    None => return needs_all("a changed file has no facts"),
                 },
                 None => None,
             };
@@ -295,7 +332,7 @@ impl Checkout {
         }
         let lean = known.lean.with(briefs);
         let Some(reach) = lean.reach(&known.lean, &seen) else {
-            return all_files("the reach of the edit is unknown");
+            return needs_all("the reach of the edit is unknown");
         };
         let (mut only, names) = self.narrow(&lean, &reach, files, words, cancel)?;
         // Files whose declarations can all have got another meaning.
@@ -310,7 +347,7 @@ impl Checkout {
         loop {
             // Then the full way does not take much longer.
             if plan.read.len() * 2 > files.len() && files.len() >= LARGE {
-                return all_files("the edit reaches over half of the project");
+                return needs_all("the edit reaches over half of the project");
             }
             let missing: Vec<_> = (plan.read.iter())
                 .filter(|path| !read.contains_key(path))
@@ -320,12 +357,12 @@ impl Checkout {
             let docs = self.decoded(&missing, cancel)?.0;
             read.change(docs.into_iter().map(|(path, doc)| (path, Some(doc))));
             let Some(part) = lean.part(&read, &plan.only) else {
-                return all_files("the part is unclear");
+                return needs_all("the part is unclear");
             };
             let only = part.only.clone();
             let (graph, asked) = NativeGraph::part(view.clone(), &read, part)?;
             let Some(asked) = asked else {
-                return all_files("the part asks for too much");
+                return needs_all("the part asks for too much");
             };
             // Nobody has to import what these names mean.
             let whole = seen.iter().filter(|(_, edit)| edit.whole);
@@ -334,7 +371,7 @@ impl Checkout {
                 || were.any(|at| known.lean.declares(at, &asked))
                 || blurred.iter().any(|at| lean.declares(*at, &asked))
             {
-                return all_files("a name got another meaning");
+                return needs_all("a name got another meaning");
             }
             if lean.declaring(&asked, &mut plan.read) {
                 continue;
@@ -349,7 +386,7 @@ impl Checkout {
             let unlinked = (known.unlinked + open.count()).checked_sub(old);
             let unlinked = unlinked.ok_or(Error::Corrupt)?;
             let Some(rows) = rows else {
-                return all_files("the links depend on other passes");
+                return needs_all("the links depend on other passes");
             };
             return Ok(Some((rows, unlinked, parsed)));
         }
