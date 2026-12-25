@@ -113,8 +113,7 @@ fn drop_indexes(db: &Connection) -> Result<Vec<(String, String)>> {
         .collect())
 }
 
-/// Pages kept while tables are filled, in one thread. The nodes have ids in no order.
-const NODES: &str = "PRAGMA cache_size=-262144; PRAGMA threads=0";
+/// Pages kept while tables are filled, in one thread.
 const CACHE: &str = "PRAGMA cache_size=-65536; PRAGMA threads=0";
 
 /// Keep the order of the schema, which decides between equally good indexes.
@@ -274,7 +273,7 @@ pub(super) fn build(
     // publication syncs and verifies it. So it needs no journal.
     dest.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF")
         .map_err(storage)?;
-    dest.execute_batch(NODES).map_err(storage)?;
+    dest.execute_batch(CACHE).map_err(storage)?;
     dest.execute_batch("BEGIN").map_err(storage)?;
     layout::create(&dest).map_err(storage)?;
     let indexes = drop_indexes(&dest)?;
