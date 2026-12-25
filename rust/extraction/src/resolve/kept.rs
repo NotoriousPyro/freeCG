@@ -9,7 +9,7 @@ use super::{
     go, list,
     outside::{Modules, Outside},
     script::face::{same, shown},
-    Link,
+    Link, Part,
 };
 use crate::{
     files::{Doc, FastMap, Files},
@@ -21,13 +21,13 @@ use std::{borrow::Cow, sync::Arc};
 /// What linking a file gave.
 #[derive(Clone)]
 pub(super) struct Own {
-    links: Vec<Link>,
+    links: Part,
     /// Places of the open sites in `unresolvedReferences`.
     open: Vec<u32>,
 }
 
 impl Own {
-    fn of(file: &Value, links: &[Link], open: &[Cow<Value>]) -> Option<Self> {
+    fn of(file: &Value, links: &Part, open: &[Cow<Value>]) -> Option<Self> {
         // `Hooks::lean` took its links.
         if file["lean"].is_object() {
             return None;
@@ -42,12 +42,12 @@ impl Own {
         }
         // The others are those that `Snapshot::file` always adds.
         (rest.count() == list(&file["runtime"]).count()).then(|| Self {
-            links: links.to_vec(),
+            links: links.clone(),
             open: places,
         })
     }
 
-    pub(super) fn give<'a>(&self, file: &'a Value) -> (Vec<Link>, Vec<Cow<'a, Value>>) {
+    pub(super) fn give<'a>(&self, file: &'a Value) -> (Part, Vec<Cow<'a, Value>>) {
         let sites = &file["unresolvedReferences"];
         let open = self.open.iter().map(|i| &sites[*i as usize]);
         let open = open.chain(list(&file["runtime"])).map(Cow::Borrowed);
@@ -132,7 +132,7 @@ impl Kept {
                 return None;
             }
             let mut own = Own::clone(own);
-            for link in &mut own.links {
+            for link in Arc::make_mut(&mut own.links) {
                 if let Some(id) = new(link) {
                     link.target = id.clone();
                 }
@@ -155,8 +155,8 @@ mod tests {
     #[test]
     fn links_that_were_given_away_are_not_kept() {
         let file = |lean: Value| json!({"nodes":[],"unresolvedReferences":[],"lean":lean});
-        assert!(Own::of(&file(json!({})), &[], &[]).is_none());
-        assert!(Own::of(&file(Value::Null), &[], &[]).is_some());
+        assert!(Own::of(&file(json!({})), &Part::default(), &[]).is_none());
+        assert!(Own::of(&file(Value::Null), &Part::default(), &[]).is_some());
     }
 
     #[test]

@@ -37,11 +37,14 @@ pub struct Resolution {
     pub renames: BTreeMap<String, String>,
 }
 
+/// Links that a file can keep from one edit to the next, without a copy.
+pub type Part = Arc<Vec<Link>>;
+
 /// A resolution that borrows the sites of the snapshot.
 #[derive(Default)]
 pub struct Links<'a> {
     /// Edges in order, in parts that several threads can read.
-    pub edges: Vec<Vec<Link>>,
+    pub edges: Vec<Part>,
     pub unresolved: BTreeMap<&'a str, Vec<Cow<'a, Value>>>,
     pub renames: BTreeMap<String, String>,
 }
@@ -1837,7 +1840,9 @@ pub fn resolve(files: &Files) -> Resolution {
     let owned = |sites: Vec<Cow<Value>>| sites.into_iter().map(Cow::into_owned).collect();
     let open = links.unresolved.into_iter();
     Resolution {
-        edges: links.edges.into_iter().flatten().collect(),
+        edges: (links.edges.into_iter())
+            .flat_map(Arc::unwrap_or_clone)
+            .collect(),
         unresolved: open.map(|(p, s)| (p.to_owned(), owned(s))).collect(),
         renames: links.renames,
     }
@@ -2129,11 +2134,11 @@ pub fn links_of<'a>(
     }
     known.append(&mut known_cc);
     plain.append(&mut linked_nominal);
-    result.edges.resize_with(files.len(), Vec::new);
+    result.edges.resize_with(files.len(), Part::default);
     for (task, done) in tasks.iter().zip(done) {
         let (Task::Engine(_, list) | Task::Files(list)) = task;
         for (position, (edges, open)) in list.iter().zip(done) {
-            result.edges[*position] = edges;
+            result.edges[*position] = edges.into();
             if !open.is_empty() {
                 result.unresolved.insert(files.at(*position).0, open);
             }
@@ -2158,21 +2163,21 @@ pub fn links_of<'a>(
         let extra = erlang_behaviour::edges(files, &result.edges);
         result
             .edges
-            .push(extra.into_iter().map(Link::from).collect());
+            .push(extra.into_iter().map(Link::from).collect::<Vec<_>>().into());
     }
     if nix.is_some() {
         let extra = nix_options::edges(files);
         result
             .edges
-            .push(extra.into_iter().map(Link::from).collect());
+            .push(extra.into_iter().map(Link::from).collect::<Vec<_>>().into());
     }
     let pages = page::edges(files);
     if !pages.is_empty() {
-        result.edges.push(pages);
+        result.edges.push(pages.into());
     }
     let builds = builds::edges(files);
     if !builds.is_empty() {
-        result.edges.push(builds);
+        result.edges.push(builds.into());
     }
     phase("synthesize");
     let asked = lean.filter(|_| only.is_some()).map(|lean| lean.asked());
@@ -2188,8 +2193,12 @@ pub fn links_of<'a>(
     let extra = synth::edges(files, &ids, &result.edges);
     let asked = asked
         .filter(|_| extra.is_empty() && result.renames.is_empty())
-        .filter(|_| result.edges[files.len()..].iter().all(Vec::is_empty));
-    result.edges.push(extra);
+        .filter(|_| {
+            result.edges[files.len()..]
+                .iter()
+                .all(|part| part.is_empty())
+        });
+    result.edges.push(extra.into());
     (result, asked)
 }
 

@@ -26,6 +26,7 @@ use crate::value::{json, Value};
 use labels::{Labels, Verdict};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 type Found<'a> = Option<(&'a Value, Option<(&'static str, f64)>)>;
 
@@ -421,7 +422,7 @@ pub(super) fn apply<'a>(files: &'a Files, ids: &Ids<'a>, result: &mut Links<'a>)
         });
         for (edges, better) in result.edges.iter_mut().zip(better) {
             for (i, edge) in better {
-                edges[i] = edge;
+                Arc::make_mut(edges)[i] = edge;
             }
         }
     }
@@ -450,7 +451,7 @@ pub(super) fn apply<'a>(files: &'a Files, ids: &Ids<'a>, result: &mut Links<'a>)
         if !linked.is_empty() {
             let mut i = 0..;
             sites.retain(|_| i.next().is_some_and(|i| !linked.contains(&i)));
-            result.edges.push(edges);
+            result.edges.push(edges.into());
         }
     }
     open.retain(|(_, sites)| !sites.is_empty());
@@ -471,7 +472,7 @@ pub(super) fn apply<'a>(files: &'a Files, ids: &Ids<'a>, result: &mut Links<'a>)
         }
     }
     routes.extend(go::goframe(files).into_iter().map(Link::from));
-    result.edges.push(routes);
+    result.edges.push(routes.into());
 }
 
 #[cfg(test)]

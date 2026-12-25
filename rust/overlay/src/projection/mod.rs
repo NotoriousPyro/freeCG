@@ -29,6 +29,7 @@ use std::{
     sync::{atomic::AtomicBool, Arc, Mutex, OnceLock},
 };
 
+pub(crate) mod again;
 pub(crate) mod delta;
 mod row;
 pub(crate) use row::{attributes, cells, Cell, COLUMNS};
@@ -36,7 +37,7 @@ pub(crate) use row::{attributes, cells, Cell, COLUMNS};
 pub(crate) type Number = u32;
 
 /// One edge from a node of the file that holds it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) struct Row {
     pub source: Number,
     pub target: Number,
@@ -115,6 +116,30 @@ impl From<(Row, Label)> for Rows {
     }
 }
 
+/// The edges of a file, with what `delta` found out about them and its nodes.
+#[derive(Default)]
+pub(crate) struct Sealed {
+    edges: Rows,
+    sums: OnceLock<delta::Sums>,
+    nodes: OnceLock<delta::Nodes>,
+}
+
+impl From<Rows> for Sealed {
+    fn from(rows: Rows) -> Self {
+        Self {
+            edges: rows,
+            ..Self::default()
+        }
+    }
+}
+
+impl std::ops::Deref for Sealed {
+    type Target = Rows;
+    fn deref(&self) -> &Rows {
+        &self.edges
+    }
+}
+
 /// Gives equal labels one number.
 #[derive(Default)]
 struct Labels {
@@ -157,6 +182,8 @@ pub(crate) struct Numbering<'a> {
     starts: Vec<Number>,
     /// The numbers of the nodes, by id.
     numbers: Compact<Number>,
+    /// Nodes with the id of an earlier one, after that one.
+    repeated: Vec<(usize, usize)>,
 }
 
 type GiveNames<'s> = &'s dyn Fn(Vec<(Number, String)>);
@@ -170,6 +197,8 @@ pub(crate) struct Steps<'s, 'a> {
     pub renames: Option<GiveNames<'s>>,
     /// See `Hooks::kept`.
     pub kept: Option<&'s Mutex<Kept>>,
+    /// Gives and gets what is known of the last view.
+    pub before: Option<&'s mut Option<again::Before>>,
 }
 
 pub struct NativeGraph<'a> {
@@ -178,7 +207,9 @@ pub struct NativeGraph<'a> {
     own: Arc<Numbering<'a>>,
     names: FastMap<Number, String>,
     /// By file of the source, then ordered by source.
-    edges: Vec<Rows>,
+    edges: Vec<Arc<Sealed>>,
+    /// Whether another view can use the edges, so that sums are kept.
+    lasting: bool,
     /// Target, file and index of each edge, in order.
     incoming: OnceLock<Vec<(Number, u32, u32)>>,
 }
@@ -294,14 +325,17 @@ impl<'a> Numbering<'a> {
                 repeated.push((*first as usize, later as usize));
             },
         );
-        for (first, later) in repeated.into_inner().expect("no panic") {
-            nodes[first] = nodes[later].take();
+        let mut repeated = repeated.into_inner().expect("no panic");
+        for (first, later) in &repeated {
+            nodes[*first] = nodes[*later].take();
         }
+        repeated.sort_unstable();
         Ok(Self {
             files,
             nodes,
             starts,
             numbers,
+            repeated,
         })
     }
 
@@ -392,6 +426,32 @@ impl<'a> Numbering<'a> {
     }
 }
 
+/// The edges of a file from parts in order.
+/// idx_edges_identity and INSERT OR IGNORE keep the first row per site,
+/// including sites where both coordinates are absent.
+fn merge(parts: Vec<Rows>) -> Rows {
+    let mut rows = Vec::with_capacity(parts.iter().map(|p| p.rows.len()).sum());
+    let mut labels = Labels::default();
+    for part in parts {
+        let numbers: Vec<u32> = (part.labels.into_iter())
+            .map(|label| labels.number(label))
+            .collect();
+        rows.extend(part.rows.into_iter().map(|row| Row {
+            label: numbers[row.label as usize],
+            ..row
+        }));
+    }
+    let labels = labels.list;
+    let mut seen = FastSet::default();
+    rows.retain(|r| {
+        let kind = labels[r.label as usize].kind.as_str();
+        seen.insert((r.source, r.target, kind, r.line, r.column))
+    });
+    rows.sort_by_key(|r| r.source);
+    rows.shrink_to_fit();
+    Rows { rows, labels }
+}
+
 fn file_of(starts: &[Number], number: Number) -> usize {
     starts.partition_point(|start| *start <= number) - 1
 }
@@ -421,9 +481,11 @@ impl<'a> NativeGraph<'a> {
         files: &'a Files,
         compiled: Vec<Edge>,
         kept: &Mutex<Kept>,
+        before: &mut Option<again::Before>,
     ) -> Result<Self> {
         let steps = Steps {
             kept: Some(kept),
+            before: Some(before),
             ..Steps::default()
         };
         Ok(Self::make(view, files, compiled, None, steps)?.0)
@@ -468,9 +530,27 @@ impl<'a> NativeGraph<'a> {
         let (mut resolution, asked) = links_of(files, part, &hooks);
         let mut lean = lean.into_inner().expect("no panic");
         phase("route links");
+        let parts = std::mem::take(&mut resolution.edges);
+        let names = names.into_inner().unwrap_or_default().into_iter().collect();
+        if let Some(before) = steps.before.filter(|_| compiled.is_empty()) {
+            let (edges, next) = again::edges(&own, parts, lean, before.take())?;
+            *before = Some(next);
+            let own = Self {
+                unresolved: resolution.unresolved,
+                view,
+                own,
+                names,
+                edges,
+                lasting: true,
+                incoming: OnceLock::new(),
+            };
+            return Ok((own, asked));
+        }
         let extracted = parallel::map(&places, |file| Ok((*file, own.extracted(*file)?)));
-        let parts = std::mem::take(&mut resolution.edges).into_iter();
-        let parts = parts.enumerate().map(|(i, part)| (part, lean.remove(&i)));
+        let parts = parts
+            .into_iter()
+            .enumerate()
+            .map(|(i, part)| (part, lean.remove(&i)));
         let resolved = parallel::map_owned(parts.collect(), |i, (part, known)| {
             // A part of no single file takes any place.
             let routed = known.unwrap_or_else(|| own.route(i, &part));
@@ -509,37 +589,14 @@ impl<'a> NativeGraph<'a> {
             parts[file_of(&own.starts, source)].push(Rows::from((row, label)));
         }
         phase("order links");
-        // idx_edges_identity and INSERT OR IGNORE keep the first row per site,
-        // including sites where both coordinates are absent.
-        let edges = parallel::map_owned(parts, |_, parts| {
-            let mut rows = Vec::with_capacity(parts.iter().map(|p| p.rows.len()).sum());
-            let mut labels = Labels::default();
-            for part in parts {
-                let numbers: Vec<u32> = (part.labels.into_iter())
-                    .map(|label| labels.number(label))
-                    .collect();
-                rows.extend(part.rows.into_iter().map(|row| Row {
-                    label: numbers[row.label as usize],
-                    ..row
-                }));
-            }
-            let labels = labels.list;
-            let mut seen = FastSet::default();
-            rows.retain(|r| {
-                let kind = labels[r.label as usize].kind.as_str();
-                seen.insert((r.source, r.target, kind, r.line, r.column))
-            });
-            rows.sort_by_key(|r| r.source);
-            rows.shrink_to_fit();
-            Rows { rows, labels }
-        });
-        let names = names.into_inner().unwrap_or_default().into_iter().collect();
+        let edges = parallel::map_owned(parts, |_, parts| Arc::new(merge(parts).into()));
         let own = Self {
             unresolved: resolution.unresolved,
             view,
             own,
             names,
             edges,
+            lasting: false,
             incoming: OnceLock::new(),
         };
         Ok((own, asked))

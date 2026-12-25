@@ -692,6 +692,36 @@ fn both_ways_agree_in_a_built_project() {
     );
 }
 
+/// The id of a node has its line, so two on one line can trade places and keep theirs.
+#[test]
+fn nodes_that_trade_places_keep_the_links_of_others() {
+    let p = Project::new();
+    p.write(
+        "web/a.ts",
+        "import { one } from './b';\none();\nexport function use() { one(); }\n",
+    );
+    let two = "export function one() {} export function two() {}\n";
+    p.write("web/b.ts", two);
+    let checkout = p.attach(&p.cache, &p.repo).0.with_large(1);
+    let mut snapshot = checkout.sync(&GO).unwrap();
+    for text in [
+        "// a comment\nexport const x = 1;\n",
+        two,
+        "export function two() {} export function one() {}\n",
+        two,
+        "export function two() {} export function gone() {}\n",
+        two,
+    ] {
+        p.write("web/b.ts", text);
+        assert_eq!(next(&checkout, &mut snapshot), p.fresh(&p.repo), "{text}");
+        let used = seen(&snapshot).0;
+        let calls = used
+            .iter()
+            .any(|link| link.contains("use") && link.contains("one"));
+        assert_eq!(calls, text.contains(" one()"), "{text} {used:?}");
+    }
+}
+
 #[test]
 fn a_file_that_goes_during_the_work_is_no_error() {
     let p = Project::new();
