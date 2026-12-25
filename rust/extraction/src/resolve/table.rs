@@ -8,6 +8,7 @@
 use super::{nodes, ranking::AMBIGUOUS_LIMIT, Files};
 use crate::files::{Fast, FastMap};
 use crate::{parallel, value::Value};
+use hashbrown::hash_table::{Entry, HashTable};
 use std::{
     hash::{Hash, Hasher},
     sync::{
@@ -299,6 +300,71 @@ impl<'a> Names<'a> {
     }
 }
 
+/// Things by a text that they hold themselves, such as nodes by id. A place takes the
+/// size of the thing, without the text and its length. Threads fill it in parts.
+pub struct Compact<T> {
+    parts: Vec<HashTable<T>>,
+}
+
+fn hash_of(key: &str) -> u64 {
+    let mut hash = Fast::default();
+    key.hash(&mut hash);
+    hash.finish()
+}
+
+impl<T: Copy + Send> Compact<T> {
+    /// What `read` finds in each file, in path order. `again` gets a thing and a later one
+    /// with the same key.
+    pub fn gather<'a>(
+        files: usize,
+        read: impl Fn(usize, &mut dyn FnMut(T)) + Sync,
+        key: impl Fn(T) -> &'a str + Sync,
+        again: impl Fn(&mut T, T) + Sync,
+    ) -> Self {
+        let all: Vec<_> = (0..files).collect();
+        let batches: Vec<_> = all.chunks(BATCH).collect();
+        let parts = if batches.len() < 2 { 1 } else { PARTS };
+        let mut found = parallel::map(&batches, |batch| {
+            let mut found: Vec<Vec<(u64, T)>> = Vec::new();
+            found.resize_with(parts, Vec::new);
+            for file in batch.iter().copied() {
+                read(file, &mut |thing| {
+                    let hash = hash_of(key(thing));
+                    found[(hash >> 40) as usize % parts].push((hash, thing));
+                });
+            }
+            found
+        });
+        let lists: Vec<_> = (0..parts)
+            .map(|i| {
+                let lists = found.iter_mut().map(|f| std::mem::take(&mut f[i]));
+                std::sync::Mutex::new(lists.collect::<Vec<_>>())
+            })
+            .collect();
+        let parts = parallel::map(&lists, |lists| {
+            let lists = std::mem::take(&mut *lists.lock().expect("one user"));
+            let mut table = HashTable::with_capacity(lists.iter().map(Vec::len).sum());
+            for (hash, thing) in lists.into_iter().flatten() {
+                let own = key(thing);
+                match table.entry(hash, |t| key(*t) == own, |t| hash_of(key(*t))) {
+                    Entry::Occupied(mut slot) => again(slot.get_mut(), thing),
+                    Entry::Vacant(slot) => {
+                        slot.insert(thing);
+                    }
+                }
+            }
+            table
+        });
+        Self { parts }
+    }
+
+    pub fn get<'a>(&self, name: &str, key: impl Fn(T) -> &'a str) -> Option<T> {
+        let hash = hash_of(name);
+        let part = &self.parts[(hash >> 40) as usize % self.parts.len()];
+        part.find(hash, |t| key(*t) == name).copied()
+    }
+}
+
 /// The part of a qualified name before the last.
 pub(super) fn owner_of(node: &Value) -> Option<&str> {
     let mut parts = node["qualifiedName"].as_str()?.rsplit([':', '.']);
@@ -320,24 +386,30 @@ impl<'a> Names<'a> {
 }
 
 /// Nodes by id. A repeated id means the last one.
-pub(super) type Ids<'a> = Table<'a, Option<&'a Value>>;
+pub(super) struct Ids<'a>(Compact<&'a Value>);
+
+fn id_of(node: &Value) -> &str {
+    node["id"].as_str().unwrap_or_default()
+}
 
 impl<'a> Ids<'a> {
     /// Without those of Lean files, which only their own links name.
     pub fn new(files: &'a Files) -> Self {
-        Self::gather(
-            files,
-            |_, file, emit| {
-                for node in nodes(file).filter(|_| !file["lean"].is_object()) {
-                    emit(node["id"].as_str().unwrap_or_default(), node);
+        Self(Compact::gather(
+            files.len(),
+            |at, emit| {
+                let file = files.at(at).1;
+                if !file["lean"].is_object() {
+                    nodes(file).for_each(emit);
                 }
             },
-            |slot, node| *slot = Some(node),
-        )
+            id_of,
+            |slot, node| *slot = node,
+        ))
     }
 
     pub fn node(&self, id: &str) -> Option<&'a Value> {
-        *self.get(id)?
+        self.0.get(id, id_of)
     }
 }
 
@@ -394,6 +466,31 @@ mod tests {
             .collect::<Vec<_>>()
             .into_iter()
             .collect()
+    }
+
+    #[test]
+    fn ids_mean_the_last_node_in_few_and_many_files() {
+        for count in [3, 1000] {
+            let file = |i: usize| {
+                let nodes = json!([{"id":format!("n{i}")}, {"id":"same","at":i}]);
+                (format!("f{i:04}"), json!({"nodes":nodes}))
+            };
+            let files: Files = (0..count)
+                .map(file)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .collect();
+            let ids = Ids::new(&files);
+            for i in 0..count {
+                let id = format!("n{i}");
+                assert_eq!(ids.node(&id).unwrap()["id"], id.as_str());
+            }
+            assert_eq!(
+                ids.node("same").unwrap()["at"].as_u64(),
+                Some(count as u64 - 1)
+            );
+            assert!(ids.node("other").is_none());
+        }
     }
 
     #[test]

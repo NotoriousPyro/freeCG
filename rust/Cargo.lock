@@ -407,6 +407,7 @@ version = "0.1.0"
 dependencies = [
  "cc",
  "freecg-contracts",
+ "hashbrown 0.17.1",
  "miniz_oxide",
  "regex",
  "serde",
