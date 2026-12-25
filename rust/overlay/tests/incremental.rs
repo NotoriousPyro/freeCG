@@ -96,9 +96,12 @@ fn an_edit_gives_the_graph_of_a_fresh_index() {
 
 #[test]
 fn an_edit_linked_in_part_gives_the_graph_of_a_fresh_index() {
-    let runs = runs("part", LEAN, Some(0));
-    assert!(
-        runs.iter().any(|run| !run.contains("partial 0,")),
-        "{runs:?}"
-    );
+    for (kind, files) in [("part", LEAN), ("kept", FILES)] {
+        let runs = runs(kind, files, Some(0));
+        assert!(
+            runs.iter().any(|run| !run.contains("partial 0,")),
+            "{runs:?}"
+        );
+        println!("{kind}: {runs:?}");
+    }
 }

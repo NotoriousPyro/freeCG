@@ -19,9 +19,20 @@ pub const NATIVE_SCOPE: &str = "native-source-v71";
 pub const RECOVERY_SCOPE: &str = "local-recovery-source-v71";
 pub type Id = String;
 
+/// What was begun last by any thread, as `phase` tells it.
+static STEP: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
+
+/// The step that this process is at, if it works on an index.
+pub fn step() -> Option<&'static str> {
+    STEP.lock().ok().and_then(|step| *step)
+}
+
 /// Name the step that starts now on standard error, if FREECG_PHASES is set.
 /// `baseline/large_project.py` measures the memory of each.
-pub fn phase(name: &str) {
+pub fn phase(name: &'static str) {
+    if let Ok(mut step) = STEP.lock() {
+        *step = Some(name);
+    }
     static WANTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if *WANTED.get_or_init(|| std::env::var_os("FREECG_PHASES").is_some()) {
         eprintln!("phase {name}");

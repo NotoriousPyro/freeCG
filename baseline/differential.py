@@ -19,6 +19,7 @@ parser.add_argument("repos", nargs="+", type=pathlib.Path)
 parser.add_argument("--steps", type=int, default=150)
 parser.add_argument("--jobs", type=int, default=6)
 parser.add_argument("--seed", type=int, default=1, help="of the first repository, then one more for each")
+parser.add_argument("--files", help="link projects of at least so many files in part")
 options = parser.parse_args()
 
 
@@ -40,6 +41,7 @@ def run(job):
     subprocess.run([*clone, str(source.resolve()), str(work / "repo")], check=True)
     began = time.time()
     command = [str(options.exe.resolve()), str(work / "repo"), str(work / "work"), str(seed), str(options.steps)]
+    command += [options.files] if options.files else []
     result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
     ok = result.returncode == 0
     if ok:

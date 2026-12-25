@@ -476,6 +476,7 @@ pub(crate) mod jvm {
 pub mod lean;
 pub(crate) use lua::annotate as annotate_lua;
 pub(crate) use scala::mend as mend_scala;
+pub mod kept;
 mod lexical;
 mod lua;
 mod nix;
@@ -514,7 +515,7 @@ mod uses;
 pub(crate) use modules::annotate as annotate_manifest;
 use modules::Modules;
 pub(crate) use uses::Uses;
-mod script;
+pub mod script;
 pub use factories::annotate_factories;
 pub(crate) use go::annotate as annotate_go;
 pub(crate) use python::annotate as annotate_python;
@@ -1819,6 +1820,7 @@ pub fn links(files: &Files) -> Links<'_> {
     links_of(files, None, &Hooks::default()).0
 }
 
+use kept::Kept;
 type GiveLinks<'h> = &'h (dyn Fn(usize, Vec<Link>) + Sync);
 type GiveNames<'h> = &'h dyn Fn(&BTreeMap<String, String>);
 
@@ -1830,6 +1832,8 @@ pub struct Hooks<'h> {
     pub lean: Option<GiveLinks<'h>>,
     /// Gets the new names of nodes before any link.
     pub renames: Option<GiveNames<'h>>,
+    /// Links of files that need no linking. It gets those of the others.
+    pub kept: Option<&'h Mutex<Kept>>,
 }
 
 /// The links of all files, or those of a part of only Lean files. Then also what has to
@@ -1892,6 +1896,18 @@ pub fn links_of<'a>(
             Some(engine) => engines.entry(engine).or_default().push(position),
             None => plain.push(position),
         }
+    }
+    let kept = hooks.kept.filter(|_| only.is_none());
+    let mut kept = kept.map(|kept| kept.lock().expect("no panic"));
+    let mut known = Vec::new();
+    if let Some(kept) = &kept {
+        plain.retain(|position| match kept.get(*position) {
+            Some(own) => {
+                known.push((*position, own.clone()));
+                false
+            }
+            None => true,
+        });
     }
     let mut tasks: Vec<_> = engines
         .into_iter()
@@ -1976,6 +1992,17 @@ pub fn links_of<'a>(
             }
         }
     }
+    if let Some(kept) = &mut kept {
+        let given = parallel::map(&known, |(position, own)| own.give(files.at(*position).1));
+        for ((position, _), (edges, open)) in known.iter().zip(given) {
+            result.edges[*position] = edges;
+            if !open.is_empty() {
+                result.unresolved.insert(files.at(*position).0, open);
+            }
+        }
+        kept.keep(files, &plain, &result);
+    }
+    drop(kept);
     if indexes.contains_key("erlang") {
         let extra = erlang_behaviour::edges(files, &result.edges);
         result

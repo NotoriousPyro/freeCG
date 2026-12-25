@@ -13,6 +13,7 @@ use freecg_extraction::{
     files::{FastMap, FastSet, Files},
     parallel,
     resolve::{
+        kept::Kept,
         lean::part::{Asked, Part},
         links_of,
         table::Table,
@@ -140,6 +141,8 @@ pub(crate) struct Steps<'s, 'a> {
     pub nodes: Option<Arc<Numbering<'a>>>,
     /// Gets the nodes with another name than their file gives them, before any link.
     pub renames: Option<GiveNames<'s>>,
+    /// See `Hooks::kept`.
+    pub kept: Option<&'s Mutex<Kept>>,
 }
 
 pub struct NativeGraph<'a> {
@@ -383,6 +386,20 @@ impl<'a> NativeGraph<'a> {
         Ok(Self::make(view, files, Vec::new(), None, steps)?.0)
     }
 
+    /// As `with_compiler_edges`, with the links that are known from the last edit.
+    pub(crate) fn after(
+        view: View,
+        files: &'a Files,
+        compiled: Vec<Edge>,
+        kept: &Mutex<Kept>,
+    ) -> Result<Self> {
+        let steps = Steps {
+            kept: Some(kept),
+            ..Steps::default()
+        };
+        Ok(Self::make(view, files, compiled, None, steps)?.0)
+    }
+
     fn make(
         view: View,
         files: &'a Files,
@@ -417,6 +434,7 @@ impl<'a> NativeGraph<'a> {
         let hooks = Hooks {
             lean: Some(&keep),
             renames: Some(&rename),
+            kept: steps.kept,
         };
         let (mut resolution, asked) = links_of(files, part, &hooks);
         let mut lean = lean.into_inner().expect("no panic");
