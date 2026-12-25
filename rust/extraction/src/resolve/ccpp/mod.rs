@@ -14,6 +14,7 @@
 //! unresolved: several matching definitions, unknown receivers, names that a
 //! visible macro replaces and names that only a library declares.
 
+use super::table::Table;
 use super::{nodes, ranked, unique, Files, Hit, Names, Resolver};
 use crate::files::{Fast, FastMap, FastSet};
 use crate::parallel;
@@ -183,9 +184,9 @@ pub(super) struct Tables<'a> {
     outside: FastMap<&'a str, Vec<Id>>,
     /// Scopes that take names from others, by namespace, in order.
     takers: FastMap<String, Vec<Id>>,
-    macros: FastMap<&'a str, Vec<(usize, Option<&'a str>)>>,
+    macros: Table<'a, Vec<(usize, Option<&'a str>)>>,
     /// Macros that open namespaces.
-    openers: FastMap<&'a str, Vec<(usize, &'a str)>>,
+    openers: Table<'a, Vec<(usize, &'a str)>>,
     /// The declared names among those that macros stand for.
     declared: FastSet<&'a str>,
 }
@@ -343,16 +344,31 @@ impl<'a> Tables<'a> {
         let paths = tables.files.iter().map(|file| file.path);
         tables.paths = paths.zip(0..).collect();
         tables.link(files);
-        for (file, own) in tables.files.iter().enumerate() {
-            for entry in rows(&own.facts["macros"]) {
-                let list = tables.macros.entry(text(&entry[0])).or_default();
-                list.push((file, entry[1].as_str()));
-            }
-            for entry in rows(&own.facts["openers"]) {
-                let list = tables.openers.entry(text(&entry[0])).or_default();
-                list.push((file, text(&entry[1])));
-            }
-        }
+        let number = |path: &str| tables.paths.get(path).copied();
+        tables.macros = Table::gather(
+            files,
+            |at, content, emit| {
+                let Some(own) = number(files.at(at).0) else {
+                    return;
+                };
+                for entry in rows(&content["cc"]["macros"]) {
+                    emit(text(&entry[0]), (own, entry[1].as_str()));
+                }
+            },
+            |list: &mut Vec<_>, entry| list.push(entry),
+        );
+        tables.openers = Table::gather(
+            files,
+            |at, content, emit| {
+                let Some(own) = number(files.at(at).0) else {
+                    return;
+                };
+                for entry in rows(&content["cc"]["openers"]) {
+                    emit(text(&entry[0]), (own, text(&entry[1])));
+                }
+            },
+            |list: &mut Vec<_>, entry| list.push(entry),
+        );
         tables
     }
 

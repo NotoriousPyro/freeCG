@@ -151,6 +151,43 @@ fn c_pointers_dispatch_by_struct_and_field() {
     assert!(edges(&[("ops.c", "c", &other)]).is_empty());
 }
 
+/// Macros, aliases and switches come from the files that a table sees.
+#[test]
+fn c_tables_read_what_their_file_includes() {
+    let run = "int run(struct ops *o) { return o->open(1); }\nint go(int a) { return a; }\n";
+    let head = "struct ops { int (*open)(int); };\n#define ops_t ops\n#define OPS(f) { .open = f }\n#define SKIP(f) { .open = f }\n";
+    let table =
+        "#include \"mid.h\"\nstatic ops_t dev = OPS(go);\nstatic struct ops two[] = { OPS(go) };\n";
+    let mid = "#include \"ops.h\"\n";
+    let use_ops = format!("#include \"ops.h\"\n{run}");
+    let files = [
+        ("a.c", "c", table),
+        ("mid.h", "c", mid),
+        ("ops.h", "c", head),
+        ("use.c", "c", use_ops.as_str()),
+    ];
+    let call = "fn-pointer-dispatch use.c:run -> use.c:go";
+    assert_eq!(edges(&files), [call]);
+    // Without the include the macro has no meaning here.
+    let mut apart = files;
+    apart[0].2 = &table[table.find("static").unwrap()..];
+    assert!(edges(&apart).is_empty());
+
+    // A struct in the declaration of a variable counts for the tables after it.
+    let inline =
+        "struct late { int (*open)(int); } first = { stop };\nint stop(int a) { return a; }\n";
+    let later = "static struct late dev = { go };\nint go(int a) { return a; }\nint run(struct late *o) { return o->open(1); }\n";
+    let found = edges(&[("a.c", "c", inline), ("b.c", "c", later)]);
+    let both = ["b.c:run -> a.c:stop", "b.c:run -> b.c:go"];
+    assert_eq!(found, both.map(|end| format!("fn-pointer-dispatch {end}")));
+
+    // The switch of the including file selects the table.
+    let guarded = "struct ops { int (*open)(int); };\n#ifdef WITH\nstatic struct ops all[] = { { go } };\n#endif\n";
+    let with = format!("#define WITH\n#include \"all.h\"\n{run}");
+    let found = edges(&[("all.h", "c", guarded), ("a.c", "c", &with)]);
+    assert_eq!(found, ["fn-pointer-dispatch a.c:run -> a.c:go"]);
+}
+
 fn method(id: &str, name: &str, path: &str, language: &str) -> Value {
     json!({"id":id, "kind":"method", "name":name, "qualifiedName":format!("Geo::{name}"),
            "filePath":path, "language":language, "startLine":3, "endLine":3})

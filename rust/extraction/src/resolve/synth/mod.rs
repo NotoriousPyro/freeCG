@@ -170,6 +170,8 @@ struct Model<'a> {
     ids: &'a Ids<'a>,
     resolved: &'a [Vec<Link>],
     names: OnceLock<Names<'a>>,
+    /// The files with each kind of fact, in path order.
+    facts: OnceLock<Table<'a, Vec<usize>>>,
     /// What names mean by file. The last part is for edges of no single file.
     links: Vec<OnceLock<LinkedNames<'a>>>,
     members: OnceLock<Names<'a>>,
@@ -188,6 +190,7 @@ impl<'a> Model<'a> {
             ids,
             resolved,
             names: OnceLock::new(),
+            facts: OnceLock::new(),
             links,
             members: OnceLock::new(),
             supers: OnceLock::new(),
@@ -230,10 +233,28 @@ impl<'a> Model<'a> {
     }
 
     /// `(path, fact)` in path order.
-    fn facts<'k>(&self, key: &'k str) -> impl Iterator<Item = (&'a str, &'a Value)> + use<'a, 'k> {
-        self.files
-            .iter()
-            .flat_map(move |(path, file)| list(&file[KEY][key]).map(move |f| (path, f)))
+    fn facts<'s>(
+        &'s self,
+        key: &'s str,
+    ) -> impl Iterator<Item = (&'a str, &'a Value)> + use<'a, 's> {
+        let files = self.files;
+        let with = self.with(key).iter().map(|file| files.at(*file));
+        with.flat_map(move |(path, file)| list(&file[KEY][key]).map(move |f| (path, f)))
+    }
+
+    /// The files with facts of a kind.
+    fn with(&self, key: &str) -> &[usize] {
+        let known = self.facts.get_or_init(|| {
+            Table::gather(
+                self.files,
+                |file, content, emit| {
+                    let kinds = content[KEY].as_object().into_iter().flat_map(|o| o.keys());
+                    kinds.for_each(|key| emit(key, file));
+                },
+                |list: &mut Vec<_>, file| list.push(file),
+            )
+        });
+        known.get(key).map_or(&[], Vec::as_slice)
     }
 
     fn any(&self, key: &str) -> bool {

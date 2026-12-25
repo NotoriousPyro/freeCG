@@ -1001,8 +1001,7 @@ fn includes(files: &Files, own: &[usize]) -> Vec<Vec<usize>> {
 
 pub(super) fn edges(model: &Model, out: &mut Vec<Value>) {
     let unit = |file: usize| &model.files.at(file).1[super::KEY]["c"];
-    let files = (0..model.files.len()).filter(|file| unit(*file).is_object());
-    let files: Vec<_> = files.collect();
+    let files = model.with("c").to_vec();
     let any = |keys: &[&str]| {
         let mut units = files.iter().map(|file| unit(*file));
         units.any(|f| keys.iter().any(|k| f[*k].is_array()))
