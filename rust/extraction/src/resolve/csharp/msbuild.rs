@@ -11,6 +11,7 @@
 //! `Directory.Build.targets`, with what they import. A condition with an unknown property
 //! or function is neither true nor false, and what it guards is left out.
 
+use crate::parallel;
 use crate::resolve::Files;
 use crate::value::{json, Value};
 use regex::Regex;
@@ -309,10 +310,10 @@ impl<'a> Project<'_, 'a> {
 }
 
 /// Read all projects with this extension, with what they import.
-fn load<'a, T>(
+fn load<'a, T: Send>(
     files: &'a Files,
     extension: &str,
-    mut each: impl FnMut(&'a str, Project<'_, 'a>) -> T,
+    each: impl Fn(&'a str, Project<'_, 'a>) -> T + Sync,
 ) -> Vec<T> {
     let mut names = BTreeSet::new();
     let own = || files.iter().filter(|(p, _)| p.ends_with(extension));
@@ -326,7 +327,8 @@ fn load<'a, T>(
         let rows = super::rows(&file["msbuild"]).filter(|r| r[0] == "set");
         names.extend(rows.filter_map(|r| Some(r[1].as_str()?.to_ascii_lowercase())));
     }
-    let read = |(path, file): (&'a str, &'a Value)| {
+    let read = |(path, file): &(&'a str, &'a Value)| {
+        let path: &'a str = path;
         // A project that builds for several frameworks has a value for each.
         let several =
             super::rows(&file["msbuild"]).any(|r| r[0] == "set" && r[1] == "TargetFrameworks");
@@ -364,7 +366,8 @@ fn load<'a, T>(
         }
         each(path, project)
     };
-    own().map(read).collect()
+    let all: Vec<_> = own().collect();
+    parallel::map(&all, read)
 }
 
 /// Directives of all projects by their directory. Projects in one directory share its
