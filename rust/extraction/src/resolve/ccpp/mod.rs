@@ -14,18 +14,22 @@
 //! unresolved: several matching definitions, unknown receivers, names that a
 //! visible macro replaces and names that only a library declares.
 
+use super::table::Table;
 use super::{nodes, ranked, unique, Files, Hit, Names, Resolver};
+use crate::files::{Fast, FastMap, FastSet};
+use crate::parallel;
 use crate::value::Value;
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
-use std::hash::Hash;
+use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 use std::sync::Arc;
 
 mod branches;
 pub(super) mod face;
 mod facts;
-mod includes;
+pub(super) mod includes;
 mod known;
 mod prepare;
 #[cfg(test)]
@@ -86,15 +90,63 @@ enum Fit {
     Never,
 }
 
+#[derive(Default)]
+struct Known<'a> {
+    /// Full name of the namespace of a scope, and whether it is anonymous.
+    spaces: Vec<Option<(String, bool)>>,
+    /// Declarations in classes, functions and blocks: scope -> name.
+    inner: FastMap<usize, FastMap<&'a str, Vec<Id>>>,
+}
+
 struct File<'a> {
     path: &'a str,
     facts: &'a Value,
-    nodes: HashMap<(u64, u64), Vec<&'a Value>>,
+    nodes: FastMap<(u64, u64), Vec<&'a Value>>,
     root: Option<&'a Value>,
     /// Included files by the name in the directive.
-    includes: HashMap<&'a str, usize>,
-    /// Full name of the namespace of a scope, and whether it is anonymous.
-    spaces: Vec<Option<(String, bool)>>,
+    includes: FastMap<&'a str, usize>,
+    known: Known<'a>,
+}
+
+/// Declarations by full name, in parts that threads fill.
+#[derive(Default)]
+struct Global<'a>(Vec<Part<'a>>);
+
+#[derive(Default)]
+struct Part<'a> {
+    all: FastMap<Cow<'a, str>, Vec<Id>>,
+    /// The classes among them that have a body.
+    classes: FastMap<Cow<'a, str>, Vec<Id>>,
+}
+
+const PARTS: usize = 32;
+
+fn part(name: &str) -> usize {
+    let mut hash = Fast::default();
+    name.hash(&mut hash);
+    // The maps use the other bits.
+    (hash.finish() >> 40) as usize % PARTS
+}
+
+impl Global<'_> {
+    fn get(&self, name: &str) -> Option<&Vec<Id>> {
+        self.0.get(part(name))?.all.get(name)
+    }
+
+    fn classes(&self, name: &str) -> Option<&Vec<Id>> {
+        self.0.get(part(name))?.classes.get(name)
+    }
+}
+
+/// What a file declares for others.
+#[derive(Default)]
+struct Shared<'a> {
+    /// With the part of the name.
+    global: Vec<(usize, Cow<'a, str>, usize)>,
+    outside: Vec<(&'a str, usize)>,
+    takers: Vec<(String, usize)>,
+    spaces: FastSet<String>,
+    declared: Vec<&'a str>,
 }
 
 type Reach = Arc<includes::Set>;
@@ -120,26 +172,23 @@ struct Operands {
 }
 
 /// What the project declares.
+#[derive(Default)]
 pub(super) struct Tables<'a> {
     files: Vec<File<'a>>,
-    paths: HashMap<&'a str, usize>,
+    paths: FastMap<&'a str, usize>,
     includes: includes::Includes,
-    /// Declarations in namespaces by full name.
-    global: HashMap<String, Vec<Id>>,
-    /// The classes among them that have a body.
-    classes: HashMap<String, Vec<Id>>,
-    spaces: HashSet<String>,
-    /// Declarations in classes, functions and blocks: scope -> name.
-    inner: HashMap<Id, HashMap<&'a str, Vec<Id>>>,
+    /// Declarations in namespaces.
+    global: Global<'a>,
+    spaces: FastSet<String>,
     /// Functions defined with a qualified name, by last name.
-    outside: HashMap<&'a str, Vec<Id>>,
+    outside: FastMap<&'a str, Vec<Id>>,
     /// Scopes that take names from others, by namespace, in order.
-    takers: HashMap<String, Vec<Id>>,
-    macros: HashMap<&'a str, Vec<(usize, Option<&'a str>)>>,
+    takers: FastMap<String, Vec<Id>>,
+    macros: Table<'a, Vec<(usize, Option<&'a str>)>>,
     /// Macros that open namespaces.
-    openers: HashMap<&'a str, Vec<(usize, &'a str)>>,
-    /// Every declared name.
-    declared: HashSet<&'a str>,
+    openers: Table<'a, Vec<(usize, &'a str)>>,
+    /// The declared names among those that macros stand for.
+    declared: FastSet<&'a str>,
 }
 
 /// Results that a thread found, `K` for what.
@@ -249,28 +298,30 @@ fn among(list: &[Id], reach: &includes::Set) -> Vec<Id> {
     seen.copied().collect()
 }
 
-impl<'a> Index<'a> {
-    pub(super) fn new(files: &'a Files) -> Self {
-        let mut index = Self::over(Arc::new(Tables {
-            files: Vec::new(),
-            paths: HashMap::new(),
-            includes: includes::Includes::default(),
-            global: HashMap::new(),
-            classes: HashMap::new(),
-            spaces: HashSet::new(),
-            inner: HashMap::new(),
-            outside: HashMap::new(),
-            takers: HashMap::new(),
-            macros: HashMap::new(),
-            openers: HashMap::new(),
-            declared: HashSet::new(),
-        }));
-        for (path, file) in files {
+/// Library types are those of 64-bit Unix, so its declarations count and not those of Windows.
+fn without_windows<'a>(list: &mut Vec<Id>, def: impl Fn(Id) -> &'a Value) {
+    if !list.iter().any(|id| def(*id)["win"] == true) {
+        return;
+    }
+    let own: Vec<_> = list.iter().map(|id| def(*id)).collect();
+    list.retain(|id| {
+        let def = def(*id);
+        let same = |d: &&Value| d["win"] != true && d["k"] == def["k"] && d["sg"] == def["sg"];
+        def["win"] != true || !own.iter().any(same)
+    });
+}
+
+impl<'a> Tables<'a> {
+    fn new(files: &'a Files) -> Self {
+        let mut tables = Self::default();
+        let positions: Vec<_> = (0..files.len()).collect();
+        let found = parallel::map(&positions, |position| {
+            let (path, file) = files.at(*position);
             let facts = &file["cc"];
             if !facts.is_object() {
-                continue;
+                return None;
             }
-            let mut found: HashMap<_, Vec<_>> = HashMap::new();
+            let mut found: FastMap<_, Vec<_>> = FastMap::default();
             for node in
                 nodes(file).filter(|n| !matches!(n["kind"].as_str(), Some("import" | "file")))
             {
@@ -280,85 +331,119 @@ impl<'a> Index<'a> {
                     found.entry((line, column)).or_default().push(node);
                 }
             }
-            let next = index.files.len();
-            index.paths.insert(path, next);
-            index.files.push(File {
+            Some(File {
                 path,
                 facts,
                 nodes: found,
                 root: nodes(file).find(|n| n["kind"] == "file"),
-                includes: HashMap::new(),
-                spaces: Vec::new(),
-            });
+                includes: FastMap::default(),
+                known: Known::default(),
+            })
+        });
+        tables.files = found.into_iter().flatten().collect();
+        let paths = tables.files.iter().map(|file| file.path);
+        tables.paths = paths.zip(0..).collect();
+        tables.link(files);
+        let number = |path: &str| tables.paths.get(path).copied();
+        tables.macros = Table::gather(
+            files,
+            |at, content, emit| {
+                let Some(own) = number(files.at(at).0) else {
+                    return;
+                };
+                for entry in rows(&content["cc"]["macros"]) {
+                    emit(text(&entry[0]), (own, entry[1].as_str()));
+                }
+            },
+            |list: &mut Vec<_>, entry| list.push(entry),
+        );
+        tables.openers = Table::gather(
+            files,
+            |at, content, emit| {
+                let Some(own) = number(files.at(at).0) else {
+                    return;
+                };
+                for entry in rows(&content["cc"]["openers"]) {
+                    emit(text(&entry[0]), (own, text(&entry[1])));
+                }
+            },
+            |list: &mut Vec<_>, entry| list.push(entry),
+        );
+        tables
+    }
+
+    /// Enter what the files declare.
+    fn enter(&mut self, found: Vec<(Known<'a>, Shared<'a>)>) {
+        let mut shared = Vec::with_capacity(found.len());
+        for (file, (known, own)) in found.into_iter().enumerate() {
+            self.files[file].known = known;
+            shared.push(own);
         }
-        index.link(files);
-        for file in 0..index.files.len() {
-            let facts = index.files[file].facts;
-            for entry in rows(&facts["macros"]) {
-                index
-                    .macros
-                    .entry(text(&entry[0]))
-                    .or_default()
-                    .push((file, entry[1].as_str()));
+        let files = &self.files;
+        let def = |(file, row): Id| &files[file].facts["defs"][row];
+        let parts: Vec<_> = (0..PARTS).collect();
+        let parts = parallel::map(&parts, |number| {
+            let mut part = Part::default();
+            for (file, own) in shared.iter().enumerate() {
+                for (_, name, row) in own.global.iter().filter(|(at, ..)| at == number) {
+                    match part.all.get_mut(name) {
+                        Some(list) => list.push((file, *row)),
+                        None => _ = part.all.insert(name.clone(), vec![(file, *row)]),
+                    }
+                }
             }
-            for entry in rows(&facts["openers"]) {
-                let list = index.openers.entry(text(&entry[0])).or_default();
-                list.push((file, text(&entry[1])));
+            for (name, list) in &mut part.all {
+                without_windows(list, def);
+                let class = |id: &Id| def(*id)["k"] == "class" && def(*id)["special"] != true;
+                let classes: Vec<Id> = list.iter().copied().filter(class).collect();
+                if !classes.is_empty() {
+                    part.classes.insert(name.clone(), classes);
+                }
             }
-        }
-        for file in 0..index.files.len() {
-            index.enter(file);
-        }
-        // Library types are those of 64-bit Unix, so its declarations count too.
-        let tables = &mut *index;
-        let files = &tables.files;
-        let def = |&(file, row): &Id| &files[file].facts["defs"][row];
-        let inner = tables.inner.values_mut().flat_map(HashMap::values_mut);
-        for list in tables.global.values_mut().chain(inner) {
-            if !list.iter().any(|id| def(id)["win"] == true) {
-                continue;
+            part
+        });
+        self.global = Global(parts);
+        for (file, own) in shared.into_iter().enumerate() {
+            for (name, row) in own.outside {
+                self.outside.entry(name).or_default().push((file, row));
             }
-            let own: Vec<_> = list.iter().map(def).collect();
-            let other = |id: &Id| {
-                own.iter()
-                    .any(|d| d["win"] != true && d["k"] == def(id)["k"] && d["sg"] == def(id)["sg"])
-            };
-            let kept = |id: &Id| def(id)["win"] != true || !other(id);
-            let rest: Vec<Id> = list.iter().copied().filter(kept).collect();
-            *list = rest;
-        }
-        for (name, list) in &tables.global {
-            let class = |id: &&Id| def(id)["k"] == "class" && def(id)["special"] != true;
-            let list: Vec<Id> = list.iter().filter(class).copied().collect();
-            if !list.is_empty() {
-                tables.classes.insert(name.clone(), list);
+            for (space, row) in own.takers {
+                self.takers.entry(space).or_default().push((file, row));
             }
+            self.spaces.extend(own.spaces);
+            self.declared.extend(own.declared);
         }
-        index
+    }
+
+    /// Declarations in a class, function or block by name.
+    fn inner(&self, (file, scope): Id) -> Option<&FastMap<&'a str, Vec<Id>>> {
+        self.files[file].known.inner.get(&scope)
     }
 
     /// Find the files that directives include.
     fn link(&mut self, files: &'a Files) {
-        let mut by_name: HashMap<&str, Vec<usize>> = HashMap::new();
+        let mut by_name: FastMap<&str, Vec<usize>> = FastMap::default();
         for (number, file) in self.files.iter().enumerate() {
             let name = file.path.rsplit('/').next().unwrap_or_default();
             by_name.entry(name).or_default().push(number);
         }
-        for number in 0..self.files.len() {
-            let path = self.files[number].path;
-            let mut found = HashMap::new();
-            for import in nodes(&files[path]).filter(|n| n["kind"] == "import") {
+        let found = parallel::map(&self.files, |file| {
+            let mut found = FastMap::default();
+            for import in nodes(&files[file.path]).filter(|n| n["kind"] == "import") {
                 let Some(spec) = import["name"].as_str() else {
                     continue;
                 };
                 let quoted = import["signature"]
                     .as_str()
                     .is_some_and(|s| s.contains('"'));
-                if let Some(target) = self.included(path, spec, quoted, &by_name) {
+                if let Some(target) = self.included(file.path, spec, quoted, &by_name) {
                     found.insert(spec, target);
                 }
             }
-            self.files[number].includes = found;
+            found
+        });
+        for (file, includes) in self.files.iter_mut().zip(found) {
+            file.includes = includes;
         }
         let targets = self.files.iter().map(|file| file.includes.values());
         let targets: Vec<Vec<usize>> = targets.map(|own| own.copied().collect()).collect();
@@ -370,7 +455,7 @@ impl<'a> Index<'a> {
         path: &str,
         spec: &str,
         quoted: bool,
-        by_name: &HashMap<&str, Vec<usize>>,
+        by_name: &FastMap<&str, Vec<usize>>,
     ) -> Option<usize> {
         let own = directory(path);
         let find = |path: &str| self.paths.get(path).copied();
@@ -428,10 +513,26 @@ impl<'a> Index<'a> {
             .filter(|&n| n > 0)?;
         unique(candidates.into_iter().filter(|&f| shared(f) == best))
     }
+}
 
-    /// Enter the declarations of a file.
-    fn enter(&mut self, file: usize) {
+impl<'a> Index<'a> {
+    pub(super) fn new(files: &'a Files) -> Self {
+        let tables = Arc::new(Tables::new(files));
+        let renamed = tables.macros.values().flatten();
+        let renamed: FastSet<&str> = renamed.filter_map(|(_, to)| *to).collect();
+        let numbers: Vec<_> = (0..tables.files.len()).collect();
+        let index = || Self::over(tables.clone());
+        let found = parallel::map_with(&numbers, index, |own, file| own.read(*file, &renamed));
+        let mut index = Self::over(tables);
+        index.enter(found);
+        index
+    }
+
+    /// The declarations of a file. `renamed` has the names that macros stand for.
+    fn read(&self, file: usize, renamed: &FastSet<&str>) -> (Known<'a>, Shared<'a>) {
         let facts = self.files[file].facts;
+        let mut shared = Shared::default();
+        let mut inner: FastMap<usize, FastMap<_, Vec<_>>> = FastMap::default();
         let mut spaces: Vec<Option<(String, bool)>> = Vec::new();
         for scope in rows(&facts["scopes"]) {
             let outer = if spaces.is_empty() {
@@ -463,36 +564,41 @@ impl<'a> Index<'a> {
         }
         for (space, _) in spaces.iter().flatten() {
             let mut space = space.as_str();
-            while !space.is_empty() && self.spaces.insert(space.to_owned()) {
+            while !space.is_empty() && shared.spaces.insert(space.to_owned()) {
                 space = space.rsplit_once("::").map_or("", |(outer, _)| outer);
             }
         }
         for (row, def) in rows(&facts["defs"]).enumerate() {
             let (scope, name) = (number(&def["s"]), text(&def["n"]));
-            self.declared.insert(name);
+            if renamed.contains(name) {
+                shared.declared.push(name);
+            }
             let own = &facts["scopes"][number(&def["o"])];
             if def["k"] == "fn" && !own["q"].is_null() {
-                self.outside.entry(name).or_default().push((file, row));
+                shared.outside.push((name, row));
             } else if let Some((space, _)) = &spaces[scope] {
-                self.global
-                    .entry(within(space, name))
-                    .or_default()
-                    .push((file, row));
+                let name = match space.as_str() {
+                    "" => Cow::Borrowed(name),
+                    space => within(space, name).into(),
+                };
+                shared.global.push((part(&name), name, row));
             } else {
-                let names = self.inner.entry((file, scope)).or_default();
+                let names = inner.entry(scope).or_default();
                 names.entry(name).or_default().push((file, row));
             }
+        }
+        for list in inner.values_mut().flat_map(HashMap::values_mut) {
+            without_windows(list, |(_, row)| &facts["defs"][row]);
         }
         for (row, scope) in rows(&facts["scopes"]).enumerate() {
             let takes = ["use", "with", "short"]
                 .iter()
                 .any(|key| !scope[*key].is_null());
             if let Some((space, _)) = spaces[row].as_ref().filter(|_| takes) {
-                let list = self.takers.entry(space.clone()).or_default();
-                list.push((file, row));
+                shared.takers.push((space.clone(), row));
             }
         }
-        self.files[file].spaces = spaces;
+        (Known { spaces, inner }, shared)
     }
 
     /// Path of the namespace that a macro opens in a file.
@@ -643,15 +749,17 @@ impl<'a> Index<'a> {
         let id = *of(&["fwd"]).first()?;
         let scope = number(&self.def(id)["s"]);
         let name = text(&self.def(id)["n"]);
-        let list: &[Id] = match &self.files[id.0].spaces[scope] {
-            Some((space, _)) => self.classes.get(&within(space, name))?,
+        let list: &[Id] = match &self.files[id.0].known.spaces[scope] {
+            Some((space, _)) => self.global.classes(&within(space, name))?,
             None => {
                 // `struct Class::Inner {` outside of its class.
                 let class = (id.0, number(&self.scope((id.0, scope))["d"]));
+                let end = format!("::{name}");
                 return unique(
                     self.global
-                        .iter()
-                        .filter(|(full, _)| full.ends_with(&format!("::{name}")))
+                        .0.iter()
+.flat_map(|part| &part.all)
+                        .filter(|(full, _)| full.ends_with(&end))
                         .flat_map(|(_, list)| list.iter().copied())
                         .filter(|&d| {
                             let full = text(&self.def(d)["n"]);
@@ -769,7 +877,7 @@ impl<'a> Index<'a> {
     fn space_from(&self, (file, scope): Id, path: &str) -> Option<String> {
         let mut scope = scope;
         let own = loop {
-            match &self.files[file].spaces[scope] {
+            match &self.files[file].known.spaces[scope] {
                 Some((space, _)) => break space.as_str(),
                 None => scope = number(&self.scope((file, scope))["p"]),
             }
@@ -795,7 +903,7 @@ impl<'a> Index<'a> {
             if want != Want::Value && rows(&scope["gen"]).any(|g| g == name) {
                 return Some(Res::Param((file, at), name.to_owned()));
             }
-            if let Some((space, _)) = &self.files[file].spaces[at] {
+            if let Some((space, _)) = &self.files[file].known.spaces[at] {
                 return self.outwards(file, space, name, want);
             }
             if scope["k"] == "class" {
@@ -804,11 +912,7 @@ impl<'a> Index<'a> {
                     return Some(found);
                 }
             } else {
-                if let Some(list) = self
-                    .inner
-                    .get(&(file, at))
-                    .and_then(|names| names.get(name))
-                {
+                if let Some(list) = self.inner((file, at)).and_then(|names| names.get(name)) {
                     return self.denote(list, want, &[], None);
                 }
                 if let Some(found) = self.taken((file, at), file, name, want, 0) {
@@ -825,7 +929,7 @@ impl<'a> Index<'a> {
                                     return Some(found);
                                 }
                                 let outer = number(&self.def(class)["s"]);
-                                match &self.files[class.0].spaces[outer] {
+                                match &self.files[class.0].known.spaces[outer] {
                                     Some((space, _)) => {
                                         let space = space.clone();
                                         if let Some(found) = self.outwards(file, &space, name, want)
@@ -939,9 +1043,9 @@ impl<'a> Index<'a> {
     /// `Color::Red`. The names of an enum are entered in the scope around it.
     fn enumerator(&self, id: Id, name: &str) -> Option<Res> {
         let scope = number(&self.def(id)["s"]);
-        let list = match &self.files[id.0].spaces[scope] {
+        let list = match &self.files[id.0].known.spaces[scope] {
             Some((space, _)) => self.global.get(&within(space, name)),
-            None => self.inner.get(&(id.0, scope))?.get(name),
+            None => self.inner((id.0, scope))?.get(name),
         };
         let own = |&&item: &&Id| {
             let def = self.def(item);
@@ -970,8 +1074,7 @@ impl<'a> Index<'a> {
             return Some(Res::Param(scope, name.to_owned()));
         }
         let mut found = self
-            .inner
-            .get(&scope)
+            .inner(scope)
             .and_then(|names| names.get(name))
             .and_then(|list| self.denote(list, want, args, Some(class)));
         if own == name && want == Want::Value {
@@ -1482,7 +1585,7 @@ impl<'a> Index<'a> {
             let members = if name == "operator=" {
                 // A derived class hides the ones of its bases.
                 let own = (id.0, number(&self.def(*id)["o"]));
-                let list = self.inner.get(&own).and_then(|names| names.get(name));
+                let list = self.inner(own).and_then(|names| names.get(name));
                 list.map(|list| (list.clone(), args.clone()))
             } else {
                 match self.in_class(*id, args, name, Want::Value, 0) {
@@ -1497,7 +1600,7 @@ impl<'a> Index<'a> {
             return Some(found);
         }
         let space = loop {
-            match &self.files[file].spaces[scope] {
+            match &self.files[file].known.spaces[scope] {
                 Some((space, _)) => break space,
                 None => scope = number(&self.scope((file, scope))["p"]),
             }
@@ -1773,7 +1876,7 @@ impl<'a> Index<'a> {
                 outside.classes.get(&class).cloned().unwrap_or_default()
             }
             _ => {
-                let (space, _) = self.files[id.0].spaces[number(&def["s"])].clone()?;
+                let (space, _) = self.files[id.0].known.spaces[number(&def["s"])].clone()?;
                 let same = self.global.get(&within(&space, name));
                 let same = same.into_iter().flatten().copied();
                 let seen =
@@ -1787,8 +1890,8 @@ impl<'a> Index<'a> {
         // A definition of another overload differs in its types.
         let other = |d: Id| {
             let (shape, scope) = (&self.def(d)["sg"], (id.0, number(&def["s"])));
-            let inside = self.inner.get(&scope).and_then(|names| names.get(name));
-            let space = self.files[id.0].spaces[scope.1].as_ref();
+            let inside = self.inner(scope).and_then(|names| names.get(name));
+            let space = self.files[id.0].known.spaces[scope.1].as_ref();
             let list = inside.or_else(|| self.global.get(&within(&space?.0, name)));
             list.into_iter()
                 .flatten()
@@ -1825,7 +1928,7 @@ impl<'a> Index<'a> {
     fn internal(&self, id: Id) -> bool {
         let def = self.def(id);
         def["st"] == true
-            || self.files[id.0].spaces[number(&def["s"])]
+            || self.files[id.0].known.spaces[number(&def["s"])]
                 .as_ref()
                 .is_some_and(|(_, hidden)| *hidden)
     }
@@ -2240,8 +2343,7 @@ impl<'a> Index<'a> {
         let scope = (class.0, number(&self.def(class)["o"]));
         self.state.nesting.set(self.state.nesting.get() + 16);
         let list = self
-            .inner
-            .get(&scope)
+            .inner(scope)
             .and_then(|names| names.get(name))
             .into_iter()
             .flatten();
@@ -2422,7 +2524,7 @@ impl<'a> Index<'a> {
             let (Ty::Class(id, _) | Ty::Enum(id)) = ty else {
                 return None;
             };
-            let (space, _) = self.files[id.0].spaces[number(&self.def(id)["s"])].as_ref()?;
+            let (space, _) = self.files[id.0].known.spaces[number(&self.def(id)["s"])].as_ref()?;
             self.in_space(from, space, name, Want::Value, 0)
         })
     }

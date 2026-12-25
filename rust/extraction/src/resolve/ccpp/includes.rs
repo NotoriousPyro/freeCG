@@ -10,7 +10,7 @@ use std::sync::{Arc, OnceLock};
 
 /// A set of files, one bit for each file of the project.
 #[derive(Default)]
-pub(super) struct Set {
+pub(in crate::resolve) struct Set {
     words: Vec<u64>,
     len: usize,
 }
@@ -65,7 +65,7 @@ struct Ring {
 }
 
 #[derive(Default)]
-pub(super) struct Includes {
+pub(in crate::resolve) struct Includes {
     ring: Vec<usize>,
     rings: Vec<Ring>,
 }
