@@ -1396,6 +1396,8 @@ struct Snapshot<'a> {
     jvm: outside::Run,
     /// The same for Go files.
     go_files: outside::Run,
+    /// The same for Rust files.
+    rust_files: outside::Run,
 }
 
 impl<'a> Snapshot<'a> {
@@ -1755,48 +1757,22 @@ impl<'a> Snapshot<'a> {
         found.into_iter().flatten().collect()
     }
 
-    /// As `engine`, on several threads. Only the sites whose types depend on
-    /// what was known before are then resolved in order.
     fn rust(&self, web: &web::Index<'_, 'a>, positions: &[usize]) -> Vec<Resolved<'a>> {
         let local = self.of("rust");
         let first = rustlang::Index::new(self.files);
-        let tables = first.tables();
-        let sites = |position: usize| {
-            let (path, file) = self.files.at(position);
-            (
-                path,
-                &file["unresolvedReferences"],
-                self.files.uses(position),
-            )
-        };
-        let new = || rustlang::Index::over(tables.clone());
-        let mut found = parallel::map_with(positions, new, |index, position| {
-            let (path, references, uses) = sites(*position);
-            let hits = list(references).chain(list(&uses)).map(|site| {
-                let hit = index.resolve(self.files, local, path, site);
-                (hit, index.cyclic())
-            });
-            (hits.collect::<Vec<_>>(), index.ordered())
-        });
-        let mut ordered = found.iter().any(|(_, ordered)| *ordered);
-        for all in [false, true] {
-            if all && !ordered {
-                break;
+        let (crates, tables) = (first.crates(), first.tables().clone());
+        let known = self.rust_files.known(crates);
+        let new = |position: &&usize| !known.contains(position);
+        let todo = positions.iter().filter(new).copied().collect();
+        self.rust_files.linked(crates, todo);
+        let index = || rustlang::Index::over(tables.clone());
+        parallel::map_with(positions, index, |index, position| {
+            if known.contains(position) {
+                return Resolved::default();
             }
-            let index = new();
-            for (position, (hits, _)) in positions.iter().zip(&mut found) {
-                let (path, references, uses) = sites(*position);
-                let sites = list(references).chain(list(&uses));
-                for (site, (hit, _)) in sites.zip(hits).filter(|(_, h)| all || h.1) {
-                    *hit = index.resolve(self.files, local, path, site);
-                }
-            }
-            ordered |= index.ordered();
-        }
-        let done = found.into_iter().zip(positions).collect();
-        parallel::map_owned(done, |_, ((hits, _), position)| {
-            let mut hits = hits.into_iter();
-            self.file(web, *position, |_, _| hits.next()?.0)
+            self.file(web, *position, |within, site| {
+                index.resolve(self.files, local, within.path, site)
+            })
         })
     }
 }
@@ -1814,6 +1790,7 @@ fn engine_with(files: &Files, engine: Engine, alone: bool) -> Vec<Vec<Link>> {
         limited: AtomicBool::default(),
         jvm: outside::Run::default(),
         go_files: outside::Run::default(),
+        rust_files: outside::Run::default(),
     };
     let modules = Modules::new(files);
     let web = web::Index::new(&modules, &snapshot.names, &snapshot.indexes);
@@ -1827,7 +1804,7 @@ fn engine_with(files: &Files, engine: Engine, alone: bool) -> Vec<Vec<Link>> {
     found.map(|(edges, _)| edges).collect()
 }
 
-/// Rust links by file, found by several threads and by one.
+/// Rust links by file, found by several threads and by one from the last file on.
 #[cfg(test)]
 fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
     let snapshot = Snapshot {
@@ -1840,19 +1817,21 @@ fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
         limited: AtomicBool::default(),
         jvm: outside::Run::default(),
         go_files: outside::Run::default(),
+        rust_files: outside::Run::default(),
     };
     let modules = Modules::new(files);
     let web = web::Index::new(&modules, &snapshot.names, &snapshot.indexes);
     let list: Vec<usize> = (0..files.len()).collect();
     let index = rustlang::Index::new(files);
-    let order = list.iter().map(|position| {
+    let order = list.iter().rev().map(|position| {
         let local = snapshot.of("rust");
         let file = snapshot.file(&web, *position, |within, site| {
             index.resolve(files, local, within.path, site)
         });
         file.0
     });
-    let order = order.collect();
+    let mut order: Vec<_> = order.collect();
+    order.reverse();
     let threads = snapshot.rust(&web, &list).into_iter();
     (threads.map(|(edges, _)| edges).collect(), order)
 }
@@ -1913,6 +1892,7 @@ pub fn links_of<'a>(
         limited: AtomicBool::default(),
         jvm: outside::Run::default(),
         go_files: outside::Run::default(),
+        rust_files: outside::Run::default(),
     };
     let Snapshot { names, indexes, .. } = &snapshot;
     let modules = Modules::new(files);
@@ -1970,6 +1950,7 @@ pub fn links_of<'a>(
     let mut known_jvm = Vec::new();
     let mut known_go = Vec::new();
     let every_go = engines.get(&Engine::Go).cloned().unwrap_or_default();
+    let mut known_rust = Vec::new();
     if let Some(kept) = &kept {
         for (list, known) in [(&mut plain, &mut known), (&mut python, &mut known_python)] {
             list.retain(|position| match kept.get(*position) {
@@ -2000,6 +1981,16 @@ pub fn links_of<'a>(
         } else {
             let known = known_go.iter().map(|(position, _)| *position);
             snapshot.go_files.start(kept.go.outside, known.collect());
+        }
+    }
+    if let (Some(kept), Some(list)) = (&kept, engines.get(&Engine::Rust)) {
+        let own = |position: &usize| Some((*position, kept.get(*position)?.clone()));
+        known_rust.extend(list.iter().filter_map(own));
+        if known_rust.len() == list.len() {
+            engines.remove(&Engine::Rust);
+        } else {
+            let known = known_rust.iter().map(|(position, _)| *position);
+            snapshot.rust_files.start(kept.crates, known.collect());
         }
     }
     if !python.is_empty() {
@@ -2106,6 +2097,12 @@ pub fn links_of<'a>(
         }
     }
     known.append(&mut known_go);
+    if let (Some(kept), Some((crates, linked))) = (&mut kept, snapshot.rust_files.done()) {
+        kept.crates = *crates;
+        known_rust.retain(|(position, _)| !linked.contains(position));
+        plain.extend(linked);
+    }
+    known.append(&mut known_rust);
     result.edges.resize_with(files.len(), Vec::new);
     for (task, done) in tasks.iter().zip(done) {
         let (Task::Engine(_, list) | Task::Files(list)) = task;

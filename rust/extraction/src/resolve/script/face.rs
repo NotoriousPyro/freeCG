@@ -20,6 +20,8 @@ const OWN: &[&str] = &["calls", "instantiates", "function_ref"];
 const OWN_JVM: &[&str] = &["references", "decorates"];
 /// In Go. Imports are compared apart (`go::face::same_imports`).
 const OWN_GO: &[&str] = &["references", "imports"];
+/// In Rust, whose tables tell what a declaration refers to.
+const OWN_RUST: &[&str] = &["references", "imports"];
 /// Facts that only the file itself needs, or that steps read which run for all files.
 const APART: &[&str] = &[
     "uses",
@@ -30,6 +32,7 @@ const APART: &[&str] = &[
     "python",
     "jvm",
     "go",
+    "rust",
     "unresolvedReferences",
     "synth",
     "dom",
@@ -191,11 +194,13 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
     let nodes: Vec<&Value> = shown(file).collect();
     let language = nodes.first()?["language"].as_str()?;
     let (mut python, mut jvm, mut go) = (Value::Null, Value::Null, Value::Null);
+    let mut rust = Value::Null;
     match language {
         "typescript" | "tsx" | "javascript" | "jsx" => {}
         "python" => python = crate::resolve::python::face::face(&file["python"])?,
         "java" | "kotlin" | "scala" => jvm = crate::resolve::java::face::face(&file["jvm"])?,
         "go" => go = crate::resolve::go::face::face(&file["go"])?,
+        "rust" => rust = crate::resolve::rustlang::face::face(&file["rust"])?,
         _ => return None,
     }
     let script = doc
@@ -258,6 +263,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
         lines.extend(list.filter_map(|entry| entry[2].as_u64()));
     }
     crate::resolve::go::face::lines(&mut go, &mut |line| lines.extend(line.as_u64()));
+    crate::resolve::rustlang::face::lines(&mut rust, &mut |line| lines.extend(line.as_u64()));
     let mut exports = forwarded(file);
     for export in &exports {
         lines.extend(
@@ -275,6 +281,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
             OWN.contains(&k)
                 || !jvm.is_null() && OWN_JVM.contains(&k)
                 || !go.is_null() && OWN_GO.contains(&k)
+                || !rust.is_null() && OWN_RUST.contains(&k)
         })
     });
     let mut shapes = Vec::new();
@@ -359,6 +366,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
         }
     }
     crate::resolve::go::face::lines(&mut go, &mut |line| order.line(line));
+    crate::resolve::rustlang::face::lines(&mut rust, &mut |line| order.line(line));
     for export in &mut exports {
         for key in ["line", "end"] {
             if export[key].as_u64().is_some() {
@@ -376,7 +384,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
         all_ends(&mut rest);
     }
     Some(
-        json!({"nodes": own, "sites": sites, "decls": seen, "rows": rows, "python": python, "jvm": jvm, "go": go, "top": top, "exports": exports, "rest": rest}),
+        json!({"nodes": own, "sites": sites, "decls": seen, "rows": rows, "python": python, "jvm": jvm, "go": go, "rust": rust, "top": top, "exports": exports, "rest": rest}),
     )
 }
 
@@ -471,7 +479,11 @@ mod tests {
     /// Hidden and visible edits, each as what is replaced and with what.
     fn check(path: &str, text: &str, hidden: &[(&str, &str)], visible: &[(&str, &str)]) {
         let language = path.rsplit_once('.').unwrap().1;
-        let language = if language == "kt" { "kotlin" } else { language };
+        let language = match language {
+            "kt" => "kotlin",
+            "rs" => "rust",
+            language => language,
+        };
         let read = |text: &str| -> Doc {
             let file = Extractor::Native.extract_for_resolution(path, language, text);
             file.unwrap().into()
@@ -508,6 +520,41 @@ mod tests {
                 ("Tool() {", "Tool(int a) {"),
                 ("public Part", "public static Part"),
                 ("  Tool()", "  void more() {}\n  Tool()"),
+            ],
+        );
+    }
+
+    #[test]
+    fn other_files_see_what_rust_declares() {
+        check(
+            "src/tool.rs",
+            "use crate::base::*;\n\npub struct Tool<T: Part> {\n    size: T,\n}\npub enum Kind { One(Tool<u8>), Two }\nimpl<T: Part> Tool<T> {\n    pub fn run(&self, x: &str) -> Kind {\n        let y = x.len();\n        self.size.go(y)\n    }\n}\npub fn guess(tool: &Tool<u8>) {\n    struct Inner;\n    impl Base for Inner { type Item = Kind; }\n    tool.run(\"a\");\n}\nmod deep {\n    pub fn far() {}\n}\n",
+            &[
+                ("let y = x.len();", "let y: Third = helper(x);\n        y.more();"),
+                ("let y = x.len();", "use crate::third::Third;\n        let y = 4;"),
+                ("self.size.go(y)", "Kind::Two"),
+                ("use crate", "// A note.\nuse crate"),
+                ("pub fn far() {}", "pub fn far() { println!(\"a\"); }"),
+                ("\n", "\r\n"),
+            ],
+            &[
+                ("let y = x.len();", "struct Hidden(u8);\n        let y = Hidden(4).0;"),
+                ("use crate::base::*;", "use crate::other::*;"),
+                ("use crate::base::*;", "use crate::base::*;\nuse crate::third::Third;"),
+                ("<T: Part>", "<T: Other>"),
+                ("size: T", "size: u8"),
+                ("size: T", "wide: T"),
+                ("One(Tool<u8>)", "One(Tool<u16>)"),
+                (", Two", ", Three"),
+                ("x: &str", "x: u8"),
+                ("-> Kind", "-> Tool<T>"),
+                ("&self, x", "x"),
+                ("run(&self", "go(&self"),
+                ("impl Base for Inner", "impl Other for Inner"),
+                ("type Item = Kind", "type Item = u8"),
+                ("mod deep", "mod other"),
+                ("pub fn far() {}", "fn far() {}"),
+                ("mod deep", "mod file;\nmod deep"),
             ],
         );
     }

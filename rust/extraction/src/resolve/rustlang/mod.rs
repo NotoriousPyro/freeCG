@@ -11,16 +11,16 @@
 //! path or method call denotes. Whatever the facts leave open stays unresolved:
 //! several matching declarations, unknown receivers and external names.
 
-use super::{nodes, ranked, unique, Files, Hit, Names};
+use super::{nodes, parallel, ranked, unique, Files, Hit, Names};
 use crate::value::Value;
 use cargo::Packages;
-use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 mod cargo;
+pub(super) mod face;
 mod facts;
 mod known;
 pub(crate) use cargo::annotate as annotate_cargo;
@@ -28,6 +28,8 @@ pub(crate) use facts::annotate;
 
 /// Limits re-export chains and supertraits.
 const MAX_DEPTH: usize = 24;
+/// Limits how often globs are read again for the names that other globs give.
+const MAX_ROUNDS: usize = 8;
 /// Limits nested type evaluation, which uses the stack.
 const MAX_NESTING: usize = 48;
 
@@ -59,6 +61,7 @@ enum Res {
     External(String),
 }
 
+#[derive(Clone)]
 enum Found {
     Missing,
     Ambiguous,
@@ -113,12 +116,37 @@ pub(super) struct Tables<'a> {
     /// Functions in traits by name: (trait, definition).
     declared: HashMap<&'a str, Vec<(Id, Id)>>,
     trait_impls: Vec<Id>,
+    /// What the globs of a scope lead to, a module or an enum, and whether they
+    /// are public.
+    globs: HashMap<Id, Vec<(Res, bool)>>,
     /// Traits that some scope of a file declares or imports.
     traits: Vec<HashSet<Id>>,
     /// Definitions that share a name in one scope, usually under different
     /// `cfg` attributes. Structs, enums and traits then count as one type, whose
     /// members are known, but none of the definitions is a target.
     twins: HashSet<Id>,
+    /// Trait impls by the names of their associated types.
+    associated: HashMap<&'a str, Vec<Id>>,
+    /// Types in declarations, which code in other files can ask for.
+    settled: HashMap<Id, Ty>,
+    /// `functions`, `associated` and the impls of each trait by type.
+    heads: Option<Heads<'a>>,
+}
+
+#[derive(Default)]
+struct Heads<'a> {
+    functions: HashMap<&'a str, Impls>,
+    associated: HashMap<&'a str, Impls>,
+    traits: HashMap<Id, OfTrait>,
+}
+
+/// Impls of a trait.
+#[derive(Default)]
+struct OfTrait {
+    list: Vec<Id>,
+    impls: Impls,
+    /// Whether one is for `&T`, and for `&mut T`.
+    marks: [bool; 2],
 }
 
 /// A type, or None while it is being computed.
@@ -128,39 +156,68 @@ struct Known {
     cyclic: bool,
 }
 
-/// Impls that have a function of one name, by the type they are for.
+/// Places in a list of impls, by the type they are for.
 #[derive(Default)]
 struct Impls {
-    /// The type and the place in the list, in order.
-    own: Vec<([u32; 2], u32)>,
+    own: HashMap<Id, Vec<u32>>,
+    external: HashMap<String, Vec<u32>>,
+    other: Vec<u32>,
     /// For a parameter, which can be any type.
-    general: Vec<usize>,
+    general: Vec<u32>,
 }
 
-fn short((file, row): Id) -> [u32; 2] {
-    [file as u32, row as u32]
-}
+impl Impls {
+    fn add(&mut self, ty: &Ty, at: usize) {
+        let list = match ty {
+            Ty::Unknown => return,
+            Ty::Own(id, _) => self.own.entry(*id).or_default(),
+            Ty::Ext(name, _) => match self.external.get_mut(name) {
+                Some(list) => list,
+                None => self.external.entry(name.clone()).or_default(),
+            },
+            Ty::Param(..) => &mut self.general,
+            _ => &mut self.other,
+        };
+        list.push(at as u32);
+    }
 
-/// So many impls are looked up by type.
-const CROWD: usize = 32;
+    /// The places of all that can match a type (see `Binding::unify`), in order.
+    /// `None` if any can.
+    fn matching(&self, ty: &Ty) -> Option<Vec<usize>> {
+        let own = match ty {
+            Ty::Unknown => return None,
+            Ty::Own(id, _) => self.own.get(id),
+            Ty::Ext(name, _) => self.external.get(name),
+            Ty::Param(..) => None,
+            _ => Some(&self.other),
+        };
+        let own = own.into_iter().flatten().chain(&self.general);
+        let mut found: Vec<_> = own.map(|at| *at as usize).collect();
+        found.sort_unstable();
+        Some(found)
+    }
+}
 
 /// The tables with the types found so far. A type does not depend on what was
-/// known before it, with two exceptions. If its evaluation meets itself, the
-/// result depends on where the cycle was entered: `cyclic`. If a limit or a
-/// search around it cut the evaluation short, it depends on all that was known:
-/// `ordered`. Without the latter, threads that each take their files in order
-/// find the types of one thread. That thread knows at least as much at every
-/// site, so it would have been cut short even less.
+/// asked before it. If its evaluation meets itself, the result depends on where
+/// the cycle was entered. Such a type is known only until the end of the question.
+/// Types in the code of a file are known while its sites are resolved, so that a
+/// limit has the same effect wherever and whenever the file is resolved.
 pub(super) struct Index<'a> {
     tables: Arc<Tables<'a>>,
     types: RefCell<HashMap<Id, Known>>,
-    /// `None` if a type depends on where it is asked from.
-    impls: RefCell<HashMap<&'a str, Option<Rc<Impls>>>>,
-    /// Names being searched, with the nesting at the start of the search.
-    active: RefCell<HashMap<(Id, String, bool), usize>>,
+    /// Types to forget after the question.
+    passing: RefCell<Vec<Id>>,
+    /// Names that were searched. Only results that no cycle has touched.
+    names: RefCell<HashMap<(Id, String, bool, bool), Found>>,
+    /// Names being searched.
+    active: RefCell<HashSet<(Id, String, bool)>>,
     nesting: Cell<usize>,
     cyclic: Cell<bool>,
-    ordered: Cell<bool>,
+    /// Whether the limit was met.
+    limited: Cell<bool>,
+    /// The file whose sites are resolved.
+    file: Cell<usize>,
 }
 
 impl<'a> std::ops::Deref for Index<'a> {
@@ -256,6 +313,9 @@ impl<'a> Tables<'a> {
             for (row, item) in rows(&entry.facts["impls"]).enumerate() {
                 if item["r"] != 0 {
                     index.trait_impls.push((file, row));
+                    for (name, _) in item["as"].as_object().into_iter().flat_map(|a| a.iter()) {
+                        index.associated.entry(name).or_default().push((file, row));
+                    }
                 }
                 for def in rows(&item["fns"]).map(number) {
                     let list = index.functions.entry(text(&defs[def]["n"])).or_default();
@@ -274,6 +334,38 @@ impl<'a> Tables<'a> {
             }
         }
         index
+    }
+
+    fn heads(&self) -> Heads<'a> {
+        let ty = |(file, row): Id, key: &str| {
+            let row = number(&self.files[file].facts["impls"][row][key]);
+            self.settled.get(&(file, row)).unwrap_or(&Ty::Unknown)
+        };
+        let mut heads = Heads::default();
+        // Short lists are searched one by one.
+        for (name, list) in self.functions.iter().filter(|(_, l)| l.len() > 8) {
+            let impls = heads.functions.entry(name).or_default();
+            for (at, (id, _)) in list.iter().enumerate() {
+                impls.add(ty(*id, "t"), at);
+            }
+        }
+        for (name, list) in &self.associated {
+            let impls = heads.associated.entry(name).or_default();
+            for (at, id) in list.iter().enumerate() {
+                impls.add(ty(*id, "t"), at);
+            }
+        }
+        for id in &self.trait_impls {
+            if let Ty::Own(of, _) = ty(*id, "r") {
+                let own = heads.traits.entry(*of).or_default();
+                own.impls.add(ty(*id, "t"), own.list.len());
+                own.list.push(*id);
+                if let Some(mutable) = self.files[id.0].facts["impls"][id.1]["mut"].as_bool() {
+                    own.marks[usize::from(mutable)] = true;
+                }
+            }
+        }
+        heads
     }
 
     /// Follow `mod` declarations from the crate roots.
@@ -487,21 +579,137 @@ impl<'a> Tables<'a> {
     }
 }
 
+/// Rows of the types that the impls of a file name, or its other declarations.
+fn declared_rows(facts: &Value, impls: bool) -> BTreeSet<usize> {
+    let mut found = BTreeSet::new();
+    let mut add = |value: &Value| {
+        found.insert(number(value));
+    };
+    let fields = |fields: &Value, add: &mut dyn FnMut(&Value)| {
+        let fields = fields.as_object().into_iter().flat_map(|f| f.iter());
+        fields.for_each(|(_, row)| add(row));
+    };
+    for item in rows(&facts["impls"]) {
+        if impls {
+            add(&item["t"]);
+            add(&item["r"]);
+        } else {
+            fields(&item["as"], &mut add);
+        }
+    }
+    if !impls {
+        for def in rows(&facts["defs"]) {
+            rows(&def["a"]).chain(rows(&def["sup"])).for_each(&mut add);
+            add(&def["r"]);
+            add(&def["t"]);
+            fields(&def["f"], &mut add);
+            let variants = def["v"].as_object().into_iter().flat_map(|v| v.iter());
+            variants.for_each(|(_, variant)| fields(&variant["f"], &mut add));
+        }
+        for scope in rows(&facts["scopes"]) {
+            add(&scope["self"]);
+            let bounds = rows(&scope["gen"]).flat_map(|g| rows(&g[1]));
+            bounds.for_each(&mut add);
+        }
+    }
+    found.remove(&0);
+    found
+}
+
 impl<'a> Index<'a> {
     pub(super) fn new(files: &'a Files) -> Self {
-        let mut index = Self::over(Arc::new(Tables::new(files)));
         let sole = "the tables have one user";
-        Arc::get_mut(&mut index.tables).expect(sole).traits =
-            vec![HashSet::new(); index.files.len()];
-        for file in 0..index.files.len() {
-            let (mut seen, mut traits) = Default::default();
-            for scope in 0..rows(&index.files[file].facts["scopes"]).count() {
-                index.gather((file, scope), &mut seen, &mut traits);
+        let mut tables = Arc::new(Tables::new(files));
+        let all: Vec<usize> = (0..tables.files.len()).collect();
+        let scopes =
+            |index: &Self, file: usize| 0..rows(&index.files[file].facts["scopes"]).count();
+        // A glob can lead to the name of another one.
+        for _ in 0..MAX_ROUNDS {
+            let found = Self::each(&tables, &all, |index, file| {
+                let globs =
+                    scopes(index, file).map(|scope| ((file, scope), index.leads((file, scope))));
+                globs
+                    .filter(|(_, globs)| !globs.is_empty())
+                    .collect::<Vec<_>>()
+            });
+            let found = found.into_iter().flatten().collect();
+            let own = Arc::get_mut(&mut tables).expect(sole);
+            if std::mem::replace(&mut own.globs, found) == own.globs {
+                break;
             }
-            Arc::get_mut(&mut index.tables).expect(sole).traits[file] = traits;
         }
-        // The types found so far did not know all traits.
-        Self::over(index.tables)
+        let own = Self::each(&tables, &all, |index, file| {
+            let traits = scopes(index, file).map(|scope| index.own_traits((file, scope)));
+            traits.collect::<Vec<_>>()
+        });
+        let traits = parallel::map(&all, |&file| {
+            let mut open: Vec<Id> = (0..own[file].len()).map(|scope| (file, scope)).collect();
+            let (mut seen, mut traits) = (HashSet::new(), HashSet::new());
+            while let Some(scope) = open.pop() {
+                if seen.insert(scope) {
+                    traits.extend(&own[scope.0][scope.1]);
+                    let globs = tables.globs.get(&scope).into_iter().flatten();
+                    open.extend(globs.filter_map(|(res, _)| match res {
+                        Res::Module(module) => Some(*module),
+                        _ => None,
+                    }));
+                }
+            }
+            traits
+        });
+        Arc::get_mut(&mut tables).expect(sole).traits = traits;
+        // All other types can depend on those of the impls.
+        for impls in [true, false] {
+            let found = Self::each(&tables, &all, |index, file| {
+                let rows = declared_rows(index.files[file].facts, impls).into_iter();
+                let rows = rows.map(|row| (file, row));
+                let rows = rows.filter(|id| !index.settled.contains_key(id));
+                let types = rows.map(|id| {
+                    let ty = index.ty(id);
+                    index.pass();
+                    (id, ty)
+                });
+                types.collect::<Vec<_>>()
+            });
+            let own = Arc::get_mut(&mut tables).expect(sole);
+            own.settled.extend(found.into_iter().flatten());
+            if impls {
+                own.heads = Some(own.heads());
+            }
+        }
+        Self::over(tables)
+    }
+
+    /// Run `work` for all files, on several threads.
+    fn each<R: Send>(
+        tables: &Arc<Tables<'a>>,
+        files: &[usize],
+        work: impl Fn(&Self, usize) -> R + Sync,
+    ) -> Vec<R> {
+        let new = || Self::over(tables.clone());
+        let run = |index: &mut Self, file: &usize| {
+            index.limited.set(false);
+            let found = work(index, *file);
+            index.pass();
+            (found, index.limited.get())
+        };
+        let mut found = parallel::map_with(files, new, run);
+        // Then the result depends on what is known. One thread always knows the same.
+        if found.iter().any(|(_, limited)| *limited) {
+            let mut index = new();
+            found = files.iter().map(|file| run(&mut index, file)).collect();
+        }
+        found.into_iter().map(|(found, _)| found).collect()
+    }
+
+    /// Tells apart what names of crates mean, which the code of all files decides.
+    pub(super) fn crates(&self) -> u64 {
+        let own = self.crates.iter();
+        let mut own: Vec<_> = own.map(|(n, f)| (n, self.files[*f].path)).collect();
+        own.sort_unstable();
+        let mut hash = DefaultHasher::new();
+        own.hash(&mut hash);
+        hash.finish()
     }
 
     /// Start with nothing but the tables.
@@ -509,11 +717,13 @@ impl<'a> Index<'a> {
         Self {
             tables,
             types: RefCell::default(),
-            impls: RefCell::default(),
+            passing: RefCell::default(),
+            names: RefCell::default(),
             active: RefCell::default(),
             nesting: Cell::default(),
             cyclic: Cell::default(),
-            ordered: Cell::default(),
+            limited: Cell::default(),
+            file: Cell::new(usize::MAX),
         }
     }
 
@@ -521,14 +731,13 @@ impl<'a> Index<'a> {
         &self.tables
     }
 
-    /// Whether the last site can depend on other such sites before it.
-    pub(super) fn cyclic(&self) -> bool {
-        self.cyclic.get()
-    }
-
-    /// Whether any site so far can depend on all sites before it.
-    pub(super) fn ordered(&self) -> bool {
-        self.ordered.get()
+    /// Forget what depends on where a cycle was entered.
+    fn pass(&self) {
+        let mut types = self.types.borrow_mut();
+        for id in self.passing.borrow_mut().drain(..) {
+            types.remove(&id);
+        }
+        self.cyclic.set(false);
     }
 
     // Names and paths
@@ -587,29 +796,50 @@ impl<'a> Index<'a> {
         }
     }
 
+    /// Whether the private names of a scope can be used in another.
+    fn opens(&self, scope: Id, from: Id) -> bool {
+        self.scope(scope)["m"] != true || self.sees_private(from, scope)
+    }
+
     /// A name that one scope declares, imports or takes from a glob.
     fn within(&self, scope: Id, name: &str, space: Space, from: Id, depth: usize) -> Found {
-        let key = (scope, name.to_owned(), space == Space::Types);
         if depth > MAX_DEPTH {
+            self.limited.set(true);
+            self.cyclic.set(true);
             return Found::Missing;
         }
-        let nesting = self.nesting.get();
-        if let Some(started) = self.active.borrow().get(&key) {
-            // A type that was known before would not have looked again.
-            if *started != nesting {
-                self.ordered.set(true);
-            }
+        let private = self.opens(scope, from);
+        let key = (scope, name.to_owned(), space == Space::Types, private);
+        if let Some(found) = self.names.borrow().get(&key) {
+            return found.clone();
+        }
+        let active = (scope, name.to_owned(), space == Space::Types);
+        if !self.active.borrow_mut().insert(active.clone()) {
+            // A search that began elsewhere would not have ended here.
+            self.cyclic.set(true);
             return Found::Missing;
         }
-        self.active.borrow_mut().insert(key.clone(), nesting);
-        let found = self.within_once(scope, name, space, from, depth);
-        self.active.borrow_mut().remove(&key);
+        let before = self.cyclic.replace(false);
+        let own = self.named(scope, name, space, private, depth);
+        let found = own.unwrap_or_else(|| self.through_globs(scope, name, space, private, depth));
+        self.active.borrow_mut().remove(&active);
+        if !self.cyclic.get() {
+            self.names.borrow_mut().insert(key, found.clone());
+        }
+        self.cyclic.set(before || self.cyclic.get());
         found
     }
 
-    fn within_once(&self, scope: Id, name: &str, space: Space, from: Id, depth: usize) -> Found {
+    /// A name that one scope declares or imports.
+    fn named(
+        &self,
+        scope: Id,
+        name: &str,
+        space: Space,
+        private: bool,
+        depth: usize,
+    ) -> Option<Found> {
         let entry = self.scope(scope);
-        let private = entry["m"] != true || self.sees_private(from, scope);
         let own = rows(&entry["def"])
             .map(|d| (scope.0, number(d)))
             .filter(|&id| {
@@ -635,12 +865,12 @@ impl<'a> Index<'a> {
                 && space == Space::Types
                 && rows(&entry["use"]).any(|u| u[0] == name)
             {
-                return Found::Ambiguous;
+                return Some(Found::Ambiguous);
             }
-            return match res {
+            return Some(match res {
                 Some(res) if own.is_empty() => Found::One(res),
                 _ => Found::Ambiguous,
-            };
+            });
         }
         let mut found: Vec<Res> = Vec::new();
         let mut bound = false;
@@ -652,25 +882,64 @@ impl<'a> Index<'a> {
                 }
             }
         }
-        if !bound {
-            for glob in rows(&entry["glob"]).filter(|g| private || g[1] == true) {
-                let res = match self.path(scope, text(&glob[0]), Space::Types, depth + 1) {
-                    Some(Res::Module(module)) => self.within(module, name, space, scope, depth + 1),
-                    Some(Res::Def(id)) => self.variant(id, name).map_or(Found::Missing, Found::One),
-                    _ => Found::Missing,
+        bound.then(|| match (found.pop(), found.is_empty()) {
+            (Some(res), true) => Found::One(res),
+            _ => Found::Ambiguous,
+        })
+    }
+
+    /// A name that a scope has from its globs, or from those of their modules.
+    fn through_globs(
+        &self,
+        scope: Id,
+        name: &str,
+        space: Space,
+        private: bool,
+        depth: usize,
+    ) -> Found {
+        let mut found: Vec<Res> = Vec::new();
+        let mut seen = HashSet::from([(scope, private)]);
+        let mut open = vec![(scope, private)];
+        while let Some((scope, private)) = open.pop() {
+            let globs = self.globs.get(&scope).into_iter().flatten();
+            for (res, _) in globs.filter(|(_, public)| private || *public) {
+                let res = match res {
+                    Res::Module(module) => {
+                        let private = self.opens(*module, scope);
+                        if !seen.insert((*module, private)) {
+                            continue;
+                        }
+                        match self.named(*module, name, space, private, depth + 1) {
+                            Some(Found::One(res)) => Some(res),
+                            Some(_) => return Found::Ambiguous,
+                            None => {
+                                open.push((*module, private));
+                                None
+                            }
+                        }
+                    }
+                    Res::Def(id) => self.variant(*id, name),
+                    _ => None,
                 };
-                match res {
-                    Found::One(res) if !found.contains(&res) => found.push(res),
-                    Found::Ambiguous => return Found::Ambiguous,
-                    _ => {}
+                if let Some(res) = res.filter(|res| !found.contains(res)) {
+                    found.push(res);
                 }
             }
         }
         match (found.pop(), found.is_empty()) {
             (Some(res), true) => Found::One(res),
-            (None, _) if !bound => Found::Missing,
+            (None, _) => Found::Missing,
             _ => Found::Ambiguous,
         }
+    }
+
+    /// What the globs of a scope lead to, as far as other globs are known.
+    fn leads(&self, scope: Id) -> Vec<(Res, bool)> {
+        let globs = rows(&self.scope(scope)["glob"]).filter_map(|glob| {
+            let res = self.path(scope, text(&glob[0]), Space::Types, 1)?;
+            matches!(res, Res::Module(_) | Res::Def(_)).then_some((res, glob[1] == true))
+        });
+        globs.collect()
     }
 
     fn variant(&self, id: Id, name: &str) -> Option<Res> {
@@ -800,6 +1069,9 @@ impl<'a> Index<'a> {
         if id.1 == 0 {
             return Ty::Unknown;
         }
+        if let Some(ty) = self.settled.get(&id) {
+            return ty.clone();
+        }
         if let Some(Known { ty, cyclic }) = self.types.borrow().get(&id) {
             if *cyclic || ty.is_none() {
                 self.cyclic.set(true);
@@ -807,7 +1079,8 @@ impl<'a> Index<'a> {
             return ty.clone().unwrap_or(Ty::Unknown);
         }
         if self.nesting.get() > MAX_NESTING {
-            self.ordered.set(true);
+            self.limited.set(true);
+            self.cyclic.set(true);
             return Ty::Unknown;
         }
         let known = |ty, cyclic| self.types.borrow_mut().insert(id, Known { ty, cyclic });
@@ -817,6 +1090,9 @@ impl<'a> Index<'a> {
         let ty = self.compute(id).unwrap_or(Ty::Unknown);
         self.nesting.set(self.nesting.get() - 1);
         known(Some(ty.clone()), self.cyclic.get());
+        if self.cyclic.get() {
+            self.passing.borrow_mut().push(id);
+        }
         self.cyclic.set(before || self.cyclic.get());
         ty
     }
@@ -825,7 +1101,8 @@ impl<'a> Index<'a> {
     fn receiver(&self, (file, mut row): Id) -> Ty {
         let exprs = &self.files[file].facts["exprs"];
         let mut chain = vec![row];
-        while !self.types.borrow().contains_key(&(file, row)) {
+        let known = |id| self.settled.contains_key(&id) || self.types.borrow().contains_key(&id);
+        while !known((file, row)) {
             let entry = &exprs[row];
             let nested = [
                 "M", "F", "C", "?", "W", "I", "R", "E", "#", "A", "B", "V", "<", "D",
@@ -1150,8 +1427,16 @@ impl<'a> Index<'a> {
 
     /// Associated type of an impl, or of the bounds of a parameter.
     fn associated(&self, ty: &Ty, via: Option<&Ty>, name: &str) -> Option<Ty> {
+        // An impl for a parameter does not count here, and no other is for one.
+        if matches!(ty, Ty::Param(..)) {
+            return None;
+        }
+        let list = self.associated.get(name)?;
+        let heads = self.heads.as_ref().and_then(|h| h.associated.get(name));
+        let places = heads.and_then(|h| h.matching(ty));
+        let places = places.unwrap_or_else(|| (0..list.len()).collect());
         let mut found = Vec::new();
-        for &id in &self.trait_impls {
+        for id in places.into_iter().map(|at| list[at]) {
             let item = &self.files[id.0].facts["impls"][id.1];
             let Some(row) = item["as"][name].as_u64() else {
                 continue;
@@ -1197,11 +1482,8 @@ impl<'a> Index<'a> {
         unique(supers.into_iter())
     }
 
-    /// Collect the traits that a scope declares, imports or gets from a glob.
-    fn gather(&self, scope: Id, seen: &mut HashSet<Id>, traits: &mut HashSet<Id>) {
-        if !seen.insert(scope) {
-            return;
-        }
+    /// Traits that a scope declares or imports by name.
+    fn own_traits(&self, scope: Id) -> Vec<Id> {
         let entry = self.scope(scope);
         let imported = rows(&entry["use"]).filter_map(|u| {
             match self.path(scope, text(&u[1]), Space::Types, 1)? {
@@ -1210,70 +1492,34 @@ impl<'a> Index<'a> {
             }
         });
         let declared = rows(&entry["def"]).map(|d| (scope.0, number(d)));
-        traits.extend(
-            declared
-                .chain(imported)
-                .filter(|&id| self.def(id)["k"] == "trait"),
-        );
-        for glob in rows(&entry["glob"]) {
-            if let Some(Res::Module(module)) = self.path(scope, text(&glob[0]), Space::Types, 1) {
-                self.gather(module, seen, traits);
-            }
-        }
-    }
-
-    /// The impls of a name by type, if all types are known and always the same.
-    fn impls(&self, name: &str) -> Option<Rc<Impls>> {
-        let (name, list) = self.functions.get_key_value(name)?;
-        if list.len() < CROWD {
-            return None;
-        }
-        if let Some(known) = self.impls.borrow().get(name) {
-            return known.clone();
-        }
-        let types = self.types.borrow();
-        let mut found = Some(Impls::default());
-        for (at, ((file, row), _)) in list.iter().enumerate() {
-            let own = number(&self.files[*file].facts["impls"][*row]["t"]);
-            if own == 0 {
-                continue;
-            }
-            let Known { ty, cyclic } = types.get(&(*file, own))?;
-            let ty = ty.as_ref()?;
-            if *cyclic {
-                found = None;
-            }
-            match (ty, &mut found) {
-                (Ty::Own(id, _), Some(found)) => found.own.push((short(*id), at as u32)),
-                (Ty::Param(..), Some(found)) => found.general.push(at),
-                _ => {}
-            }
-        }
-        let found = found.map(|mut found| {
-            found.own.sort_unstable();
-            found.own.shrink_to_fit();
-            Rc::new(found)
-        });
-        self.impls.borrow_mut().insert(name, found.clone());
-        found
+        let all = declared.chain(imported);
+        all.filter(|&id| self.def(id)["k"] == "trait").collect()
     }
 
     /// Functions of a name in the impls that can be for a type, in order.
-    fn functions_for(&self, ty: &Ty, name: &str) -> Cow<'_, [(Id, Id)]> {
+    fn functions_for(&self, ty: &Ty, name: &str) -> Vec<(Id, Id)> {
         let all = self.functions.get(name).map_or(&[][..], Vec::as_slice);
-        let Ty::Own(id, _) = ty else {
-            return all.into();
+        let heads = self.heads.as_ref().and_then(|h| h.functions.get(name));
+        match heads.and_then(|h| h.matching(ty)) {
+            Some(places) => places.into_iter().map(|at| all[at]).collect(),
+            None => all.to_vec(),
+        }
+    }
+
+    /// Impls of a trait that can be for a type, in order.
+    fn impls_of(&self, id: Id, ty: &Ty) -> Vec<Id> {
+        let Some(heads) = &self.heads else {
+            let list = self.trait_impls.iter().copied();
+            let of = |item: &Id| matches!(self.impl_trait(*item), Ty::Own(own, _) if own == id);
+            return list.filter(of).collect();
         };
-        let Some(impls) = self.impls(name) else {
-            return all.into();
+        let Some(own) = heads.traits.get(&id) else {
+            return vec![];
         };
-        let id = short(*id);
-        let start = impls.own.partition_point(|(own, _)| *own < id);
-        let own = impls.own[start..].iter().take_while(|(own, _)| *own == id);
-        let own = own.map(|(_, at)| *at as usize);
-        let mut found: Vec<_> = own.chain(impls.general.iter().copied()).collect();
-        found.sort_unstable();
-        found.into_iter().map(|at| all[at]).collect()
+        match own.impls.matching(ty) {
+            Some(places) => places.into_iter().map(|at| own.list[at]).collect(),
+            None => own.list.clone(),
+        }
     }
 
     /// Associated function of exactly this type that code in a file can name.
@@ -1291,7 +1537,7 @@ impl<'a> Index<'a> {
             return Ok(None);
         }
         let (mut inherent, mut implemented, mut blanket) = (vec![], vec![], vec![]);
-        for &(id, def) in &*self.functions_for(ty, name) {
+        for (id, def) in self.functions_for(ty, name) {
             let item = &self.files[id.0].facts["impls"][id.1];
             let own = self.impl_type(id);
             let mut binding = Binding::default();
@@ -1352,10 +1598,9 @@ impl<'a> Index<'a> {
             if self.def(def)["body"] != true || !self.traits[from].contains(&id) {
                 continue;
             }
-            let own = self.trait_impls.iter().filter_map(|&item| {
+            let own = self.impls_of(id, ty).into_iter().filter_map(|item| {
                 let own = self.impl_type(item);
-                let applies = matches!(self.impl_trait(item), Ty::Own(own, _) if own == id)
-                    && Binding::default().unify(&own, ty)
+                let applies = Binding::default().unify(&own, ty)
                     && (!matches!(own, Ty::Param(..)) || self.satisfies(&own, ty));
                 applies.then_some(matches!(own, Ty::Param(..)))
             });
@@ -1401,11 +1646,9 @@ impl<'a> Index<'a> {
         };
         inherits(ty)
             || self.bounds(ty).iter().any(inherits)
-            || self.trait_impls.iter().any(|&item| {
+            || self.impls_of(id, ty).into_iter().any(|item| {
                 let own = self.impl_type(item);
-                !matches!(own, Ty::Param(..))
-                    && matches!(self.impl_trait(item), Ty::Own(own, _) if own == id)
-                    && Binding::default().unify(&own, ty)
+                !matches!(own, Ty::Param(..)) && Binding::default().unify(&own, ty)
             })
     }
 
@@ -1414,11 +1657,9 @@ impl<'a> Index<'a> {
             return self.function(ty, name, from).ok()?;
         };
         let matches = self
-            .functions
-            .get(name)
+            .functions_for(ty, name)
             .into_iter()
-            .flatten()
-            .filter_map(|&(id, def)| {
+            .filter_map(|(id, def)| {
                 let mut binding = Binding::default();
                 let own = self.impl_type(id);
                 let found = !matches!(ty, Ty::Unknown | Ty::Param(..))
@@ -1653,21 +1894,12 @@ impl<'a> Index<'a> {
                 let written = ["T", "X", "+"].contains(&text(&place[0]));
                 let exclusive = rows(place).last().is_some_and(|mark| mark == true);
                 let direct = self.def(method.def)["mut"] == true || written && !exclusive;
-                let unclear = |id: Id| {
-                    let mutable = self.files[id.0].facts["impls"][id.1]["mut"].as_bool();
-                    mutable.is_some_and(|mutable| if mutable { !direct } else { !declared })
-                };
-                let marks = self.marks.get(name).copied().unwrap_or_default();
-                let traits = self.declared.get(name).into_iter().flatten().map(|t| t.0);
-                let traits: Vec<_> = traits.collect();
-                let of_trait = |id: Id| matches!(self.impl_trait(id), Ty::Own(own, _) if traits.contains(&own));
-                if marks[1] && !direct
-                    || marks[0] && !declared
-                    || !traits.is_empty()
-                        && self
-                            .trait_impls
-                            .iter()
-                            .any(|&id| unclear(id) && of_trait(id))
+                let unclear = |marks: [bool; 2]| marks[1] && !direct || marks[0] && !declared;
+                let traits = self.declared.get(name).into_iter().flatten();
+                let of = |id: &Id| self.heads.as_ref()?.traits.get(id);
+                let mut traits = traits.filter_map(|(id, _)| of(id));
+                if unclear(self.marks.get(name).copied().unwrap_or_default())
+                    || traits.any(|own| unclear(own.marks))
                 {
                     return None;
                 }
@@ -1684,8 +1916,14 @@ impl<'a> Index<'a> {
         path: &str,
         site: &Value,
     ) -> Option<Hit<'a>> {
-        self.cyclic.set(false);
-        let node = self.target(*self.paths.get(path)?, site["rust"].as_u64()? as usize)?;
+        let file = *self.paths.get(path)?;
+        if self.file.replace(file) != file {
+            self.types.take();
+            self.names.take();
+        }
+        let node = self.target(file, site["rust"].as_u64()? as usize);
+        self.pass();
+        let node = node?;
         let kind = node["kind"].as_str()?;
         let name = site["referenceName"].as_str()?;
         let fits = match site["referenceKind"].as_str()? {
