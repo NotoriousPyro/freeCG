@@ -1297,37 +1297,7 @@ struct Resolver<T, S> {
     ordered: Cell<bool>,
 }
 
-/// A site by its file and its place there. Sites are resolved in this order.
-type Turn = (usize, usize);
-
-/// What a thread found out.
-trait State: Default {
-    /// Whether `kept` tells what one thread would have known at any site. Then only
-    /// the sites that met a limit are resolved again, not all.
-    const EXACT: bool = false;
-    /// Results with the sites that found them.
-    type Kept: Send;
-    fn kept(self) -> Self::Kept;
-    /// The next site.
-    fn start(&self, _site: Turn) {}
-    /// The last site has to be resolved again, so its results do not count.
-    fn forget(&self) {}
-    /// What threads found out before.
-    fn recall(&mut self, _kept: Vec<Self::Kept>) {}
-}
-
-/// Hands over what a thread found out when the thread is done.
-struct Lent<'l, T, S: State>(Resolver<T, S>, &'l Mutex<Vec<S::Kept>>);
-
-impl<T, S: State> Drop for Lent<'_, T, S> {
-    fn drop(&mut self) {
-        if let (true, Ok(mut kept)) = (S::EXACT, self.1.lock()) {
-            kept.push(std::mem::take(&mut self.0.state).kept());
-        }
-    }
-}
-
-impl<T, S: State> Resolver<T, S> {
+impl<T, S: Default> Resolver<T, S> {
     fn over(tables: Arc<T>) -> Self {
         Self {
             tables,
@@ -1337,21 +1307,6 @@ impl<T, S: State> Resolver<T, S> {
         }
     }
 
-    /// Whether the site that was just resolved has to be resolved again in order.
-    fn again(&self) -> bool {
-        self.cyclic.get() || S::EXACT && self.ordered.get()
-    }
-
-    /// Prepare for a site.
-    fn start(&self, site: Turn) {
-        self.cyclic.set(false);
-        if S::EXACT {
-            self.ordered.set(false);
-        }
-        self.state.start(site);
-    }
-
-    /// Note that a known result was used.
     fn meets(&self, cyclic: bool) {
         self.cyclic.set(self.cyclic.get() || cyclic);
     }
@@ -1513,7 +1468,7 @@ impl<'a> Snapshot<'a> {
                     Engine::Swift => swift::index(files),
                     _ => csharp::index(files),
                 };
-                self.threads(web, list, index, |own, local, path, site| {
+                self.nominal(web, list, index, |own, local, path, site| {
                     own.resolve(files, local, path, site)
                 })
             }
@@ -1575,7 +1530,7 @@ impl<'a> Snapshot<'a> {
             }
             Engine::Dart => {
                 let (index, packages) = dart::index(files);
-                self.threads(web, list, index, |own, local, path, site| {
+                self.nominal(web, list, index, |own, local, path, site| {
                     dart::resolve(own, &packages, files, local, path, site)
                 })
             }
@@ -1588,7 +1543,7 @@ impl<'a> Snapshot<'a> {
             }
             Engine::Basic => {
                 let index = vbnet::index(files);
-                self.threads(web, list, index, |own, local, path, site| {
+                self.nominal(web, list, index, |own, local, path, site| {
                     vbnet::resolve(own, files, local, path, site)
                 })
             }
@@ -1629,7 +1584,34 @@ impl<'a> Snapshot<'a> {
 
     /// Resolve files on several threads. The sites that met a cycle are then resolved
     /// again in order, and all of them if there was a limit. See `Resolver`.
-    fn threads<T: Send + Sync, S: State>(
+    /// Links of a file depend on what other files declare, never on their links.
+    fn nominal(
+        &self,
+        web: &web::Index<'_, 'a>,
+        positions: &[usize],
+        index: csharp::nominal::Index<'a>,
+        find: impl Fn(&csharp::nominal::Index<'a>, &Names<'a>, &str, &Value) -> Option<Hit<'a>> + Sync,
+    ) -> Vec<Resolved<'a>> {
+        let link = |index: &mut csharp::nominal::Index<'a>, position: &usize| {
+            index.begin(*position);
+            self.file(web, *position, |within, site| {
+                let local = self.of(within.language.unwrap_or_default());
+                find(index, local, within.path, site)
+            })
+        };
+        let new = || Resolver::over(index.tables.clone());
+        if self.alone {
+            // For tests, from the last file on.
+            let mut index = new();
+            let done = positions.iter().rev().map(|at| link(&mut index, at));
+            let mut done: Vec<_> = done.collect();
+            done.reverse();
+            return done;
+        }
+        parallel::map_with(positions, new, link)
+    }
+
+    fn threads<T: Send + Sync, S: Default>(
         &self,
         web: &web::Index<'_, 'a>,
         positions: &[usize],
@@ -1640,7 +1622,7 @@ impl<'a> Snapshot<'a> {
     }
 
     /// Also whether there was a limit, so that all sites were resolved in order.
-    fn try_threads<T: Send + Sync, S: State>(
+    fn try_threads<T: Send + Sync, S: Default>(
         &self,
         web: &web::Index<'_, 'a>,
         positions: &[usize],
@@ -1650,9 +1632,7 @@ impl<'a> Snapshot<'a> {
         let tables = index.tables;
         let new = || Resolver::over(tables.clone());
         let limit = AtomicBool::new(self.alone);
-        let kept = Mutex::new(Vec::new());
-        let lend = || Lent(new(), &kept);
-        let done = parallel::map_with(positions, lend, |Lent(index, _), position| {
+        let done = parallel::map_with(positions, new, |index, position| {
             if limit.load(Ordering::Relaxed) {
                 return None;
             }
@@ -1660,23 +1640,19 @@ impl<'a> Snapshot<'a> {
             let mut language = None;
             let done = self.file(web, *position, |within, site| {
                 language = within.language;
-                index.start((*position, hits.len()));
+                index.cyclic.set(false);
                 let local = self.of(language.unwrap_or_default());
                 let hit = find(index, local, within.path, site);
-                if index.again() {
-                    index.state.forget();
-                }
-                hits.push((hit, index.again()));
+                hits.push((hit, index.cyclic.get()));
                 hit
             });
-            limit.fetch_or(!S::EXACT && index.ordered.get(), Ordering::Relaxed);
+            limit.fetch_or(index.ordered.get(), Ordering::Relaxed);
             if !hits.iter().any(|(_, again)| *again) {
                 hits = Vec::new();
             }
             Some((done, hits, language))
         });
-        let mut index = new();
-        index.state.recall(kept.into_inner().unwrap_or_default());
+        let index = new();
         let again = |(position, done): (&usize, Option<FirstTry<'a>>)| {
             let (done, mut hits, language) = done?;
             if hits.is_empty() {
@@ -1687,11 +1663,10 @@ impl<'a> Snapshot<'a> {
             let uses = self.files.uses(*position);
             let sites = list(&file["unresolvedReferences"]).chain(list(&uses));
             let mut same = true;
-            for (at, (site, (hit, again))) in sites.zip(&mut hits).enumerate() {
+            for (site, (hit, again)) in sites.zip(&mut hits) {
                 if !*again {
                     continue;
                 }
-                index.start((*position, at));
                 let next = find(&index, local, path, site);
                 same &= match (&next, &*hit) {
                     (Some(a), Some(b)) => a.same(b),
@@ -1702,7 +1677,7 @@ impl<'a> Snapshot<'a> {
             if same {
                 hits = Vec::new();
             }
-            (S::EXACT || !index.ordered.get()).then_some((done, hits))
+            (!index.ordered.get()).then_some((done, hits))
         };
         let done: Option<Vec<_>> = positions.iter().zip(done).map(again).collect();
         if let Some(done) = done.filter(|_| !limit.into_inner()) {

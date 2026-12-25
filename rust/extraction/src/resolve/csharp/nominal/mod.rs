@@ -14,7 +14,7 @@
 //! to it. Whatever stays open is unresolved: unknown receivers, external names and
 //! overloads that the known argument types do not separate.
 
-use super::super::{nodes, ranked, Files, Hit, Names, Resolver, Turn};
+use super::super::{nodes, ranked, Files, Hit, Names, Resolver};
 use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::cmp::Reverse;
@@ -181,26 +181,27 @@ pub(in crate::resolve) struct Tables<'a> {
     supers: Vec<Vec<Ty>>,
 }
 
-type Values = HashMap<Id, (Val, bool, Turn)>;
-
 /// What one thread found out.
 #[derive(Default)]
 pub(in crate::resolve) struct State {
-    /// With whether they met a cycle, and the site that found them.
-    values: RefCell<Values>,
-    /// The site that is resolved, and its values that met no cycle.
-    site: Cell<Turn>,
-    fresh: RefCell<Vec<Id>>,
-    /// Values of the threads. Those of earlier sites are known.
-    before: Vec<Values>,
+    /// Values that met no cycle and no limit, with how much deeper their search went.
+    values: RefCell<HashMap<Id, (Val, usize)>>,
+    /// The others, until the file is done.
+    own: RefCell<HashMap<Id, Val>>,
+    file: Cell<Option<usize>>,
     /// Results of the current evaluation that a cycle has cut short. They are only
     /// used once it takes many steps.
     drafts: RefCell<HashMap<Id, Val>>,
+    /// How many of them there were.
     steps: Cell<usize>,
     active: RefCell<HashSet<Id>>,
     /// Counts evaluations that were cut short. Their results are not kept.
     cuts: Cell<usize>,
     nesting: Cell<usize>,
+    /// The deepest nesting that was asked for.
+    deepest: Cell<usize>,
+    /// The start of the row that is evaluated. `eval` finds it first, without nesting.
+    head: Cell<Option<Id>>,
     /// Fields whose type is being read, each with the nesting it was asked at.
     reading: RefCell<Vec<(Id, usize)>>,
     /// Base lists are being read, so inherited names do not count.
@@ -209,57 +210,34 @@ pub(in crate::resolve) struct State {
     pub seen: RefCell<HashMap<usize, Rc<HashSet<usize>>>>,
 }
 
+/// A result depends only on the files and on what was asked before in the same file.
 pub(in crate::resolve) type Index<'a> = Resolver<Tables<'a>, State>;
 
-impl crate::resolve::State for State {
-    /// A value that met no cycle is known from the first site on that needs it.
-    const EXACT: bool = true;
-    type Kept = Values;
-
-    fn kept(self) -> Values {
-        self.values.into_inner()
-    }
-
-    fn start(&self, site: Turn) {
-        self.site.set(site);
-        self.fresh.borrow_mut().clear();
-    }
-
-    fn forget(&self) {
-        let mut values = self.values.borrow_mut();
-        for id in self.fresh.borrow_mut().drain(..) {
-            values.remove(&id);
+impl State {
+    /// A known value and how much deeper its search went, unless the limit would have
+    /// cut that short here. `None` in place of the depth if it holds only in this file.
+    fn known(&self, id: Id, nesting: usize) -> Option<(Val, Option<usize>)> {
+        if let Some((value, more)) = self.values.borrow().get(&id) {
+            return (nesting + more < MAX_NESTING).then(|| (value.clone(), Some(*more)));
         }
+        let own = self.own.borrow();
+        own.get(&id).map(|value| (value.clone(), None))
     }
 
-    fn recall(&mut self, kept: Vec<Values>) {
-        self.before = kept;
+    fn deepen(&self, nesting: usize) {
+        self.deepest.set(self.deepest.get().max(nesting));
+    }
+
+    fn cut(&self) {
+        self.cuts.set(self.cuts.get() + 1);
     }
 }
 
-impl State {
-    /// A known value, and whether it met a cycle.
-    fn known(&self, id: Id) -> Option<(Val, bool)> {
-        if let Some((value, cyclic, _)) = self.values.borrow().get(&id) {
-            return Some((value.clone(), *cyclic));
-        }
-        let mut before = self.before.iter().filter_map(|values| values.get(&id));
-        let (value, ..) = before.find(|(_, cyclic, site)| !cyclic && *site < self.site.get())?;
-        self.keep(id, value.clone(), false);
-        Some((value.clone(), false))
-    }
-
-    fn knows(&self, id: Id) -> bool {
-        self.values.borrow().contains_key(&id)
-            || !self.before.is_empty() && self.known(id).is_some()
-    }
-
-    fn keep(&self, id: Id, value: Val, cyclic: bool) {
-        if !cyclic {
-            self.fresh.borrow_mut().push(id);
-        }
-        let known = (value, cyclic, self.site.get());
-        self.values.borrow_mut().insert(id, known);
+/// The row that a call, member or index starts with, or zero.
+fn head(row: &Value) -> usize {
+    match text(&row[0]) {
+        "C" | "M" | "I" | "V" => number(&row[1]),
+        _ => 0,
     }
 }
 
@@ -1015,11 +993,10 @@ impl<'a> Index<'a> {
         // A call chain is as deep as it is long, so start at its head.
         let mut chain = vec![id];
         while let Some(&(file, row)) = chain.last() {
-            let next = match self.row((file, row)) {
-                row if matches!(text(&row[0]), "C" | "M" | "I" | "V") => number(&row[1]),
-                _ => 0,
-            };
-            if next == 0 || self.state.knows((file, next)) || chain.len() > 2000 {
+            let next = head(self.row((file, row)));
+            let nesting = self.state.nesting.get();
+            let known = || self.state.known((file, next), nesting).is_some();
+            if next == 0 || known() || chain.len() > 2000 {
                 break;
             }
             chain.push((file, next));
@@ -1031,46 +1008,66 @@ impl<'a> Index<'a> {
         value
     }
 
+    /// Forget what holds only in the last file. Positions are those of `Files`.
+    pub fn begin(&self, position: usize) {
+        if self.state.file.replace(Some(position)) != Some(position) {
+            self.state.own.borrow_mut().clear();
+        }
+    }
+
     fn step(&self, id: Id) -> Val {
-        if let Some((value, cyclic)) = self.state.known(id) {
-            self.meets(cyclic);
+        let state = &self.state;
+        let nesting = state.nesting.get();
+        let first = state.head.get() == Some(id);
+        let at = nesting - usize::from(first && nesting > 0);
+        if let Some((value, more)) = state.known(id, at) {
+            match more {
+                Some(more) => state.deepen(at + more),
+                None => self.meets(true),
+            }
             return value;
         }
-        if self.state.nesting.get() == 0 {
-            self.state.steps.set(0);
-            self.state.drafts.borrow_mut().clear();
+        if nesting == 0 {
+            state.steps.set(0);
+            state.drafts.borrow_mut().clear();
         }
-        self.state.steps.set(self.state.steps.get() + 1);
-        if self.state.steps.get() > MAX_STEPS {
-            if let Some(value) = self.state.drafts.borrow().get(&id) {
-                self.state.cuts.set(self.state.cuts.get() + 1);
-                self.ordered.set(true);
+        if state.steps.get() > MAX_STEPS {
+            if let Some(value) = state.drafts.borrow().get(&id) {
+                state.cut();
                 self.meets(true);
                 return value.clone();
             }
         }
-        let cut = || self.state.cuts.set(self.state.cuts.get() + 1);
-        if self.state.nesting.get() >= MAX_NESTING {
-            self.ordered.set(true);
-            cut();
-            return Val::None;
-        }
-        if !self.state.active.borrow_mut().insert(id) {
+        if nesting >= MAX_NESTING || !state.active.borrow_mut().insert(id) {
+            state.cut();
             self.meets(true);
-            cut();
             return Val::None;
         }
-        self.state.nesting.set(self.state.nesting.get() + 1);
-        let before = self.state.cuts.get();
+        let head = Some((id.0, head(self.row(id)))).filter(|head| head.1 != 0);
+        let head = state.head.replace(head);
+        let deepest = state.deepest.replace(nesting);
+        let before = state.cuts.get();
+        state.nesting.set(nesting + 1);
         let (value, cyclic) = self.watched(|| self.compute(id));
-        self.state.nesting.set(self.state.nesting.get() - 1);
-        self.state.active.borrow_mut().remove(&id);
-        if !self.state.bare.get()
-            && (self.state.cuts.get() == before || self.state.nesting.get() == 0)
-        {
-            self.state.keep(id, value.clone(), cyclic);
-        } else if !self.state.bare.get() {
-            self.state.drafts.borrow_mut().insert(id, value.clone());
+        state.nesting.set(nesting);
+        state.head.set(head);
+        let more = state.deepest.get() - nesting;
+        state.deepen(deepest);
+        state.active.borrow_mut().remove(&id);
+        if state.bare.get() {
+            return value;
+        }
+        let kept = value.clone();
+        if !cyclic {
+            state.values.borrow_mut().insert(id, (kept, more));
+            return value;
+        }
+        // Counting only these, the count does not depend on what is known.
+        state.steps.set(state.steps.get() + 1);
+        if state.cuts.get() == before || nesting == 0 {
+            state.own.borrow_mut().insert(id, kept);
+        } else {
+            state.drafts.borrow_mut().insert(id, kept);
         }
         value
     }
