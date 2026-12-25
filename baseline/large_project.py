@@ -153,6 +153,8 @@ def make(args):
     git(root, "init", "-q")
     git(root, "add", "-A")
     git(root, "-c", "user.name=Example", "-c", "user.email=example@example.invalid", "commit", "-qm", "Example")
+    # As in a clone. Git reads many single objects far slower.
+    git(root, "repack", "-adq")
     comment = "\n-- edited\n" if lean else "\n// edited\n"
     for path in written[-args.edits:] if args.edits else []:
         with path.open("ab") as file:
