@@ -18,6 +18,8 @@ use std::collections::{BTreeSet, HashMap};
 const OWN: &[&str] = &["calls", "instantiates", "function_ref"];
 /// In Java, Kotlin and Scala, whose tables tell what a declaration refers to.
 const OWN_JVM: &[&str] = &["references", "decorates"];
+/// In Go. Imports are compared apart (`go::face::same_imports`).
+const OWN_GO: &[&str] = &["references", "imports"];
 /// Facts that only the file itself needs, or that steps read which run for all files.
 const APART: &[&str] = &[
     "uses",
@@ -27,6 +29,7 @@ const APART: &[&str] = &[
     "script",
     "python",
     "jvm",
+    "go",
     "unresolvedReferences",
     "synth",
     "dom",
@@ -122,7 +125,14 @@ fn decl_of(decl: &Value) -> Value {
     decl
 }
 
-/// Whether other files see the same in two versions of a file.
+/// The nodes that other files can link to. In Go, nothing leads to an import.
+pub fn shown(file: &Value) -> impl Iterator<Item = &Value> {
+    let nodes = || file["nodes"].as_array().into_iter().flatten();
+    let go = nodes().next().is_some_and(|node| node["language"] == "go");
+    nodes().filter(move |node| !go || node["kind"] != "import")
+}
+
+/// Whether other files see the same in two versions of a file, but for imports of Go.
 pub fn same(old: &Doc, new: &Doc) -> bool {
     let equal = |plain| face(old, plain).is_some_and(|old| face(new, plain) == Some(old));
     // Git can store other line ends than it writes to the disk.
@@ -178,13 +188,14 @@ fn ends(text: &str) -> String {
 /// `None` if the file is in another language. `plain` is for texts with other line ends.
 pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
     let file = doc.value();
-    let nodes = file["nodes"].as_array()?;
+    let nodes: Vec<&Value> = shown(file).collect();
     let language = nodes.first()?["language"].as_str()?;
-    let (mut python, mut jvm) = (Value::Null, Value::Null);
+    let (mut python, mut jvm, mut go) = (Value::Null, Value::Null, Value::Null);
     match language {
         "typescript" | "tsx" | "javascript" | "jsx" => {}
         "python" => python = crate::resolve::python::face::face(&file["python"])?,
         "java" | "kotlin" | "scala" => jvm = crate::resolve::java::face::face(&file["jvm"])?,
+        "go" => go = crate::resolve::go::face::face(&file["go"])?,
         _ => return None,
     }
     let script = doc
@@ -246,6 +257,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
         let list = jvm[table].as_array().into_iter().flatten();
         lines.extend(list.filter_map(|entry| entry[2].as_u64()));
     }
+    crate::resolve::go::face::lines(&mut go, &mut |line| lines.extend(line.as_u64()));
     let mut exports = forwarded(file);
     for export in &exports {
         lines.extend(
@@ -259,9 +271,11 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
         .into_iter()
         .flatten();
     let sites = sites.filter(|site| {
-        !site["referenceKind"]
-            .as_str()
-            .is_some_and(|k| OWN.contains(&k) || !jvm.is_null() && OWN_JVM.contains(&k))
+        !site["referenceKind"].as_str().is_some_and(|k| {
+            OWN.contains(&k)
+                || !jvm.is_null() && OWN_JVM.contains(&k)
+                || !go.is_null() && OWN_GO.contains(&k)
+        })
     });
     let mut shapes = Vec::new();
     for site in sites.clone() {
@@ -298,10 +312,10 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
     order.rename(&mut top);
 
     let mut ids: HashMap<&str, usize> = HashMap::new();
-    let mut shown = Vec::new();
+    let mut own = Vec::new();
     for (i, node) in nodes.iter().enumerate() {
         ids.insert(node["id"].as_str().unwrap_or_default(), i);
-        let mut node = node.clone();
+        let mut node = Value::clone(node);
         ["startLine", "endLine"]
             .iter()
             .for_each(|key| order.line(&mut node[*key]));
@@ -318,7 +332,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
         ["id", "updatedAt", "endColumn"]
             .iter()
             .for_each(|key| drop(map.remove(key)));
-        shown.push(node);
+        own.push(node);
     }
     for shape in &mut shapes {
         shape_lines(shape, &mut |line| order.line(line));
@@ -344,6 +358,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
             order.line(&mut entry[2]);
         }
     }
+    crate::resolve::go::face::lines(&mut go, &mut |line| order.line(line));
     for export in &mut exports {
         for key in ["line", "end"] {
             if export[key].as_u64().is_some() {
@@ -361,7 +376,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
         all_ends(&mut rest);
     }
     Some(
-        json!({"nodes": shown, "sites": sites, "decls": seen, "rows": rows, "python": python, "jvm": jvm, "top": top, "exports": exports, "rest": rest}),
+        json!({"nodes": own, "sites": sites, "decls": seen, "rows": rows, "python": python, "jvm": jvm, "go": go, "top": top, "exports": exports, "rest": rest}),
     )
 }
 
@@ -536,5 +551,64 @@ mod tests {
                 ("import b.Base", "import c.Base"),
             ],
         );
+    }
+
+    const GO: &str = "package a\n\nimport \"fmt\"\n\ntype Part[T any] struct {\n\tsize T\n\tBase\n}\n\ntype Goer interface {\n\tGo(x int) string\n}\n\nvar limit = make([]int, 3)\n\nfunc (p *Part[T]) Run(x string) *Tool {\n\ty := len(x)\n\tfmt.Println(y)\n\treturn helper(y)\n}\n\nfunc init() {\n\tstart()\n}\n";
+
+    #[test]
+    fn other_files_see_what_go_declares() {
+        check(
+            "a/part.go",
+            GO,
+            &[
+                ("y := len(x)", "y := 4\n\tother.Call(y)"),
+                ("return helper(y)", "return nil"),
+                ("\tstart()", "\tvar t Third\n\tt.Go()"),
+                ("package a", "// A note.\npackage a"),
+                ("import \"fmt\"", "import (\n\t\"fmt\"\n\t\"os\"\n)"),
+                ("\n", "\r\n"),
+            ],
+            &[
+                ("size T", "size int"),
+                ("\tBase\n", "\tOther\n"),
+                ("Go(x int)", "Go(x string)"),
+                ("Go(x int)", "Stop(x int)"),
+                ("[]int", "[]string"),
+                ("(x string)", "(x int)"),
+                ("*Tool", "*Third"),
+                ("package a", "package b"),
+                ("package a", "//go:build linux\n\npackage a"),
+                ("T any", "T Goer"),
+                ("func init", "func more() {}\n\nfunc init"),
+            ],
+        );
+    }
+
+    #[test]
+    fn imports_of_go_are_seen_by_names_in_declarations() {
+        let read = |text: &str| {
+            let file = Extractor::Native.extract_for_resolution("a/a.go", "go", text);
+            file.unwrap()["go"].clone()
+        };
+        let known = [("x/odd-name", "odd"), ("x/two", "two")];
+        let known = known
+            .map(|(path, name)| (path.to_owned(), name.to_owned()))
+            .into();
+        let text = |imports: &str| {
+            format!("package a\n\nimport (\n{imports}\n)\n\nfunc Run(x odd.T) {{\n\ttwo.Go()\n}}\n")
+        };
+        let same = |a: &str, b: &str| {
+            crate::resolve::go::face::same_imports(&read(&text(a)), &read(&text(b)), &known)
+        };
+        assert!(same("\"x/odd-name\"", "\"x/odd-name\"\n\"x/two\"\n\"os\""));
+        assert!(same(
+            "\"x/odd-name\"\n\"x/two\"",
+            "\"x/odd-name\"\nthree \"x/new\""
+        ));
+        // The declaration uses it, or could.
+        assert!(!same("\"x/two\"", "\"x/two\"\n\"x/odd-name\""));
+        assert!(!same("\"x/odd-name\"", "odd \"x/two\""));
+        assert!(!same("\"x/two\"", "\"x/two\"\n\"x/new\""));
+        assert!(!same("\"x/two\"", "\"x/two\"\n. \"x/odd-name\""));
     }
 }

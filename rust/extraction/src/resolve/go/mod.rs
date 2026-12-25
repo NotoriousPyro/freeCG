@@ -18,6 +18,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
+pub(in crate::resolve) mod face;
 mod facts;
 mod modules;
 pub(crate) use facts::annotate;
@@ -106,6 +107,10 @@ pub(super) struct Tables<'s, 'a> {
     files: Vec<File<'a>>,
     paths: HashMap<&'a str, usize>,
     packages: Vec<Package<'a>>,
+    /// Names of the packages that import paths lead to, without the standard library.
+    pub(super) imported: HashMap<String, String>,
+    /// Tells apart where modules live, which the code of all files decides.
+    pub(super) modules: u64,
 }
 
 /// What one thread found out.
@@ -369,6 +374,8 @@ impl<'s, 'a> Index<'s, 'a> {
             files: Vec::new(),
             paths: HashMap::new(),
             packages: Vec::new(),
+            imported: HashMap::new(),
+            modules: 0,
         }));
         let mut packages: BTreeMap<(&str, &str), usize> = BTreeMap::new();
         for (path, file) in files.iter().filter(|(p, _)| p.ends_with(".go")) {

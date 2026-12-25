@@ -10,8 +10,16 @@
 //! imports below it lead to packages here, and those packages declare the names
 //! that the importers select from them.
 
-use super::{exported, number, rows, text, Index, Res};
+use super::{exported, number, rows, text, Index, Res, Tables};
+use crate::parallel;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+/// The name that a path of the standard library brings.
+pub(super) fn path_name(path: &str) -> Option<&str> {
+    let first = path.split('/').next().unwrap_or(path);
+    LIBRARY.contains(&first).then(|| last(path))
+}
 
 /// First path elements of the standard library.
 const LIBRARY: &[&str] = &[
@@ -111,7 +119,7 @@ fn owner(path: &str) -> String {
 type Imports<'a> = BTreeMap<&'a str, Vec<(usize, &'a str)>>;
 
 struct Search<'i, 'a> {
-    index: &'i Index<'i, 'a>,
+    index: &'i Tables<'i, 'a>,
     /// The package that an import of a directory reaches.
     directories: BTreeMap<&'a str, usize>,
     imports: Imports<'a>,
@@ -195,10 +203,10 @@ impl Search<'_, '_> {
             }
         }
         let mut found = Vec::new();
-        for (prefix, root) in candidates {
-            if let Some(support) = self.support(prefix, root) {
-                found.push((support, prefix, root));
-            }
+        let candidates: Vec<_> = candidates.into_iter().collect();
+        let support = parallel::map(&candidates, |(prefix, root)| self.support(prefix, root));
+        for ((prefix, root), support) in candidates.into_iter().zip(support) {
+            found.extend(support.map(|support| (support, prefix, root)));
         }
         // A longer prefix with the same support says the same.
         let best = found.iter().filter(|f| f.2.is_empty()).map(|f| f.0).max();
@@ -283,14 +291,24 @@ impl<'a> Index<'_, 'a> {
             selected.push(names);
         }
         let mut found: Vec<(HashMap<&'a str, Res>, Vec<Res>)> = Vec::new();
+        let mut imported = HashMap::new();
+        let modules_hash;
         {
             let search = Search {
-                index: self,
+                index: &self.tables,
                 directories,
                 imports,
                 selected,
             };
             let modules = search.modules();
+            let mut hash = DefaultHasher::new();
+            modules.hash(&mut hash);
+            modules_hash = hash.finish();
+            for path in search.imports.keys() {
+                let package = search.package(&modules, path);
+                let own = package.map(|p| self.packages[p].name);
+                imported.insert((*path).to_owned(), own.unwrap_or(last(path)).to_owned());
+            }
             for file in &self.files {
                 let (mut names, mut dots) = (HashMap::new(), Vec::new());
                 for import in rows(&file.facts["imports"]) {
@@ -319,5 +337,7 @@ impl<'a> Index<'_, 'a> {
         for (file, (names, dots)) in self.files.iter_mut().zip(found) {
             (file.imports, file.dots) = (names, dots);
         }
+        self.imported = imported;
+        self.modules = modules_hash;
     }
 }
