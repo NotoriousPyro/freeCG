@@ -111,7 +111,19 @@ pub(super) fn go(model: &Model) -> Vec<Value> {
     let structs: Vec<_> = go(&["struct"])
         .filter(|s| sets.get(id(s)).is_some_and(|m| !m.is_empty()))
         .collect();
-    for interface in go(&["interface"]) {
+    // Structs by the names of their methods, in order.
+    let mut with = HashMap::<_, Vec<usize>>::new();
+    for (at, node) in structs.iter().enumerate() {
+        for method in &sets[id(node)] {
+            let list = with.entry(get(method, "name")).or_default();
+            if list.last() != Some(&at) {
+                list.push(at);
+            }
+        }
+    }
+    let interfaces: Vec<_> = go(&["interface"]).collect();
+    let found = parallel::map(&interfaces, |interface| {
+        let mut out = Vec::new();
         let mut wanted = HashMap::new();
         let (mut queue, mut seen) = (vec![id(interface)], HashSet::new());
         while let Some(next) = queue.pop() {
@@ -122,11 +134,14 @@ pub(super) fn go(model: &Model) -> Vec<Value> {
                 queue.extend(embedded.get(next).into_iter().flatten());
             }
         }
-        if wanted.is_empty() {
-            continue;
-        }
+        // One without the rarest method does not satisfy it.
+        let some = wanted.keys().map(|name| with.get(name));
+        let Some(Some(some)) = some.min_by_key(|list| list.map_or(0, Vec::len)) else {
+            return out;
+        };
+        let wanted: Vec<_> = wanted.iter().map(|(name, m)| (*name, shape(m))).collect();
         let place = directory(get(interface, "filePath"));
-        let satisfies = |candidate: &&&Value| {
+        let satisfies = |candidate: &&Value| {
             let have = &sets[id(candidate)];
             wanted.iter().all(|(name, want)| {
                 have.iter().any(|m| {
@@ -134,14 +149,15 @@ pub(super) fn go(model: &Model) -> Vec<Value> {
                     get(m, "name") == *name
                         && (name.starts_with(char::is_uppercase)
                             || directory(get(m, "filePath")) == place)
-                        && match (shape(m), shape(want)) {
-                            (Some(a), Some(b)) => a == b,
+                        && match (shape(m), want) {
+                            (Some(a), Some(b)) => a == *b,
                             _ => true,
                         }
                 })
             })
         };
-        for found in structs.iter().filter(satisfies).take(FANOUT) {
+        let some = some.iter().map(|at| structs[*at]);
+        for found in some.filter(satisfies).take(FANOUT) {
             out.push(edge(
                 id(found),
                 id(interface),
@@ -151,7 +167,9 @@ pub(super) fn go(model: &Model) -> Vec<Value> {
                        "registeredAt":declared(found)}),
             ));
         }
-    }
+        out
+    });
+    out.extend(found.into_iter().flatten());
     out
 }
 
