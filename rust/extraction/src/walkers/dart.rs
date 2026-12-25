@@ -34,6 +34,7 @@
 //! code units. Files with parse errors defer to wasm (3.4–20.7% both-arm
 //! incidence — empty object patterns and unnamed `library;` dominate).
 
+use crate::trees::Fields;
 use crate::walkers::docstring::preceding_docstring;
 use crate::walkers::ids;
 use crate::walkers::tables::{
@@ -509,7 +510,7 @@ impl<'t> Walker<'t> {
                     | "enum_declaration"
                     | "extension_type_declaration"
             ) {
-                return parent.child_by_field_name("name").map(|n| self.text(n));
+                return parent.field("name").map(|n| self.text(n));
             }
             p = parent.parent();
         }
@@ -609,7 +610,7 @@ impl<'t> Walker<'t> {
                 found
             })
         } else {
-            node.child_by_field_name("name")
+            node.field("name")
         };
         match name_node {
             Some(n) if self.text(n).starts_with('_') => 2,
@@ -657,7 +658,7 @@ impl<'t> Walker<'t> {
             }
             return None;
         }
-        if let Some(standard) = node.child_by_field_name("body") {
+        if let Some(standard) = node.field("body") {
             return Some(standard);
         }
         let mut cursor = node.walk();
@@ -677,7 +678,7 @@ impl<'t> Walker<'t> {
                 return ctor_name;
             }
         }
-        if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name_node) = node.field("name") {
             return self.text(name_node).to_string();
         }
         if node.kind() == "method_signature" {
@@ -995,7 +996,7 @@ impl<'t> Walker<'t> {
     /// extractEnumMembers (:1958) — one enum_member per constant, positioned
     /// at the enum_constant node; ctor arguments never walked.
     fn extract_enum_members(&mut self, node: Node<'t>) {
-        if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name_node) = node.field("name") {
             let name = self.text(name_node).to_string();
             self.create_node("enum_member", &name, node, Extra::default());
         }
@@ -1082,9 +1083,9 @@ impl<'t> Walker<'t> {
         }
         let from_row = self.top_row();
         let ctor = node
-            .child_by_field_name("constructor")
-            .or_else(|| node.child_by_field_name("type"))
-            .or_else(|| node.child_by_field_name("name"))
+            .field("constructor")
+            .or_else(|| node.field("type"))
+            .or_else(|| node.field("name"))
             .or_else(|| node.named_child(0));
         let Some(ctor) = ctor else { return };
         let mut class_name = self.text(ctor).to_string();
@@ -1329,9 +1330,7 @@ impl<'t> Walker<'t> {
         let kids: Vec<Node<'t>> = n.named_children(&mut cursor).collect();
         for child in kids {
             if child.kind() == "call_expression" {
-                let fnn = child
-                    .child_by_field_name("function")
-                    .or_else(|| child.named_child(0));
+                let fnn = child.field("function").or_else(|| child.named_child(0));
                 if let Some(f) = fnn {
                     target = Some(f);
                 }
@@ -1508,11 +1507,11 @@ impl<'t> Walker<'t> {
                 }
             }
             "rhs" => {
-                if let Some(rhs) = node.child_by_field_name(field) {
+                if let Some(rhs) = node.field(field) {
                     let lhs = node
-                        .child_by_field_name("left")
-                        .or_else(|| node.child_by_field_name("lhs"))
-                        .or_else(|| node.child_by_field_name("target"))
+                        .field("left")
+                        .or_else(|| node.field("lhs"))
+                        .or_else(|| node.field("target"))
                         .or_else(|| {
                             if node.named_child_count() >= 2 {
                                 node.named_child(0)
@@ -1531,7 +1530,7 @@ impl<'t> Walker<'t> {
                 }
             }
             "value" => {
-                let v = node.child_by_field_name(field).or_else(|| {
+                let v = node.field(field).or_else(|| {
                     let count = node.named_child_count();
                     if count > 0 {
                         node.named_child(count - 1)

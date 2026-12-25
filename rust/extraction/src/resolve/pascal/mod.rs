@@ -11,6 +11,7 @@
 //! ported: the reference's pre-filter leaves it almost nothing to match.
 
 use super::{file_path_hit, nodes, ranking, reachable, Files, Hit, Names};
+use crate::trees::Fields;
 use crate::value::Value;
 use std::collections::BTreeMap;
 use tree_sitter::Node;
@@ -195,7 +196,7 @@ pub(crate) fn annotate(file: &mut Value, source: &str, root: Node<'_>) {
             "defProc" => scopes.push(BTreeMap::new()),
             "declArg" | "declVar" if scopes.len() > 1 => {
                 let ty = node
-                    .child_by_field_name("type")
+                    .field("type")
                     .and_then(|n| n.named_child(0))
                     .filter(|n| n.kind() == "typeref")
                     .map(text)
@@ -209,9 +210,9 @@ pub(crate) fn annotate(file: &mut Value, source: &str, root: Node<'_>) {
             }
             "exprCall" => {
                 if let Some(lhs) = node
-                    .child_by_field_name("entity")
+                    .field("entity")
                     .filter(|n| n.kind() == "exprDot")
-                    .and_then(|n| n.child_by_field_name("lhs"))
+                    .and_then(|n| n.field("lhs"))
                 {
                     let name = text(lhs).to_ascii_lowercase();
                     let key = (node.start_position().row as u64 + 1, name);
@@ -239,19 +240,16 @@ pub(crate) fn annotate(file: &mut Value, source: &str, root: Node<'_>) {
             // Update after visiting the RHS. In x := T.Create(x.Read())
             // the call still targets the previous x.
             if node.kind() == "assignment" {
-                if let Some(lhs) = node
-                    .child_by_field_name("lhs")
-                    .filter(|n| n.kind() == "identifier")
-                {
+                if let Some(lhs) = node.field("lhs").filter(|n| n.kind() == "identifier") {
                     let owner = node
-                        .child_by_field_name("rhs")
-                        .map(|rhs| rhs.child_by_field_name("entity").unwrap_or(rhs))
+                        .field("rhs")
+                        .map(|rhs| rhs.field("entity").unwrap_or(rhs))
                         .filter(|n| {
                             n.kind() == "exprDot"
-                                && n.child_by_field_name("rhs")
+                                && n.field("rhs")
                                     .is_some_and(|r| text(r).eq_ignore_ascii_case("Create"))
                         })
-                        .and_then(|n| n.child_by_field_name("lhs"))
+                        .and_then(|n| n.field("lhs"))
                         .and_then(|n| text(n).rsplit('.').next())
                         .filter(|s| word(s));
                     let scope = scopes.last_mut().unwrap();

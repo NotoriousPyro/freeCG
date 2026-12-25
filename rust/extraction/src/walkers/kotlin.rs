@@ -28,6 +28,7 @@
 //! Positions in UTF-16 code units. Expected deferral 4.7–8.5% (both-arm,
 //! grammar-inherent — incl. phantom errors: trust the has_error FLAG).
 
+use crate::trees::Fields;
 use crate::walkers::docstring::preceding_docstring;
 use crate::walkers::ids;
 use crate::walkers::tables::{
@@ -549,7 +550,7 @@ impl<'t> Walker<'t> {
     /// misses; names come from the shared fallback scan (first direct
     /// identifier-family child; backtick names keep their backticks).
     fn extract_name(&self, node: Node) -> String {
-        if let Some(name_node) = node.child_by_field_name("simple_identifier") {
+        if let Some(name_node) = node.field("simple_identifier") {
             // nameField is a TYPE name used as a FIELD name — never resolves
             // (mirrored for shape; the grammar has zero fields).
             return self.text(name_node).to_string();
@@ -1158,16 +1159,14 @@ impl<'t> Walker<'t> {
             return;
         }
         let caller = self.top_row();
-        let func = node
-            .child_by_field_name("function")
-            .or_else(|| node.named_child(0));
+        let func = node.field("function").or_else(|| node.named_child(0));
         let Some(func) = func else { return };
         let mut callee_name = String::new();
 
         if func.kind() == "navigation_expression" {
             let property = func
-                .child_by_field_name("property")
-                .or_else(|| func.child_by_field_name("field"))
+                .field("property")
+                .or_else(|| func.field("field"))
                 .or_else(|| {
                     let c1 = func.named_child(1);
                     match c1 {
@@ -1181,9 +1180,9 @@ impl<'t> Walker<'t> {
             if let Some(property) = property {
                 let method_name = self.text(property);
                 let receiver = func
-                    .child_by_field_name("object")
-                    .or_else(|| func.child_by_field_name("operand"))
-                    .or_else(|| func.child_by_field_name("argument"))
+                    .field("object")
+                    .or_else(|| func.field("operand"))
+                    .or_else(|| func.field("argument"))
                     .or_else(|| func.named_child(0));
                 if let Some(r) = receiver {
                     if is_literal_receiver(r.kind()) {
@@ -1262,8 +1261,8 @@ impl<'t> Walker<'t> {
         if let Some(parent) = node.parent() {
             if parent.kind() == "call_expression" {
                 let callee = parent
-                    .child_by_field_name("function")
-                    .or_else(|| parent.child_by_field_name("method"))
+                    .field("function")
+                    .or_else(|| parent.field("method"))
                     .or_else(|| parent.named_child(0));
                 if let Some(callee) = callee {
                     if callee.start_byte() == node.start_byte() {
@@ -1273,9 +1272,9 @@ impl<'t> Walker<'t> {
             }
         }
         let recv = node
-            .child_by_field_name("object")
-            .or_else(|| node.child_by_field_name("expression"))
-            .or_else(|| node.child_by_field_name("scope"))
+            .field("object")
+            .or_else(|| node.field("expression"))
+            .or_else(|| node.field("scope"))
             .or_else(|| node.named_child(0));
         let Some(recv) = recv else { return };
         if matches!(
@@ -1396,9 +1395,7 @@ impl<'t> Walker<'t> {
                 continue;
             };
             if child.kind() == "call_expression" {
-                target = child
-                    .child_by_field_name("function")
-                    .or_else(|| child.named_child(0));
+                target = child.field("function").or_else(|| child.named_child(0));
                 if target.is_some() {
                     break;
                 }
@@ -1463,9 +1460,9 @@ impl<'t> Walker<'t> {
                 };
                 if let Some(rhs) = rhs {
                     let lhs = node
-                        .child_by_field_name("left")
-                        .or_else(|| node.child_by_field_name("lhs"))
-                        .or_else(|| node.child_by_field_name("target"))
+                        .field("left")
+                        .or_else(|| node.field("lhs"))
+                        .or_else(|| node.field("target"))
                         .or_else(|| {
                             if node.named_child_count() >= 2 {
                                 node.named_child(0)
@@ -1668,8 +1665,8 @@ impl<'t> Walker<'t> {
             dvisited += 1;
             if n.kind() == "assignment" {
                 let left = n
-                    .child_by_field_name("left")
-                    .or_else(|| n.child_by_field_name("pattern"))
+                    .field("left")
+                    .or_else(|| n.field("pattern"))
                     .or_else(|| n.named_child(0));
                 if let Some(left) = left {
                     if left.kind() == "identifier" {

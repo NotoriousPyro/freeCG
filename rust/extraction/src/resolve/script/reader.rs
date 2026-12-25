@@ -33,6 +33,7 @@
 //!   ar call argument       the type that a call expects   jx row      the props of a component
 //!   cm row name  ce row number  cr row   the expected member, element and result
 //!   cp row number          a parameter of the expected function
+use crate::trees::Fields;
 use crate::value::{json, Map, Value};
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
@@ -116,8 +117,8 @@ struct Reader<'a> {
     vars_used: bool,
 }
 
-fn field<'t>(node: Node<'t>, name: &str) -> Option<Node<'t>> {
-    node.child_by_field_name(name)
+fn field<'t>(node: Node<'t>, name: &'static str) -> Option<Node<'t>> {
+    node.field(name)
 }
 
 fn children(node: Node<'_>) -> Vec<Node<'_>> {
@@ -243,7 +244,7 @@ impl<'a> Reader<'a> {
                 continue;
             };
             let name = self.text(name);
-            let mut bound = |field_name: &str| {
+            let mut bound = |field_name: &'static str| {
                 let ty = field(node, field_name).and_then(|n| n.named_child(0));
                 ty.map_or(0, |ty| self.ty(ty))
             };
@@ -471,7 +472,7 @@ impl<'a> Reader<'a> {
     }
 
     /// A signature without a body.
-    fn signature(&mut self, node: Node<'a>, tag: &str, result: &str) -> usize {
+    fn signature(&mut self, node: Node<'a>, tag: &str, result: &'static str) -> usize {
         self.within(Scope::default(), |this| {
             let generics = this.generics(node);
             let parameters = this.parameters(node, 0);

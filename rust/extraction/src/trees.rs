@@ -6,8 +6,9 @@
 
 //! The syntax tree of a file for all who read it. Its symbols, types and other facts
 //! are found one after the other in one thread, which keeps the last tree for that.
+use crate::files::FastMap;
 use std::cell::RefCell;
-use tree_sitter::{Language, Parser, Tree};
+use tree_sitter::{Language, Node, Parser, Tree};
 
 struct Last {
     grammar: Language,
@@ -38,9 +39,74 @@ pub(crate) fn parse(grammar: &Language, source: &str) -> Option<Tree> {
     Some(tree)
 }
 
+/// Numbers of the fields of the last grammar. A name is known by its place in the program.
+#[derive(Default)]
+struct Names {
+    grammar: Option<Language>,
+    ids: FastMap<(usize, usize), u16>,
+}
+
+thread_local! {
+    static NAMES: RefCell<Names> = RefCell::default();
+}
+
+/// `child_by_field_name` of the library compares the name with those of all fields, each
+/// time. That took most of the time of some readers.
+pub(crate) trait Fields<'t> {
+    fn field(&self, name: &'static str) -> Option<Node<'t>>;
+}
+
+impl<'t> Fields<'t> for Node<'t> {
+    fn field(&self, name: &'static str) -> Option<Node<'t>> {
+        let id = NAMES.with_borrow_mut(|names| {
+            let grammar = self.language();
+            if names.grammar.as_ref() != Some(&*grammar) {
+                names.grammar = Some(Language::clone(&grammar));
+                names.ids.clear();
+            }
+            let key = (name.as_ptr().addr(), name.len());
+            *(names.ids.entry(key))
+                .or_insert_with(|| grammar.field_id_for_name(name).map_or(0, u16::from))
+        });
+        // No field has the number 0.
+        (id != 0).then(|| self.child_by_field_id(id)).flatten()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fields_are_those_of_the_library() {
+        for (name, source) in [
+            (
+                "typescript",
+                "class A extends B { f(a = 1) { return this.g(a) } }",
+            ),
+            (
+                "python",
+                "class A(B):\n  def f(self, a=1): return self.g(a)\n",
+            ),
+            ("typescript", "for (const x of y) { if (x) z() }"),
+        ] {
+            let tree = parse(&crate::walkers::grammar_for(name).unwrap(), source).unwrap();
+            let mut pending = vec![tree.root_node()];
+            while let Some(node) = pending.pop() {
+                for field in [
+                    "name",
+                    "body",
+                    "left",
+                    "function",
+                    "object",
+                    "no such field",
+                ] {
+                    assert_eq!(node.field(field), node.child_by_field_name(field));
+                }
+                pending.extend(node.children(&mut node.walk()));
+            }
+        }
+    }
 
     #[test]
     fn a_tree_serves_only_its_own_text_and_grammar() {

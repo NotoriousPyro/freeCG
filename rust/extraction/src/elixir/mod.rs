@@ -14,6 +14,7 @@
 mod heex;
 
 use crate::files::{FastMap, FastSet};
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use sha2::{Digest, Sha256};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -173,12 +174,11 @@ fn arguments(call: Node) -> Vec<Node> {
 }
 
 fn operator<'t>(node: Node<'t>) -> &'t str {
-    node.child_by_field_name("operator")
-        .map_or("", |o| o.kind())
+    node.field("operator").map_or("", |o| o.kind())
 }
 
-fn operand<'t>(node: Node<'t>, name: &str) -> Option<Node<'t>> {
-    node.child_by_field_name(name)
+fn operand<'t>(node: Node<'t>, name: &'static str) -> Option<Node<'t>> {
+    node.field(name)
 }
 
 /// The operand of `@`.

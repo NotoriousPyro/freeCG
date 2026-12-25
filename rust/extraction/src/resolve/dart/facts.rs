@@ -12,6 +12,7 @@
 use super::super::csharp::nominal::build::{
     child, children, fields, has, parse, Builder, NAMED, OPTIONAL,
 };
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use tree_sitter::Node;
 
@@ -271,9 +272,7 @@ impl<'s> Reader<'s> {
     }
 
     fn member(&mut self, node: Node<'_>) {
-        let own = node
-            .child_by_field_name("name")
-            .or_else(|| child(node, "identifier"));
+        let own = node.field("name").or_else(|| child(node, "identifier"));
         let name = own.map_or("", |n| self.b.text(n));
         match node.kind() {
             "class_definition" => match child(node, "mixin_application_class") {
@@ -545,7 +544,7 @@ impl<'s> Reader<'s> {
         let kind = node.kind();
         // `factory(..)`, `new(..)` and `new name(..)`
         let short = node
-            .child_by_field_name("name")
+            .field("name")
             .filter(|_| kind == "function_signature" && self.class.is_some())
             .map(|n| (self.b.text(n), self.b.src[..n.start_byte()].trim_end()))
             .filter(|(name, before)| {
@@ -602,12 +601,11 @@ impl<'s> Reader<'s> {
             return;
         }
         let named = nodes.iter().position(|n| {
-            Some(*n) == node.child_by_field_name("name")
-                || matches!(n.kind(), "operator" | "get" | "set")
+            Some(*n) == node.field("name") || matches!(n.kind(), "operator" | "get" | "set")
         });
         let (Some(named), Some(name)) = (
             named,
-            node.child_by_field_name("name")
+            node.field("name")
                 .or_else(|| nodes.get(named? + 1).copied()),
         ) else {
             return;
@@ -749,7 +747,7 @@ impl<'s> Reader<'s> {
         let own = field.unwrap_or(item);
         let nodes = every(own);
         let name = own
-            .child_by_field_name("name")
+            .field("name")
             .or_else(|| child(own, "identifier"))
             .unwrap_or(own);
         let start = nodes.iter().position(|n| {
@@ -781,7 +779,7 @@ impl<'s> Reader<'s> {
     }
 
     fn annotation(&mut self, node: Node<'_>) {
-        let Some(name) = node.child_by_field_name("name") else {
+        let Some(name) = node.field("name") else {
             return;
         };
         let mut row = 0;
@@ -1098,7 +1096,7 @@ impl<'s> Reader<'s> {
     fn lambda(&mut self, node: Node<'_>, expected: usize) -> usize {
         self.block(|r| {
             let mut rows = Vec::new();
-            if let Some(list) = node.child_by_field_name("parameters") {
+            if let Some(list) = node.field("parameters") {
                 let depth = r.b.env.len();
                 for (at, own) in r.parameters(list).iter().enumerate() {
                     let ty = own[1].as_u64().unwrap_or_default() as usize;
@@ -1113,7 +1111,7 @@ impl<'s> Reader<'s> {
                     }
                 }
             }
-            let Some(body) = node.child_by_field_name("body") else {
+            let Some(body) = node.field("body") else {
                 return 0;
             };
             let result = match expected {
@@ -1463,7 +1461,7 @@ impl<'s> Reader<'s> {
                 0
             }
             "switch_expression" => {
-                let condition = node.child_by_field_name("condition");
+                let condition = node.field("condition");
                 let subject = condition.map_or(0, |n| self.visit(n, 0));
                 let value = condition.map_or(vec![], children);
                 let mut rows = Vec::new();
@@ -1480,10 +1478,10 @@ impl<'s> Reader<'s> {
                 self.known(rows)
             }
             "switch_statement" => {
-                let condition = node.child_by_field_name("condition");
+                let condition = node.field("condition");
                 let subject = condition.map_or(0, |n| self.visit(n, 0));
                 let value = condition.map_or(vec![], children);
-                let body = node.child_by_field_name("body");
+                let body = node.field("body");
                 for case in body.map(children).into_iter().flatten() {
                     let nodes = every(case);
                     let colon = nodes.iter().position(|n| n.kind() == ":").unwrap_or(0);
@@ -1505,7 +1503,7 @@ impl<'s> Reader<'s> {
                 0
             }
             "while_statement" => self.block(|r| {
-                if let Some(condition) = node.child_by_field_name("condition") {
+                if let Some(condition) = node.field("condition") {
                     r.condition(&children(condition));
                 }
                 r.list(&fields(node, "body"), 0);
@@ -1537,10 +1535,10 @@ impl<'s> Reader<'s> {
             }
             "local_function_declaration" => {
                 let own = child(node, "lambda_expression").unwrap_or(node);
-                let at = own.child_by_field_name("parameters");
+                let at = own.field("parameters");
                 if let Some(at) = at.or_else(|| child(own, "function_signature")) {
-                    let body = own.child_by_field_name("body");
-                    let name = at.child_by_field_name("name");
+                    let body = own.field("body");
+                    let name = at.field("name");
                     // Its own name is visible inside.
                     let next = self.b.defs.len();
                     let row = self.b.add(json!(["D", next]));
@@ -1590,8 +1588,8 @@ impl<'s> Reader<'s> {
             if node.kind() == "if_statement" {
                 let no = self.branch(*node, 0);
                 // `if (x is! A) return;`
-                let end = node.child_by_field_name("consequence").is_some_and(leaves);
-                if end && node.child_by_field_name("alternative").is_none() {
+                let end = node.field("consequence").is_some_and(leaves);
+                if end && node.field("alternative").is_none() {
                     self.b.env.extend(no);
                 }
             } else if node.is_named() {
@@ -1718,7 +1716,7 @@ impl<'s> Reader<'s> {
             }
             return;
         }
-        let name = node.child_by_field_name("name");
+        let name = node.field("name");
         let end = nodes
             .iter()
             .position(|n| Some(*n) == name)

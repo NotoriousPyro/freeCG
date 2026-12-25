@@ -18,6 +18,7 @@
 //! The reference shares its variable handling with JavaScript, so its React,
 //! RTK Query, Vuex and Pinia rules apply to CFScript and are kept.
 
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use sha2::{Digest, Sha256};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -30,8 +31,8 @@ fn named<'t>(node: Node<'t>) -> Vec<Node<'t>> {
     node.named_children(&mut node.walk()).collect()
 }
 
-fn field<'t>(node: Node<'t>, name: &str) -> Option<Node<'t>> {
-    node.child_by_field_name(name)
+fn field<'t>(node: Node<'t>, name: &'static str) -> Option<Node<'t>> {
+    node.field(name)
 }
 
 /// First named child of one kind.

@@ -21,6 +21,7 @@
 //! the kernel receives pre-blanked bytes — port NOTHING of it here (its regex
 //! carries JS `(?m)`/CRLF semantics that must not be re-implemented).
 
+use crate::trees::Fields;
 use crate::walkers::docstring::preceding_docstring;
 use crate::walkers::ids;
 use crate::walkers::tables::{
@@ -296,7 +297,7 @@ pub fn extract(file_path: &str, source: &str) -> Result<EmitOut, String> {
         }
         // csharpExtractor.extractPackage: `name` field ?? first
         // qualified_name/identifier named child. No trim.
-        let name_node = child.child_by_field_name("name").or_else(|| {
+        let name_node = child.field("name").or_else(|| {
             (0..child.named_child_count())
                 .filter_map(|j| child.named_child(j))
                 .find(|c| matches!(c.kind(), "qualified_name" | "identifier"))
@@ -579,7 +580,7 @@ impl<'t> Walker<'t> {
     /// extractCsharpReturnType — reads the `returns` field; feeds the
     /// #645/#608 chained-call resolution. Constructors have no `returns`.
     fn return_type_of(&self, node: Node) -> Option<String> {
-        let t = node.child_by_field_name("returns")?;
+        let t = node.field("returns")?;
         if matches!(t.kind(), "predefined_type" | "array_type") {
             return None;
         }
@@ -597,7 +598,7 @@ impl<'t> Walker<'t> {
     /// field (always present on named declarations), else the shared
     /// identifier scan, else `<anonymous>`.
     fn extract_name(&self, node: Node) -> String {
-        if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name_node) = node.field("name") {
             return self.text(name_node).to_string();
         }
         for i in 0..node.named_child_count() {
@@ -767,7 +768,7 @@ impl<'t> Walker<'t> {
         // "harmlessly" — visit_node on identifier/parameter_list/base_list
         // children falls through (base-arg identifiers still feed fn-ref
         // capture, mirroring the TS walk).
-        let body = node.child_by_field_name("body").unwrap_or(node);
+        let body = node.field("body").unwrap_or(node);
         for i in 0..body.named_child_count() {
             if let Some(c) = body.named_child(i) {
                 self.visit_node(c);
@@ -781,7 +782,7 @@ impl<'t> Walker<'t> {
         // Body gate — EXCEPT C# positional records (`record struct M(…);`,
         // node type record_declaration), complete definitions with no body.
         // A bodiless `struct Fwd;` mints NO node. (#831)
-        let body = node.child_by_field_name("body");
+        let body = node.field("body");
         if body.is_none() && node.kind() != "record_declaration" {
             return;
         }
@@ -827,7 +828,7 @@ impl<'t> Walker<'t> {
             kind: "interface",
             name,
         });
-        let body = node.child_by_field_name("body").unwrap_or(node);
+        let body = node.field("body").unwrap_or(node);
         for i in 0..body.named_child_count() {
             if let Some(c) = body.named_child(i) {
                 self.visit_node(c);
@@ -837,7 +838,7 @@ impl<'t> Walker<'t> {
     }
 
     fn extract_enum(&mut self, node: Node<'t>) {
-        let Some(body) = node.child_by_field_name("body") else {
+        let Some(body) = node.field("body") else {
             return;
         };
         let name = self.extract_name(node);
@@ -873,7 +874,7 @@ impl<'t> Walker<'t> {
     fn extract_enum_members(&mut self, node: Node<'t>) {
         // name-field path: one enum_member node positioned at the MEMBER node
         // (attributes included in its span); values/attributes ignored.
-        if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name_node) = node.field("name") {
             let name = self.text(name_node).to_string();
             self.create_node("enum_member", &name, node, Extra::default());
         }
@@ -889,8 +890,8 @@ impl<'t> Walker<'t> {
         let is_static = Some(self.is_static(node)); // ?? false — always concrete
 
         let name_node = node
-            .child_by_field_name("name")
-            .or_else(|| node.child_by_field_name("property"))
+            .field("name")
+            .or_else(|| node.field("property"))
             .or_else(|| {
                 (0..node.named_child_count())
                     .filter_map(|i| node.named_child(i))
@@ -1000,7 +1001,7 @@ impl<'t> Walker<'t> {
             let type_text = type_node.map(|t| self.text(t).to_string());
 
             for decl in declarators {
-                let name_node = decl.child_by_field_name("name").or_else(|| {
+                let name_node = decl.field("name").or_else(|| {
                     (0..decl.named_child_count())
                         .filter_map(|i| decl.named_child(i))
                         .find(|c| c.kind() == "identifier")
@@ -1032,7 +1033,7 @@ impl<'t> Walker<'t> {
             }
         } else {
             // Bare fallback (unreachable on non-erroring C#; ported for shape).
-            let name_node = node.child_by_field_name("name").or_else(|| {
+            let name_node = node.field("name").or_else(|| {
                 (0..node.named_child_count())
                     .filter_map(|i| node.named_child(i))
                     .find(|c| c.kind() == "identifier")
@@ -1088,7 +1089,7 @@ impl<'t> Walker<'t> {
         // The `body` FIELD only (block or arrow_expression_clause). A
         // constructor_initializer (`: base(args)`) is NOT the body → its
         // argument calls are LOST (quirk, preserve).
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             self.visit_function_body(body);
         }
         self.stack.pop();
@@ -1099,7 +1100,7 @@ impl<'t> Walker<'t> {
     fn extract_function(&mut self, node: Node<'t>) {
         let name = self.extract_name(node);
         if name == "<anonymous>" {
-            if let Some(body) = node.child_by_field_name("body") {
+            if let Some(body) = node.field("body") {
                 self.visit_function_body(body);
             }
             return;
@@ -1121,7 +1122,7 @@ impl<'t> Walker<'t> {
             kind: "function",
             name,
         });
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             self.visit_function_body(body);
         }
         self.stack.pop();
@@ -1207,15 +1208,13 @@ impl<'t> Walker<'t> {
             return;
         }
         let caller = self.top_row();
-        let func = node
-            .child_by_field_name("function")
-            .or_else(|| node.named_child(0));
+        let func = node.field("function").or_else(|| node.named_child(0));
         let Some(func) = func else { return };
 
         let mut callee_name: String;
         if func.kind() == "member_access_expression" {
-            let recv = func.child_by_field_name("expression");
-            let name_node = func.child_by_field_name("name");
+            let recv = func.field("expression");
+            let name_node = func.field("name");
             let method_name = name_node.map(|n| self.text(n)).unwrap_or("");
             let chained = recv
                 .map(|r| r.kind() == "invocation_expression" && !method_name.is_empty())
@@ -1224,7 +1223,7 @@ impl<'t> Walker<'t> {
                 // Chained factory `Foo.Create(args).Bar()` → `Foo.Create().Bar`
                 // (inner whitespace stripped, EVERY call-receiver re-encodes —
                 // no capitalization gate, unlike kotlin/scala).
-                let inner_func = recv.unwrap().child_by_field_name("function");
+                let inner_func = recv.unwrap().field("function");
                 let inner_callee = inner_func
                     .map(|f| strip_js_ws(self.text(f)))
                     .unwrap_or_default();
@@ -1270,9 +1269,9 @@ impl<'t> Walker<'t> {
             return;
         }
         let ctor = node
-            .child_by_field_name("constructor")
-            .or_else(|| node.child_by_field_name("type"))
-            .or_else(|| node.child_by_field_name("name"))
+            .field("constructor")
+            .or_else(|| node.field("type"))
+            .or_else(|| node.field("name"))
             .or_else(|| node.named_child(0));
         let Some(ctor) = ctor else { return };
         // `new List<Foo>()` → `List`; `new Ns.Foo()` → `Foo`. Target-typed
@@ -1296,9 +1295,9 @@ impl<'t> Walker<'t> {
     /// unreachable — mirrored from the shared TS path like java.rs.
     fn extract_anonymous_class(&mut self, node: Node<'t>, body: Node<'t>) {
         let type_node = node
-            .child_by_field_name("constructor")
-            .or_else(|| node.child_by_field_name("type"))
-            .or_else(|| node.child_by_field_name("name"))
+            .field("constructor")
+            .or_else(|| node.field("type"))
+            .or_else(|| node.field("name"))
             .or_else(|| node.named_child(0));
         let mut type_name = type_node
             .map(|t| self.text(t).to_string())
@@ -1353,8 +1352,8 @@ impl<'t> Walker<'t> {
         if let Some(parent) = node.parent() {
             if parent.kind() == "invocation_expression" {
                 let callee = parent
-                    .child_by_field_name("function")
-                    .or_else(|| parent.child_by_field_name("method"))
+                    .field("function")
+                    .or_else(|| parent.field("method"))
                     .or_else(|| parent.named_child(0));
                 if let Some(callee) = callee {
                     if callee.start_byte() == node.start_byte() {
@@ -1364,9 +1363,9 @@ impl<'t> Walker<'t> {
             }
         }
         let recv = node
-            .child_by_field_name("object")
-            .or_else(|| node.child_by_field_name("expression"))
-            .or_else(|| node.child_by_field_name("scope"))
+            .field("object")
+            .or_else(|| node.field("expression"))
+            .or_else(|| node.field("scope"))
             .or_else(|| node.named_child(0));
         let Some(recv) = recv else { return };
         if matches!(
@@ -1421,9 +1420,7 @@ impl<'t> Walker<'t> {
 
     fn extract_csharp_type_refs(&mut self, node: Node<'t>, from_row: u32) {
         // Property `type` / method `returns` (a node carries only one).
-        let direct = node
-            .child_by_field_name("type")
-            .or_else(|| node.child_by_field_name("returns"));
+        let direct = node.field("type").or_else(|| node.field("returns"));
         if let Some(t) = direct {
             self.walk_type_position(t, from_row);
         }
@@ -1432,12 +1429,12 @@ impl<'t> Walker<'t> {
             .filter_map(|i| node.named_child(i))
             .find(|c| c.kind() == "variable_declaration");
         if let Some(vd) = var_decl {
-            if let Some(t) = vd.child_by_field_name("type") {
+            if let Some(t) = vd.field("type") {
                 self.walk_type_position(t, from_row);
             }
         }
         // Method/constructor parameters: ONLY each `parameter`'s `type` field.
-        if let Some(params) = node.child_by_field_name("parameters") {
+        if let Some(params) = node.field("parameters") {
             for i in 0..params.named_child_count() {
                 let Some(p) = params.named_child(i) else {
                     continue;
@@ -1445,7 +1442,7 @@ impl<'t> Walker<'t> {
                 if p.kind() != "parameter" {
                     continue;
                 }
-                if let Some(t) = p.child_by_field_name("type") {
+                if let Some(t) = p.field("type") {
                     self.walk_type_position(t, from_row);
                 }
             }
@@ -1466,7 +1463,7 @@ impl<'t> Walker<'t> {
             if p.kind() != "parameter" {
                 continue;
             }
-            if let Some(t) = p.child_by_field_name("type") {
+            if let Some(t) = p.field("type") {
                 self.walk_type_position(t, owner_row);
             }
         }
@@ -1492,7 +1489,7 @@ impl<'t> Walker<'t> {
             }
             "tuple_element" => {
                 // Walk the type field only — never the element NAME.
-                if let Some(t) = node.child_by_field_name("type") {
+                if let Some(t) = node.field("type") {
                     self.walk_type_position(t, from_row);
                 }
             }
@@ -1538,12 +1535,12 @@ impl<'t> Walker<'t> {
                 }
             }
             Mode::Rhs => {
-                if let Some(rhs) = node.child_by_field_name("right") {
+                if let Some(rhs) = node.field("right") {
                     // Param-storage skip: `this.status = status`.
                     let lhs = node
-                        .child_by_field_name("left")
-                        .or_else(|| node.child_by_field_name("lhs"))
-                        .or_else(|| node.child_by_field_name("target"))
+                        .field("left")
+                        .or_else(|| node.field("lhs"))
+                        .or_else(|| node.field("target"))
                         .or_else(|| {
                             if node.named_child_count() >= 2 {
                                 node.named_child(0)
@@ -1567,9 +1564,7 @@ impl<'t> Walker<'t> {
                 // is the LAST named child — but an initializer-less declarator
                 // has its NAME there. Require ≥2 named children and never pick
                 // the name child. (Destructuring pattern gate never matches C#.)
-                let name_child = node
-                    .child_by_field_name("name")
-                    .or_else(|| node.child_by_field_name("pattern"));
+                let name_child = node.field("name").or_else(|| node.field("pattern"));
                 let is_destructuring = name_child
                     .map(|nc| {
                         matches!(
@@ -1618,10 +1613,10 @@ impl<'t> Walker<'t> {
                 // grammar yields the anonymous `this` token via the field;
                 // text-prefix fallback for field-less shapes). Candidate is
                 // the BARE member name at the name node's position.
-                let Some(name_node) = v.child_by_field_name("name") else {
+                let Some(name_node) = v.field("name") else {
                     return;
                 };
-                let is_this = match v.child_by_field_name("expression") {
+                let is_this = match v.field("expression") {
                     Some(e) => e.kind() == "this_expression" || e.kind() == "this",
                     None => self.text(v).starts_with("this."),
                 };

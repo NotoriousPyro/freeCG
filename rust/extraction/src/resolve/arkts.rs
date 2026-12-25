@@ -7,6 +7,7 @@
 
 //! ArkUI state changes and component calls.
 use super::{nodes, unique, Hit, Names};
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use tree_sitter::Node;
@@ -67,28 +68,23 @@ pub(super) fn resolve<'a>(
 }
 
 fn mutation<'a>(n: Node<'_>, src: &'a str) -> Option<&'a str> {
-    let field = |n: Node<'_>| {
-        n.child_by_field_name("property")
-            .map(|p| &src[p.byte_range()])
-    };
+    let field = |n: Node<'_>| n.field("property").map(|p| &src[p.byte_range()]);
     let target = match n.kind() {
-        "update_expression" => n.child_by_field_name("argument")?,
-        "assignment_expression" | "augmented_assignment_expression" => {
-            n.child_by_field_name("left")?
-        }
+        "update_expression" => n.field("argument")?,
+        "assignment_expression" | "augmented_assignment_expression" => n.field("left")?,
         "call_expression" => {
-            let callee = n.child_by_field_name("function")?;
+            let callee = n.field("function")?;
             if !matches!(
                 field(callee)?,
                 "push" | "pop" | "shift" | "unshift" | "splice" | "sort" | "reverse" | "fill"
             ) {
                 return None;
             }
-            callee.child_by_field_name("object")?
+            callee.field("object")?
         }
         _ => return None,
     };
-    if target.child_by_field_name("object")?.kind() != "this" {
+    if target.field("object")?.kind() != "this" {
         return None;
     }
     field(target)
@@ -141,10 +137,7 @@ pub(crate) fn annotate(file: &mut Value, src: &str, root: Node<'_>) {
             pending.extend(node.named_children(&mut node.walk()));
             continue;
         }
-        let (Some(id), Some(body)) = (
-            node.child_by_field_name("name"),
-            node.child_by_field_name("body"),
-        ) else {
+        let (Some(id), Some(body)) = (node.field("name"), node.field("body")) else {
             continue;
         };
         let owner = &src[id.byte_range()];
@@ -156,7 +149,7 @@ pub(crate) fn annotate(file: &mut Value, src: &str, root: Node<'_>) {
             .named_children(&mut body.walk())
             .filter(|m| m.kind() == "method_definition")
         {
-            let Some(name) = method.child_by_field_name("name") else {
+            let Some(name) = method.field("name") else {
                 continue;
             };
             let Some(m) = methods.get(&(owner, &src[name.byte_range()])) else {

@@ -12,6 +12,7 @@
 //! that they stand for.
 
 use super::java::facts::{child, children, has, Builder, Import, Member, Op, Parameter, Type};
+use crate::trees::Fields;
 use tree_sitter::Node;
 
 mod mend;
@@ -50,8 +51,8 @@ fn plain(name: &str) -> &str {
     name.trim_matches('`')
 }
 
-fn field<'t>(node: Node<'t>, name: &str) -> Option<Node<'t>> {
-    node.child_by_field_name(name)
+fn field<'t>(node: Node<'t>, name: &'static str) -> Option<Node<'t>> {
+    node.field(name)
 }
 
 fn fields<'t>(node: Node<'t>, name: &str) -> Vec<Node<'t>> {

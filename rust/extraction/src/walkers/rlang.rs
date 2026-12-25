@@ -27,6 +27,7 @@
 //! same-(kind,name,line) ids emitted twice. Positions in UTF-16 code units.
 //! Files with parse errors defer to wasm (~0% incidence on real repos).
 
+use crate::trees::Fields;
 use crate::walkers::ids;
 use crate::walkers::tables::{
     edge_kind_index, node_kind_index, Arena, BoolFlags, EdgeRow, EmitOut, NodeRow, RefRow, Tables,
@@ -267,10 +268,10 @@ impl<'t> Walker<'t> {
     /// `methods::setClass` etc. trigger the special branches. Everything else
     /// (extract_operator, subset2, string, call, return…) → None.
     fn callee_name(&self, call: Node<'t>) -> Option<&'t str> {
-        let f = call.child_by_field_name("function")?;
+        let f = call.field("function")?;
         match f.kind() {
             "identifier" => Some(self.text(f)),
-            "namespace_operator" => f.child_by_field_name("rhs").map(|rhs| self.text(rhs)),
+            "namespace_operator" => f.field("rhs").map(|rhs| self.text(rhs)),
             _ => None,
         }
     }
@@ -279,13 +280,13 @@ impl<'t> Walker<'t> {
     /// the `arguments` field → its `value` field (named arguments are NOT
     /// skipped — `library(help = docpkg)` imports "docpkg", preserved bug).
     fn first_arg_value(&self, call: Node<'t>) -> Option<Node<'t>> {
-        let args = call.child_by_field_name("arguments")?;
+        let args = call.field("arguments")?;
         let mut cursor = args.walk();
         for arg in args.named_children(&mut cursor) {
             if arg.kind() != "argument" {
                 continue;
             }
-            return arg.child_by_field_name("value");
+            return arg.field("value");
         }
         None
     }
@@ -396,13 +397,13 @@ impl<'t> Walker<'t> {
                 _ => return false,
             };
             let mut impl_node: Option<Node<'t>> = None;
-            if let Some(args) = node.child_by_field_name("arguments") {
+            if let Some(args) = node.field("arguments") {
                 let mut cursor = args.walk();
                 for a in args.named_children(&mut cursor) {
                     if a.kind() != "argument" {
                         continue;
                     }
-                    if let Some(v) = a.child_by_field_name("value") {
+                    if let Some(v) = a.field("value") {
                         if v.kind() == "function_definition" {
                             impl_node = Some(v);
                             break;
@@ -411,10 +412,10 @@ impl<'t> Walker<'t> {
                 }
             }
             let params_text = impl_node
-                .and_then(|i| i.child_by_field_name("parameters"))
+                .and_then(|i| i.field("parameters"))
                 .map(|p| self.text(p));
             let fn_row = self.create_node("function", &name, node, params_text);
-            let body = impl_node.and_then(|i| i.child_by_field_name("body"));
+            let body = impl_node.and_then(|i| i.field("body"));
             if let (Some(row), Some(body)) = (fn_row, body) {
                 self.stack.push(Scope {
                     row,
@@ -431,22 +432,22 @@ impl<'t> Walker<'t> {
     }
 
     fn hook_binary_operator(&mut self, node: Node<'t>) -> bool {
-        let op = match node.child_by_field_name("operator") {
+        let op = match node.field("operator") {
             Some(o) => self.text(o),
             None => return false,
         };
-        let lhs = node.child_by_field_name("lhs");
-        let rhs = node.child_by_field_name("rhs");
+        let lhs = node.field("lhs");
+        let rhs = node.field("rhs");
 
         // name <- function(…) — ANY scope (r.ts:267-279). Body walked through
         // the hook-aware visit (visitFunctionBody never runs for R).
         if is_assign_left(op) {
             if let (Some(lhs), Some(rhs)) = (lhs, rhs) {
                 if lhs.kind() == "identifier" && rhs.kind() == "function_definition" {
-                    let params_text = rhs.child_by_field_name("parameters").map(|p| self.text(p));
+                    let params_text = rhs.field("parameters").map(|p| self.text(p));
                     let name = self.text(lhs).to_string();
                     let fn_row = self.create_node("function", &name, node, params_text);
-                    let body = rhs.child_by_field_name("body");
+                    let body = rhs.field("body");
                     if let (Some(row), Some(body)) = (fn_row, body) {
                         self.stack.push(Scope {
                             row,
@@ -522,7 +523,7 @@ impl<'t> Walker<'t> {
     /// `list(…)` entries become methods. Non-method argument subtrees are
     /// NEVER visited (`representation(…)`, `signature(…)` invisible).
     fn extract_class_members(&mut self, class_call: Node<'t>, class_row: u32) {
-        let args = match class_call.child_by_field_name("arguments") {
+        let args = match class_call.field("arguments") {
             Some(a) => a,
             None => return,
         };
@@ -533,8 +534,8 @@ impl<'t> Walker<'t> {
             if arg.kind() != "argument" {
                 continue;
             }
-            let arg_name = arg.child_by_field_name("name");
-            let value = arg.child_by_field_name("value");
+            let arg_name = arg.field("name");
+            let value = arg.field("value");
             let arg_name = match arg_name {
                 None => {
                     positional += 1;
@@ -570,7 +571,7 @@ impl<'t> Walker<'t> {
                 }
                 // list(…) of named function arguments (R5/R6 methods).
                 if v.kind() == "call" && self.callee_name(v) == Some("list") {
-                    if let Some(list_args) = v.child_by_field_name("arguments") {
+                    if let Some(list_args) = v.field("arguments") {
                         let mut lc = list_args.walk();
                         let entries: Vec<Node<'t>> = list_args.named_children(&mut lc).collect();
                         for entry in entries {
@@ -588,20 +589,18 @@ impl<'t> Walker<'t> {
     /// `method` node positioned at the ARGUMENT node, signature from the raw
     /// parameters text, body walked hook-aware inside the method scope.
     fn emit_method_arg(&mut self, entry: Node<'t>) {
-        let entry_name = match entry.child_by_field_name("name") {
+        let entry_name = match entry.field("name") {
             Some(n) => n,
             None => return,
         };
-        let entry_value = match entry.child_by_field_name("value") {
+        let entry_value = match entry.field("value") {
             Some(v) if v.kind() == "function_definition" => v,
             _ => return,
         };
-        let params_text = entry_value
-            .child_by_field_name("parameters")
-            .map(|p| self.text(p));
+        let params_text = entry_value.field("parameters").map(|p| self.text(p));
         let name = self.text(entry_name).to_string();
         let method_row = self.create_node("method", &name, entry, params_text);
-        let body = entry_value.child_by_field_name("body");
+        let body = entry_value.field("body");
         if let (Some(row), Some(body)) = (method_row, body) {
             self.stack.push(Scope {
                 row,
@@ -624,9 +623,7 @@ impl<'t> Walker<'t> {
             return;
         }
         let caller_row = self.top_row();
-        let func = node
-            .child_by_field_name("function")
-            .or_else(|| node.named_child(0));
+        let func = node.field("function").or_else(|| node.named_child(0));
         let func = match func {
             Some(f) => f,
             None => return,

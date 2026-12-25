@@ -7,6 +7,7 @@
 //! Paths of scripts that are known without a run.
 
 use super::{children, Reader};
+use crate::trees::Fields;
 use tree_sitter::Node;
 
 /// What is known about a word.
@@ -148,9 +149,7 @@ impl Reader<'_> {
         let mut at = Val::Path(false, String::new());
         let mut last = Val::None;
         for command in commands {
-            let name = command
-                .child_by_field_name("name")
-                .map_or("", |n| self.text(n));
+            let name = command.field("name").map_or("", |n| self.text(n));
             let mut args = children(command).into_iter().skip(1);
             let arg = args.find(|a| {
                 let text = self.text(*a);

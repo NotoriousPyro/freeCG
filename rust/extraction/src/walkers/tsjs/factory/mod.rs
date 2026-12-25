@@ -5,6 +5,7 @@
 // https://opensource.org/licenses/MIT.
 
 //! Syntax evidence only. The caller resolves the factory and its return type.
+use crate::trees::Fields;
 use evidence::{Evidence, Finder};
 use shape::{declare, destructure, Decl, Shapes, Site};
 use std::collections::{HashMap, HashSet};
@@ -77,45 +78,37 @@ fn lookup<'s, 'a>(
 
 fn member<'a>(node: Node<'a>, allow_optional: bool) -> Option<(Node<'a>, Node<'a>)> {
     if node.kind() != "member_expression"
-        || (!allow_optional && node.child_by_field_name("optional_chain").is_some())
+        || (!allow_optional && node.field("optional_chain").is_some())
     {
         return None;
     }
-    let property = node.child_by_field_name("property")?;
-    (property.kind() == "property_identifier")
-        .then_some((node.child_by_field_name("object")?, property))
+    let property = node.field("property")?;
+    (property.kind() == "property_identifier").then_some((node.field("object")?, property))
 }
 
 fn callee(call: Node<'_>, allow_optional: bool) -> Option<Node<'_>> {
     if call.kind() != "call_expression"
         || call.has_error()
-        || call.child_by_field_name("arguments")?.kind() != "arguments"
-        || !allow_optional && call.child_by_field_name("optional_chain").is_some()
-        || !allow_optional
-            && call
-                .child_by_field_name("arguments")?
-                .prev_sibling()?
-                .kind()
-                == "?."
+        || call.field("arguments")?.kind() != "arguments"
+        || !allow_optional && call.field("optional_chain").is_some()
+        || !allow_optional && call.field("arguments")?.prev_sibling()?.kind() == "?."
     {
         return None;
     }
-    call.child_by_field_name("function")
+    call.field("function")
 }
 
 // A declared factory result also covers a let assigned in separate branches.
 // Keep the owner symbolic so provider edits invalidate its resolved methods.
 fn awaited_result(decl: Node<'_>, source: &str) -> Option<Factory> {
     fn inner<'a>(ty: Node<'a>, expected: &str, source: &str) -> Option<Node<'a>> {
-        if ty.kind() != "generic_type"
-            || source.get(ty.child_by_field_name("name")?.byte_range())? != expected
-        {
+        if ty.kind() != "generic_type" || source.get(ty.field("name")?.byte_range())? != expected {
             return None;
         }
-        let args = ty.child_by_field_name("type_arguments")?;
+        let args = ty.field("type_arguments")?;
         (args.named_child_count() == 1).then(|| args.named_child(0))?
     }
-    let annotation = decl.child_by_field_name("type")?;
+    let annotation = decl.field("type")?;
     if annotation.has_error() || annotation.named_child_count() != 1 {
         return None;
     }
@@ -140,15 +133,15 @@ fn awaited_result(decl: Node<'_>, source: &str) -> Option<Factory> {
 // A module-level const with an explicit value type is stable across closures.
 // Leave nested, annotated or structurally typed maps to the compiler.
 fn map_value<'a>(parent: Node<'_>, decl: Node<'_>, source: &'a str) -> Option<Binding<'a>> {
-    let value = decl.child_by_field_name("value")?;
+    let value = decl.field("value")?;
     if value.kind() != "new_expression"
-        || parent.child_by_field_name("kind")?.kind() != "const"
-        || decl.child_by_field_name("type").is_some()
-        || &source[value.child_by_field_name("constructor")?.byte_range()] != "Map"
+        || parent.field("kind")?.kind() != "const"
+        || decl.field("type").is_some()
+        || &source[value.field("constructor")?.byte_range()] != "Map"
     {
         return None;
     }
-    let args = value.child_by_field_name("type_arguments")?;
+    let args = value.field("type_arguments")?;
     let ty = args.named_child(1)?;
     (args.named_child_count() == 2 && ty.kind() == "type_identifier")
         .then(|| Binding::MapValue(decl.end_byte(), &source[ty.byte_range()]))
@@ -163,25 +156,25 @@ fn awaitable(value: Node<'_>) -> Option<(Node<'_>, bool)> {
 }
 
 fn initializer(parent: Node<'_>, decl: Node<'_>, source: &str) -> Option<Factory> {
-    let kind = parent.child_by_field_name("kind")?.kind();
-    if kind == "let" && decl.child_by_field_name("value").is_none() {
+    let kind = parent.field("kind")?.kind();
+    if kind == "let" && decl.field("value").is_none() {
         return awaited_result(decl, source);
     }
-    if kind != "const" || decl.child_by_field_name("type").is_some() {
+    if kind != "const" || decl.field("type").is_some() {
         return None;
     }
-    let value = decl.child_by_field_name("value")?;
+    let value = decl.field("value")?;
     // A null branch contributes no methods. Keep the constructor symbolic
     // so the resolver can check its class against the current snapshot.
     if value.kind() == "ternary_expression" && !value.has_error() {
-        let a = value.child_by_field_name("consequence")?;
-        let b = value.child_by_field_name("alternative")?;
+        let a = value.field("consequence")?;
+        let b = value.field("alternative")?;
         let new = match (a.kind(), b.kind()) {
             ("new_expression", "null") => a,
             ("null", "new_expression") => b,
             _ => return None,
         };
-        let class = new.child_by_field_name("constructor")?;
+        let class = new.field("constructor")?;
         if class.kind() != "identifier" {
             return None;
         }
@@ -241,17 +234,14 @@ fn mask<'a>(scope: &mut Scope<'a>, pattern: Node<'_>, source: &'a str) {
                 continue;
             }
             "required_parameter" | "optional_parameter" => {
-                pending.extend(
-                    node.child_by_field_name("pattern")
-                        .or_else(|| node.child_by_field_name("name")),
-                );
+                pending.extend(node.field("pattern").or_else(|| node.field("name")));
                 continue;
             }
             "pair_pattern" => "value",
             "assignment_pattern" | "object_assignment_pattern" => "left",
             _ => continue,
         };
-        pending.extend(node.child_by_field_name(field));
+        pending.extend(node.field(field));
     }
 }
 
@@ -282,24 +272,24 @@ impl<'a> Module<'a> {
 // An explicit module return type corroborates a literal import. A loader
 // with a second return path could select a different module at runtime.
 fn loader<'a>(function: Node<'_>, source: &'a str) -> Option<&'a str> {
-    let ty = source.get(function.child_by_field_name("return_type")?.byte_range())?;
+    let ty = source.get(function.field("return_type")?.byte_range())?;
     if !ty.contains("typeof import(") {
         return None;
     }
-    let body = function.child_by_field_name("body")?;
+    let body = function.field("body")?;
     let mut stmt = body.named_child(0)?;
     if body.named_child_count() != 1 {
         return None;
     }
     if stmt.kind() == "try_statement" {
-        if stmt.child_by_field_name("finalizer").is_some() {
+        if stmt.field("finalizer").is_some() {
             return None;
         }
-        let catch = stmt.child_by_field_name("handler")?;
+        let catch = stmt.field("handler")?;
         if source.get(catch.byte_range())?.contains("return") {
             return None;
         }
-        let inner = stmt.child_by_field_name("body")?;
+        let inner = stmt.field("body")?;
         if inner.named_child_count() != 1 {
             return None;
         }
@@ -318,27 +308,21 @@ fn loader<'a>(function: Node<'_>, source: &'a str) -> Option<&'a str> {
         .trim()
         .strip_prefix("Promise<typeof import(")?
         .strip_suffix(")>")?;
-    let quoted = source.get(
-        call.child_by_field_name("arguments")?
-            .named_child(0)?
-            .byte_range(),
-    )?;
+    let quoted = source.get(call.field("arguments")?.named_child(0)?.byte_range())?;
     (annotation == quoted).then_some(spec)
 }
 
 fn dynamic_module<'a>(parent: Node<'_>, decl: Node<'_>, source: &'a str) -> Option<Module<'a>> {
-    if parent.child_by_field_name("kind")?.kind() != "const" {
+    if parent.field("kind")?.kind() != "const" {
         return None;
     }
-    let value = decl.child_by_field_name("value")?;
+    let value = decl.field("value")?;
     if value.kind() != "await_expression" {
         return None;
     }
     let call = value.named_child(0)?;
     let target = callee(call, false)?;
-    if target.kind() == "identifier"
-        && call.child_by_field_name("arguments")?.named_child_count() == 0
-    {
+    if target.kind() == "identifier" && call.field("arguments")?.named_child_count() == 0 {
         return Some(Module::Loader(source.get(target.byte_range())?));
     }
     literal_import(call, source).map(Module::Literal)
@@ -348,7 +332,7 @@ fn literal_import<'a>(call: Node<'_>, source: &'a str) -> Option<&'a str> {
     if callee(call, false)?.kind() != "import" {
         return None;
     }
-    let arg = call.child_by_field_name("arguments")?.named_child(0)?;
+    let arg = call.field("arguments")?.named_child(0)?;
     if arg.kind() != "string" || arg.named_child_count() != 1 {
         return None;
     }
@@ -367,13 +351,13 @@ fn mark_parameter<'a>(scope: &mut Scope<'a>, node: Node<'a>, source: &'a str) {
     let pattern = match node.kind() {
         "identifier" => node,
         "assignment_pattern" => {
-            let Some(left) = node.child_by_field_name("left") else {
+            let Some(left) = node.field("left") else {
                 return;
             };
             left
         }
         "required_parameter" | "optional_parameter" => {
-            let Some(pattern) = node.child_by_field_name("pattern") else {
+            let Some(pattern) = node.field("pattern") else {
                 return;
             };
             pattern
@@ -381,7 +365,7 @@ fn mark_parameter<'a>(scope: &mut Scope<'a>, node: Node<'a>, source: &'a str) {
         _ => return,
     };
     if pattern.kind() == "identifier" {
-        let typed = node.child_by_field_name("type").map(|_| node);
+        let typed = node.field("type").map(|_| node);
         scope
             .bindings
             .insert(&source[pattern.byte_range()], Binding::Parameter(typed));
@@ -498,7 +482,7 @@ pub(super) fn factories<'a>(
                 | "abstract_class_declaration"
                 | "enum_declaration"
         ) {
-            if let Some(name) = node.child_by_field_name("name") {
+            if let Some(name) = node.field("name") {
                 mask(&mut scopes[scope], name, source);
                 if scope != 0 && !function {
                     local_types.insert(&source[name.byte_range()]);
@@ -515,7 +499,7 @@ pub(super) fn factories<'a>(
                 declare(&mut scopes[scope], &source[name.byte_range()], decl);
                 if scope != 0
                     && kind == "function_declaration"
-                    && node.child_by_field_name("return_type").is_some()
+                    && node.field("return_type").is_some()
                 {
                     scopes[scope].bindings.insert(
                         &source[name.byte_range()],
@@ -578,14 +562,14 @@ pub(super) fn factories<'a>(
             }
             if function {
                 let list = returns.entry(node.id()).or_default();
-                if let Some(body) = node.child_by_field_name("body") {
+                if let Some(body) = node.field("body") {
                     if body.kind() != "statement_block" {
                         list.push((scope, Some(body)));
                     }
                 }
             }
             if matches!(kind, "function_expression" | "generator_function" | "class") {
-                if let Some(name) = node.child_by_field_name("name") {
+                if let Some(name) = node.field("name") {
                     mask(&mut scopes[scope], name, source);
                     if kind == "class" {
                         local_types.insert(&source[name.byte_range()]);
@@ -594,7 +578,7 @@ pub(super) fn factories<'a>(
                 }
             }
             for field in ["parameters", "parameter"] {
-                if let Some(pattern) = node.child_by_field_name(field) {
+                if let Some(pattern) = node.field(field) {
                     mask(&mut scopes[scope], pattern, source);
                     if function {
                         if field == "parameter" {
@@ -603,7 +587,7 @@ pub(super) fn factories<'a>(
                         } else {
                             for arg in pattern.named_children(&mut pattern.walk()) {
                                 mark_parameter(&mut scopes[scope], arg, source);
-                                let name = arg.child_by_field_name("pattern").unwrap_or(arg);
+                                let name = arg.field("pattern").unwrap_or(arg);
                                 destructure(&mut scopes[scope], arg, name, source);
                             }
                         }
@@ -627,7 +611,7 @@ pub(super) fn factories<'a>(
                 };
                 let var = parent.kind() == "variable_declaration";
                 let target = if var { scopes[scope].var_scope } else { scope };
-                if let Some(pattern) = node.child_by_field_name("name") {
+                if let Some(pattern) = node.field("name") {
                     destructure(&mut scopes[target], node, pattern, source);
                     if pattern.kind() == "identifier" {
                         if let Some(name) = source.get(pattern.byte_range()) {
@@ -642,9 +626,7 @@ pub(super) fn factories<'a>(
                                     None if var => Binding::Other,
                                     None => Binding::Declared(
                                         node,
-                                        parent
-                                            .child_by_field_name("kind")
-                                            .is_some_and(|k| k.kind() == "let"),
+                                        parent.field("kind").is_some_and(|k| k.kind() == "let"),
                                     ),
                                 });
                             scopes[target].bindings.insert(name, binding);
@@ -657,12 +639,12 @@ pub(super) fn factories<'a>(
                                     let (binding, default) = match key.kind() {
                                         "shorthand_property_identifier_pattern" => (key, false),
                                         "pair_pattern"
-                                            if key.child_by_field_name("key").is_some_and(
-                                                |k| &source[k.byte_range()] == "default",
-                                            ) =>
+                                            if key.field("key").is_some_and(|k| {
+                                                &source[k.byte_range()] == "default"
+                                            }) =>
                                         {
                                             let Some(value) = key
-                                                .child_by_field_name("value")
+                                                .field("value")
                                                 .filter(|v| v.kind() == "identifier")
                                             else {
                                                 continue;
@@ -682,10 +664,7 @@ pub(super) fn factories<'a>(
                 }
             }
             "for_in_statement" => {
-                if let (Some(keyword), Some(left)) = (
-                    node.child_by_field_name("kind"),
-                    node.child_by_field_name("left"),
-                ) {
+                if let (Some(keyword), Some(left)) = (node.field("kind"), node.field("left")) {
                     let target = if keyword.kind() == "var" {
                         scopes[scope].var_scope
                     } else {
@@ -694,9 +673,7 @@ pub(super) fn factories<'a>(
                     mask(&mut scopes[target], left, source);
                     if left.kind() == "identifier"
                         && keyword.kind() != "var"
-                        && node
-                            .child_by_field_name("operator")
-                            .is_some_and(|o| o.kind() == "of")
+                        && node.field("operator").is_some_and(|o| o.kind() == "of")
                         && !node
                             .children(&mut node.walk())
                             .any(|child| child.kind() == "await")
@@ -705,28 +682,28 @@ pub(super) fn factories<'a>(
                         scopes[target].bindings.insert(name, Binding::Element(node));
                         declare(&mut scopes[target], name, Decl::Element(node));
                     }
-                } else if let Some(left) = node.child_by_field_name("left") {
+                } else if let Some(left) = node.field("left") {
                     evidence::record(&mut writes, scope, left, None, source);
                 }
             }
             "assignment_expression" => {
-                if let Some(left) = node.child_by_field_name("left") {
-                    let right = node.child_by_field_name("right");
+                if let Some(left) = node.field("left") {
+                    let right = node.field("right");
                     evidence::record(&mut writes, scope, left, right, source);
                 }
             }
             "augmented_assignment_expression" => {
-                if let Some(left) = node.child_by_field_name("left") {
+                if let Some(left) = node.field("left") {
                     evidence::record(&mut writes, scope, left, None, source);
                 }
             }
             "update_expression" => {
-                if let Some(target) = node.child_by_field_name("argument") {
+                if let Some(target) = node.field("argument") {
                     evidence::record(&mut writes, scope, target, None, source);
                 }
             }
             "type_parameter" | "type_alias_declaration" | "interface_declaration" => {
-                if let Some(name_node) = node.child_by_field_name("name") {
+                if let Some(name_node) = node.field("name") {
                     let name = &source[name_node.byte_range()];
                     local_types.insert(name);
                     let parameter = kind == "type_parameter";
@@ -743,10 +720,7 @@ pub(super) fn factories<'a>(
                 }
             }
             "nested_type_identifier" => {
-                if let (Some(module), Some(name)) = (
-                    node.child_by_field_name("module"),
-                    node.child_by_field_name("name"),
-                ) {
+                if let (Some(module), Some(name)) = (node.field("module"), node.field("name")) {
                     if module.kind() == "identifier" {
                         targets.push(Site::Qualified(name, module));
                     }
@@ -754,7 +728,7 @@ pub(super) fn factories<'a>(
             }
             // Functions of a namespace are nodes without its name.
             "internal_module" | "module" if scope == 0 => {
-                if let Some(name) = node.child_by_field_name("name") {
+                if let Some(name) = node.field("name") {
                     let (start, end) = (node.start_position().row, node.end_position().row);
                     let name = &source[name.byte_range()];
                     spaces.push((name, start as u32 + 1, end as u32 + 1));
@@ -778,15 +752,15 @@ pub(super) fn factories<'a>(
                 }
             }
             "call_expression" | "new_expression" => {
-                if let Some(function) = node.child_by_field_name("function") {
+                if let Some(function) = node.field("function") {
                     targets.push(Site::Call(scope, node, function));
                 }
-                if let Some(class) = node.child_by_field_name("constructor") {
+                if let Some(class) = node.field("constructor") {
                     if class.kind() == "identifier" {
                         targets.push(Site::Call(scope, node, class));
                     }
                 }
-                if let Some(list) = node.child_by_field_name("arguments") {
+                if let Some(list) = node.field("arguments") {
                     for argument in list.named_children(&mut list.walk()) {
                         if matches!(argument.kind(), "identifier" | "member_expression") {
                             targets.push(Site::Argument(scope, argument));

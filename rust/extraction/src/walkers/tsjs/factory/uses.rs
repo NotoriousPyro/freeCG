@@ -12,6 +12,7 @@ use super::{
     shape::{self, Decl, Shapes},
     Scope,
 };
+use crate::trees::Fields;
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
@@ -32,8 +33,8 @@ pub(super) struct Uses<'s, 'a> {
     found: Vec<Found<'a>>,
 }
 
-fn field<'a>(node: Node<'a>, name: &str) -> Option<Node<'a>> {
-    node.child_by_field_name(name)
+fn field<'a>(node: Node<'a>, name: &'static str) -> Option<Node<'a>> {
+    node.field(name)
 }
 
 /// Text of a string literal without escapes.
@@ -45,7 +46,7 @@ fn literal<'a>(node: Node<'_>, source: &'a str) -> Option<&'a str> {
 
 /// Whether an identifier declares a name, or is a key.
 fn binds(node: Node<'_>, parent: Node<'_>) -> bool {
-    let is = |name: &str| field(parent, name).is_some_and(|n| n.id() == node.id());
+    let is = |name: &'static str| field(parent, name).is_some_and(|n| n.id() == node.id());
     match parent.kind() {
         "assignment_pattern" | "object_assignment_pattern" | "for_in_statement" => is("left"),
         "arrow_function" | "catch_clause" => is("parameter"),

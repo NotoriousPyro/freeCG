@@ -7,6 +7,7 @@
 //! Which elements, classes and custom elements a script names with a fixed string.
 
 use super::css;
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use tree_sitter::Node;
 
@@ -73,8 +74,8 @@ pub(super) fn read(source: &str, language: &str) -> Option<Found> {
 }
 
 fn call(node: Node<'_>, source: &str, found: &mut Found) -> Option<()> {
-    let function = node.child_by_field_name("function")?;
-    let arguments = node.child_by_field_name("arguments")?;
+    let function = node.field("function")?;
+    let arguments = node.field("arguments")?;
     let mut cursor = arguments.walk();
     let arguments: Vec<_> = (arguments.named_children(&mut cursor))
         .filter(|n| n.kind() != "comment")
@@ -92,8 +93,8 @@ fn call(node: Node<'_>, source: &str, found: &mut Found) -> Option<()> {
     if function.kind() != "member_expression" {
         return None;
     }
-    let object = text(function.child_by_field_name("object")?, source);
-    let name = text(function.child_by_field_name("property")?, source);
+    let object = text(function.field("object")?, source);
+    let name = text(function.field("property")?, source);
     if name == "define" && object.ends_with("customElements") {
         let (element, _) = fixed(first, source)?;
         let class = arguments.get(1).filter(|n| n.kind() == "identifier")?;

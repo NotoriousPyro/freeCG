@@ -13,6 +13,7 @@ use super::{
     body_of, is_builtin_type, is_literal_receiver, is_react_hoc, is_variable_type,
     is_vue_collection_name, Extra, Scope, Walker,
 };
+use crate::trees::Fields;
 use crate::walkers::tables::edge_kind_index;
 use crate::walkers::textutil as util;
 use tree_sitter::Node;
@@ -33,7 +34,7 @@ impl<'t> Walker<'t> {
         {
             if let Some(parent) = node.parent() {
                 if parent.kind() == "variable_declarator" {
-                    if let Some(var_name) = parent.child_by_field_name("name") {
+                    if let Some(var_name) = parent.field("name") {
                         name = self.text(var_name).to_string();
                     }
                 }
@@ -84,7 +85,7 @@ impl<'t> Walker<'t> {
         if value.kind() != "call_expression" {
             return None;
         }
-        let callee = value.child_by_field_name("function")?;
+        let callee = value.field("function")?;
         let callee_text = self.text(callee);
         if util::styled_callee().is_match(callee_text) {
             return Some(None);
@@ -93,7 +94,7 @@ impl<'t> Walker<'t> {
             return None;
         }
         let mut inner: Option<Node> = None;
-        if let Some(args) = value.child_by_field_name("arguments") {
+        if let Some(args) = value.field("arguments") {
             for i in 0..args.named_child_count() {
                 if let Some(a) = args.named_child(i) {
                     if matches!(a.kind(), "arrow_function" | "function_expression") {
@@ -219,7 +220,7 @@ impl<'t> Walker<'t> {
         ) {
             return None;
         }
-        let name_node = node.child_by_field_name("name")?;
+        let name_node = node.field("name")?;
         if name_node.kind() == "computed_property_name" {
             return None;
         }
@@ -228,13 +229,12 @@ impl<'t> Walker<'t> {
             if !self.is_ts_function_typed_property(node) {
                 return None;
             }
-            node.child_by_field_name("type")?.named_child(0)?
+            node.field("type")?.named_child(0)?
         } else {
             let body = node.parent()?;
             let implemented = body.named_children(&mut body.walk()).any(|n| {
                 n.kind() == "method_definition"
-                    && n.child_by_field_name("name")
-                        .is_some_and(|n| self.text(n) == name)
+                    && n.field("name").is_some_and(|n| self.text(n) == name)
             });
             if implemented {
                 return None;
@@ -316,7 +316,7 @@ impl<'t> Walker<'t> {
     }
 
     fn extract_enum_members(&mut self, node: Node<'t>) {
-        if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name_node) = node.field("name") {
             let name = self.text(name_node).to_string();
             self.create_node("enum_member", &name, node, Extra::default());
             return;
@@ -348,8 +348,8 @@ impl<'t> Walker<'t> {
         let is_static = Some(self.is_static(node).unwrap_or(false)); // `?? false` — always present
 
         let name_node = node
-            .child_by_field_name("name")
-            .or_else(|| node.child_by_field_name("property"))
+            .field("name")
+            .or_else(|| node.field("property"))
             .or_else(|| {
                 (0..node.named_child_count())
                     .filter_map(|i| node.named_child(i))
@@ -359,7 +359,7 @@ impl<'t> Walker<'t> {
 
         // TS/JS field definitions carry an explicit `type` field; the generic
         // scan is for other languages (#808).
-        let type_text = node.child_by_field_name("type").map(|t| {
+        let type_text = node.field("type").map(|t| {
             let raw = self.text(t);
             raw.strip_prefix(':')
                 .unwrap_or(raw)
@@ -403,10 +403,10 @@ impl<'t> Walker<'t> {
             if child.kind() != "variable_declarator" {
                 continue;
             }
-            let Some(name_node) = child.child_by_field_name("name") else {
+            let Some(name_node) = child.field("name") else {
                 continue;
             };
-            let value = child.child_by_field_name("value");
+            let value = child.field("value");
 
             // Destructured patterns are skipped — except RTK Query generated
             // hooks (`export const { useGetXQuery } = api`).
@@ -567,8 +567,8 @@ impl<'t> Walker<'t> {
                 continue;
             };
             if member.kind() == "pair" {
-                let key = member.child_by_field_name("key");
-                let value = member.child_by_field_name("value");
+                let key = member.field("key");
+                let value = member.field("value");
                 if let (Some(k), Some(v)) = (key, value) {
                     if matches!(v.kind(), "arrow_function" | "function_expression") {
                         let name = util::object_key_name(self.text(k));
@@ -576,7 +576,7 @@ impl<'t> Walker<'t> {
                     }
                 }
             } else if member.kind() == "method_definition" {
-                if let Some(k) = member.child_by_field_name("name") {
+                if let Some(k) = member.field("name") {
                     let name = util::object_key_name(self.text(k));
                     self.extract_function(member, Some(name));
                 }
@@ -588,7 +588,7 @@ impl<'t> Walker<'t> {
         if depth > 4 {
             return None;
         }
-        let args = call.child_by_field_name("arguments")?;
+        let args = call.field("arguments")?;
         for i in 0..args.named_child_count() {
             let Some(arg) = args.named_child(i) else {
                 continue;
@@ -621,7 +621,7 @@ impl<'t> Walker<'t> {
                 _ => None,
             }
         }
-        let body = fn_node.child_by_field_name("body")?;
+        let body = fn_node.field("body")?;
         if let Some(direct) = as_object(body) {
             return Some(direct);
         }
@@ -652,7 +652,7 @@ impl<'t> Walker<'t> {
                 return true;
             }
             if member.kind() == "pair" {
-                if let Some(v) = member.child_by_field_name("value") {
+                if let Some(v) = member.field("value") {
                     if matches!(v.kind(), "arrow_function" | "function_expression") {
                         return true;
                     }
@@ -663,11 +663,11 @@ impl<'t> Walker<'t> {
     }
 
     fn find_rtk_endpoints_object(&self, call: Node<'t>) -> Option<Node<'t>> {
-        let callee = call.child_by_field_name("function")?;
+        let callee = call.field("function")?;
         let callee_name = match callee.kind() {
             "identifier" => self.text(callee),
             "member_expression" => {
-                let prop = callee.child_by_field_name("property").unwrap_or(callee);
+                let prop = callee.field("property").unwrap_or(callee);
                 self.text(prop)
             }
             _ => "",
@@ -675,7 +675,7 @@ impl<'t> Walker<'t> {
         if callee_name != "createApi" && callee_name != "injectEndpoints" {
             return None;
         }
-        let args = call.child_by_field_name("arguments")?;
+        let args = call.field("arguments")?;
         for i in 0..args.named_child_count() {
             let Some(arg) = args.named_child(i) else {
                 continue;
@@ -688,19 +688,19 @@ impl<'t> Walker<'t> {
                     continue;
                 };
                 if member.kind() == "pair" {
-                    let Some(key) = member.child_by_field_name("key") else {
+                    let Some(key) = member.field("key") else {
                         continue;
                     };
                     if self.text(key) != "endpoints" {
                         continue;
                     }
-                    if let Some(value) = member.child_by_field_name("value") {
+                    if let Some(value) = member.field("value") {
                         if matches!(value.kind(), "arrow_function" | "function_expression") {
                             return self.function_returned_object(value);
                         }
                     }
                 } else if member.kind() == "method_definition" {
-                    let Some(key) = member.child_by_field_name("name") else {
+                    let Some(key) = member.field("name") else {
                         continue;
                     };
                     if self.text(key) != "endpoints" {
@@ -721,21 +721,21 @@ impl<'t> Walker<'t> {
             if member.kind() != "pair" {
                 continue;
             }
-            let key = member.child_by_field_name("key");
-            let value = member.child_by_field_name("value");
+            let key = member.field("key");
+            let value = member.field("value");
             let (Some(key), Some(value)) = (key, value) else {
                 continue;
             };
             if value.kind() != "call_expression" {
                 continue;
             }
-            let Some(callee) = value.child_by_field_name("function") else {
+            let Some(callee) = value.field("function") else {
                 continue;
             };
             if callee.kind() != "member_expression" {
                 continue;
             }
-            let method = self.text(callee.child_by_field_name("property").unwrap_or(callee));
+            let method = self.text(callee.field("property").unwrap_or(callee));
             if method != "query" && method != "mutation" && method != "infiniteQuery" {
                 continue;
             }
@@ -768,7 +768,7 @@ impl<'t> Walker<'t> {
     }
 
     fn rtk_endpoint_handler(&self, call: Node<'t>) -> Option<Node<'t>> {
-        let args = call.child_by_field_name("arguments")?;
+        let args = call.field("arguments")?;
         for i in 0..args.named_child_count() {
             let Some(arg) = args.named_child(i) else {
                 continue;
@@ -786,17 +786,17 @@ impl<'t> Walker<'t> {
                 let mut fn_node: Option<Node> = None;
                 let mut key_name = "";
                 if member.kind() == "pair" {
-                    if let Some(v) = member.child_by_field_name("value") {
+                    if let Some(v) = member.field("value") {
                         if matches!(v.kind(), "arrow_function" | "function_expression") {
                             fn_node = Some(v);
-                            if let Some(k) = member.child_by_field_name("key") {
+                            if let Some(k) = member.field("key") {
                                 key_name = self.text(k);
                             }
                         }
                     }
                 } else if member.kind() == "method_definition" {
                     fn_node = Some(member);
-                    if let Some(k) = member.child_by_field_name("name") {
+                    if let Some(k) = member.field("name") {
                         key_name = self.text(k);
                     }
                 }
@@ -834,21 +834,17 @@ impl<'t> Walker<'t> {
     }
 
     fn find_vue_store_collection_objects(&self, call: Node<'t>) -> Vec<Node<'t>> {
-        let callee = call
-            .child_by_field_name("function")
-            .or_else(|| call.child_by_field_name("constructor"));
+        let callee = call.field("function").or_else(|| call.field("constructor"));
         let Some(callee) = callee else { return vec![] };
         let callee_name = match callee.kind() {
             "identifier" => self.text(callee),
-            "member_expression" => {
-                self.text(callee.child_by_field_name("property").unwrap_or(callee))
-            }
+            "member_expression" => self.text(callee.field("property").unwrap_or(callee)),
             _ => "",
         };
         if !matches!(callee_name, "defineStore" | "createStore" | "Store") {
             return vec![];
         }
-        let Some(args) = call.child_by_field_name("arguments") else {
+        let Some(args) = call.field("arguments") else {
             return vec![];
         };
         let mut objects = Vec::new();
@@ -866,13 +862,13 @@ impl<'t> Walker<'t> {
                 if member.kind() != "pair" {
                     continue;
                 }
-                let Some(key) = member.child_by_field_name("key") else {
+                let Some(key) = member.field("key") else {
                     continue;
                 };
                 if !is_vue_collection_name(self.text(key)) {
                     continue;
                 }
-                if let Some(value) = member.child_by_field_name("value") {
+                if let Some(value) = member.field("value") {
                     if matches!(value.kind(), "object" | "object_expression") {
                         objects.push(value);
                     }
@@ -890,13 +886,13 @@ impl<'t> Walker<'t> {
             if member.kind() != "pair" {
                 continue;
             }
-            let Some(key) = member.child_by_field_name("key") else {
+            let Some(key) = member.field("key") else {
                 continue;
             };
             if !is_vue_collection_name(self.text(key)) {
                 continue;
             }
-            if let Some(value) = member.child_by_field_name("value") {
+            if let Some(value) = member.field("value") {
                 if matches!(value.kind(), "object" | "object_expression") {
                     self.extract_object_literal_functions(value);
                 }
@@ -905,11 +901,11 @@ impl<'t> Walker<'t> {
     }
 
     fn find_pinia_setup_fn(&self, call: Node<'t>) -> Option<Node<'t>> {
-        let callee = call.child_by_field_name("function")?;
+        let callee = call.field("function")?;
         if callee.kind() != "identifier" || self.text(callee) != "defineStore" {
             return None;
         }
-        let args = call.child_by_field_name("arguments")?;
+        let args = call.field("arguments")?;
         for i in 0..args.named_child_count() {
             let Some(arg) = args.named_child(i) else {
                 continue;
@@ -917,7 +913,7 @@ impl<'t> Walker<'t> {
             if !matches!(arg.kind(), "arrow_function" | "function_expression") {
                 continue;
             }
-            if let Some(body) = arg.child_by_field_name("body") {
+            if let Some(body) = arg.field("body") {
                 if body.kind() == "statement_block" {
                     return Some(arg);
                 }
@@ -927,7 +923,7 @@ impl<'t> Walker<'t> {
     }
 
     fn extract_pinia_setup_body(&mut self, setup: Node<'t>) {
-        let Some(body) = setup.child_by_field_name("body") else {
+        let Some(body) = setup.field("body") else {
             return;
         };
         if body.kind() != "statement_block" {
@@ -947,7 +943,7 @@ impl<'t> Walker<'t> {
                     if decl.kind() != "variable_declarator" {
                         continue;
                     }
-                    if let Some(v) = decl.child_by_field_name("value") {
+                    if let Some(v) = decl.field("value") {
                         if matches!(v.kind(), "arrow_function" | "function_expression") {
                             self.extract_function(v, None);
                         }
@@ -974,7 +970,7 @@ impl<'t> Walker<'t> {
         let Some(row) = self.create_node("type_alias", &name, node, extra) else {
             return false;
         };
-        if let Some(value) = node.child_by_field_name("value") {
+        if let Some(value) = node.field("value") {
             self.extract_type_refs_from_subtree(value, row);
             self.extract_ts_type_alias_members(value, row, &name);
             self.extract_ts_tuple_contract_names(value, row, &name);
@@ -1011,7 +1007,7 @@ impl<'t> Walker<'t> {
                 if !matches!(child.kind(), "property_signature" | "method_signature") {
                     continue;
                 }
-                let Some(name_node) = child.child_by_field_name("name") else {
+                let Some(name_node) = child.field("name") else {
                     continue;
                 };
                 let member_name = self.text(name_node).to_string();
@@ -1076,7 +1072,7 @@ impl<'t> Walker<'t> {
                 if entry.kind() != "generic_type" {
                     continue;
                 }
-                let Some(type_args) = entry.child_by_field_name("type_arguments") else {
+                let Some(type_args) = entry.field("type_arguments") else {
                     continue;
                 };
                 for j in 0..type_args.named_child_count() {
@@ -1111,7 +1107,7 @@ impl<'t> Walker<'t> {
     }
 
     fn is_ts_function_typed_property(&self, property_signature: Node) -> bool {
-        let Some(type_anno) = property_signature.child_by_field_name("type") else {
+        let Some(type_anno) = property_signature.field("type") else {
             return false;
         };
         for i in 0..type_anno.named_child_count() {
@@ -1130,7 +1126,7 @@ impl<'t> Walker<'t> {
         let import_text = self.text(node).trim().to_string();
         // typescriptExtractor.extractImport: the `source` field, quotes stripped
         // globally. A missing/empty module means the hook declined — no node.
-        let Some(source_field) = node.child_by_field_name("source") else {
+        let Some(source_field) = node.field("source") else {
             return;
         };
         let module_name: String = self
@@ -1191,8 +1187,8 @@ impl<'t> Walker<'t> {
                             continue;
                         }
                         let n = spec
-                            .child_by_field_name("alias")
-                            .or_else(|| spec.child_by_field_name("name"))
+                            .field("alias")
+                            .or_else(|| spec.field("name"))
                             .or_else(|| spec.named_child(0));
                         push(self, n);
                     }
@@ -1223,9 +1219,7 @@ impl<'t> Walker<'t> {
             if spec.kind() != "export_specifier" {
                 continue;
             }
-            let name_node = spec
-                .child_by_field_name("name")
-                .or_else(|| spec.named_child(0));
+            let name_node = spec.field("name").or_else(|| spec.named_child(0));
             let Some(n) = name_node else { continue };
             let name = self.text(n).to_string();
             if name.is_empty() || name == "default" {
@@ -1244,23 +1238,21 @@ impl<'t> Walker<'t> {
         if self.variant == super::Variant::Arkts && self.extract_arkts_call(node) {
             return;
         }
-        let func = node
-            .child_by_field_name("function")
-            .or_else(|| node.named_child(0));
+        let func = node.field("function").or_else(|| node.named_child(0));
         let mut callee_name = String::new();
 
         if let Some(func) = func {
             if func.kind() == "member_expression" {
                 let property = func
-                    .child_by_field_name("property")
-                    .or_else(|| func.child_by_field_name("field"))
+                    .field("property")
+                    .or_else(|| func.field("field"))
                     .or_else(|| func.named_child(1));
                 if let Some(property) = property {
                     let method_name = self.text(property);
                     let receiver = func
-                        .child_by_field_name("object")
-                        .or_else(|| func.child_by_field_name("operand"))
-                        .or_else(|| func.child_by_field_name("argument"))
+                        .field("object")
+                        .or_else(|| func.field("operand"))
+                        .or_else(|| func.field("argument"))
                         .or_else(|| func.named_child(0));
                     // Literal receivers call builtins, never project symbols (#1230).
                     if let Some(r) = receiver {
@@ -1311,9 +1303,9 @@ impl<'t> Walker<'t> {
             return;
         }
         let ctor = node
-            .child_by_field_name("constructor")
-            .or_else(|| node.child_by_field_name("type"))
-            .or_else(|| node.child_by_field_name("name"))
+            .field("constructor")
+            .or_else(|| node.field("type"))
+            .or_else(|| node.field("name"))
             .or_else(|| node.named_child(0));
         let Some(ctor) = ctor else { return };
 
@@ -1409,9 +1401,7 @@ impl<'t> Walker<'t> {
                 continue;
             };
             if child.kind() == "call_expression" {
-                target = child
-                    .child_by_field_name("function")
-                    .or_else(|| child.named_child(0));
+                target = child.field("function").or_else(|| child.named_child(0));
                 if target.is_some() {
                     break;
                 }
@@ -1483,7 +1473,7 @@ impl<'t> Walker<'t> {
                             continue;
                         };
                         let target = match parent.kind() {
-                            "generic_type" => parent.child_by_field_name("name").unwrap_or(parent),
+                            "generic_type" => parent.field("name").unwrap_or(parent),
                             _ => parent,
                         };
                         let name = self.text(target).to_string();
@@ -1522,10 +1512,10 @@ impl<'t> Walker<'t> {
         if !self.variant.is_ts() {
             return;
         }
-        if let Some(params) = node.child_by_field_name("parameters") {
+        if let Some(params) = node.field("parameters") {
             self.extract_type_refs_from_subtree(params, from_row);
         }
-        if let Some(ret) = node.child_by_field_name("return_type") {
+        if let Some(ret) = node.field("return_type") {
             self.extract_type_refs_from_subtree(ret, from_row);
         }
         let type_annotation = (0..node.named_child_count())

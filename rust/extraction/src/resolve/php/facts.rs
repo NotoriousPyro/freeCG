@@ -22,6 +22,7 @@
 
 use super::super::dynamic::table::{child, children, Table};
 use super::super::{nodes, runtime};
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use tree_sitter::Node;
@@ -470,14 +471,12 @@ impl<'s> Facts<'s> {
                         })?
                     });
                 let list = node
-                    .and_then(|n| n.child_by_field_name("parameters"))
+                    .and_then(|n| n.field("parameters"))
                     .map(children)
                     .unwrap_or_default();
                 let place = given.as_ref().and_then(|(own, _)| {
-                    list.iter().position(|p| {
-                        p.child_by_field_name("name")
-                            .is_some_and(|n| self.text(n) == own)
-                    })
+                    list.iter()
+                        .position(|p| p.field("name").is_some_and(|n| self.text(n) == own))
                 });
                 if let (Some(place), Some((_, class))) = (place, &given) {
                     row = self.t.add(json!(["T", place, class, row]));
@@ -501,7 +500,7 @@ impl<'s> Facts<'s> {
             if clause.kind() != "namespace_use_clause" {
                 continue;
             }
-            let alias = clause.child_by_field_name("alias");
+            let alias = clause.field("alias");
             let Some(name) = children(clause).into_iter().find(|n| Some(*n) != alias) else {
                 continue;
             };
@@ -531,7 +530,7 @@ impl<'s> Facts<'s> {
     }
 
     fn class_like(&mut self, node: Node<'_>) -> usize {
-        let name = node.child_by_field_name("name").map(|n| self.text(n));
+        let name = node.field("name").map(|n| self.text(n));
         let kind = match node.kind() {
             "interface_declaration" => "interface",
             "trait_declaration" => "trait",
@@ -604,7 +603,7 @@ impl<'s> Facts<'s> {
             }
         }
         let before = std::mem::take(&mut self.assigned);
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             for member in children(body) {
                 self.member(member, index);
             }
@@ -665,9 +664,7 @@ impl<'s> Facts<'s> {
                     child(node, "visibility_modifier").is_some_and(|n| self.text(n) == "private");
                 let owner = self.owner;
                 self.owner = place.or(owner);
-                let declared = node
-                    .child_by_field_name("type")
-                    .map_or(0, |n| self.ty(n, true));
+                let declared = node.field("type").map_or(0, |n| self.ty(n, true));
                 self.owner = owner;
                 let texts = tags(doc);
                 let doc = texts
@@ -679,19 +676,17 @@ impl<'s> Facts<'s> {
                     .into_iter()
                     .filter(|n| n.kind() == "property_element")
                 {
-                    let name = element
-                        .child_by_field_name("name")
-                        .map_or("", |n| self.text(n));
+                    let name = element.field("name").map_or("", |n| self.text(n));
                     let name = name.trim_start_matches('$');
                     self.classes[class]["f"][name] = row.into();
                     // The class makes every assignment to a private property.
-                    if row == 0 && hidden && node.child_by_field_name("type").is_none() {
+                    if row == 0 && hidden && node.field("type").is_none() {
                         match self.classes[class]["open"].as_array_mut() {
                             Some(list) => list.push(name.into()),
                             None => self.classes[class]["open"] = json!([name]),
                         }
                     }
-                    if let Some(value) = element.child_by_field_name("default_value") {
+                    if let Some(value) = element.field("default_value") {
                         self.visit(value);
                     }
                 }
@@ -709,13 +704,13 @@ impl<'s> Facts<'s> {
                 }
             }
             "enum_case" => {
-                if let Some(name) = node.child_by_field_name("name") {
+                if let Some(name) = node.field("name") {
                     let row = self.t.add(json!(["self", class]));
                     self.classes[class]["c"][self.t.text(name)] = row.into();
                 }
             }
             "method_declaration" => {
-                let Some(name) = node.child_by_field_name("name").map(|n| self.text(n)) else {
+                let Some(name) = node.field("name").map(|n| self.text(n)) else {
                     return;
                 };
                 let (line, column) = self.t.position(node);
@@ -790,15 +785,13 @@ impl<'s> Facts<'s> {
         }
         let tags = tags(doc);
         self.parameters(node, &tags, known);
-        let declared = node
-            .child_by_field_name("return_type")
-            .map_or(0, |n| self.ty(n, !known));
+        let declared = node.field("return_type").map_or(0, |n| self.ty(n, !known));
         let result = tags
             .iter()
             .find(|(tag, _)| *tag == "return")
             .map(|(_, text)| text.as_str());
         let row = self.either(declared, result);
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             self.block(body);
         }
         self.env = outer;
@@ -809,17 +802,15 @@ impl<'s> Facts<'s> {
 
     fn parameters(&mut self, node: Node<'_>, tags: &[(&str, String)], known: bool) {
         let hint = std::mem::take(&mut self.hint);
-        let Some(list) = node.child_by_field_name("parameters") else {
+        let Some(list) = node.field("parameters") else {
             return;
         };
         for parameter in children(list) {
-            let Some(name) = parameter.child_by_field_name("name") else {
+            let Some(name) = parameter.field("name") else {
                 continue;
             };
             let name = self.text(name).trim_start_matches('&');
-            let declared = parameter
-                .child_by_field_name("type")
-                .map_or(0, |n| self.ty(n, !known));
+            let declared = parameter.field("type").map_or(0, |n| self.ty(n, !known));
             let doc = tags
                 .iter()
                 .filter(|(tag, _)| *tag == "param")
@@ -832,10 +823,10 @@ impl<'s> Facts<'s> {
                     (own == name).then_some(text.as_str())
                 });
             let mut row = self.either(declared, doc);
-            if row == 0 && parameter.child_by_field_name("type").is_none() {
+            if row == 0 && parameter.field("type").is_none() {
                 row = hint;
             }
-            if let Some(value) = parameter.child_by_field_name("default_value") {
+            if let Some(value) = parameter.field("default_value") {
                 self.visit(value);
             }
             if parameter.kind() == "property_promotion_parameter" {
@@ -885,7 +876,7 @@ impl<'s> Facts<'s> {
                     let inner = node
                         .named_child(0)
                         .filter(|n| n.kind() == "assignment_expression")?;
-                    Some(self.text(inner.child_by_field_name("left")?).to_owned())
+                    Some(self.text(inner.field("left")?).to_owned())
                 });
             if let Some(name) = name {
                 let row = self.doc(ty);
@@ -932,9 +923,7 @@ impl<'s> Facts<'s> {
     /// Names that a loop assigns.
     fn assigned(&self, node: Node<'_>, found: &mut HashSet<String>) {
         let target = match node.kind() {
-            "assignment_expression" | "augmented_assignment_expression" => {
-                node.child_by_field_name("left")
-            }
+            "assignment_expression" | "augmented_assignment_expression" => node.field("left"),
             "foreach_statement" => children(node).into_iter().nth(1),
             "anonymous_function" | "class_declaration" | "function_definition" => return,
             _ => None,
@@ -994,13 +983,10 @@ impl<'s> Facts<'s> {
         self.declared(node);
         match node.kind() {
             "namespace_definition" => {
-                self.space = node
-                    .child_by_field_name("name")
-                    .map_or("", |n| self.text(n))
-                    .to_owned();
+                self.space = node.field("name").map_or("", |n| self.text(n)).to_owned();
                 self.uses.clear();
                 self.functions_used.clear();
-                if let Some(body) = node.child_by_field_name("body") {
+                if let Some(body) = node.field("body") {
                     self.block(body);
                 }
                 false
@@ -1017,7 +1003,7 @@ impl<'s> Facts<'s> {
                 false
             }
             "function_definition" => {
-                let Some(name) = node.child_by_field_name("name").map(|n| self.text(n)) else {
+                let Some(name) = node.field("name").map(|n| self.text(n)) else {
                     return false;
                 };
                 let (line, column) = self.t.position(node);
@@ -1047,7 +1033,7 @@ impl<'s> Facts<'s> {
                 let parts = children(node);
                 let range = parts.first().map_or(0, |n| self.visit(*n));
                 let element = self.wrap("E", range);
-                let body = node.child_by_field_name("body");
+                let body = node.field("body");
                 self.repeated(node, |facts| {
                     if let Some(target) = parts.get(1).filter(|n| Some(**n) != body) {
                         if target.kind() == "pair" {
@@ -1079,24 +1065,19 @@ impl<'s> Facts<'s> {
                 false
             }
             "switch_statement" => {
-                if let Some(condition) = node.child_by_field_name("condition") {
+                if let Some(condition) = node.field("condition") {
                     self.visit(condition);
                 }
                 let before = self.env.clone();
                 let truth = node
-                    .child_by_field_name("condition")
+                    .field("condition")
                     .is_some_and(|n| self.text(n) == "(true)");
                 let mut after: Vec<Env> = vec![before.clone()];
                 self.exits.push(Vec::new());
-                for case in node
-                    .child_by_field_name("body")
-                    .map(children)
-                    .into_iter()
-                    .flatten()
-                {
+                for case in node.field("body").map(children).into_iter().flatten() {
                     self.join(before.clone());
                     let mut ends = false;
-                    let value = case.child_by_field_name("value").filter(|_| truth);
+                    let value = case.field("value").filter(|_| truth);
                     for part in children(case) {
                         ends |= self.statement(part);
                         if Some(part) == value {
@@ -1116,25 +1097,18 @@ impl<'s> Facts<'s> {
             }
             "try_statement" => {
                 let before = self.env.clone();
-                let mut ends = node
-                    .child_by_field_name("body")
-                    .is_some_and(|n| self.statement(n));
+                let mut ends = node.field("body").is_some_and(|n| self.statement(n));
                 let after = self.env.clone();
                 let mut open = if ends { None } else { Some(after.clone()) };
                 for clause in children(node) {
                     if clause.kind() == "catch_clause" {
                         self.env = before.clone();
                         self.join(after.clone());
-                        let row = clause
-                            .child_by_field_name("type")
-                            .map_or(0, |n| self.ty(n, true));
-                        if let Some(name) = clause.child_by_field_name("name") {
+                        let row = clause.field("type").map_or(0, |n| self.ty(n, true));
+                        if let Some(name) = clause.field("name") {
                             self.env.insert(self.t.text(name).to_owned(), row);
                         }
-                        if !clause
-                            .child_by_field_name("body")
-                            .is_some_and(|n| self.statement(n))
-                        {
+                        if !clause.field("body").is_some_and(|n| self.statement(n)) {
                             ends = false;
                             if let Some(env) = open.take() {
                                 self.join(env);
@@ -1145,9 +1119,7 @@ impl<'s> Facts<'s> {
                 }
                 self.env = open.unwrap_or(after);
                 if let Some(last) = child(node, "finally_clause") {
-                    ends |= last
-                        .child_by_field_name("body")
-                        .is_some_and(|n| self.statement(n));
+                    ends |= last.field("body").is_some_and(|n| self.statement(n));
                 }
                 ends
             }
@@ -1180,10 +1152,10 @@ impl<'s> Facts<'s> {
             }
             "function_static_declaration" => {
                 for part in children(node) {
-                    if let Some(value) = part.child_by_field_name("value") {
+                    if let Some(value) = part.field("value") {
                         self.visit(value);
                     }
-                    if let Some(name) = part.child_by_field_name("name") {
+                    if let Some(name) = part.field("name") {
                         self.env.insert(self.t.text(name).to_owned(), 0);
                     }
                 }
@@ -1203,7 +1175,7 @@ impl<'s> Facts<'s> {
     }
 
     fn branches(&mut self, node: Node<'_>) -> bool {
-        let condition = node.child_by_field_name("condition");
+        let condition = node.field("condition");
         if let Some(condition) = condition {
             self.visit(condition);
         }
@@ -1212,10 +1184,7 @@ impl<'s> Facts<'s> {
             self.narrow(condition, true);
         }
         let mut done: Vec<Env> = Vec::new();
-        if !node
-            .child_by_field_name("body")
-            .is_some_and(|n| self.statement(n))
-        {
+        if !node.field("body").is_some_and(|n| self.statement(n)) {
             done.push(std::mem::take(&mut self.env));
         }
         self.env = before;
@@ -1229,7 +1198,7 @@ impl<'s> Facts<'s> {
         let mut fall = true;
         for other in others {
             if other.kind() == "else_if_clause" {
-                let condition = other.child_by_field_name("condition");
+                let condition = other.field("condition");
                 if let Some(condition) = condition {
                     self.visit(condition);
                 }
@@ -1237,10 +1206,7 @@ impl<'s> Facts<'s> {
                 if let Some(condition) = condition {
                     self.narrow(condition, true);
                 }
-                if !other
-                    .child_by_field_name("body")
-                    .is_some_and(|n| self.statement(n))
-                {
+                if !other.field("body").is_some_and(|n| self.statement(n)) {
                     done.push(std::mem::take(&mut self.env));
                 }
                 self.env = before;
@@ -1269,13 +1235,10 @@ impl<'s> Facts<'s> {
     fn asserts(&mut self, node: Node<'_>) {
         if node.kind() == "function_call_expression"
             && node
-                .child_by_field_name("function")
+                .field("function")
                 .is_some_and(|n| self.text(n).trim_start_matches('\\') == "assert")
         {
-            let list = node
-                .child_by_field_name("arguments")
-                .map(children)
-                .unwrap_or_default();
+            let list = node.field("arguments").map(children).unwrap_or_default();
             if let Some(first) = list.first().and_then(|n| n.named_child(0)) {
                 self.narrow(first, true);
             }
@@ -1292,21 +1255,15 @@ impl<'s> Facts<'s> {
                 }
             }
             "unary_op_expression" if self.text(node).starts_with('!') => {
-                if let Some(inner) = node.child_by_field_name("argument") {
+                if let Some(inner) = node.field("argument") {
                     self.narrow(inner, !holds);
                 }
             }
             "binary_expression" => {
-                let (Some(left), Some(right)) = (
-                    node.child_by_field_name("left"),
-                    node.child_by_field_name("right"),
-                ) else {
+                let (Some(left), Some(right)) = (node.field("left"), node.field("right")) else {
                     return;
                 };
-                match node
-                    .child_by_field_name("operator")
-                    .map_or("", |n| self.text(n))
-                {
+                match node.field("operator").map_or("", |n| self.text(n)) {
                     "&&" | "and" if holds => {
                         self.narrow(left, true);
                         self.narrow(right, true);
@@ -1327,7 +1284,7 @@ impl<'s> Facts<'s> {
                         let target = if left.kind() == "parenthesized_expression" {
                             children(left)
                                 .first()
-                                .and_then(|n| n.child_by_field_name("left"))
+                                .and_then(|n| n.field("left"))
                                 .unwrap_or(left)
                         } else {
                             left
@@ -1515,7 +1472,7 @@ impl<'s> Facts<'s> {
 
     /// `$this`, `self` and the like are not part of the name of a site.
     fn method(&mut self, node: Node<'_>, operation: &str, object: Node<'_>) -> usize {
-        let name = node.child_by_field_name("name");
+        let name = node.field("name");
         let text = name
             .filter(|n| n.kind() == "name")
             .map_or("", |n| self.text(n));
@@ -1584,10 +1541,7 @@ impl<'s> Facts<'s> {
                 .last()
                 .unwrap_or(0),
             "assignment_expression" | "reference_assignment_expression" => {
-                let (left, right) = (
-                    node.child_by_field_name("left"),
-                    node.child_by_field_name("right"),
-                );
+                let (left, right) = (node.field("left"), node.field("right"));
                 let empty = right.is_some_and(|n| {
                     n.kind() == "array_creation_expression" && children(n).is_empty()
                 });
@@ -1599,16 +1553,12 @@ impl<'s> Facts<'s> {
                 row
             }
             "augmented_assignment_expression" => {
-                let row = node
-                    .child_by_field_name("right")
-                    .map_or(0, |n| self.visit(n));
-                let Some(left) = node.child_by_field_name("left") else {
+                let row = node.field("right").map_or(0, |n| self.visit(n));
+                let Some(left) = node.field("left") else {
                     return 0;
                 };
                 let old = self.visit(left);
-                let whole = node
-                    .child_by_field_name("operator")
-                    .map_or("", |n| self.text(n));
+                let whole = node.field("operator").map_or("", |n| self.text(n));
                 let row = if whole == "??=" {
                     self.union(vec![old, row])
                 } else {
@@ -1620,10 +1570,8 @@ impl<'s> Facts<'s> {
                 row
             }
             "member_access_expression" | "nullsafe_member_access_expression" => {
-                let row = node
-                    .child_by_field_name("object")
-                    .map_or(0, |n| self.visit(n));
-                let Some(name) = node.child_by_field_name("name") else {
+                let row = node.field("object").map_or(0, |n| self.visit(n));
+                let Some(name) = node.field("name") else {
                     return 0;
                 };
                 if let Some(&known) = self.env.get(self.t.text(node)) {
@@ -1639,15 +1587,11 @@ impl<'s> Facts<'s> {
                 self.t.add(json!(["P", row, self.t.text(name)]))
             }
             "scoped_property_access_expression" => {
-                let row = node
-                    .child_by_field_name("scope")
-                    .map_or(0, |n| self.scope(n));
+                let row = node.field("scope").map_or(0, |n| self.scope(n));
                 if let Some(&known) = self.env.get(self.t.text(node)) {
                     return known;
                 }
-                let name = node
-                    .child_by_field_name("name")
-                    .map_or("", |n| self.text(n));
+                let name = node.field("name").map_or("", |n| self.text(n));
                 if row <= SCALAR {
                     return 0;
                 }
@@ -1670,17 +1614,17 @@ impl<'s> Facts<'s> {
                 self.t.add(json!(["K", row, name]))
             }
             "member_call_expression" | "nullsafe_member_call_expression" => {
-                match node.child_by_field_name("object") {
+                match node.field("object") {
                     Some(object) => self.method(node, "M", object),
                     None => 0,
                 }
             }
-            "scoped_call_expression" => match node.child_by_field_name("scope") {
+            "scoped_call_expression" => match node.field("scope") {
                 Some(scope) => self.method(node, "SM", scope),
                 None => 0,
             },
             "function_call_expression" => {
-                let Some(function) = node.child_by_field_name("function") else {
+                let Some(function) = node.field("function") else {
                     return 0;
                 };
                 let named = matches!(function.kind(), "name" | "qualified_name");
@@ -1733,36 +1677,27 @@ impl<'s> Facts<'s> {
                 row
             }
             "conditional_expression" => {
-                let condition = node.child_by_field_name("condition");
+                let condition = node.field("condition");
                 let first = condition.map_or(0, |n| self.visit(n));
                 let before = self.env.clone();
                 if let Some(condition) = condition {
                     self.narrow(condition, true);
                 }
-                let first = node
-                    .child_by_field_name("body")
-                    .map_or(first, |n| self.visit(n));
+                let first = node.field("body").map_or(first, |n| self.visit(n));
                 self.env = before.clone();
                 if let Some(condition) = condition {
                     self.narrow(condition, false);
                 }
-                let second = node
-                    .child_by_field_name("alternative")
-                    .map_or(0, |n| self.visit(n));
+                let second = node.field("alternative").map_or(0, |n| self.visit(n));
                 self.env = before;
                 self.union(vec![first, second])
             }
             "binary_expression" => {
-                let (Some(left), Some(right)) = (
-                    node.child_by_field_name("left"),
-                    node.child_by_field_name("right"),
-                ) else {
+                let (Some(left), Some(right)) = (node.field("left"), node.field("right")) else {
                     return 0;
                 };
                 let first = self.visit(left);
-                let operator = node
-                    .child_by_field_name("operator")
-                    .map_or("", |n| self.text(n));
+                let operator = node.field("operator").map_or("", |n| self.text(n));
                 match operator {
                     "&&" | "and" | "||" | "or" => {
                         let before = self.env.clone();
@@ -1814,21 +1749,16 @@ impl<'s> Facts<'s> {
                 }
             }
             "match_expression" => {
-                if let Some(condition) = node.child_by_field_name("condition") {
+                if let Some(condition) = node.field("condition") {
                     self.visit(condition);
                 }
                 let truth = node
-                    .child_by_field_name("condition")
+                    .field("condition")
                     .is_some_and(|n| self.text(n) == "(true)");
                 let mut rows = Vec::new();
-                for arm in node
-                    .child_by_field_name("body")
-                    .map(children)
-                    .into_iter()
-                    .flatten()
-                {
+                for arm in node.field("body").map(children).into_iter().flatten() {
                     let before = self.env.clone();
-                    if let Some(list) = arm.child_by_field_name("conditional_expressions") {
+                    if let Some(list) = arm.field("conditional_expressions") {
                         let conditions = children(list);
                         for condition in &conditions {
                             self.visit(*condition);
@@ -1837,7 +1767,7 @@ impl<'s> Facts<'s> {
                             self.narrow(*only, true);
                         }
                     }
-                    if let Some(value) = arm.child_by_field_name("return_expression") {
+                    if let Some(value) = arm.field("return_expression") {
                         if value.kind() != "throw_expression" {
                             rows.push(self.visit(value));
                         } else {
@@ -1870,10 +1800,10 @@ impl<'s> Facts<'s> {
                 }
                 self.env = env;
                 self.parameters(node, &[], false);
-                if let Some(ty) = node.child_by_field_name("return_type") {
+                if let Some(ty) = node.field("return_type") {
                     self.ty(ty, true);
                 }
-                if let Some(body) = node.child_by_field_name("body") {
+                if let Some(body) = node.field("body") {
                     self.block(body);
                 }
                 let inner = std::mem::replace(&mut self.env, outer);
@@ -1890,10 +1820,10 @@ impl<'s> Facts<'s> {
             "arrow_function" => {
                 let outer = self.env.clone();
                 self.parameters(node, &[], false);
-                if let Some(ty) = node.child_by_field_name("return_type") {
+                if let Some(ty) = node.field("return_type") {
                     self.ty(ty, true);
                 }
-                if let Some(body) = node.child_by_field_name("body") {
+                if let Some(body) = node.field("body") {
                     self.visit(body);
                 }
                 self.env = outer;
@@ -1924,12 +1854,10 @@ impl<'s> Facts<'s> {
                 SCALAR
             }
             "cast_expression" => {
-                if let Some(value) = node.child_by_field_name("value") {
+                if let Some(value) = node.field("value") {
                     self.visit(value);
                 }
-                let kind = node
-                    .child_by_field_name("type")
-                    .map_or("", |n| self.text(n));
+                let kind = node.field("type").map_or("", |n| self.text(n));
                 if matches!(kind, "array" | "object") {
                     0
                 } else {

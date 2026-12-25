@@ -26,6 +26,7 @@
 
 use super::super::dynamic::table::{child, children, Table};
 use super::super::{nodes, runtime};
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use tree_sitter::Node;
@@ -324,21 +325,18 @@ impl<'s> Facts<'s> {
     }
 
     fn module(&mut self, node: Node<'_>) {
-        let Some(name) = node.child_by_field_name("name") else {
+        let Some(name) = node.field("name") else {
             return;
         };
         let mut scope = json!({"p":self.scope, "k":node.kind(), "n":self.text(name)});
         let (line, column) = self.t.position(node);
         scope["l"] = json!([line, column]);
         if name.kind() == "scope_resolution" {
-            if let Some(outer) = name.child_by_field_name("scope") {
+            if let Some(outer) = name.field("scope") {
                 self.visit(outer);
             }
         }
-        if let Some(base) = node
-            .child_by_field_name("superclass")
-            .and_then(|n| n.named_child(0))
-        {
+        if let Some(base) = node.field("superclass").and_then(|n| n.named_child(0)) {
             let owner = self.owner.replace((line, column));
             let site = self.t.site(base, "type", "");
             let row = self.visit(base);
@@ -348,11 +346,7 @@ impl<'s> Facts<'s> {
             self.operation(node, row, "inherited");
             scope["sup"] = row.into();
         }
-        self.enter(
-            scope,
-            node.child_by_field_name("body"),
-            Some((line, column)),
-        );
+        self.enter(scope, node.field("body"), Some((line, column)));
     }
 
     /// Whether a method defined here belongs to the module itself.
@@ -361,11 +355,11 @@ impl<'s> Facts<'s> {
     }
 
     fn definition(&mut self, node: Node<'_>) {
-        let Some(name) = node.child_by_field_name("name") else {
+        let Some(name) = node.field("name") else {
             return;
         };
         let name = self.text(name);
-        let object = node.child_by_field_name("object");
+        let object = node.field("object");
         // In a block, `self` can be any object.
         let foreign = object.is_some_and(|n| {
             (n.kind() != "self" || self.inside)
@@ -389,10 +383,8 @@ impl<'s> Facts<'s> {
             self.scope = self.scopes.len();
             self.scopes.push(json!({"p":scope, "k":"block"}));
         }
-        self.formal(node.child_by_field_name("parameters"), place);
-        let mut row = node
-            .child_by_field_name("body")
-            .map_or(NIL, |n| self.visit(n));
+        self.formal(node.field("parameters"), place);
+        let mut row = node.field("body").map_or(NIL, |n| self.visit(n));
         let mut rows = std::mem::replace(&mut self.returns, returns);
         rows.push(row);
         if name != "initialize" {
@@ -448,13 +440,8 @@ impl<'s> Facts<'s> {
             if next.kind() != "call" {
                 continue;
             }
-            let method = next
-                .child_by_field_name("method")
-                .map_or("", |n| self.text(n));
-            let values = next
-                .child_by_field_name("arguments")
-                .map(children)
-                .unwrap_or_default();
+            let method = next.field("method").map_or("", |n| self.text(n));
+            let values = next.field("arguments").map(children).unwrap_or_default();
             let (extend, values) = match (method, values.first().map(|n| self.text(*n))) {
                 ("send", Some(":extend")) => (true, &values[1..]),
                 ("send", Some(":include")) => (false, &values[1..]),
@@ -479,9 +466,9 @@ impl<'s> Facts<'s> {
     fn formal(&mut self, list: Option<Node<'_>>, (line, column): Place) {
         let mut at = Some(0);
         for parameter in list.map(children).unwrap_or_default() {
-            let value = parameter.child_by_field_name("value");
+            let value = parameter.field("value");
             let value = value.map_or(0, |n| self.visit(n));
-            let name = parameter.child_by_field_name("name").unwrap_or(parameter);
+            let name = parameter.field("name").unwrap_or(parameter);
             let name = self.text(name);
             let slot = match (parameter.kind(), at) {
                 ("identifier" | "optional_parameter", Some(n)) => {
@@ -518,14 +505,14 @@ impl<'s> Facts<'s> {
             .into_iter()
             .enumerate()
         {
-            let value = parameter.child_by_field_name("value");
+            let value = parameter.field("value");
             if let Some(value) = value {
                 self.visit(value);
             }
             let names = match parameter.kind() {
                 "identifier" => vec![parameter],
                 "destructured_parameter" => children(parameter),
-                _ => parameter.child_by_field_name("name").into_iter().collect(),
+                _ => parameter.field("name").into_iter().collect(),
             };
             let row = known
                 .get(at)
@@ -597,18 +584,11 @@ impl<'s> Facts<'s> {
                     self.grown(target.named_child(0), value);
                 }
             }
-            "call" if target.child_by_field_name("receiver").is_some() => {
-                let object = target
-                    .child_by_field_name("receiver")
-                    .map_or(0, |n| self.visit(n));
-                let name = target
-                    .child_by_field_name("method")
-                    .map_or("", |n| self.text(n));
+            "call" if target.field("receiver").is_some() => {
+                let object = target.field("receiver").map_or(0, |n| self.visit(n));
+                let name = target.field("method").map_or("", |n| self.text(n));
                 let site = self.t.site(target, "calls", name);
-                if target
-                    .child_by_field_name("receiver")
-                    .is_some_and(|n| n.kind() == "self")
-                {
+                if target.field("receiver").is_some_and(|n| n.kind() == "self") {
                     let list = if self.single { "siv" } else { "iv" };
                     push(
                         &mut self.scopes[self.scope][list],
@@ -672,12 +652,11 @@ impl<'s> Facts<'s> {
                 self.grown(object.named_child(0), row);
             }
             "parenthesized_statements" => self.grown(object.named_child(0), row),
-            "operator_assignment" => self.grown(object.child_by_field_name("left"), row),
-            "call" if object.child_by_field_name("arguments").is_none() => {
-                let (Some(receiver), Some(method)) = (
-                    object.child_by_field_name("receiver"),
-                    object.child_by_field_name("method"),
-                ) else {
+            "operator_assignment" => self.grown(object.field("left"), row),
+            "call" if object.field("arguments").is_none() => {
+                let (Some(receiver), Some(method)) =
+                    (object.field("receiver"), object.field("method"))
+                else {
                     return;
                 };
                 let receiver = self.quiet(receiver);
@@ -706,10 +685,10 @@ impl<'s> Facts<'s> {
             "constant" | "scope_resolution" if !name.contains(['(', ' ', '\n', '.']) => {
                 self.t.add(json!(["C", self.scope, name]))
             }
-            "call" if node.child_by_field_name("arguments").is_none() => {
-                let object = node.child_by_field_name("receiver");
+            "call" if node.field("arguments").is_none() => {
+                let object = node.field("receiver");
                 let object = object.map_or(0, |n| self.quiet(n));
-                let method = node.child_by_field_name("method");
+                let method = node.field("method");
                 match method.map(|n| self.text(n)) {
                     Some(name) if object > NIL => self.t.add(json!(["M", object, name])),
                     _ => 0,
@@ -778,7 +757,7 @@ impl<'s> Facts<'s> {
         while let Some(next) = pending.pop() {
             pending.extend(children(next));
             if matches!(next.kind(), "assignment" | "operator_assignment") {
-                if let Some(left) = next.child_by_field_name("left") {
+                if let Some(left) = next.field("left") {
                     names.insert(self.text(left));
                 }
             }
@@ -805,17 +784,17 @@ impl<'s> Facts<'s> {
     fn checked(&mut self, node: Node<'_>) -> Option<(&'s str, usize)> {
         if node.kind() == "binary"
             && matches!(
-                node.child_by_field_name("operator").map(|n| self.text(n)),
+                node.field("operator").map(|n| self.text(n)),
                 Some("&&" | "and")
             )
         {
-            return self.checked(node.child_by_field_name("left")?);
+            return self.checked(node.field("left")?);
         }
-        let method = node.child_by_field_name("method").map(|n| self.text(n));
+        let method = node.field("method").map(|n| self.text(n));
         let (object, class) = if matches!(method, Some("is_a?" | "kind_of?" | "instance_of?")) {
             (
-                node.child_by_field_name("receiver")?,
-                node.child_by_field_name("arguments")?.named_child(0)?,
+                node.field("receiver")?,
+                node.field("arguments")?.named_child(0)?,
             )
         } else {
             return None;
@@ -858,16 +837,13 @@ impl<'s> Facts<'s> {
 
     /// Visit the arguments. Returns the rows of positional and of named ones.
     fn arguments(&mut self, node: Node<'_>) -> (Vec<usize>, Vec<Value>) {
-        let list = node
-            .child_by_field_name("arguments")
-            .map(children)
-            .unwrap_or_default();
+        let list = node.field("arguments").map(children).unwrap_or_default();
         let (mut rows, mut named, mut open) = (Vec::new(), Vec::new(), true);
         for argument in list {
             if argument.kind() == "pair" {
                 let row = self.pair(argument);
                 if let Some(key) = argument
-                    .child_by_field_name("key")
+                    .field("key")
                     .filter(|n| n.kind() == "hash_key_symbol" && self.tells(row))
                 {
                     named.push(json!([self.text(key), row]));
@@ -886,7 +862,7 @@ impl<'s> Facts<'s> {
 
     /// `&block` of the method around in the arguments of a call.
     fn forwards(&self, node: Node<'_>) -> bool {
-        let list = node.child_by_field_name("arguments").map(children);
+        let list = node.field("arguments").map(children);
         self.around.block.is_some()
             && list.unwrap_or_default().iter().any(|n| {
                 n.kind() == "block_argument"
@@ -911,13 +887,13 @@ impl<'s> Facts<'s> {
         let local = self.local.clone();
         let outside: HashSet<String> = self.env.keys().cloned().collect();
         let row = self.repeated(node, |facts| {
-            let parameters = node.child_by_field_name("parameters");
+            let parameters = node.field("parameters");
             // Parameters hide variables outside.
             let hidden: Vec<_> = parameters
                 .map(children)
                 .unwrap_or_default()
                 .into_iter()
-                .map(|n| n.child_by_field_name("name").unwrap_or(n))
+                .map(|n| n.field("name").unwrap_or(n))
                 .map(|n| {
                     (
                         facts.text(n).to_owned(),
@@ -927,9 +903,7 @@ impl<'s> Facts<'s> {
                 .collect();
             facts.parameters(parameters, known);
             let returns = std::mem::take(&mut facts.returns);
-            let row = node
-                .child_by_field_name("body")
-                .map_or(NIL, |n| facts.body(n));
+            let row = node.field("body").map_or(NIL, |n| facts.body(n));
             let own = std::mem::replace(&mut facts.returns, returns);
             facts.returns.extend(own);
             for (name, old) in hidden {
@@ -971,11 +945,11 @@ impl<'s> Facts<'s> {
     /// Whether a block defines methods outside of a method.
     fn defines(&self, block: Node<'_>) -> bool {
         !self.function
-            && block.child_by_field_name("body").is_some_and(|body| {
+            && block.field("body").is_some_and(|body| {
                 children(body).into_iter().any(|n| {
                     n.kind() == "method" || self.lazy(n).is_some() || {
                         n.kind() == "call" && {
-                            let name = n.child_by_field_name("method");
+                            let name = n.field("method");
                             name.is_some_and(|n| self.text(n) == "include")
                         }
                     }
@@ -985,10 +959,8 @@ impl<'s> Facts<'s> {
 
     /// `let(:name) { value }` and `subject { value }`: the name and the block.
     fn lazy<'t>(&self, node: Node<'t>) -> Option<(&'s str, Node<'t>)> {
-        let method = node.child_by_field_name("method").map(|n| self.text(n))?;
-        let first = node
-            .child_by_field_name("arguments")
-            .and_then(|n| n.named_child(0));
+        let method = node.field("method").map(|n| self.text(n))?;
+        let first = node.field("arguments").and_then(|n| n.named_child(0));
         let name = match (method, first) {
             ("let" | "let!" | "subject" | "subject!", Some(name))
                 if name.kind() == "simple_symbol" =>
@@ -998,26 +970,26 @@ impl<'s> Facts<'s> {
             ("subject" | "subject!", None) => "subject",
             _ => return None,
         };
-        (node.kind() == "call" && node.child_by_field_name("receiver").is_none())
-            .then_some((name, node.child_by_field_name("block")?))
+        (node.kind() == "call" && node.field("receiver").is_none())
+            .then_some((name, node.field("block")?))
     }
 
     /// Mark each part of `A::B`.
     fn constants(&mut self, node: Node<'_>) {
-        let name = node.child_by_field_name("name").unwrap_or(node);
+        let name = node.field("name").unwrap_or(node);
         if matches!(node.kind(), "constant" | "scope_resolution") {
             let row = self.t.add(json!(["C", self.scope, self.t.text(node)]));
             self.t.mark(name, "references", self.t.text(name), row);
         }
-        if let Some(outer) = node.child_by_field_name("scope") {
+        if let Some(outer) = node.field("scope") {
             self.constants(outer);
         }
     }
 
     fn call(&mut self, node: Node<'_>) -> usize {
-        let receiver = node.child_by_field_name("receiver");
-        let method = node.child_by_field_name("method");
-        let block = node.child_by_field_name("block");
+        let receiver = node.field("receiver");
+        let method = node.field("method");
+        let block = node.field("block");
         let name = method.map_or("call", |n| self.text(n));
         if method.is_some_and(|n| n.kind() == "super") {
             return self.above(node, true);
@@ -1093,11 +1065,11 @@ impl<'s> Facts<'s> {
                     scope["m"] = json!({"described_class":{"t":row, "lazy":true},
                                         "subject":{"t":new, "lazy":true}});
                 }
-                self.enter(scope, block.child_by_field_name("body"), None);
+                self.enter(scope, block.field("body"), None);
             } else {
                 let object = object.unwrap_or(0);
                 let several = block
-                    .child_by_field_name("parameters")
+                    .field("parameters")
                     .is_some_and(|n| children(n).len() > 1);
                 let element = if object > NIL {
                     self.t.add(json!(["&", object, 0, false]))
@@ -1153,10 +1125,7 @@ impl<'s> Facts<'s> {
         {
             return;
         }
-        let Some(first) = node
-            .child_by_field_name("arguments")
-            .and_then(|n| n.named_child(0))
-        else {
+        let Some(first) = node.field("arguments").and_then(|n| n.named_child(0)) else {
             return;
         };
         let rest = rows.get(1..).unwrap_or_default();
@@ -1185,7 +1154,7 @@ impl<'s> Facts<'s> {
         if name != "include" || !self.function || !receiver.is_none_or(|n| n.kind() == "self") {
             return;
         }
-        let list = node.child_by_field_name("arguments").map(children);
+        let list = node.field("arguments").map(children);
         for value in list.unwrap_or_default() {
             let row = self.env.get(self.t.text(value)).map(|v| v.0);
             let slot = self.around.parameters.iter().find(|p| Some(p.1) == row);
@@ -1205,7 +1174,7 @@ impl<'s> Facts<'s> {
         rows: &[usize],
     ) {
         if let Some(symbol) = node
-            .child_by_field_name("arguments")
+            .field("arguments")
             .and_then(|n| children(n).pop())
             .filter(|n| n.kind() == "block_argument")
             .and_then(|n| n.named_child(0))
@@ -1218,7 +1187,7 @@ impl<'s> Facts<'s> {
                 self.t.mark(symbol, "calls", name, row);
             }
         }
-        let receiver = node.child_by_field_name("receiver");
+        let receiver = node.field("receiver");
         if self.around.block.is_some()
             && name == "call"
             && receiver.map(|n| self.text(n)) == self.around.block.as_deref()
@@ -1255,10 +1224,7 @@ impl<'s> Facts<'s> {
             _ => return None,
         };
         let mut scope = json!({"p":self.scope, "k":kind});
-        let list = node
-            .child_by_field_name("arguments")
-            .map(children)
-            .unwrap_or_default();
+        let list = node.field("arguments").map(children).unwrap_or_default();
         if kind == "class" {
             let row = list.first().map_or(NIL, |n| self.visit(*n));
             self.operation(node, row, "inherited");
@@ -1268,20 +1234,13 @@ impl<'s> Facts<'s> {
                 scope["m"][self.t.text(*name).trim_start_matches(':')] = json!({"t":0});
             }
         }
-        let index = self.enter(
-            scope,
-            block.and_then(|n| n.child_by_field_name("body")),
-            None,
-        );
+        let index = self.enter(scope, block.and_then(|n| n.field("body")), None);
         Some(self.t.add(json!(["mod", index])))
     }
 
     /// Calls in a class body that declare something.
     fn declaration(&mut self, node: Node<'_>, name: &str) {
-        let list = node
-            .child_by_field_name("arguments")
-            .map(children)
-            .unwrap_or_default();
+        let list = node.field("arguments").map(children).unwrap_or_default();
         let symbol = |facts: &Self, n: &Node<'_>| {
             facts
                 .text(*n)
@@ -1366,7 +1325,7 @@ impl<'s> Facts<'s> {
             return 0;
         };
         let row = self.t.add(json!(["^", self.scope, self.single, method]));
-        if node.child_by_field_name("arguments").is_none() {
+        if node.field("arguments").is_none() {
             // The parameters of this method, as they are.
             let own = &self.around.parameters;
             rows = (0..own.len())
@@ -1384,7 +1343,7 @@ impl<'s> Facts<'s> {
                     .push((self.owner, place, "calls", "super".into(), row));
             }
         }
-        if let Some(block) = node.child_by_field_name("block") {
+        if let Some(block) = node.field("block") {
             self.block(block, &[]);
         }
         row
@@ -1392,12 +1351,9 @@ impl<'s> Facts<'s> {
 
     /// Visit `key: value`. Returns the row of the value.
     fn pair(&mut self, node: Node<'_>) -> usize {
-        let value = node.child_by_field_name("value");
+        let value = node.field("value");
         let row = value.map_or(0, |n| self.visit(n));
-        if let Some(key) = node
-            .child_by_field_name("key")
-            .filter(|n| n.kind() != "hash_key_symbol")
-        {
+        if let Some(key) = node.field("key").filter(|n| n.kind() != "hash_key_symbol") {
             self.visit(key);
         }
         row
@@ -1411,11 +1367,8 @@ impl<'s> Facts<'s> {
                 NIL
             }
             "singleton_class" => {
-                let mine = node
-                    .child_by_field_name("value")
-                    .is_some_and(|n| n.kind() == "self")
-                    && self.single;
-                let body = node.child_by_field_name("body");
+                let mine = node.field("value").is_some_and(|n| n.kind() == "self") && self.single;
+                let body = node.field("body");
                 if mine || !self.function && self.scope != 0 {
                     self.within(self.scope, body, true, true, None, Env::new());
                 } else {
@@ -1467,10 +1420,7 @@ impl<'s> Facts<'s> {
             "super" => self.above(node, false),
             "call" => self.call(node),
             "assignment" => {
-                let (Some(left), Some(right)) = (
-                    node.child_by_field_name("left"),
-                    node.child_by_field_name("right"),
-                ) else {
+                let (Some(left), Some(right)) = (node.field("left"), node.field("right")) else {
                     return 0;
                 };
                 // The variable exists in its own value.
@@ -1513,15 +1463,10 @@ impl<'s> Facts<'s> {
                 row
             }
             "operator_assignment" => {
-                let (Some(left), Some(right)) = (
-                    node.child_by_field_name("left"),
-                    node.child_by_field_name("right"),
-                ) else {
+                let (Some(left), Some(right)) = (node.field("left"), node.field("right")) else {
                     return 0;
                 };
-                let operator = node
-                    .child_by_field_name("operator")
-                    .map_or("", |n| self.text(n));
+                let operator = node.field("operator").map_or("", |n| self.text(n));
                 let old = if left.kind() == "identifier" {
                     self.env.get(self.t.text(left)).map_or(NIL, |v| v.0)
                 } else {
@@ -1542,18 +1487,16 @@ impl<'s> Facts<'s> {
                 }
             }
             "if" | "unless" | "if_modifier" | "unless_modifier" | "elsif" | "conditional" => {
-                let condition = node.child_by_field_name("condition");
+                let condition = node.field("condition");
                 if let Some(condition) = condition {
                     self.visit(condition);
                 }
                 let known = condition
                     .filter(|_| !node.kind().starts_with("unless"))
                     .and_then(|n| self.checked(n));
-                let first = node
-                    .child_by_field_name("consequence")
-                    .or_else(|| node.child_by_field_name("body"));
+                let first = node.field("consequence").or_else(|| node.field("body"));
                 let first = first.map_or(NIL, |n| self.knowing(known, |facts| facts.visit(n)));
-                let second = node.child_by_field_name("alternative");
+                let second = node.field("alternative");
                 // In the other branch it is no object of that class.
                 let other = known.and_then(|(name, class)| {
                     let old = self.env.get(name)?.0;
@@ -1565,11 +1508,11 @@ impl<'s> Facts<'s> {
             }
             "while" | "until" | "while_modifier" | "until_modifier" | "for" => {
                 self.repeated(node, |facts| {
-                    if let Some(pattern) = node.child_by_field_name("pattern") {
+                    if let Some(pattern) = node.field("pattern") {
                         facts.assign(pattern, 0);
                     }
                     for part in children(node) {
-                        if Some(part) != node.child_by_field_name("pattern") {
+                        if Some(part) != node.field("pattern") {
                             facts.visit(part);
                         }
                     }
@@ -1577,7 +1520,7 @@ impl<'s> Facts<'s> {
                 NIL
             }
             "case" => {
-                let value = node.child_by_field_name("value");
+                let value = node.field("value");
                 if let Some(value) = value {
                     self.visit(value);
                 }
@@ -1599,7 +1542,7 @@ impl<'s> Facts<'s> {
                     let known = value
                         .filter(|n| n.kind() == "identifier")
                         .map(|n| (self.text(n), class));
-                    let body = part.child_by_field_name("body");
+                    let body = part.field("body");
                     rows.push(body.map_or(NIL, |n| self.knowing(known, |facts| facts.visit(n))));
                 }
                 self.union(rows)
@@ -1610,9 +1553,7 @@ impl<'s> Facts<'s> {
                     let row = self.visit(class);
                     rows.push(self.wrap("N", row));
                 }
-                let name = node
-                    .child_by_field_name("variable")
-                    .and_then(|n| n.named_child(0));
+                let name = node.field("variable").and_then(|n| n.named_child(0));
                 self.maybe(|facts| {
                     if let Some(name) = name {
                         let row = if rows.is_empty() {
@@ -1622,8 +1563,7 @@ impl<'s> Facts<'s> {
                         };
                         facts.assign(name, row);
                     }
-                    node.child_by_field_name("body")
-                        .map_or(NIL, |n| facts.visit(n))
+                    node.field("body").map_or(NIL, |n| facts.visit(n))
                 })
             }
             "ensure" => {
@@ -1667,16 +1607,11 @@ impl<'s> Facts<'s> {
                 self.body(node)
             }
             "binary" => {
-                let (Some(left), Some(right)) = (
-                    node.child_by_field_name("left"),
-                    node.child_by_field_name("right"),
-                ) else {
+                let (Some(left), Some(right)) = (node.field("left"), node.field("right")) else {
                     return 0;
                 };
                 let first = self.visit(left);
-                let operator = node
-                    .child_by_field_name("operator")
-                    .map_or("", |n| self.text(n));
+                let operator = node.field("operator").map_or("", |n| self.text(n));
                 match operator {
                     "&&" | "and" => {
                         let known = self.checked(left);
@@ -1699,13 +1634,8 @@ impl<'s> Facts<'s> {
                 }
             }
             "unary" => {
-                let row = node
-                    .child_by_field_name("operand")
-                    .map_or(0, |n| self.visit(n));
-                match node
-                    .child_by_field_name("operator")
-                    .map_or("", |n| self.text(n))
-                {
+                let row = node.field("operand").map_or(0, |n| self.visit(n));
+                match node.field("operator").map_or("", |n| self.text(n)) {
                     "!" | "not" => self.operation(node, row, "!"),
                     "-" => self.operation(node, row, "-@"),
                     "+" => self.operation(node, row, "+@"),
@@ -1770,22 +1700,22 @@ impl<'s> Facts<'s> {
                 self.t.add(json!(["K", class]))
             }
             "lambda" => {
-                let body = node.child_by_field_name("body");
+                let body = node.field("body");
                 let before = self.env.clone();
                 self.repeated(node, |facts| {
-                    facts.parameters(node.child_by_field_name("parameters"), &[]);
-                    if let Some(body) = body.and_then(|n| n.child_by_field_name("body")) {
+                    facts.parameters(node.field("parameters"), &[]);
+                    if let Some(body) = body.and_then(|n| n.field("body")) {
                         facts.body(body);
                     }
                 });
                 // Its parameters and own variables end with it.
                 let mut after = std::mem::replace(&mut self.env, before);
                 let hidden: HashSet<_> = node
-                    .child_by_field_name("parameters")
+                    .field("parameters")
                     .map(children)
                     .unwrap_or_default()
                     .into_iter()
-                    .map(|n| self.text(n.child_by_field_name("name").unwrap_or(n)))
+                    .map(|n| self.text(n.field("name").unwrap_or(n)))
                     .collect();
                 for (name, value) in &mut self.env {
                     if let Some(new) = after.remove(name).filter(|_| !hidden.contains(&**name)) {

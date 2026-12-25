@@ -10,6 +10,7 @@
 //! src/extraction/tree-sitter.ts. Callers gate on `Variant::Arkts`.
 
 use super::{Extra, Scope, Walker};
+use crate::trees::Fields;
 use crate::walkers::tables::{edge_kind_index, StrRef};
 use tree_sitter::Node;
 
@@ -22,7 +23,7 @@ impl<'t> Walker<'t> {
     // --- extractStruct ----------------------------------------------------------
 
     pub(super) fn extract_arkts_struct(&mut self, node: Node<'t>) {
-        let Some(body) = node.child_by_field_name("body") else {
+        let Some(body) = node.field("body") else {
             return;
         };
         let name = self.extract_name(node);
@@ -104,10 +105,7 @@ impl<'t> Walker<'t> {
                 return Some(self.text(child).to_string());
             }
             if child.kind() == "call_expression" {
-                if let Some(f) = child
-                    .child_by_field_name("function")
-                    .filter(|f| f.kind() == "identifier")
-                {
+                if let Some(f) = child.field("function").filter(|f| f.kind() == "identifier") {
                     return Some(self.text(f).to_string());
                 }
             }
@@ -126,9 +124,7 @@ impl<'t> Walker<'t> {
         match node.kind() {
             // Shape 1: component with repeated property:/arguments: pairs.
             "arkui_component_expression" => {
-                if let Some(component) = node
-                    .child_by_field_name("function")
-                    .filter(|f| f.kind() == "identifier")
+                if let Some(component) = node.field("function").filter(|f| f.kind() == "identifier")
                 {
                     // Positioned at the expression, not the identifier.
                     self.push_call_ref(self.text(component), node);
@@ -152,16 +148,16 @@ impl<'t> Walker<'t> {
             }
             // Shape 2: fluent chain on a call result.
             "call_expression" => {
-                let Some(func) = node.child_by_field_name("function") else {
+                let Some(func) = node.field("function") else {
                     return false;
                 };
                 let attr = match func.kind() {
                     "member_expression" | "arkui_dsl_decorator_member_expression" => {
                         let chained = func.kind() == "arkui_dsl_decorator_member_expression"
-                            || func.child_by_field_name("object").is_some_and(|o| {
+                            || func.field("object").is_some_and(|o| {
                                 matches!(o.kind(), "call_expression" | "arkui_component_expression")
                             });
-                        func.child_by_field_name("property").filter(|_| chained)
+                        func.field("property").filter(|_| chained)
                     }
                     // Innermost call of a detached chain: the leading dot was
                     // consumed by the leading_dot_expression wrapper.
@@ -181,7 +177,7 @@ impl<'t> Walker<'t> {
                 let Some(attr) = attr else { return false };
                 self.emit_arkts_attr(attr);
                 if is_on_attribute(self.text(attr)) {
-                    self.emit_arkts_this_handlers(node.child_by_field_name("arguments"));
+                    self.emit_arkts_this_handlers(node.field("arguments"));
                 }
                 true
             }
@@ -226,10 +222,8 @@ impl<'t> Walker<'t> {
             else {
                 continue;
             };
-            let is_this = arg
-                .child_by_field_name("object")
-                .is_some_and(|o| o.kind() == "this");
-            if let Some(prop) = arg.child_by_field_name("property").filter(|_| is_this) {
+            let is_this = arg.field("object").is_some_and(|o| o.kind() == "this");
+            if let Some(prop) = arg.field("property").filter(|_| is_this) {
                 self.push_ref(self.top_row(), self.text(prop), kind, arg);
             }
         }

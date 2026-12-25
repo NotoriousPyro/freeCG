@@ -12,6 +12,7 @@
 //! all places stay as they are.
 
 use super::{child, children, Facts};
+use crate::trees::Fields;
 use crate::value::json;
 use tree_sitter::{Node, Point, Range, Tree};
 
@@ -81,9 +82,7 @@ fn only(tree: &Tree) -> Option<Node<'_>> {
 impl Facts<'_> {
     /// Row of what a macro makes.
     pub(super) fn macro_call(&mut self, node: Node<'_>) -> usize {
-        let name = node
-            .child_by_field_name("macro")
-            .map(|n| n.child_by_field_name("name").unwrap_or(n));
+        let name = node.field("macro").map(|n| n.field("name").unwrap_or(n));
         let name = name.map_or("", |n| self.text(n));
         let Some(list) = child(node, "token_tree").filter(|_| !QUOTES.contains(&name)) else {
             return 0;
@@ -200,9 +199,9 @@ impl Facts<'_> {
         arm.extend(b"=>0}");
         if let Some(tree) = parse(&arm, from, node.start_position()) {
             let arm = only(&tree)
-                .and_then(|n| n.child_by_field_name("body"))
+                .and_then(|n| n.field("body"))
                 .and_then(|n| n.named_child(0))
-                .and_then(|n| n.child_by_field_name("pattern"));
+                .and_then(|n| n.field("pattern"));
             if let Some(pattern) = arm {
                 self.guarded(pattern, row);
             }

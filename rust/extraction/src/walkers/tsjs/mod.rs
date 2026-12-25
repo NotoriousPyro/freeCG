@@ -23,6 +23,7 @@ mod extractors;
 mod factory;
 mod fnref;
 mod import_array;
+use crate::trees::Fields;
 use crate::walkers::textutil as util;
 
 use crate::walkers::ids;
@@ -357,7 +358,7 @@ fn walk_tree(
                 continue;
             }
             let mut children = statement.walk();
-            if let Some(spec) = statement.child_by_field_name("source") {
+            if let Some(spec) = statement.field("source") {
                 if statement
                     .children(&mut children)
                     .any(|child| child.kind() == "*")
@@ -383,10 +384,8 @@ fn walk_tree(
                 .filter(|n| n.kind() == "export_clause")
             {
                 for item in clause.named_children(&mut children) {
-                    if item.kind() == "export_specifier"
-                        && item.child_by_field_name("alias").is_none()
-                    {
-                        if let Some(name) = item.child_by_field_name("name") {
+                    if item.kind() == "export_specifier" && item.field("alias").is_none() {
+                        if let Some(name) = item.field("name") {
                             if item.byte_range() == name.byte_range() {
                                 hints
                                     .local_exports
@@ -403,15 +402,11 @@ fn walk_tree(
             {
                 continue;
             }
-            hints.inline_default = statement.child_by_field_name("declaration").is_some();
+            hints.inline_default = statement.field("declaration").is_some();
             let name = statement
-                .child_by_field_name("value")
+                .field("value")
                 .filter(|n| n.kind() == "identifier")
-                .or_else(|| {
-                    statement
-                        .child_by_field_name("declaration")?
-                        .child_by_field_name("name")
-                });
+                .or_else(|| statement.field("declaration")?.field("name"));
             hints.default_export = name
                 .filter(|_| !seen_default)
                 .map(|n| source[n.byte_range()].to_owned());
@@ -906,8 +901,7 @@ impl<'t> Walker<'t> {
         } else if is_method_type(self.variant, kind) {
             if classify_ts_class_member(node) == Member::Property {
                 let prop = self.extract_property(node);
-                if let (Some((row, name)), Some(value)) = (prop, node.child_by_field_name("value"))
-                {
+                if let (Some((row, name)), Some(value)) = (prop, node.field("value")) {
                     self.stack.push(Scope {
                         row,
                         kind: "property",
@@ -935,12 +929,12 @@ impl<'t> Walker<'t> {
             skip_children = true;
         } else if kind == "import_statement" {
             self.extract_import(node);
-        } else if kind == "export_statement" && node.child_by_field_name("source").is_some() {
+        } else if kind == "export_statement" && node.field("source").is_some() {
             // Re-export: `export { X } from './y'`.
             self.emit_re_export_refs(node);
         } else if kind == "export_statement" && self.looks_like_vue_store_file() {
             // Vuex MODULE default export (`export default { actions: {…} }`).
-            if let Some(exported) = node.child_by_field_name("value") {
+            if let Some(exported) = node.field("value") {
                 if matches!(exported.kind(), "object" | "object_expression") {
                     self.extract_store_collection_methods(exported);
                     skip_children = true;
@@ -1046,11 +1040,11 @@ impl<'t> Walker<'t> {
         // javascriptExtractor.resolveName: field_definition names its key the
         // `property` field.
         if !self.variant.is_ts() && node.kind() == "field_definition" {
-            if let Some(prop) = node.child_by_field_name("property") {
+            if let Some(prop) = node.field("property") {
                 return self.text(prop).to_string();
             }
         }
-        if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name_node) = node.field("name") {
             return self.text(name_node).to_string();
         }
         if matches!(node.kind(), "arrow_function" | "function_expression") {
@@ -1071,10 +1065,10 @@ impl<'t> Walker<'t> {
 
     /// typescriptExtractor.getSignature / javascriptExtractor.getSignature.
     fn signature_of(&self, node: Node) -> Option<String> {
-        let params = node.child_by_field_name("parameters")?;
+        let params = node.field("parameters")?;
         let mut sig = self.text(params).to_string();
         if self.variant.is_ts() {
-            if let Some(ret) = node.child_by_field_name("return_type") {
+            if let Some(ret) = node.field("return_type") {
                 let ret_text = self.text(ret);
                 let stripped = ret_text.strip_prefix(':').unwrap_or(ret_text).trim_start();
                 sig.push_str(": ");
@@ -1166,7 +1160,7 @@ fn classify_ts_class_member(node: Node) -> Member {
             return Member::Method;
         }
         if child.kind() == "call_expression" {
-            if let Some(args) = child.child_by_field_name("arguments") {
+            if let Some(args) = child.field("arguments") {
                 for j in 0..args.named_child_count() {
                     if let Some(arg) = args.named_child(j) {
                         if matches!(arg.kind(), "arrow_function" | "function_expression") {
@@ -1189,14 +1183,14 @@ fn resolve_field_body(node: Node) -> Option<Node> {
     for i in 0..node.named_child_count() {
         let child = node.named_child(i)?;
         if matches!(child.kind(), "arrow_function" | "function_expression") {
-            return child.child_by_field_name("body");
+            return child.field("body");
         }
         if child.kind() == "call_expression" {
-            if let Some(args) = child.child_by_field_name("arguments") {
+            if let Some(args) = child.field("arguments") {
                 for j in 0..args.named_child_count() {
                     if let Some(arg) = args.named_child(j) {
                         if matches!(arg.kind(), "arrow_function" | "function_expression") {
-                            return arg.child_by_field_name("body");
+                            return arg.field("body");
                         }
                     }
                 }
@@ -1208,7 +1202,7 @@ fn resolve_field_body(node: Node) -> Option<Node> {
 
 /// resolveBody ?? getChildByField(node, 'body') — the body-walk resolution.
 fn body_of(node: Node) -> Option<Node> {
-    resolve_field_body(node).or_else(|| node.child_by_field_name("body"))
+    resolve_field_body(node).or_else(|| node.field("body"))
 }
 
 fn opt_str(arena: &mut Arena, s: Option<&str>) -> StrRef {

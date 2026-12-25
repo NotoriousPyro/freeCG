@@ -20,6 +20,7 @@
 use super::super::dynamic::table::{child, children, Table};
 use super::super::nodes;
 use super::number;
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
@@ -185,7 +186,7 @@ impl<'s> Facts<'s> {
 
     /// Type of a declaration, whose type is the first child that names one.
     fn declared(&mut self, node: Node<'_>) -> usize {
-        match node.child_by_field_name("type") {
+        match node.field("type") {
             Some(ty) => {
                 let row = self.ty(ty);
                 for list in children(node)
@@ -216,7 +217,7 @@ impl<'s> Facts<'s> {
                 "array_declarator" => function = true,
                 _ => {}
             }
-            node = node.child_by_field_name("declarator").or_else(|| {
+            node = node.field("declarator").or_else(|| {
                 children(node)
                     .into_iter()
                     .find(|n| n.kind().ends_with("declarator") || n.kind().ends_with("identifier"))
@@ -232,7 +233,7 @@ impl<'s> Facts<'s> {
             .filter(|n| n.kind() == "identifier")
             .collect();
         let Some(name) = names.first() else { return };
-        let category = node.child_by_field_name("category");
+        let category = node.field("category");
         let kind = match node.kind() {
             "protocol_declaration" => "protocol",
             _ if category.is_some() => "category",
@@ -254,7 +255,7 @@ impl<'s> Facts<'s> {
             self.t.mark(*name, "references", self.t.text(*name), row);
         }
         let owner = self.owner.replace(place);
-        if let Some(base) = node.child_by_field_name("superclass") {
+        if let Some(base) = node.field("superclass") {
             class["sup"] = self.text(base).into();
         }
         let lists: Vec<_> = children(node)
@@ -380,7 +381,7 @@ impl<'s> Facts<'s> {
     }
 
     fn function(&mut self, node: Node<'_>) {
-        let Some(declarator) = node.child_by_field_name("declarator") else {
+        let Some(declarator) = node.field("declarator") else {
             return;
         };
         let row = self.declared(node);
@@ -394,7 +395,7 @@ impl<'s> Facts<'s> {
             .iter()
             .any(|n| n.kind() == "storage_class_specifier" && self.text(*n) == "static");
         let mut function = json!({"n":name, "t":row, "st":fixed});
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             function["l"] = json!([place.0, place.1]);
             let env = std::mem::take(&mut self.env);
             let owner = self.owner.replace(place);
@@ -410,9 +411,7 @@ impl<'s> Facts<'s> {
         for part in children(node) {
             if part.kind() == "parameter_declaration" {
                 let row = self.declared(part);
-                if let Some((name, function)) = part
-                    .child_by_field_name("declarator")
-                    .and_then(|n| self.name(n))
+                if let Some((name, function)) = part.field("declarator").and_then(|n| self.name(n))
                 {
                     self.env
                         .insert(self.t.text(name).to_owned(), if function { 0 } else { row });
@@ -431,7 +430,7 @@ impl<'s> Facts<'s> {
             if !part.kind().ends_with("declarator") && part.kind() != "identifier" {
                 continue;
             }
-            let value = part.child_by_field_name("value").map(|n| self.row(n));
+            let value = part.field("value").map(|n| self.row(n));
             let Some((name, function)) = self.name(part) else {
                 continue;
             };
@@ -463,20 +462,18 @@ impl<'s> Facts<'s> {
                     n.kind() == "preproc_ifdef" && self.text(n).starts_with("#ifdef")
                 }) => {}
             "enum_specifier" => {
-                if let Some(name) = node.child_by_field_name("name") {
+                if let Some(name) = node.field("name") {
                     self.typedefs[self.t.text(name)] = 0.into();
                 }
                 children(node).into_iter().for_each(|n| self.visit(n));
             }
             "preproc_function_def" => {
-                self.macros.extend(
-                    node.child_by_field_name("name")
-                        .map(|n| self.text(n).to_owned()),
-                );
+                self.macros
+                    .extend(node.field("name").map(|n| self.text(n).to_owned()));
             }
             "type_definition" => {
                 let row = self.declared(node);
-                let declarator = node.child_by_field_name("declarator");
+                let declarator = node.field("declarator");
                 if let Some((name, function)) = declarator.and_then(|n| self.name(n)) {
                     self.typedefs[self.t.text(name)] = if function { 0 } else { row }.into();
                 }
@@ -489,12 +486,12 @@ impl<'s> Facts<'s> {
             "for_statement" | "for_in_statement" => {
                 let env = self.env.clone();
                 let row = self.declared(node);
-                if row != 0 || node.child_by_field_name("type").is_some() {
+                if row != 0 || node.field("type").is_some() {
                     if let Some(name) = children(node).get(1).and_then(|n| self.name(*n)) {
                         self.env.insert(self.t.text(name.0).to_owned(), row);
                     }
                 }
-                let ty = node.child_by_field_name("type");
+                let ty = node.field("type");
                 children(node)
                     .into_iter()
                     .filter(|n| Some(*n) != ty)
@@ -529,7 +526,7 @@ impl<'s> Facts<'s> {
         }
         // An argument can be a message as well, but it starts later.
         let site = self.t.site(node, "calls", "");
-        let receiver = node.child_by_field_name("receiver");
+        let receiver = node.field("receiver");
         let row = match receiver {
             Some(name) if name.kind() == "identifier" => self.receiver(name),
             Some(other) => self.row(other),
@@ -581,13 +578,11 @@ impl<'s> Facts<'s> {
             },
             "message_expression" => self.message(node),
             "field_expression" => {
-                let Some(object) = node.child_by_field_name("argument") else {
+                let Some(object) = node.field("argument") else {
                     return 0;
                 };
                 let row = self.row(object);
-                let field = node
-                    .child_by_field_name("field")
-                    .map_or("", |n| self.text(n));
+                let field = node.field("field").map_or("", |n| self.text(n));
                 if row == 0 {
                     return 0;
                 }
@@ -598,7 +593,7 @@ impl<'s> Facts<'s> {
                     "D"
                 };
                 let row = self.t.add(json!([kind, row, field]));
-                if let Some(name) = node.child_by_field_name("field").filter(|_| kind == "D") {
+                if let Some(name) = node.field("field").filter(|_| kind == "D") {
                     // `object.name = value` sends `setName:`.
                     if self.setters.contains(&node.id()) {
                         let object = number(&self.t.rows[row][1]);
@@ -616,14 +611,14 @@ impl<'s> Facts<'s> {
                 .last()
                 .unwrap_or(0),
             "cast_expression" => {
-                let row = node.child_by_field_name("type").map_or(0, |n| self.ty(n));
-                if let Some(value) = node.child_by_field_name("value") {
+                let row = node.field("type").map_or(0, |n| self.ty(n));
+                if let Some(value) = node.field("value") {
                     self.row(value);
                 }
                 row
             }
             "call_expression" => {
-                let Some(function) = node.child_by_field_name("function") else {
+                let Some(function) = node.field("function") else {
                     return 0;
                 };
                 let mut result = 0;
@@ -634,16 +629,14 @@ impl<'s> Facts<'s> {
                     self.t.fill(site, result);
                 } else if function.kind() == "field_expression" {
                     // `make.left.equalTo(x)` calls the block that the getter returns.
-                    let name = function
-                        .child_by_field_name("field")
-                        .map_or("", |n| self.t.text(n));
+                    let name = function.field("field").map_or("", |n| self.t.text(n));
                     let site = self.t.site(node, "calls", name);
                     result = self.row(function);
                     self.t.fill(site, result);
                 } else {
                     self.row(function);
                 }
-                node.child_by_field_name("arguments")
+                node.field("arguments")
                     .map(children)
                     .into_iter()
                     .flatten()
@@ -651,11 +644,11 @@ impl<'s> Facts<'s> {
                 result
             }
             "assignment_expression" => {
-                if let Some(left) = node.child_by_field_name("left") {
+                if let Some(left) = node.field("left") {
                     self.setters.insert(left.id());
                 }
-                let row = node.child_by_field_name("left").map_or(0, |n| self.row(n));
-                if let Some(right) = node.child_by_field_name("right") {
+                let row = node.field("left").map_or(0, |n| self.row(n));
+                if let Some(right) = node.field("right") {
                     self.row(right);
                 }
                 row

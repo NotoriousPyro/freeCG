@@ -5,6 +5,7 @@
 // https://opensource.org/licenses/MIT.
 
 //! Syntax evidence only. The caller restricts this to `.d.ts` files and binds imports.
+use crate::trees::Fields;
 use tree_sitter::Node;
 
 /// Top-level `declare module 'name' { ... }` declarations with a bare specifier,
@@ -35,9 +36,9 @@ fn declared(statement: Node<'_>, source: &str) -> Option<(String, u32, u32)> {
     let module = statement
         .named_children(&mut cursor)
         .find(|n| n.kind() == "module")?;
-    let name = module.child_by_field_name("name")?;
+    let name = module.field("name")?;
     // Shorthand `declare module 'x';` has no body.
-    let body = module.child_by_field_name("body")?;
+    let body = module.field("body")?;
     if name.kind() != "string" {
         return None;
     }

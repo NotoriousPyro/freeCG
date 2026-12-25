@@ -15,6 +15,7 @@
 //! Calls are collected from function bodies and function headers only. The
 //! reference does not visit initializers or base constructor arguments.
 
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use sha2::{Digest, Sha256};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -28,9 +29,8 @@ fn named<'t>(node: Node<'t>) -> Vec<Node<'t>> {
 }
 
 /// The named field, or the first named child when the field is absent.
-fn field_or_first<'t>(node: Node<'t>, name: &str) -> Option<Node<'t>> {
-    node.child_by_field_name(name)
-        .or_else(|| node.named_child(0))
+fn field_or_first<'t>(node: Node<'t>, name: &'static str) -> Option<Node<'t>> {
+    node.field(name).or_else(|| node.named_child(0))
 }
 
 /// Whitespace as JavaScript's `trim` and `\s` define it.
@@ -170,8 +170,7 @@ impl<'a> Extractor<'a> {
     }
 
     fn name(&self, node: Node<'_>) -> &'a str {
-        node.child_by_field_name("name")
-            .map_or("", |name| self.text(name))
+        node.field("name").map_or("", |name| self.text(name))
     }
 
     /// UTF-16 column of a byte offset, given its column in bytes.
@@ -302,7 +301,7 @@ impl<'a> Extractor<'a> {
     /// Declare an import and reference the file it names. Imported symbols are
     /// not recorded.
     fn import(&mut self, scope: &Scope, node: Node<'_>) {
-        let Some(source) = node.child_by_field_name("source") else {
+        let Some(source) = node.field("source") else {
             return;
         };
         let quotes = ['"', '\''];
@@ -334,13 +333,13 @@ impl<'a> Extractor<'a> {
             }
             // `lib.Base` is known by its last part.
             let last = base
-                .child_by_field_name("ancestor")
+                .field("ancestor")
                 .and_then(|a| named(a).into_iter().rfind(|c| c.kind() == "identifier"));
             if let Some(last) = last {
                 self.reference(&inner.id, self.text(last), "extends", node);
             }
         }
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             self.members(&inner, body, true);
         }
     }
@@ -378,7 +377,7 @@ impl<'a> Extractor<'a> {
                 }
             }
         }
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             self.body(&inner.id, body);
         }
     }
@@ -486,9 +485,7 @@ impl<'a> Extractor<'a> {
         let target = field_or_first(node, "function")?;
         let mut name = self.text(target);
         if target.kind() == "member_expression" {
-            let property = target
-                .child_by_field_name("property")
-                .or_else(|| target.named_child(1))?;
+            let property = target.field("property").or_else(|| target.named_child(1))?;
             let receiver = field_or_first(target, "object")?;
             name = self.text(property);
             match receiver.kind() {

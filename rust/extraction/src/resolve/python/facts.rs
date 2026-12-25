@@ -20,6 +20,7 @@
 //! one in an annotation, becomes one of `file["uses"]`.
 
 use super::super::{runtime, uses::Uses};
+use crate::trees::Fields;
 use crate::value::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use tree_sitter::Node;
@@ -133,8 +134,8 @@ fn fields<'t>(node: Node<'t>, name: &str) -> Vec<Node<'t>> {
         .collect()
 }
 
-fn field<'t>(node: Node<'t>, name: &str) -> Option<Node<'t>> {
-    node.child_by_field_name(name)
+fn field<'t>(node: Node<'t>, name: &'static str) -> Option<Node<'t>> {
+    node.field(name)
 }
 
 fn token(node: Node<'_>, kind: &str) -> bool {

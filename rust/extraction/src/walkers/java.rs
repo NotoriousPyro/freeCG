@@ -14,6 +14,7 @@
 //! contains ERRORS defer to the wasm extractor (encoding-dependent recovery —
 //! see tsjs/mod.rs).
 
+use crate::trees::Fields;
 use crate::walkers::docstring::preceding_docstring;
 use crate::walkers::ids;
 use crate::walkers::tables::{
@@ -562,9 +563,9 @@ impl<'t> Walker<'t> {
     }
 
     fn signature_of(&self, node: Node) -> Option<String> {
-        let params = node.child_by_field_name("parameters")?;
+        let params = node.field("parameters")?;
         let params_text = self.text(params);
-        match node.child_by_field_name("type") {
+        match node.field("type") {
             Some(ret) => Some(format!("{} {}", self.text(ret), params_text)),
             None => Some(params_text.to_string()),
         }
@@ -587,7 +588,7 @@ impl<'t> Walker<'t> {
     }
 
     fn extract_name(&self, node: Node) -> String {
-        if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name_node) = node.field("name") {
             return self.text(name_node).to_string();
         }
         for i in 0..node.named_child_count() {
@@ -715,7 +716,7 @@ impl<'t> Walker<'t> {
             kind: "class",
             name,
         });
-        let body = node.child_by_field_name("body").unwrap_or(node);
+        let body = node.field("body").unwrap_or(node);
         for i in 0..body.named_child_count() {
             if let Some(c) = body.named_child(i) {
                 self.visit_node(c);
@@ -739,7 +740,7 @@ impl<'t> Walker<'t> {
             signature: self.signature_of(node),
             visibility: self.visibility_of(node),
             is_static: Some(self.is_static(node)),
-            return_type: self.normalize_java_type(node.child_by_field_name("type")),
+            return_type: self.normalize_java_type(node.field("type")),
             ..Extra::default()
         };
         let Some(row) = self.create_node("method", &name, node, extra) else {
@@ -752,7 +753,7 @@ impl<'t> Walker<'t> {
             kind: "method",
             name,
         });
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             self.visit_function_body(body);
         }
         self.stack.pop();
@@ -762,7 +763,7 @@ impl<'t> Walker<'t> {
     fn extract_function(&mut self, node: Node<'t>) {
         let name = self.extract_name(node);
         if name == "<anonymous>" {
-            if let Some(body) = node.child_by_field_name("body") {
+            if let Some(body) = node.field("body") {
                 self.visit_function_body(body);
             }
             return;
@@ -772,7 +773,7 @@ impl<'t> Walker<'t> {
             signature: self.signature_of(node),
             visibility: self.visibility_of(node),
             is_static: Some(self.is_static(node)),
-            return_type: self.normalize_java_type(node.child_by_field_name("type")),
+            return_type: self.normalize_java_type(node.field("type")),
             ..Extra::default()
         };
         let Some(row) = self.create_node("function", &name, node, extra) else {
@@ -785,7 +786,7 @@ impl<'t> Walker<'t> {
             kind: "function",
             name,
         });
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             self.visit_function_body(body);
         }
         self.stack.pop();
@@ -806,7 +807,7 @@ impl<'t> Walker<'t> {
             kind: "interface",
             name,
         });
-        let body = node.child_by_field_name("body").unwrap_or(node);
+        let body = node.field("body").unwrap_or(node);
         for i in 0..body.named_child_count() {
             if let Some(c) = body.named_child(i) {
                 self.visit_node(c);
@@ -816,7 +817,7 @@ impl<'t> Walker<'t> {
     }
 
     fn extract_enum(&mut self, node: Node<'t>) {
-        let Some(body) = node.child_by_field_name("body") else {
+        let Some(body) = node.field("body") else {
             return;
         };
         let name = self.extract_name(node);
@@ -848,7 +849,7 @@ impl<'t> Walker<'t> {
     }
 
     fn extract_enum_members(&mut self, node: Node<'t>) {
-        if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name_node) = node.field("name") {
             let name = self.text(name_node).to_string();
             self.create_node("enum_member", &name, node, Extra::default());
         }
@@ -888,7 +889,7 @@ impl<'t> Walker<'t> {
             let type_text = type_node.map(|t| self.text(t).to_string());
 
             for decl in declarators {
-                let name_node = decl.child_by_field_name("name").or_else(|| {
+                let name_node = decl.field("name").or_else(|| {
                     (0..decl.named_child_count())
                         .filter_map(|i| decl.named_child(i))
                         .find(|c| c.kind() == "identifier")
@@ -917,7 +918,7 @@ impl<'t> Walker<'t> {
                 }
             }
         } else {
-            let name_node = node.child_by_field_name("name").or_else(|| {
+            let name_node = node.field("name").or_else(|| {
                 (0..node.named_child_count())
                     .filter_map(|i| node.named_child(i))
                     .find(|c| c.kind() == "identifier")
@@ -1005,10 +1006,8 @@ impl<'t> Walker<'t> {
             return;
         }
         let caller = self.top_row();
-        let name_field = node.child_by_field_name("name");
-        let object_field = node
-            .child_by_field_name("object")
-            .or_else(|| node.child_by_field_name("scope"));
+        let name_field = node.field("name");
+        let object_field = node.field("object").or_else(|| node.field("scope"));
 
         let mut callee_name = String::new();
         if let (Some(name_field), Some(object_field)) = (name_field, object_field) {
@@ -1017,8 +1016,8 @@ impl<'t> Walker<'t> {
             // Static-factory / fluent chain: `Foo.getInstance().bar()` →
             // `<inner-receiver>.<inner-method>().<method>` (#645/#608).
             if !method_name.is_empty() && object_field.kind() == "method_invocation" {
-                let inner_obj = object_field.child_by_field_name("object");
-                let inner_name = object_field.child_by_field_name("name");
+                let inner_obj = object_field.field("object");
+                let inner_name = object_field.field("name");
                 if let (Some(io), Some(inm)) = (inner_obj, inner_name) {
                     let callee = format!("{}.{}().{}", self.text(io), self.text(inm), method_name);
                     self.push_ref_at(caller, &callee, edge_kind_index("calls").unwrap(), node);
@@ -1028,8 +1027,8 @@ impl<'t> Walker<'t> {
 
             // `this.userbo.toLogin2()` — unwrap the field after `this.`.
             let receiver_name = if object_field.kind() == "field_access" {
-                let inner = object_field.child_by_field_name("object");
-                let fld = object_field.child_by_field_name("field");
+                let inner = object_field.field("object");
+                let fld = object_field.field("field");
                 match (inner, fld) {
                     (Some(inner), Some(fld))
                         if matches!(inner.kind(), "this" | "this_expression") =>
@@ -1055,9 +1054,7 @@ impl<'t> Walker<'t> {
             }
         } else {
             // Bare call `foo()` — the generic tail: function field ?? first child.
-            let func = node
-                .child_by_field_name("function")
-                .or_else(|| node.named_child(0));
+            let func = node.field("function").or_else(|| node.named_child(0));
             if let Some(func) = func {
                 callee_name = self.text(func).to_string();
             }
@@ -1081,9 +1078,9 @@ impl<'t> Walker<'t> {
             return;
         }
         let ctor = node
-            .child_by_field_name("constructor")
-            .or_else(|| node.child_by_field_name("type"))
-            .or_else(|| node.child_by_field_name("name"))
+            .field("constructor")
+            .or_else(|| node.field("type"))
+            .or_else(|| node.field("name"))
             .or_else(|| node.named_child(0));
         let Some(ctor) = ctor else { return };
         let class_name = strip_generic_and_qualifier(self.text(ctor));
@@ -1101,9 +1098,9 @@ impl<'t> Walker<'t> {
     /// extractAnonymousClass — `new T() { ... }`.
     fn extract_anonymous_class(&mut self, node: Node<'t>, body: Node<'t>) {
         let type_node = node
-            .child_by_field_name("constructor")
-            .or_else(|| node.child_by_field_name("type"))
-            .or_else(|| node.child_by_field_name("name"))
+            .field("constructor")
+            .or_else(|| node.field("type"))
+            .or_else(|| node.field("name"))
             .or_else(|| node.named_child(0));
         let mut type_name = type_node
             .map(|t| self.text(t).to_string())
@@ -1157,8 +1154,8 @@ impl<'t> Walker<'t> {
         if let Some(parent) = node.parent() {
             if parent.kind() == "method_invocation" {
                 let callee = parent
-                    .child_by_field_name("function")
-                    .or_else(|| parent.child_by_field_name("method"))
+                    .field("function")
+                    .or_else(|| parent.field("method"))
                     .or_else(|| parent.named_child(0));
                 if let Some(callee) = callee {
                     if callee.start_byte() == node.start_byte() {
@@ -1168,9 +1165,9 @@ impl<'t> Walker<'t> {
             }
         }
         let recv = node
-            .child_by_field_name("object")
-            .or_else(|| node.child_by_field_name("expression"))
-            .or_else(|| node.child_by_field_name("scope"))
+            .field("object")
+            .or_else(|| node.field("expression"))
+            .or_else(|| node.field("scope"))
             .or_else(|| node.named_child(0));
         let Some(recv) = recv else { return };
         if matches!(
@@ -1291,9 +1288,7 @@ impl<'t> Walker<'t> {
                 continue;
             };
             if child.kind() == "call_expression" {
-                target = child
-                    .child_by_field_name("function")
-                    .or_else(|| child.named_child(0));
+                target = child.field("function").or_else(|| child.named_child(0));
                 if target.is_some() {
                     break;
                 }
@@ -1326,10 +1321,10 @@ impl<'t> Walker<'t> {
 
     /// extractTypeAnnotations — Java's returnField is `type`.
     fn extract_type_annotations(&mut self, node: Node<'t>, from_row: u32) {
-        if let Some(params) = node.child_by_field_name("parameters") {
+        if let Some(params) = node.field("parameters") {
             self.extract_type_refs_from_subtree(params, from_row);
         }
-        if let Some(ret) = node.child_by_field_name("type") {
+        if let Some(ret) = node.field("type") {
             self.extract_type_refs_from_subtree(ret, from_row);
         }
         let type_annotation = (0..node.named_child_count())
@@ -1383,11 +1378,8 @@ impl<'t> Walker<'t> {
                 }
             }
         } else if field == "right" {
-            if let Some(rhs) = node.child_by_field_name("right") {
-                let lhs_text = node
-                    .child_by_field_name("left")
-                    .map(|l| self.text(l))
-                    .unwrap_or("");
+            if let Some(rhs) = node.field("right") {
+                let lhs_text = node.field("left").map(|l| self.text(l)).unwrap_or("");
                 let lhs_last = util::lhs_last_name()
                     .captures(lhs_text)
                     .and_then(|c| c.get(1))
@@ -1396,7 +1388,7 @@ impl<'t> Walker<'t> {
                     values.push(rhs);
                 }
             }
-        } else if let Some(v) = node.child_by_field_name("value") {
+        } else if let Some(v) = node.field("value") {
             // varinit — destructuring patterns don't exist in Java.
             values.push(v);
         }
@@ -1598,7 +1590,7 @@ impl<'t> Walker<'t> {
                 continue;
             };
             if matches!(child.kind(), "marker_annotation" | "annotation") {
-                if let Some(name_node) = child.child_by_field_name("name") {
+                if let Some(name_node) = child.field("name") {
                     if let Some(simple) = self.text(name_node).trim().rsplit('.').next() {
                         if !simple.is_empty() {
                             names.insert(simple.to_string());
@@ -1624,7 +1616,7 @@ impl<'t> Walker<'t> {
             .find(|a| is_lombok_log_annotation(a))
             .cloned();
 
-        let Some(body) = class_node.child_by_field_name("body") else {
+        let Some(body) = class_node.field("body") else {
             return;
         };
         let fields: Vec<Node> = (0..body.named_child_count())
@@ -1667,7 +1659,7 @@ impl<'t> Walker<'t> {
             }
         }
 
-        let class_name_node = class_node.child_by_field_name("name").unwrap_or(class_node);
+        let class_name_node = class_node.field("name").unwrap_or(class_node);
 
         macro_rules! emit_method {
             ($name:expr, $anchor:expr, $sig:expr, $from:expr, $is_static:expr, $ret:expr) => {{
@@ -1711,7 +1703,7 @@ impl<'t> Walker<'t> {
                 continue;
             }
 
-            let type_node = fd.child_by_field_name("type");
+            let type_node = fd.field("type");
             let type_text = type_node
                 .map(|t| self.text(t).trim().to_string())
                 .unwrap_or_else(|| "Object".to_string());
@@ -1727,7 +1719,7 @@ impl<'t> Walker<'t> {
                 if vd.kind() != "variable_declarator" {
                     continue;
                 }
-                let Some(name_node) = vd.child_by_field_name("name") else {
+                let Some(name_node) = vd.field("name") else {
                     continue;
                 };
                 let field_name = self.text(name_node).trim().to_string();

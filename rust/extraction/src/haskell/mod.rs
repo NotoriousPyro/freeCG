@@ -16,6 +16,7 @@ pub(crate) use cabal::annotate as annotate_package;
 
 use crate::files::{FastMap, FastSet};
 use crate::resolve::Uses;
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
@@ -97,8 +98,8 @@ fn child<'t>(node: Node<'t>, kind: &str) -> Option<Node<'t>> {
     children(node).into_iter().find(|n| n.kind() == kind)
 }
 
-fn field<'t>(node: Node<'t>, name: &str) -> Option<Node<'t>> {
-    node.child_by_field_name(name)
+fn field<'t>(node: Node<'t>, name: &'static str) -> Option<Node<'t>> {
+    node.field(name)
 }
 
 fn fields<'t>(node: Node<'t>, name: &str) -> Vec<Node<'t>> {

@@ -14,6 +14,7 @@
 //! text, so strings are ignored and `<<A, B>>` is one argument.
 
 use super::{Files, Link};
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use std::collections::{BTreeMap, HashSet};
 use tree_sitter::Node;
@@ -36,25 +37,25 @@ fn arity(arguments: Node) -> usize {
 
 /// `-callback name(..)`, taking the arity of the first signature.
 fn callback(node: Node, source: &str) -> Option<Value> {
-    if node.child_by_field_name("module").is_some() {
+    if node.field("module").is_some() {
         return None;
     }
-    let name = text(node.child_by_field_name("fun")?, source).trim_matches('\'');
-    let signature = node.child_by_field_name("sigs")?;
-    let arguments = signature.child_by_field_name("args")?;
+    let name = text(node.field("fun")?, source).trim_matches('\'');
+    let signature = node.field("sigs")?;
+    let arguments = signature.field("args")?;
     Some(json!([name, arity(arguments)]))
 }
 
 /// `Var:fn(..)` with a variable module and a literal, unquoted function name.
 fn dispatch(node: Node, source: &str) -> Option<Value> {
-    let qualifier = node.child_by_field_name("module")?;
-    let module = qualifier.child_by_field_name("module")?;
-    let call = node.child_by_field_name("fun")?;
+    let qualifier = node.field("module")?;
+    let module = qualifier.field("module")?;
+    let call = node.field("fun")?;
     if module.kind() != "var" || call.kind() != "call" {
         return None;
     }
-    let function = call.child_by_field_name("expr")?;
-    let arguments = call.child_by_field_name("args")?;
+    let function = call.field("expr")?;
+    let arguments = call.field("args")?;
     let name = text(function, source);
     // The reference pattern allows no space around `:` or before `(`.
     let adjacent = module.end_byte() + 1 == function.start_byte()

@@ -24,6 +24,7 @@
 //! Unlike the reference, structures have all their members. It drops an empty
 //! structure and otherwise visits only the parts of the first member.
 
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use regex::Regex;
 use sha2::{Digest, Sha256};
@@ -145,8 +146,7 @@ impl<'a, 't> Extractor<'a, 't> {
     }
 
     fn name(&self, node: Node<'_>) -> &'a str {
-        node.child_by_field_name("name")
-            .map_or("", |name| self.text(name))
+        node.field("name").map_or("", |name| self.text(name))
     }
 
     /// UTF-16 column of a byte offset, given its column in bytes.
@@ -302,7 +302,7 @@ impl<'a, 't> Extractor<'a, 't> {
     /// array or has nested type arguments.
     fn return_type(&self, node: Node<'_>) -> Option<String> {
         let clause = named(node).into_iter().find(|c| c.kind() == "as_clause")?;
-        let declared = clause.child_by_field_name("declared_type")?;
+        let declared = clause.field("declared_type")?;
         if matches!(declared.kind(), "predefined_type" | "array_type") {
             return None;
         }
@@ -468,7 +468,7 @@ impl<'a, 't> Extractor<'a, 't> {
             "object_creation_expression" => (self.created(node), "instantiates"),
             // `New Foo(1)` looks like an array with one bound.
             "array_creation_expression" => {
-                let element = node.child_by_field_name("type").map(|t| t.kind());
+                let element = node.field("type").map(|t| t.kind());
                 if matches!(element, None | Some("predefined_type" | "array_type"))
                     || named(node).iter().any(|c| c.kind() == "array_initializer")
                 {
@@ -485,19 +485,17 @@ impl<'a, 't> Extractor<'a, 't> {
     /// The called name, with its receiver if that is a plain identifier. Empty
     /// if there is no static name.
     fn callee(&self, node: Node<'_>) -> String {
-        let callee = node
-            .child_by_field_name("function")
-            .or_else(|| node.child_by_field_name("array"));
+        let callee = node.field("function").or_else(|| node.field("array"));
         let Some(callee) = callee else {
             return String::new();
         };
         match callee.kind() {
             "identifier" => self.text(callee).to_string(),
             "member_access_expression" => {
-                let member = callee.child_by_field_name("member");
+                let member = callee.field("member");
                 let member = member.map_or("", |member| self.text(member));
                 let receiver = callee
-                    .child_by_field_name("object")
+                    .field("object")
                     .filter(|r| r.kind() == "identifier")
                     .map(|r| self.text(r))
                     .filter(|r| {
@@ -516,9 +514,7 @@ impl<'a, 't> Extractor<'a, 't> {
 
     /// The created type without its namespace and type arguments.
     fn created(&self, node: Node<'_>) -> String {
-        let created = node
-            .child_by_field_name("type")
-            .or_else(|| node.named_child(0));
+        let created = node.field("type").or_else(|| node.named_child(0));
         let text = created.map_or("", |created| self.text(created));
         // Text that starts with a parenthesis, a tuple type, is kept.
         let text = match text.find('(') {

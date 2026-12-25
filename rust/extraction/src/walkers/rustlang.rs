@@ -46,6 +46,7 @@
 //!
 //! Files with parse errors defer to wasm.
 
+use crate::trees::Fields;
 use crate::walkers::docstring::preceding_docstring;
 use crate::walkers::ids;
 use crate::walkers::tables::{
@@ -372,7 +373,7 @@ impl<'t> Walker<'t> {
 
     /// extractName — nameField `name`, else the identifier-like child scan.
     fn extract_name(&self, node: Node) -> String {
-        if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name_node) = node.field("name") {
             return self.text(name_node).to_string();
         }
         for i in 0..node.named_child_count() {
@@ -390,9 +391,9 @@ impl<'t> Walker<'t> {
 
     /// rustExtractor.getSignature: raw params text + ` -> ` + raw return type.
     fn signature_of(&self, node: Node) -> Option<String> {
-        let params = node.child_by_field_name("parameters")?;
+        let params = node.field("parameters")?;
         let mut sig = self.text(params).to_string();
-        if let Some(rt) = node.child_by_field_name("return_type") {
+        if let Some(rt) = node.field("return_type") {
             sig.push_str(" -> ");
             sig.push_str(self.text(rt));
         }
@@ -414,7 +415,7 @@ impl<'t> Walker<'t> {
 
     /// extractRustReturnType (languages/rust.ts:14).
     fn return_type_of(&self, node: Node) -> Option<String> {
-        let mut rt = node.child_by_field_name("return_type")?;
+        let mut rt = node.field("return_type")?;
         if rt.kind() == "reference_type" {
             rt = (0..rt.named_child_count())
                 .filter_map(|i| rt.named_child(i))
@@ -543,7 +544,7 @@ impl<'t> Walker<'t> {
 
         let name = self.extract_name(node);
         if name == "<anonymous>" {
-            if let Some(body) = node.child_by_field_name("body") {
+            if let Some(body) = node.field("body") {
                 self.visit_function_body(body);
             }
             return;
@@ -597,7 +598,7 @@ impl<'t> Walker<'t> {
         // extractDecoratorsFor: rust attribute_items are siblings, not
         // decorator/annotation/attribute node types — complete no-op.
         self.stack.push(Scope { row, kind, name });
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             self.visit_function_body(body);
         }
         self.stack.pop();
@@ -621,7 +622,7 @@ impl<'t> Walker<'t> {
             kind: "trait",
             name,
         });
-        let body = node.child_by_field_name("body").unwrap_or(node);
+        let body = node.field("body").unwrap_or(node);
         for i in 0..body.named_child_count() {
             if let Some(c) = body.named_child(i) {
                 self.visit_node(c);
@@ -633,7 +634,7 @@ impl<'t> Walker<'t> {
     /// Also unit structs and unions, which the reference leaves out (tuple
     /// structs have an ordered_field_declaration_list as body).
     fn extract_struct(&mut self, node: Node<'t>) {
-        let body = node.child_by_field_name("body");
+        let body = node.field("body");
         let name = self.extract_name(node);
         let extra = Extra {
             docstring: preceding_docstring(node, self.src),
@@ -663,7 +664,7 @@ impl<'t> Walker<'t> {
     /// extractEnum — body required; enum_variant children → enum_member nodes
     /// (name field only, payloads never walked); other children re-dispatched.
     fn extract_enum(&mut self, node: Node<'t>) {
-        let Some(body) = node.child_by_field_name("body") else {
+        let Some(body) = node.field("body") else {
             return;
         };
         let name = self.extract_name(node);
@@ -687,7 +688,7 @@ impl<'t> Walker<'t> {
                 continue;
             };
             if c.kind() == "enum_variant" {
-                if let Some(name_node) = c.child_by_field_name("name") {
+                if let Some(name_node) = c.field("name") {
                     let vname = self.text(name_node).to_string();
                     self.create_node("enum_member", &vname, c, Extra::default());
                 }
@@ -820,7 +821,7 @@ impl<'t> Walker<'t> {
                 }
                 "scoped_use_list" => {
                     let seg = n
-                        .child_by_field_name("path")
+                        .field("path")
                         .map(|p| w.text(p).trim().to_string())
                         .unwrap_or_default();
                     let new_prefix = if seg.is_empty() {
@@ -828,7 +829,7 @@ impl<'t> Walker<'t> {
                     } else {
                         join(prefix, &seg)
                     };
-                    let list = n.child_by_field_name("list").or_else(|| {
+                    let list = n.field("list").or_else(|| {
                         (0..n.named_child_count())
                             .filter_map(|i| n.named_child(i))
                             .find(|c| c.kind() == "use_list")
@@ -845,7 +846,7 @@ impl<'t> Walker<'t> {
                     }
                 }
                 "use_as_clause" => {
-                    let p = n.child_by_field_name("path").or_else(|| n.named_child(0));
+                    let p = n.field("path").or_else(|| n.named_child(0));
                     if let Some(p) = p {
                         collect(w, p, prefix, paths);
                     }
@@ -873,23 +874,21 @@ impl<'t> Walker<'t> {
         if self.stack.is_empty() {
             return;
         }
-        let func = node
-            .child_by_field_name("function")
-            .or_else(|| node.named_child(0));
+        let func = node.field("function").or_else(|| node.named_child(0));
         let mut callee_name = String::new();
 
         if let Some(func) = func {
             if func.kind() == "field_expression" {
                 let property = func
-                    .child_by_field_name("property")
-                    .or_else(|| func.child_by_field_name("field"))
+                    .field("property")
+                    .or_else(|| func.field("field"))
                     .or_else(|| func.named_child(1));
                 if let Some(property) = property {
                     let method_name = self.text(property);
                     let receiver = func
-                        .child_by_field_name("object")
-                        .or_else(|| func.child_by_field_name("operand"))
-                        .or_else(|| func.child_by_field_name("argument"))
+                        .field("object")
+                        .or_else(|| func.field("operand"))
+                        .or_else(|| func.field("argument"))
                         .or_else(|| func.named_child(0));
                     if let Some(r) = receiver {
                         if is_literal_receiver(r.kind()) {
@@ -914,7 +913,7 @@ impl<'t> Walker<'t> {
                                 // function chain (`Foo::new().bar()`, inner
                                 // callee a scoped_identifier). Instance chains
                                 // keep the bare method name.
-                                let inner_fn = r.child_by_field_name("function");
+                                let inner_fn = r.field("function");
                                 let reencode = inner_fn
                                     .map(|f| f.kind() == "scoped_identifier")
                                     .unwrap_or(false);
@@ -973,9 +972,9 @@ impl<'t> Walker<'t> {
             return;
         }
         let ctor = node
-            .child_by_field_name("constructor")
-            .or_else(|| node.child_by_field_name("type"))
-            .or_else(|| node.child_by_field_name("name"))
+            .field("constructor")
+            .or_else(|| node.field("type"))
+            .or_else(|| node.field("name"))
             .or_else(|| node.named_child(0));
         let Some(ctor) = ctor else { return };
 
@@ -1194,10 +1193,10 @@ impl<'t> Walker<'t> {
     /// trailing `type_annotation` child lookup is included for fidelity (the
     /// rust grammar has no such node — always a no-op).
     fn extract_type_annotations(&mut self, node: Node<'t>, from_row: u32) {
-        if let Some(params) = node.child_by_field_name("parameters") {
+        if let Some(params) = node.field("parameters") {
             self.extract_type_refs_from_subtree(params, from_row);
         }
-        if let Some(ret) = node.child_by_field_name("return_type") {
+        if let Some(ret) = node.field("return_type") {
             self.extract_type_refs_from_subtree(ret, from_row);
         }
         let type_annotation = (0..node.named_child_count())
@@ -1318,12 +1317,9 @@ impl<'t> Walker<'t> {
                 }
             }
             Mode::Rhs => {
-                if let Some(rhs) = node.child_by_field_name("right") {
+                if let Some(rhs) = node.field("right") {
                     // Param-storage skip: `o.cb = cb`.
-                    let lhs_text = node
-                        .child_by_field_name("left")
-                        .map(|l| self.text(l))
-                        .unwrap_or("");
+                    let lhs_text = node.field("left").map(|l| self.text(l)).unwrap_or("");
                     let lhs_last = util::lhs_last_name()
                         .captures(lhs_text)
                         .and_then(|c| c.get(1))
@@ -1334,7 +1330,7 @@ impl<'t> Walker<'t> {
                 }
             }
             Mode::Value => {
-                let v = node.child_by_field_name("value").or_else(|| {
+                let v = node.field("value").or_else(|| {
                     if node.named_child_count() > 0 {
                         node.named_child(node.named_child_count() - 1)
                     } else {
@@ -1349,9 +1345,7 @@ impl<'t> Walker<'t> {
                 // Destructuring skip: a tuple/struct pattern LHS extracts data,
                 // never a function alias (static_item's name is an identifier,
                 // let_declaration's `pattern` field can be a pattern).
-                let name_node = node
-                    .child_by_field_name("name")
-                    .or_else(|| node.child_by_field_name("pattern"));
+                let name_node = node.field("name").or_else(|| node.field("pattern"));
                 if let Some(nn) = name_node {
                     if matches!(
                         nn.kind(),
@@ -1360,7 +1354,7 @@ impl<'t> Walker<'t> {
                         return;
                     }
                 }
-                if let Some(v) = node.child_by_field_name("value") {
+                if let Some(v) = node.field("value") {
                     values.push(v);
                 }
             }
@@ -1483,16 +1477,13 @@ impl<'t> Walker<'t> {
             }
             dvisited += 1;
             match n.kind() {
-                "const_item" | "static_item" => bump(
-                    &mut decl_counts,
-                    n.child_by_field_name("name"),
-                    self.src,
-                    &targets,
-                ),
+                "const_item" | "static_item" => {
+                    bump(&mut decl_counts, n.field("name"), self.src, &targets)
+                }
                 "let_declaration" => {
                     let left = n
-                        .child_by_field_name("left")
-                        .or_else(|| n.child_by_field_name("pattern"))
+                        .field("left")
+                        .or_else(|| n.field("pattern"))
                         .or_else(|| n.named_child(0));
                     if let Some(left) = left {
                         if left.kind() == "identifier" {
