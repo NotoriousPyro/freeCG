@@ -295,9 +295,9 @@ impl Patterns {
     }
 }
 
-pub const KINDS: [&str; 14] = [
+pub const KINDS: [&str; 15] = [
     "body", "rename", "add", "new-file", "delete", "move", "import", "base", "break", "repair",
-    "settings", "branch", "commit", "revert",
+    "settings", "branch", "commit", "revert", "named",
 ];
 
 /// Everything an edit needs to know.
@@ -341,7 +341,7 @@ impl Editor<'_> {
     fn apply(&mut self, side: &mut Side, kind: &str) -> Option<()> {
         let patterns = self.patterns;
         let write = |root: &Path, name: &str, text: &str| {
-            let path = root.join(name);
+            let path = root.join(name.trim_start_matches('/'));
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, text).unwrap();
         };
@@ -403,6 +403,24 @@ impl Editor<'_> {
                 let number = self.random.below(5);
                 write(&side.root, &format!("{folder}/n{number}{base}"), &text);
             }
+            // A file together with others that name it.
+            "named" => {
+                let (name, text) = self.file(side)?;
+                let base = name.rsplit('/').next()?;
+                let number = self.random.below(4);
+                let target = match self.random.below(3) {
+                    0 => name.clone(),
+                    _ => format!("named/n{number}{base}"),
+                };
+                match self.random.below(4) {
+                    0 => drop(fs::remove_file(side.root.join(&target))),
+                    _ => write(&side.root, &target, &text),
+                }
+                let page = format!("<a href=\"{target}\">x</a>\n<a href=\"{name}\">y</a>\n");
+                write(&side.root, &format!("names{number}.html"), &page);
+                let script = format!("#!/bin/sh\nrun() {{ . ./{target}; }}\nrun {name}\n");
+                write(&side.root, &format!("names{number}.sh"), &script);
+            }
             "delete" => {
                 let (name, _) = self.file(side)?;
                 fs::remove_file(side.root.join(name)).unwrap();
@@ -418,7 +436,7 @@ impl Editor<'_> {
                     format!("{folder}/moved{base}")
                 };
                 fs::remove_file(side.root.join(&name)).unwrap();
-                write(&side.root, target.trim_start_matches('/'), &text);
+                write(&side.root, &target, &text);
             }
             "import" => {
                 let (name, text, found) = self.site(side, &patterns.import)?;
@@ -558,8 +576,8 @@ pub fn run(
         for _ in 0..edits {
             // Edits of content are the usual case. A switch costs a new baseline.
             let kind = match random.below(24) {
-                n @ 0..=13 => KINDS[n],
-                14..=17 => "body",
+                n @ 0..=14 => KINDS[n],
+                15..=17 => "body",
                 18 => "rename",
                 19 => "add",
                 20 => "import",

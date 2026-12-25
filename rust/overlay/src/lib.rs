@@ -140,6 +140,21 @@ fn node_text(n: Option<Node>) -> Result<String> {
     serde_json::to_string(&data).map_err(storage)
 }
 
+/// The links that `edge_text` wrote.
+fn edges_of(text: &str) -> Result<Vec<Edge>> {
+    let edges: Vec<EdgeData> = serde_json::from_str(text).map_err(|_| Error::Corrupt)?;
+    let edge = |(source, target, kind, line, column, metadata, provenance)| Edge {
+        source,
+        target,
+        kind,
+        line,
+        column,
+        metadata,
+        provenance,
+    };
+    Ok(edges.into_iter().map(edge).collect())
+}
+
 fn edge_text(edges: Vec<Edge>) -> Result<String> {
     let data: Vec<EdgeData> = edges
         .into_iter()

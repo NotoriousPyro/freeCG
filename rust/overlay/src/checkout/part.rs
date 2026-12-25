@@ -177,10 +177,12 @@ impl Checkout {
         }
         let (lean, others): (BTreeSet<_>, BTreeSet<_>) =
             (changed.iter().cloned()).partition(|path| is_lean(&self.project, path));
-        if others.is_empty() {
+        let came = |path: &&String| files.contains_key(*path) != self.inventory.contains_key(*path);
+        let came: BTreeSet<String> = lean.iter().filter(came).cloned().collect();
+        if others.is_empty() && came.is_empty() {
             return self.lean_part(view, files, &lean, known, cancel);
         }
-        let Some(others) = self.others(view, files, &others, known, cancel)? else {
+        let Some(others) = self.others(view, files, &others, &came, known, cancel)? else {
             return Ok(None);
         };
         if lean.is_empty() {
@@ -189,18 +191,11 @@ impl Checkout {
         let Some(lean) = self.lean_part(view, files, &lean, known, cancel)? else {
             return Ok(None);
         };
-        // Each has the links of a node as if there was no other edit.
-        let both: BTreeSet<_> = others.0.iter().map(|(id, slot, _)| (id, slot)).collect();
-        if lean
-            .0
-            .iter()
-            .any(|(id, slot, _)| both.contains(&(id, slot)))
-        {
-            return needs_all("two edits change the links of one node");
-        }
         let unlinked = (others.1 + lean.1).checked_sub(known.unlinked);
-        let mut rows = others.0;
-        rows.extend(lean.0);
+        // Each has the links of a node as if there was no other edit.
+        let Some(rows) = self.both(lean.0, others.0, cancel)? else {
+            return needs_all("two edits change the links of one node");
+        };
         let unlinked = unlinked.ok_or(Error::Corrupt)?;
         Ok(Some((rows, unlinked, others.2 + lean.2)))
     }
@@ -295,23 +290,21 @@ impl Checkout {
                 }
             }
         }
-        // Other languages do not see the names of Lean, but one can name a file that came or
-        // went. A Lean file without facts can have any of the names.
+        // Other languages do not see the names of Lean, and `others` looks for files that they
+        // name. A Lean file without facts can have any of the names.
         let paths = changed
             .iter()
             .filter(|path| files.contains_key(*path) != self.inventory.contains_key(*path));
         let paths: BTreeSet<&str> = paths.filter_map(|path| path.rsplit('/').next()).collect();
-        if !paths.is_empty() || !names.is_empty() && !known.lost.is_empty() {
+        if !(known.lost.is_empty() || paths.is_empty() && names.is_empty()) {
             let others: Vec<_> = (files.iter())
-                .filter(|(path, _)| {
-                    known.lost.contains(*path) || !paths.is_empty() && !is_lean(&self.project, path)
-                })
+                .filter(|(path, _)| known.lost.contains(*path))
                 .map(|(path, digest)| (path.clone(), digest.clone()))
                 .collect();
             for batch in others.chunks(BATCH) {
                 let docs = self.decoded(batch, cancel)?.0;
-                let named = parallel::map(&docs, |(path, doc)| {
-                    doc.names_file(&paths) || known.lost.contains(path) && doc.names_any(&names)
+                let named = parallel::map(&docs, |(_, doc)| {
+                    doc.names_file(&paths) || doc.names_any(&names)
                 });
                 if named.contains(&true) {
                     return needs_all("another file names one that came or went");
@@ -555,8 +548,18 @@ impl Checkout {
             }
         }
         for (id, edges) in &kept {
-            // It names a node that is gone, so it is not from the resolution of Lean.
-            if own.contains(id) && !alive.contains(id) && !edges.is_empty() {
+            if !own.contains(id) || alive.contains(id) {
+                continue;
+            }
+            // It names a node that is gone, so it is not from the resolution of Lean. `others`
+            // takes it out if it is from another language.
+            let from: Vec<Id> = edges.iter().map(|edge| edge.source.clone()).collect();
+            let from = self.base.nodes(&from, cancel)?;
+            let lean = |node: &Option<freecg_contracts::Node>| match node {
+                Some(node) => is_lean(&self.project, &node.file),
+                None => true,
+            };
+            if from.iter().any(lean) {
                 return Ok(None);
             }
         }
