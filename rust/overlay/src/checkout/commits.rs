@@ -26,6 +26,8 @@ struct Found {
     /// Committed files that the baseline does not have.
     blobs: BTreeMap<String, Vec<u8>>,
     parsed: usize,
+    /// What a scan of the checkout has read, for this `head`.
+    seen: inventory::Seen,
 }
 
 /// The identity of a baseline of this commit with what the compiler wrote, and the
@@ -102,6 +104,7 @@ fn find(
         pin,
         blobs: BTreeMap::new(),
         parsed,
+        seen: inventory::Seen::default(),
     };
     let (git, own) = with_build(root, git, source, cancel)?;
     let git = &git;
@@ -145,23 +148,49 @@ fn find(
                 head,
                 blobs,
                 parsed: 0,
+                seen: inventory::Seen::default(),
             });
         }
     }
     // Another process may be at it. Its result is quicker to wait for, and two
     // builds of a large project may not fit into memory.
     let _turn = cache::turn(root, git, cancel)?;
-    bootstrap::build(
-        root,
-        git,
-        backup,
-        config,
-        cancel,
-        source,
-        None,
-        cache::adopt,
-    )
-    .map(whole)
+    std::thread::scope(|scope| {
+        let (send, written) = std::sync::mpsc::sync_channel(1);
+        // The files on disk are read while the index is written, which uses few threads.
+        // The first view then reads only those that changed since.
+        let scan = scope.spawn(move || {
+            let mut seen = inventory::Seen::default();
+            if let Ok(head) = written.recv() {
+                // The view scans again and tells of a failure.
+                let _ = inventory::scan_against(git, source.1, &head, &mut seen, cancel);
+            }
+            seen
+        });
+        let writing = |files: &Inventory| {
+            // Views of a commit have no files on disk.
+            if source.2.is_some() {
+                let _ = send.send(plain(files));
+            }
+        };
+        let built = bootstrap::build(
+            root,
+            git,
+            backup,
+            config,
+            cancel,
+            source,
+            None,
+            &writing,
+            cache::adopt,
+        );
+        drop(send);
+        let seen = scan.join().map_err(|_| Error::Corrupt)?;
+        built.map(|built| Found {
+            seen,
+            ..whole(built)
+        })
+    })
 }
 
 /// Parsed files of an older version that nobody wrote for so long are removed.
@@ -228,6 +257,7 @@ impl Checkout {
             builds.jars.tidy();
         }
         let mut own = Self::over(root, git, found.pin, found.head, config)?;
+        own.seen = Mutex::new(found.seen);
         own.builds = Some(builds);
         Ok((own.with_project(extractor, project)?, found.parsed))
     }

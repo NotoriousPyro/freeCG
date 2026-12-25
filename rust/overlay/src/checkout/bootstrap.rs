@@ -54,6 +54,7 @@ pub fn bootstrap_with(
         cancel,
         (extractor, project, None),
         None,
+        &|_| {},
         |root, git, files, backup, _| cache::publish(root, git, files, backup),
     )?;
     unmoved(checkout, config, &git)?;
@@ -85,6 +86,7 @@ pub fn bootstrap_scip(
         cancel,
         (&Extractor::Native, &Project::default(), None),
         Some(index),
+        &|_| {},
         |root, git, files, backup, _| cache::publish(root, git, files, backup),
     )?;
     unmoved(checkout, &config, &git)?;
@@ -189,6 +191,43 @@ fn write_edges(
     })
 }
 
+/// The full-text index of the nodes, which takes as long to check as they do.
+const LONG: [&str; 2] = ["nodes", "nodes_fts"];
+
+/// Check the tables of a finished database on a few threads. The check of all at once
+/// also compares every index with its table. Those were built from the finished tables
+/// a moment ago.
+fn sound(backup: &Path) -> Result<bool> {
+    let open =
+        || Connection::open_with_flags(backup, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(storage);
+    let sql = "SELECT name FROM sqlite_master WHERE type='table' ORDER BY rowid";
+    let tables: Vec<String> = open()?
+        .prepare(sql)
+        .and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect())
+        .map_err(storage)?;
+    let (long, short): (Vec<_>, Vec<_>) = tables
+        .into_iter()
+        .partition(|name| LONG.contains(&name.as_str()));
+    let mut parts: Vec<_> = long.into_iter().map(|name| vec![name]).collect();
+    parts.push(short);
+    let parts = parallel::map(&parts, |names| {
+        let db = open()?;
+        for name in names {
+            let sql = format!("PRAGMA quick_check(\"{name}\")");
+            let said: String = db.query_row(&sql, [], |r| r.get(0)).map_err(storage)?;
+            if said != "ok" {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    });
+    Ok(parts
+        .into_iter()
+        .collect::<Result<Vec<_>>>()?
+        .iter()
+        .all(|ok| *ok))
+}
+
 /// The last argument is the digest of the database.
 type Publish = fn(&Path, &GitIdentity, &Inventory, &Path, &str) -> Result<Pin>;
 
@@ -201,6 +240,7 @@ pub(super) fn build(
     cancel: &AtomicBool,
     (extractor, project, builds): decode::Source<'_>,
     scip: Option<&ScipIndex>,
+    writing: &dyn Fn(&Inventory),
     publish: Publish,
 ) -> Result<(Pin, usize)> {
     if !config_matches(config, extractor) {
@@ -332,6 +372,7 @@ pub(super) fn build(
     check(cancel)?;
     let tx = &dest;
     phase("write links");
+    writing(&inventory);
     write_edges(tx, &graph, &rowids, cancel)?;
     phase("index nodes and links");
     create_indexes(
@@ -420,18 +461,15 @@ pub(super) fn build(
     graph.discard();
     std::thread::spawn(move || drop(files));
     phase("check");
-    // The full check also compares every index with its table. Those indexes
-    // were built from the finished tables a moment ago.
+    dest.close().map_err(|(_, e)| storage(e))?;
     let (ok, digest) = std::thread::scope(|scope| {
         // Both read all of the file, which nobody changes any more.
         let digest = scope.spawn(|| cache::digest_of(backup));
-        let ok = dest.query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0));
-        (ok, parallel::join(digest))
+        (sound(backup), parallel::join(digest))
     });
-    if ok.map_err(storage)? != "ok" {
+    if !ok? {
         return Err(Error::Corrupt);
     }
-    dest.close().map_err(|(_, e)| storage(e))?;
     // The commit fixes the content. Only the clone itself could have changed.
     if discover(&git.checkout_root, config)?.common_dir != git.common_dir {
         return Err(Error::WrongView);
