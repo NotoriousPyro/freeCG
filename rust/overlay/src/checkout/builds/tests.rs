@@ -691,3 +691,15 @@ fn both_ways_agree_in_a_built_project() {
         part.1.compiled
     );
 }
+
+#[test]
+fn a_file_that_goes_during_the_work_is_no_error() {
+    let p = Project::new();
+    let (checkout, _) = p.attach(&p.cache, &p.repo);
+    p.write("App/Later.lean", USE);
+    let files = checkout.scan(&GO).unwrap();
+    fs::remove_file(p.repo.join("App/Later.lean")).unwrap();
+    // The caller looks at the files again then.
+    assert!(matches!(checkout.at(files, &GO), Err(Error::Conflict)));
+    checkout.sync(&GO).unwrap();
+}
