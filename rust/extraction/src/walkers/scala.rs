@@ -42,7 +42,7 @@ use crate::walkers::textutil as util;
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
-use tree_sitter::{Node, Parser};
+use tree_sitter::Node;
 
 const MAX_VALUE_REF_NODES: usize = 20_000;
 
@@ -296,12 +296,7 @@ pub fn extract_mended(file_path: &str, source: &str, code: &str) -> Result<EmitO
         return Err("mended source has another length".to_string());
     }
     let grammar = crate::walkers::langs::grammar_for("scala").ok_or("no scala grammar")?;
-    let mut parser = Parser::new();
-    parser
-        .set_language(&grammar)
-        .map_err(|e| format!("set_language(scala) failed: {e}"))?;
-    let tree = parser
-        .parse(code, None)
+    let tree = crate::trees::parse(&grammar, code)
         .ok_or_else(|| "parser returned null tree".to_string())?;
     if crate::walkers::rejects(tree.root_node()) {
         // Includes scala-3 PHANTOMS (flag-true, zero ERROR nodes) — the flag

@@ -2522,14 +2522,11 @@ fn separated(source: &str) -> Option<String> {
 
 /// Read a file. `keep` says which sites need a row.
 pub fn read(language: &str, source: &str, keep: &dyn Fn(&Site) -> bool) -> Option<Facts> {
-    let mut parser = tree_sitter::Parser::new();
-    parser
-        .set_language(&crate::walkers::grammar_for(language)?)
-        .ok()?;
-    let mut tree = parser.parse(source, None)?;
+    let grammar = crate::walkers::grammar_for(language)?;
+    let mut tree = crate::trees::parse(&grammar, source)?;
     if tree.root_node().has_error() {
         if let Some(separated) = separated(source) {
-            tree = parser.parse(&separated, None)?;
+            tree = crate::trees::parse(&grammar, &separated)?;
         }
     }
     let lines = std::iter::once(0)

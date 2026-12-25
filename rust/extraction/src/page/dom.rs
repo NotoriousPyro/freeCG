@@ -8,7 +8,7 @@
 
 use super::css;
 use crate::value::{json, Value};
-use tree_sitter::{Node, Parser};
+use tree_sitter::Node;
 
 /// Calls that take the id of an element, a class, some classes or a selector.
 const ID: &[&str] = &["getElementById"];
@@ -55,10 +55,7 @@ pub(super) fn read(source: &str, language: &str) -> Option<Found> {
     if !MARKS.iter().any(|mark| source.contains(mark)) {
         return None;
     }
-    let mut parser = Parser::new();
-    let grammar = crate::walkers::grammar_for(language)?;
-    parser.set_language(&grammar).ok()?;
-    let tree = parser.parse(source, None)?;
+    let tree = crate::trees::parse(&crate::walkers::grammar_for(language)?, source)?;
     let mut found = Found {
         uses: Vec::new(),
         elements: Vec::new(),

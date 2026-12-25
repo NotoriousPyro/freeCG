@@ -24,7 +24,7 @@ use crate::walkers::textutil as util;
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
-use tree_sitter::{Node, Parser};
+use tree_sitter::Node;
 
 const MAX_VALUE_REF_NODES: usize = 20_000;
 
@@ -216,12 +216,7 @@ pub struct Walker<'t> {
 
 pub fn extract(file_path: &str, source: &str) -> Result<EmitOut, String> {
     let grammar = crate::walkers::langs::grammar_for("java").ok_or("no java grammar")?;
-    let mut parser = Parser::new();
-    parser
-        .set_language(&grammar)
-        .map_err(|e| format!("set_language(java) failed: {e}"))?;
-    let tree = parser
-        .parse(source, None)
+    let tree = crate::trees::parse(&grammar, source)
         .ok_or_else(|| "parser returned null tree".to_string())?;
     if crate::walkers::rejects(tree.root_node()) {
         return Err("defer: the file has syntax errors".to_string());

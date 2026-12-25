@@ -77,10 +77,7 @@ pub(crate) fn annotate(file: &mut Value, src: &str, raw: &str, language: &str) {
     } else {
         crate::walkers::grammar_for(language)
     };
-    let mut parser = tree_sitter::Parser::new();
-    let tree = grammar
-        .filter(|grammar| parser.set_language(grammar).is_ok())
-        .and_then(|_| parser.parse(src, None));
+    let tree = grammar.and_then(|grammar| crate::trees::parse(&grammar, src));
     let Some(tree) = tree else { return };
     let mut facts = Facts {
         t: Table::new(src),

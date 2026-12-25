@@ -22,7 +22,7 @@
 use super::super::{runtime, uses::Uses};
 use crate::value::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use tree_sitter::{Node, Parser};
+use tree_sitter::Node;
 
 type Slot = (u64, u64, u8);
 /// What names (or member paths such as `self.x`) hold at a point.
@@ -164,10 +164,7 @@ fn tail(kind: u8, name: &str) -> &str {
 }
 
 fn parse(src: &str) -> Option<tree_sitter::Tree> {
-    let mut parser = Parser::new();
-    let grammar = crate::walkers::grammar_for("python")?;
-    parser.set_language(&grammar).ok()?;
-    parser.parse(src, None)
+    crate::trees::parse(&crate::walkers::grammar_for("python")?, src)
 }
 
 pub(crate) fn annotate(file: &mut Value, src: &str) {

@@ -18,6 +18,8 @@ use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 
 /// Files in one transaction. They are read again if it is lost.
 const COMMIT: usize = 512;
+/// Decoded files that wait to be stored, so that threads go on during a commit.
+const READY: usize = 64;
 /// Deeply nested sources recurse far beyond the default stack of a thread.
 const STACK: usize = 64 * 1024 * 1024;
 
@@ -284,11 +286,7 @@ type Db = Option<Connection>;
 
 /// Store new results as they come. Returns all files in their first order and
 /// the number of files parsed.
-fn store(
-    db: &mut Connection,
-    done: Receiver<(usize, Done)>,
-    nodes: Option<&Give>,
-) -> Result<(Vec<Decoded>, usize)> {
+fn store(db: &mut Connection, done: Receiver<(usize, Done)>) -> Result<(Vec<Decoded>, usize)> {
     let mut out = Vec::new();
     let mut parsed = 0;
     let mut failed: Option<(usize, Error)> = None;
@@ -301,7 +299,7 @@ fn store(
                 open = false;
                 break;
             };
-            let (mut file, fresh) = match result {
+            let (file, fresh) = match result {
                 Ok(done) => done,
                 // Report the first failure. Later ones can follow from it.
                 Err(e) => {
@@ -334,10 +332,6 @@ fn store(
                         .execute(params![key, file.path, file.digest, reason])
                         .map_err(storage)?;
                 }
-            }
-            if let Some((nodes, whole)) = nodes.zip(file.whole.take()) {
-                // It fails only after an error of the writer, which reports it.
-                let _ = nodes.send((at, whole));
             }
             out.push((at, file));
         }
@@ -374,13 +368,13 @@ pub(super) fn decode(
     let stop = AtomicBool::new(false);
     let (send, jobs) = sync_channel::<(usize, Job)>(threads);
     let jobs = Arc::new(Mutex::new(jobs));
-    let (give, done) = sync_channel(threads);
+    let (give, done) = sync_channel(READY);
     let work = |jobs: Arc<Mutex<Receiver<(usize, Job)>>>, give: SyncSender<(usize, Done)>| {
         let own = cache.as_deref().and_then(connect);
         while !stop.load(Ordering::Relaxed) {
             let next = jobs.lock().map(|jobs| jobs.recv());
             let Ok(Ok((at, job))) = next else { break };
-            let result = check(cancel).and_then(|()| {
+            let mut result = check(cancel).and_then(|()| {
                 file(
                     source,
                     extraction_key,
@@ -390,6 +384,12 @@ pub(super) fn decode(
                     split.map(|split| (at >= SPILL).then_some(split.spill)),
                 )
             });
+            let whole = result.as_mut().ok().and_then(|(file, _)| file.whole.take());
+            if let Some((split, whole)) = split.zip(whole) {
+                // It fails only after an error of the writer, which reports it. Not from
+                // the thread that stores, or each would wait for the other.
+                let _ = split.nodes.send((at, whole));
+            }
             let failed = result.is_err();
             if give.send((at, result)).is_err() || failed {
                 stop.store(true, Ordering::Relaxed);
@@ -397,7 +397,7 @@ pub(super) fn decode(
         }
     };
     std::thread::scope(|scope| {
-        let store = scope.spawn(move || store(db, done, split.map(|split| split.nodes)));
+        let store = scope.spawn(move || store(db, done));
         let work = &work;
         let workers: Vec<_> = (0..threads)
             .map(|_| {

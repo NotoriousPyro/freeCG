@@ -72,11 +72,7 @@ pub(in crate::resolve) fn fields<'t>(node: Node<'t>, name: &str) -> Vec<Node<'t>
 }
 
 pub(in crate::resolve) fn parse(language: &str, src: &str) -> Option<tree_sitter::Tree> {
-    let mut parser = tree_sitter::Parser::new();
-    parser
-        .set_language(&crate::walkers::grammar_for(language)?)
-        .ok()?;
-    parser.parse(src, None)
+    crate::trees::parse(&crate::walkers::grammar_for(language)?, src)
 }
 
 /// Last segment of a site name without generic arguments and calls.

@@ -701,16 +701,13 @@ pub(crate) fn read<'s>(
     src: &'s str,
     run: impl FnOnce(&mut Builder<'s>, Node<'_>),
 ) -> Option<Builder<'s>> {
-    let mut parser = tree_sitter::Parser::new();
-    parser
-        .set_language(&crate::walkers::grammar_for(language)?)
-        .ok()?;
+    let grammar = crate::walkers::grammar_for(language)?;
     let mended = match language {
         "kotlin" => crate::resolve::kotlin::mend(src).into(),
         "scala" => crate::resolve::scala::mend(src),
         _ => std::borrow::Cow::Borrowed(src),
     };
-    let tree = parser.parse(&*mended, None)?;
+    let tree = crate::trees::parse(&grammar, &mended)?;
     let mut builder = Builder::new(src);
     run(&mut builder, tree.root_node());
     builder.runtime = runtime::find(tree.root_node(), src, language);
