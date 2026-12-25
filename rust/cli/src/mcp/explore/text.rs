@@ -75,7 +75,7 @@ pub fn single(query: &str) -> bool {
 /// Whether a query is nothing but names with their owners, such as
 /// `Cart.total Order.or`. They mean these definitions, not others like them.
 pub fn only_qualified(query: &str) -> bool {
-    let name = regex!(r"^[A-Za-z_$][0-9A-Za-z_$]*(?:(?:::|\.)[0-9A-Za-z_$]+)+$");
+    let name = regex!(r"^[A-Za-z_$][0-9A-Za-z_$]*(?:(?:::|\.)[0-9A-Za-z_$]+)+'*$");
     let mut words = query.split(separator).filter(|w| !w.is_empty()).peekable();
     words.peek().is_some() && words.all(|w| name.is_match(w))
 }
@@ -92,10 +92,19 @@ pub fn tokens(query: &str) -> Vec<String> {
     query
         .split(separator)
         .map(|t| extension.replace(t, "").into_owned())
-        .filter(|t| t.len() >= 3 && symbol.is_match(t) && !opens_question(query, t))
+        .filter(|t| t.len() >= 3 && symbol.is_match(unprimed(t)) && !opens_question(query, t))
         .filter(|t| seen.insert(t.clone()))
         .take(16)
         .collect()
+}
+
+/// A name without the primes at its end, which only Lean and Haskell allow: `le_max'`.
+/// A plain word keeps its quote.
+pub fn unprimed(token: &str) -> &str {
+    match spelled(token) {
+        true => token.trim_end_matches('\''),
+        false => token,
+    }
 }
 
 /// Whether a word is spelled as only symbols are.

@@ -800,3 +800,48 @@ fn explore_shows_exact_names_and_not_their_siblings() {
     drop(mcp);
     let _ = fs::remove_dir_all(root);
 }
+
+/// A name with another owner is another theorem in Lean, and so is one with a prime.
+#[test]
+fn explore_tells_lean_names_of_libraries_from_its_own() {
+    let root = std::env::temp_dir().join(format!("freecg-library-{}", std::process::id()));
+    let (repo, cache) = (root.join("repo"), root.join("cache"));
+    let library = repo.join(".lake/packages/parts");
+    fs::create_dir_all(&library).unwrap();
+    fs::create_dir(&cache).unwrap();
+    assert!(git(&repo, &cache, &["init", "-q"]));
+    assert!(git(&library, &cache, &["init", "-q"]));
+    fs::write(repo.join(".gitignore"), ".lake\n").unwrap();
+    let own = "namespace Shop\n\ntheorem le_pack_iff (n : Nat) : n = n := rfl\n\nend Shop\n";
+    fs::write(repo.join("Own.lean"), own).unwrap();
+    let pair = "theorem one_le_pack (n : Nat) : n = n := rfl\n\n";
+    fs::write(repo.join("Plain.lean"), pair).unwrap();
+    fs::write(repo.join("Prime.lean"), pair.replace("pack", "pack'")).unwrap();
+    fs::write(repo.join("tool.py"), "def describe_target():\n    pass\n").unwrap();
+    fs::write(
+        library.join("Parts.lean"),
+        "theorem Nat.le_pack_iff (n : Nat) : n = n := rfl\n",
+    )
+    .unwrap();
+
+    let mut mcp = Client::start(&repo, &cache, "direct");
+    mcp.request("initialize", json!({"capabilities": {}}));
+    let query = "Nat.le_pack_iff Nat.pack_exp' one_le_pack' describe_target";
+    let answer = mcp.ok("explore", json!({"query": query}));
+    let missing = "No definition in the index: Nat.le_pack_iff, Nat.pack_exp'.";
+    assert!(answer.contains(missing), "{answer}");
+    assert!(answer.contains("`Prime.lean`"), "{answer}");
+    assert!(answer.contains("`tool.py`"), "{answer}");
+    assert!(!answer.contains("`Own.lean`"), "{answer}");
+    assert!(answer.contains("NAME is one of parts."), "{answer}");
+    let answer = mcp.ok(
+        "explore",
+        json!({"query": "Nat.le_pack_iff", "projectPath": library}),
+    );
+    assert!(answer.contains("theorem Nat.le_pack_iff"), "{answer}");
+    let answer = mcp.ok("explore", json!({"query": "Shop.le_pack_iff"}));
+    assert!(answer.contains("`Own.lean`"), "{answer}");
+    assert!(!answer.contains("NAME is one of"), "{answer}");
+    drop(mcp);
+    let _ = fs::remove_dir_all(root);
+}

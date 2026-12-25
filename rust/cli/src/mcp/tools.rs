@@ -182,6 +182,29 @@ pub fn list() -> Vec<Value> {
     tools
 }
 
+/// Where names can be that a Lean project does not define. Lake keeps each library as a
+/// checkout of its own.
+fn lean_libraries(root: &Path) -> String {
+    let dir = root.join(".lake/packages");
+    let entries = std::fs::read_dir(&dir).into_iter().flatten().flatten();
+    let mut names: Vec<String> = entries
+        .filter(|e| e.path().join(".git").exists())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect();
+    names.sort();
+    if names.is_empty() {
+        return String::new();
+    }
+    let all = names.len();
+    names.truncate(12);
+    let more = if all > names.len() { ", ..." } else { "" };
+    format!(
+        "\n\n> A library can define such names. This index has only the project, but each library has its own: ask again with `projectPath` set to `{}/NAME`. NAME is one of {}{more}. The first question to a large one takes minutes.",
+        dir.display(),
+        names.join(", ")
+    )
+}
+
 pub fn run(work: &Workspace, name: &str, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
     let c = Context { work, cancel };
     match name.trim_start_matches("freecg_") {
@@ -198,7 +221,11 @@ pub fn run(work: &Workspace, name: &str, args: &Value, cancel: &AtomicBool) -> O
                 named.extend(found);
             }
             let text = left_out(work, string(args, "query")?) + &text + &made;
-            Ok(text + &c.run_time_note(&named))
+            let libraries = match text.contains(explore::NO_DEFINITION) {
+                true => lean_libraries(&work.root),
+                false => String::new(),
+            };
+            Ok(text + &libraries + &c.run_time_note(&named))
         }
         "search" => c.search(args),
         "callers" => c.calls(args, true),
