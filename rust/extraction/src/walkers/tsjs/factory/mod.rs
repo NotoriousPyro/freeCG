@@ -447,7 +447,7 @@ pub(super) fn factories<'a>(
     let mut spaces = Vec::new();
     let mut returns: HashMap<usize, Vec<(usize, Option<Node>)>> = HashMap::new();
     let mut fields = HashMap::new();
-    let mut opened = HashMap::new();
+    let mut names = uses::Names::default();
     // Retain only the active ancestor chain. A wide block needs no
     // pending sibling buffer, and declarators can read their parent directly.
     let mut cursor = root.walk();
@@ -462,6 +462,9 @@ pub(super) fn factories<'a>(
         }
         let inherited = scope;
         let kind = node.kind();
+        if let Some(&(parent, _)) = ancestors.last() {
+            names.add(kind, scope, node, parent);
+        }
         if let Some(scan) = &mut collections {
             scan.observe(node, kind, source);
         }
@@ -556,7 +559,6 @@ pub(super) fn factories<'a>(
                 ..Scope::default()
             });
             scope = index;
-            opened.insert(node.id(), index);
             if matches!(kind, "public_field_definition" | "field_definition") {
                 fields.insert(node.id(), scope);
             }
@@ -788,6 +790,7 @@ pub(super) fn factories<'a>(
             if first.named_child_count() > 0 && first.is_named() {
                 continue;
             }
+            names.leaf(scope, first, node);
             if let Some(scan) = &mut collections {
                 scan.leaf(first, source);
             }
@@ -799,6 +802,9 @@ pub(super) fn factories<'a>(
                 let next = cursor.node();
                 if next.named_child_count() > 0 && next.is_named() {
                     continue 'walk;
+                }
+                if let Some(&(parent, _)) = ancestors.last() {
+                    names.leaf(scope, next, parent);
                 }
                 if let Some(scan) = &mut collections {
                     scan.leaf(next, source);
@@ -942,7 +948,7 @@ pub(super) fn factories<'a>(
     }));
     let nested = targets.iter().filter(|s| matches!(s, Site::Type(..)));
     let nested = nested.map(|s| s.node().start_byte()).collect();
-    let found = uses::Uses::new(source, &scopes, &opened, nested).collect(root, &mut shapes);
+    let found = uses::Uses::new(source, &scopes, nested).collect(root, names, &mut shapes);
     let mut at = Columns::new(source);
     for (node, kind, name, shape) in found {
         let Some(rest) = budget.checked_sub(name.len() + shape.len()) else {

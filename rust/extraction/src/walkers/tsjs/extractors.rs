@@ -1344,6 +1344,9 @@ impl<'t> Walker<'t> {
     // --- extractDecoratorsFor --------------------------------------------------------------
 
     pub(super) fn extract_decorators_for(&mut self, decl: Node<'t>, decorated_row: u32) {
+        if !self.decorators {
+            return;
+        }
         // 1. Direct children (method/property style).
         for i in 0..decl.named_child_count() {
             let Some(child) = decl.named_child(i) else {

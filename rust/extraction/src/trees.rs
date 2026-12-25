@@ -73,6 +73,27 @@ impl<'t> Fields<'t> for Node<'t> {
     }
 }
 
+/// Calls `read` with each named child. The library finds a child by its number from the
+/// first one, which takes too long in a wide node.
+pub(crate) fn each_named<'t>(node: Node<'t>, mut read: impl FnMut(Node<'t>)) {
+    let count = node.named_child_count();
+    if count <= 3 {
+        (0..count)
+            .filter_map(|i| node.named_child(i))
+            .for_each(read);
+        return;
+    }
+    let mut cursor = node.walk();
+    let mut more = cursor.goto_first_child();
+    while more {
+        let child = cursor.node();
+        if child.is_named() {
+            read(child);
+        }
+        more = cursor.goto_next_sibling();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -103,6 +124,10 @@ mod tests {
                 ] {
                     assert_eq!(node.field(field), node.child_by_field_name(field));
                 }
+                let mut each = Vec::new();
+                each_named(node, |child| each.push(child));
+                let all = 0..node.named_child_count();
+                assert!(all.filter_map(|i| node.named_child(i)).eq(each));
                 pending.extend(node.children(&mut node.walk()));
             }
         }

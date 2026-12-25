@@ -11,7 +11,8 @@
 //! piece. A decoded value keeps that piece and points into it. Then comes the
 //! value. Every item starts with a number whose low three bits say what it is.
 use super::{Map, Packer, Text, Value, INLINE};
-use std::{collections::HashMap, sync::Arc};
+use crate::files::FastMap;
+use std::sync::Arc;
 
 const BITS: u32 = 3;
 const FIXED: u64 = 0;
@@ -43,9 +44,9 @@ fn number(mut n: u64, out: &mut Vec<u8>) {
 
 #[derive(Default)]
 struct Writer<'v> {
-    strings: HashMap<&'v str, u64>,
+    strings: FastMap<&'v str, u64>,
     list: Vec<&'v str>,
-    shapes: HashMap<Vec<u64>, u64>,
+    shapes: FastMap<Vec<u64>, u64>,
     out: Vec<u8>,
 }
 

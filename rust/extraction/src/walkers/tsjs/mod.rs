@@ -23,7 +23,7 @@ mod extractors;
 mod factory;
 mod fnref;
 mod import_array;
-use crate::trees::Fields;
+use crate::trees::{each_named, Fields};
 use crate::walkers::textutil as util;
 
 use crate::walkers::ids;
@@ -272,9 +272,24 @@ pub struct Walker<'t> {
     fs_value_counts: HashMap<String, u32>,
     value_scopes: Vec<ValueScope<'t>>,
     vue_store_file: Option<bool>,
+    decorators: bool,
 }
 
 const MAX_VALUE_REF_NODES: usize = 20_000;
+
+/// Whether an `@` can start a decorator. In `* @param` of a comment it cannot.
+fn may_decorate(source: &str) -> bool {
+    source
+        .match_indices('@')
+        .any(|(at, _)| !source[..at].trim_end().ends_with('*'))
+}
+
+fn is_value_name(kind: &str) -> bool {
+    matches!(
+        kind,
+        "identifier" | "constant" | "name" | "simple_identifier"
+    )
+}
 
 pub fn extract(file_path: &str, source: &str, language: &str) -> Result<EmitOut, String> {
     extract_with_hints(file_path, source, language, None)
@@ -430,6 +445,7 @@ fn walk_tree(
         fs_value_counts: HashMap::new(),
         value_scopes: Vec::new(),
         vue_store_file: None,
+        decorators: may_decorate(source),
     };
 
     // File node (TreeSitterExtractor.extract): id `file:<path>`, endLine =
@@ -723,12 +739,15 @@ impl<'t> Walker<'t> {
         let mut decl_counts: HashMap<&str, u32> = HashMap::new();
         let mut dstack: Vec<Node> = vec![root];
         let mut dvisited = 0usize;
+        // Each use of such a name, the last one first. A scope then needs no walk.
+        let mut hits: Vec<(usize, &str)> = Vec::new();
         while let Some(n) = dstack.pop() {
-            if dvisited >= MAX_VALUE_REF_NODES {
-                break;
-            }
             dvisited += 1;
-            if n.kind() == "variable_declarator" {
+            let kind = n.kind();
+            if is_value_name(kind) && targets.contains_key(self.text(n)) {
+                hits.push((n.start_byte(), self.text(n)));
+            }
+            if dvisited <= MAX_VALUE_REF_NODES && kind == "variable_declarator" {
                 if let Some(first) = n.named_child(0) {
                     if first.kind() == "identifier" {
                         let nm = self.text(first);
@@ -738,11 +757,7 @@ impl<'t> Walker<'t> {
                     }
                 }
             }
-            for i in 0..n.named_child_count() {
-                if let Some(c) = n.named_child(i) {
-                    dstack.push(c);
-                }
-            }
+            each_named(n, |c| dstack.push(c));
         }
         let shadowed: Vec<String> = decl_counts
             .iter()
@@ -761,44 +776,46 @@ impl<'t> Walker<'t> {
             // Self-skip and per-scope dedupe compare node ID STRINGS (which
             // collide for same-(kind, name, line) nodes), matching the TS side.
             let mut seen: HashSet<&str> = HashSet::new();
-            let mut stack: Vec<Node> = vec![scope.node];
-            let mut visited = 0usize;
-            while let Some(n) = stack.pop() {
-                if visited >= MAX_VALUE_REF_NODES {
-                    break;
-                }
-                visited += 1;
-                if matches!(
-                    n.kind(),
-                    "identifier" | "constant" | "name" | "simple_identifier"
-                ) {
-                    let ref_name = self.text(n);
-                    if let Some(&target_row) = targets.get(ref_name) {
-                        let target_id = self.node_ids[target_row as usize].as_str();
-                        if target_id != self.node_ids[scope.row as usize]
-                            && ref_name != scope.name
-                            && !seen.contains(&target_id)
-                        {
-                            seen.insert(target_id);
-                            let meta = self.arena.put(r#"{"valueRef":true}"#);
-                            self.tables.push_edge(&EdgeRow {
-                                source_idx: scope.row,
-                                target_idx: target_row,
-                                kind: refs_kind,
-                                provenance: 0,
-                                line: NONE,
-                                column: NONE,
-                                metadata_json: meta,
-                                source_id_str: NONE_STR,
-                                target_id_str: NONE_STR,
-                            });
-                        }
+            let mut own = Vec::new();
+            let range = scope.node.byte_range();
+            let names = if scope.node.descendant_count() <= MAX_VALUE_REF_NODES {
+                let first = hits.partition_point(|(at, _)| *at >= range.end);
+                let end = hits.partition_point(|(at, _)| *at >= range.start);
+                &hits[first..end]
+            } else {
+                // Only the last part of a very large scope counts.
+                let mut stack: Vec<Node> = vec![scope.node];
+                let mut visited = 0usize;
+                while let Some(n) = stack.pop().filter(|_| visited < MAX_VALUE_REF_NODES) {
+                    visited += 1;
+                    if is_value_name(n.kind()) {
+                        own.push((n.start_byte(), self.text(n)));
                     }
+                    each_named(n, |c| stack.push(c));
                 }
-                for i in 0..n.named_child_count() {
-                    if let Some(c) = n.named_child(i) {
-                        stack.push(c);
-                    }
+                &own
+            };
+            for &(_, ref_name) in names {
+                let Some(&target_row) = targets.get(ref_name) else {
+                    continue;
+                };
+                let target_id = self.node_ids[target_row as usize].as_str();
+                if target_id != self.node_ids[scope.row as usize]
+                    && ref_name != scope.name
+                    && seen.insert(target_id)
+                {
+                    let meta = self.arena.put(r#"{"valueRef":true}"#);
+                    self.tables.push_edge(&EdgeRow {
+                        source_idx: scope.row,
+                        target_idx: target_row,
+                        kind: refs_kind,
+                        provenance: 0,
+                        line: NONE,
+                        column: NONE,
+                        metadata_json: meta,
+                        source_id_str: NONE_STR,
+                        target_id_str: NONE_STR,
+                    });
                 }
             }
         }
@@ -833,11 +850,7 @@ impl<'t> Walker<'t> {
         if self.variant != Variant::Arkts {
             self.maybe_capture_fn_refs(node);
         }
-        for i in 0..node.named_child_count() {
-            if let Some(c) = node.named_child(i) {
-                self.scan_fn_ref_subtree(c, depth + 1);
-            }
-        }
+        each_named(node, |c| self.scan_fn_ref_subtree(c, depth + 1));
     }
 
     fn flush_fn_ref_candidates(&mut self) {
@@ -962,11 +975,7 @@ impl<'t> Walker<'t> {
         }
 
         if !skip_children {
-            for i in 0..node.named_child_count() {
-                if let Some(c) = node.named_child(i) {
-                    self.visit_node(c);
-                }
-            }
+            each_named(node, |c| self.visit_node(c));
         }
     }
 
@@ -1026,11 +1035,7 @@ impl<'t> Walker<'t> {
             return;
         }
 
-        for i in 0..node.named_child_count() {
-            if let Some(c) = node.named_child(i) {
-                self.visit_for_calls_and_structure(c);
-            }
-        }
+        each_named(node, |c| self.visit_for_calls_and_structure(c));
     }
 
     // --- name / signature / modifier helpers ------------------------------------
@@ -1209,5 +1214,22 @@ fn opt_str(arena: &mut Arena, s: Option<&str>) -> StrRef {
     match s {
         Some(s) => arena.put(s),
         None => NONE_STR,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_an_at_sign_of_a_comment_line_starts_no_decorator() {
+        for source in [
+            "@A class B {}",
+            "class B { /** * @x */ @A() c }",
+            "/* */ @A",
+        ] {
+            assert!(super::may_decorate(source), "{source}");
+        }
+        for source in ["class B {}", "/**\n * @param b */"] {
+            assert!(!super::may_decorate(source), "{source}");
+        }
     }
 }
