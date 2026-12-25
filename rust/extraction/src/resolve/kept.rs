@@ -61,6 +61,8 @@ pub struct Kept {
     own: Vec<Option<Arc<Own>>>,
     pub(super) jvm: Outside,
     pub(super) go: Modules,
+    /// `rustlang::Index::crates`
+    pub(super) crates: u64,
 }
 
 impl Kept {

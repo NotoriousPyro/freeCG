@@ -16,9 +16,11 @@ use crate::value::Value;
 use cargo::Packages;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
 mod cargo;
+pub(super) mod face;
 mod facts;
 mod known;
 pub(crate) use cargo::annotate as annotate_cargo;
@@ -698,6 +700,16 @@ impl<'a> Index<'a> {
             found = files.iter().map(|file| run(&mut index, file)).collect();
         }
         found.into_iter().map(|(found, _)| found).collect()
+    }
+
+    /// Tells apart what names of crates mean, which the code of all files decides.
+    pub(super) fn crates(&self) -> u64 {
+        let own = self.crates.iter();
+        let mut own: Vec<_> = own.map(|(n, f)| (n, self.files[*f].path)).collect();
+        own.sort_unstable();
+        let mut hash = DefaultHasher::new();
+        own.hash(&mut hash);
+        hash.finish()
     }
 
     /// Start with nothing but the tables.

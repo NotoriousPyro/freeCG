@@ -4,9 +4,10 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! Which Java, Kotlin, Scala and Go files need new links. In the first three, those of a
+//! Which Java, Kotlin, Scala, Go and Rust files need new links. In the first three, those of a
 //! file depend on its group (`Snapshot::jvm`), on what other files declare and on what the
-//! jars of libraries give. In Go they depend on declarations and on where modules live.
+//! jars of libraries give. In Go they depend on declarations and on where modules live,
+//! and in Rust on declarations and on the names of crates.
 use crate::jars::{Jar, Set};
 use std::{
     collections::{HashMap, HashSet},

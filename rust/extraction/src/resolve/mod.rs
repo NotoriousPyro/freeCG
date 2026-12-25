@@ -1396,6 +1396,8 @@ struct Snapshot<'a> {
     jvm: outside::Run,
     /// The same for Go files.
     go_files: outside::Run,
+    /// The same for Rust files.
+    rust_files: outside::Run,
 }
 
 impl<'a> Snapshot<'a> {
@@ -1757,9 +1759,17 @@ impl<'a> Snapshot<'a> {
 
     fn rust(&self, web: &web::Index<'_, 'a>, positions: &[usize]) -> Vec<Resolved<'a>> {
         let local = self.of("rust");
-        let tables = rustlang::Index::new(self.files).tables().clone();
-        let new = || rustlang::Index::over(tables.clone());
-        parallel::map_with(positions, new, |index, position| {
+        let first = rustlang::Index::new(self.files);
+        let (crates, tables) = (first.crates(), first.tables().clone());
+        let known = self.rust_files.known(crates);
+        let new = |position: &&usize| !known.contains(position);
+        let todo = positions.iter().filter(new).copied().collect();
+        self.rust_files.linked(crates, todo);
+        let index = || rustlang::Index::over(tables.clone());
+        parallel::map_with(positions, index, |index, position| {
+            if known.contains(position) {
+                return Resolved::default();
+            }
             self.file(web, *position, |within, site| {
                 index.resolve(self.files, local, within.path, site)
             })
@@ -1780,6 +1790,7 @@ fn engine_with(files: &Files, engine: Engine, alone: bool) -> Vec<Vec<Link>> {
         limited: AtomicBool::default(),
         jvm: outside::Run::default(),
         go_files: outside::Run::default(),
+        rust_files: outside::Run::default(),
     };
     let modules = Modules::new(files);
     let web = web::Index::new(&modules, &snapshot.names, &snapshot.indexes);
@@ -1806,6 +1817,7 @@ fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
         limited: AtomicBool::default(),
         jvm: outside::Run::default(),
         go_files: outside::Run::default(),
+        rust_files: outside::Run::default(),
     };
     let modules = Modules::new(files);
     let web = web::Index::new(&modules, &snapshot.names, &snapshot.indexes);
@@ -1880,6 +1892,7 @@ pub fn links_of<'a>(
         limited: AtomicBool::default(),
         jvm: outside::Run::default(),
         go_files: outside::Run::default(),
+        rust_files: outside::Run::default(),
     };
     let Snapshot { names, indexes, .. } = &snapshot;
     let modules = Modules::new(files);
@@ -1937,6 +1950,7 @@ pub fn links_of<'a>(
     let mut known_jvm = Vec::new();
     let mut known_go = Vec::new();
     let every_go = engines.get(&Engine::Go).cloned().unwrap_or_default();
+    let mut known_rust = Vec::new();
     if let Some(kept) = &kept {
         for (list, known) in [(&mut plain, &mut known), (&mut python, &mut known_python)] {
             list.retain(|position| match kept.get(*position) {
@@ -1967,6 +1981,16 @@ pub fn links_of<'a>(
         } else {
             let known = known_go.iter().map(|(position, _)| *position);
             snapshot.go_files.start(kept.go.outside, known.collect());
+        }
+    }
+    if let (Some(kept), Some(list)) = (&kept, engines.get(&Engine::Rust)) {
+        let own = |position: &usize| Some((*position, kept.get(*position)?.clone()));
+        known_rust.extend(list.iter().filter_map(own));
+        if known_rust.len() == list.len() {
+            engines.remove(&Engine::Rust);
+        } else {
+            let known = known_rust.iter().map(|(position, _)| *position);
+            snapshot.rust_files.start(kept.crates, known.collect());
         }
     }
     if !python.is_empty() {
@@ -2073,6 +2097,12 @@ pub fn links_of<'a>(
         }
     }
     known.append(&mut known_go);
+    if let (Some(kept), Some((crates, linked))) = (&mut kept, snapshot.rust_files.done()) {
+        kept.crates = *crates;
+        known_rust.retain(|(position, _)| !linked.contains(position));
+        plain.extend(linked);
+    }
+    known.append(&mut known_rust);
     result.edges.resize_with(files.len(), Vec::new);
     for (task, done) in tasks.iter().zip(done) {
         let (Task::Engine(_, list) | Task::Files(list)) = task;
