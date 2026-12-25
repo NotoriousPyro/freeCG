@@ -1398,6 +1398,8 @@ struct Snapshot<'a> {
     go_files: outside::Run,
     /// The same for Rust files.
     rust_files: outside::Run,
+    /// The same for C and C++ files.
+    cc_files: outside::Run,
 }
 
 impl<'a> Snapshot<'a> {
@@ -1518,7 +1520,14 @@ impl<'a> Snapshot<'a> {
             Engine::Cc => {
                 let first = ccpp::Index::new(files);
                 let new = || Resolver::over(first.tables.clone());
+                // Declarations tell all that they need of other files.
+                let known = self.cc_files.known(0);
+                let todo = list.iter().filter(|position| !known.contains(position));
+                self.cc_files.linked(0, todo.copied().collect());
                 parallel::map_with(list, new, |index: &mut ccpp::Index<'a>, position| {
+                    if known.contains(position) {
+                        return Resolved::default();
+                    }
                     self.file(web, *position, |within, site| {
                         let local = self.of(within.language.unwrap_or_default());
                         index.resolve(files, local, within.path, site)
@@ -1795,6 +1804,7 @@ fn engine_with(files: &Files, engine: Engine, alone: bool) -> Vec<Vec<Link>> {
         jvm: outside::Run::default(),
         go_files: outside::Run::default(),
         rust_files: outside::Run::default(),
+        cc_files: outside::Run::default(),
     };
     let modules = Modules::new(files);
     let web = web::Index::new(&modules, &snapshot.names, &snapshot.indexes);
@@ -1822,6 +1832,7 @@ fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
         jvm: outside::Run::default(),
         go_files: outside::Run::default(),
         rust_files: outside::Run::default(),
+        cc_files: outside::Run::default(),
     };
     let modules = Modules::new(files);
     let web = web::Index::new(&modules, &snapshot.names, &snapshot.indexes);
@@ -1897,6 +1908,7 @@ pub fn links_of<'a>(
         jvm: outside::Run::default(),
         go_files: outside::Run::default(),
         rust_files: outside::Run::default(),
+        cc_files: outside::Run::default(),
     };
     let Snapshot { names, indexes, .. } = &snapshot;
     let modules = Modules::new(files);
@@ -1954,7 +1966,7 @@ pub fn links_of<'a>(
     let mut known_jvm = Vec::new();
     let mut known_go = Vec::new();
     let every_go = engines.get(&Engine::Go).cloned().unwrap_or_default();
-    let mut known_rust = Vec::new();
+    let (mut known_rust, mut known_cc) = (Vec::new(), Vec::new());
     if let Some(kept) = &kept {
         for (list, known) in [(&mut plain, &mut known), (&mut python, &mut known_python)] {
             list.retain(|position| match kept.get(*position) {
@@ -1995,6 +2007,16 @@ pub fn links_of<'a>(
         } else {
             let known = known_rust.iter().map(|(position, _)| *position);
             snapshot.rust_files.start(kept.crates, known.collect());
+        }
+    }
+    if let (Some(kept), Some(list)) = (&kept, engines.get(&Engine::Cc)) {
+        let own = |position: &usize| Some((*position, kept.get(*position)?.clone()));
+        known_cc.extend(list.iter().filter_map(own));
+        if known_cc.len() == list.len() {
+            engines.remove(&Engine::Cc);
+        } else {
+            let known = known_cc.iter().map(|(position, _)| *position);
+            snapshot.cc_files.start(0, known.collect());
         }
     }
     if !python.is_empty() {
@@ -2107,6 +2129,11 @@ pub fn links_of<'a>(
         plain.extend(linked);
     }
     known.append(&mut known_rust);
+    if let (Some(_), Some((_, linked))) = (&kept, snapshot.cc_files.done()) {
+        known_cc.retain(|(position, _)| !linked.contains(position));
+        plain.extend(linked);
+    }
+    known.append(&mut known_cc);
     result.edges.resize_with(files.len(), Vec::new);
     for (task, done) in tasks.iter().zip(done) {
         let (Task::Engine(_, list) | Task::Files(list)) = task;

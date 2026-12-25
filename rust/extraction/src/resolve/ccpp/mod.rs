@@ -23,6 +23,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 mod branches;
+pub(super) mod face;
 mod facts;
 mod includes;
 mod known;

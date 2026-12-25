@@ -145,7 +145,7 @@ links all files that are not Lean twice, as they were in the last commit and as 
 now, and changes the graph by the difference (`checkout/others.rs`). Lean files are only
 read again if an edited file names them. One that came or went is there without content on
 one side, and the Lean part links the rest. Library jars still link everything. In projects of 4,096 files or
-more, an edit of scripts, Python, Go, Rust, Java, Kotlin or Scala files also keeps the links of all other files if they cannot see
+more, an edit of scripts, Python, Go, Rust, C, C++, Java, Kotlin or Scala files also keeps the links of all other files if they cannot see
 what changed. Java, Kotlin and Scala files are linked in groups of 32, so those of its group are linked again
 (`resolve/outside.rs`). In Go, the code of all files decides where a module lives, and all Go files are linked again if that changes. The same holds for Rust and what the names of crates mean. `resolve/script/face.rs` says what they can see: declarations, types
 that follow from what a function gives back, `extends`, type references and exports,

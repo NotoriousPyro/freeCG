@@ -20,7 +20,7 @@ const OWN: &[&str] = &["calls", "instantiates", "function_ref"];
 const OWN_JVM: &[&str] = &["references", "decorates"];
 /// In Go. Imports are compared apart (`go::face::same_imports`).
 const OWN_GO: &[&str] = &["references", "imports"];
-/// In Rust, whose tables tell what a declaration refers to.
+/// In Rust, C and C++, whose tables tell what a declaration refers to.
 const OWN_RUST: &[&str] = &["references", "imports"];
 /// Facts that only the file itself needs, or that steps read which run for all files.
 const APART: &[&str] = &[
@@ -33,6 +33,7 @@ const APART: &[&str] = &[
     "jvm",
     "go",
     "rust",
+    "cc",
     "unresolvedReferences",
     "synth",
     "dom",
@@ -194,13 +195,14 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
     let nodes: Vec<&Value> = shown(file).collect();
     let language = nodes.first()?["language"].as_str()?;
     let (mut python, mut jvm, mut go) = (Value::Null, Value::Null, Value::Null);
-    let mut rust = Value::Null;
+    let (mut rust, mut cc) = (Value::Null, Value::Null);
     match language {
         "typescript" | "tsx" | "javascript" | "jsx" => {}
         "python" => python = crate::resolve::python::face::face(&file["python"])?,
         "java" | "kotlin" | "scala" => jvm = crate::resolve::java::face::face(&file["jvm"])?,
         "go" => go = crate::resolve::go::face::face(&file["go"])?,
         "rust" => rust = crate::resolve::rustlang::face::face(&file["rust"])?,
+        "c" | "cpp" => cc = crate::resolve::ccpp::face::face(&file["cc"])?,
         _ => return None,
     }
     let script = doc
@@ -264,6 +266,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
     }
     crate::resolve::go::face::lines(&mut go, &mut |line| lines.extend(line.as_u64()));
     crate::resolve::rustlang::face::lines(&mut rust, &mut |line| lines.extend(line.as_u64()));
+    crate::resolve::ccpp::face::lines(&mut cc, &mut |line| lines.extend(line.as_u64()));
     let mut exports = forwarded(file);
     for export in &exports {
         lines.extend(
@@ -281,7 +284,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
             OWN.contains(&k)
                 || !jvm.is_null() && OWN_JVM.contains(&k)
                 || !go.is_null() && OWN_GO.contains(&k)
-                || !rust.is_null() && OWN_RUST.contains(&k)
+                || !(rust.is_null() && cc.is_null()) && OWN_RUST.contains(&k)
         })
     });
     let mut shapes = Vec::new();
@@ -367,6 +370,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
     }
     crate::resolve::go::face::lines(&mut go, &mut |line| order.line(line));
     crate::resolve::rustlang::face::lines(&mut rust, &mut |line| order.line(line));
+    crate::resolve::ccpp::face::lines(&mut cc, &mut |line| order.line(line));
     for export in &mut exports {
         for key in ["line", "end"] {
             if export[key].as_u64().is_some() {
@@ -384,7 +388,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
         all_ends(&mut rest);
     }
     Some(
-        json!({"nodes": own, "sites": sites, "decls": seen, "rows": rows, "python": python, "jvm": jvm, "go": go, "rust": rust, "top": top, "exports": exports, "rest": rest}),
+        json!({"nodes": own, "sites": sites, "decls": seen, "rows": rows, "python": python, "jvm": jvm, "go": go, "rust": rust, "cc": cc, "top": top, "exports": exports, "rest": rest}),
     )
 }
 
@@ -482,6 +486,7 @@ mod tests {
         let language = match language {
             "kt" => "kotlin",
             "rs" => "rust",
+            "h" => "cpp",
             language => language,
         };
         let read = |text: &str| -> Doc {
@@ -555,6 +560,58 @@ mod tests {
                 ("mod deep", "mod other"),
                 ("pub fn far() {}", "fn far() {}"),
                 ("mod deep", "mod file;\nmod deep"),
+            ],
+        );
+    }
+
+    #[test]
+    fn other_files_see_what_c_and_cpp_declare() {
+        check(
+            "a/tool.c",
+            "#include \"base.h\"\n#define SIZE 4\n\nstruct tool { struct part *part; int size; };\ntypedef struct tool tool_t;\nstatic int count;\n\nint run(struct tool *tool, int x) {\n    int y = go(tool->part);\n    return y + x;\n}\n\nstruct part *next(tool_t *tool) {\n    return tool->part;\n}\n",
+            &[
+                ("int y = go(tool->part);", "char *y = other(x);\n    count++;"),
+                ("return tool->part;", "return 0;"),
+                ("struct tool {", "\n\nstruct tool {"),
+                ("\n", "\r\n"),
+            ],
+            &[
+                ("base.h", "other.h"),
+                ("#define SIZE", "#define WIDE"),
+                ("int y = go(tool->part);", "int y = 4;\n#define MORE run"),
+                ("int y = go(tool->part);", "struct own { int z; } y;"),
+                ("int size;", "long size;"),
+                ("int size;", "int wide;"),
+                ("struct tool tool_t", "struct part tool_t"),
+                ("static int count", "static long count"),
+                ("static int count", "int count"),
+                ("int run", "static int run"),
+                ("int x)", "long x)"),
+                ("int x)", "int x, int z)"),
+                ("struct part *next", "struct tool *next"),
+            ],
+        );
+        check(
+            "a/tool.h",
+            "#pragma once\nnamespace a {\ntemplate <typename T> class Box : public Base<T> {\npublic:\n  T get() const { return value; }\n  static int make(int x) { auto y = Part(x); return y.go(); }\nprivate:\n  T value;\n};\nauto guess(Box<int> &box) { return box.get(); }\ninline Part part = Part(1);\n}\nusing namespace a;\nint Tool::run(Kind kind) {\n  return kind.go();\n}\n",
+            &[
+                ("auto y = Part(x); return y.go();", "Other z(x); return z.more(4, 'a');"),
+                ("return kind.go();", "helper(kind);\n  return 1;"),
+                ("namespace a {\n", "\n\nnamespace a {\n"),
+                ("\n", "\r\n"),
+            ],
+            &[
+                ("namespace a {", "namespace b {"),
+                ("Base<T>", "Other<T>"),
+                ("typename T", "typename T, typename U"),
+                ("get() const", "get()"),
+                ("static int make", "int make"),
+                ("T value;", "int value;"),
+                ("Box<int> &box", "Box<long> &box"),
+                ("Part part", "Other part"),
+                ("using namespace a;", ""),
+                ("Tool::run", "Other::run"),
+                ("Kind kind)", "int kind)"),
             ],
         );
     }
