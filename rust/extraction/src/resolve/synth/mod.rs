@@ -463,7 +463,7 @@ pub(super) fn edges(files: &Files, ids: &Ids, resolved: &[Vec<Link>]) -> Vec<Lin
     let passes = parallel::map(PASSES, |pass| {
         let mut out = Vec::new();
         pass(model, &mut out);
-        out
+        out.into_iter().map(Link::from).collect::<Vec<_>>()
     });
 
     let mut out: Vec<_> = go.into_iter().map(Link::from).collect();
@@ -473,7 +473,7 @@ pub(super) fn edges(files: &Files, ids: &Ids, resolved: &[Vec<Link>]) -> Vec<Lin
         heuristic.map(pair).collect::<Vec<_>>()
     });
     let mut seen: FastSet<_> = known.into_iter().flatten().collect();
-    let found = passes.into_iter().flatten().map(Link::from);
+    let found = passes.into_iter().flatten();
     out.extend(found.filter(|e| e.source != e.target && seen.insert(pair(e))));
     out
 }

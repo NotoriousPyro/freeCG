@@ -13,11 +13,17 @@
 //! `struct ops` share handlers there. Here a file sees its own declaration, then an
 //! included one, then a unique one.
 
+use super::super::ccpp::includes::{Includes, Set};
+use super::super::table::Table;
 use super::text::{closing, get, is, re, split, word, Source};
 use super::{calls, directory, family, id, join, list, single, site, Facts, Model, FUNCTIONS};
+use crate::files::{FastMap, FastSet, Files};
+use crate::parallel;
 use crate::value::{json, Value};
+use std::borrow::Cow;
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
+use std::sync::Arc;
 
 const TARGETS: usize = 300;
 const KEYWORDS: &[&str] = &[
@@ -394,123 +400,152 @@ fn preprocess(text: &str, defined: &HashSet<&str>) -> String {
     out
 }
 
-#[derive(Default, Clone)]
-struct Macros<'a> {
-    calls: HashMap<&'a str, (&'a str, &'a str)>,
-    aliases: HashMap<&'a str, &'a str>,
-}
-
-impl<'a> Macros<'a> {
-    fn read(&mut self, unit: &'a Value, replace: bool) {
-        for m in list(&unit["macros"]) {
-            let value = (text(m, 1), text(m, 2));
-            if replace {
-                self.calls.insert(text(m, 0), value);
-            } else {
-                self.calls.entry(text(m, 0)).or_insert(value);
-            }
-        }
-        for m in list(&unit["aliases"]) {
-            self.aliases.entry(text(m, 0)).or_insert(text(m, 1));
-        }
-    }
-
-    /// Expand known calls, at most six deep.
-    fn expand(&self, source: &str) -> String {
-        let mut out = source.to_owned();
-        for _ in 0..64 {
-            let next = re!(r"\b(\w+)\s*\(").captures_iter(&out).find_map(|m| {
-                let (parameters, body) = self.calls.get(m.get(1).unwrap().as_str())?;
-                let at = m.get(0).unwrap();
-                let close = closing(&out, at.end() - 1)?;
-                let arguments = split(&out[at.end()..close], b',');
-                let parameters: Vec<_> = parameters.split(',').collect();
-                let expanded = re!(r"\b\w+\b").replace_all(body, |t: &regex::Captures| {
+/// Expand known calls, at most six deep. `known` has the parameters and the body.
+fn expand<'k>(source: &str, known: impl Fn(&str) -> Option<(&'k str, &'k str)>) -> String {
+    let mut out = source.to_owned();
+    for _ in 0..64 {
+        let next = re!(r"\b(\w+)\s*\(").captures_iter(&out).find_map(|m| {
+            let (parameters, body) = known(m.get(1).unwrap().as_str())?;
+            let at = m.get(0).unwrap();
+            let close = closing(&out, at.end() - 1)?;
+            let arguments = split(&out[at.end()..close], b',');
+            let parameters: Vec<_> = parameters.split(',').collect();
+            let expanded =
+                re!(r"\b\w+\b").replace_all(body, |t: &regex::Captures| {
                     match parameters.iter().position(|p| *p == &t[0]) {
                         Some(i) => arguments.get(i).map_or("", |a| a.trim()).to_owned(),
                         None => t[0].to_owned(),
                     }
                 });
-                Some(format!(
-                    "{}{expanded}{}",
-                    &out[..at.start()],
-                    &out[close + 1..]
-                ))
-            });
-            match next {
-                Some(next) if next.len() <= 16 * ELEMENT => out = next,
-                _ => break,
-            }
+            Some(format!(
+                "{}{expanded}{}",
+                &out[..at.start()],
+                &out[close + 1..]
+            ))
+        });
+        match next {
+            Some(next) if next.len() <= 16 * ELEMENT => out = next,
+            _ => break,
         }
-        out
     }
+    out
+}
+
+/// The parameters and the body of a macro in a unit, the last one with this name.
+fn macro_in<'v>(unit: &'v Value, name: &str) -> Option<(&'v str, &'v str)> {
+    let found = list(&unit["macros"])
+        .filter(|m| text(m, 0) == name)
+        .last()?;
+    Some((text(found, 1), text(found, 2)))
 }
 
 fn text(value: &Value, index: usize) -> &str {
     value[index].as_str().unwrap_or_default()
 }
 
-struct Declaration<'a> {
-    path: &'a str,
+/// Type and name, with an empty type for a function pointer, and whether it is one.
+type Field = (String, String, bool);
+
+struct Declaration {
+    file: usize,
     name: String,
-    /// Type and name, with an empty type for a function pointer.
-    fields: Vec<(String, String, bool)>,
+    fields: Vec<Field>,
 }
 
 struct Array<'a> {
-    path: &'a str,
+    file: usize,
     shared: bool,
     targets: Vec<&'a str>,
 }
 
+/// Functions by the field that they go into.
+type Handlers<'a> = Vec<(String, &'a str)>;
+
+/// The place of a table, and what is found for it once.
+struct Scope<'u> {
+    /// The file of the text, and the one that includes it for this text.
+    file: usize,
+    includer: usize,
+    /// The text of a header as its includer sees it. Its macros replace others.
+    unit: Option<&'u Value>,
+    reach: OnceCell<Arc<Set>>,
+    order: OnceCell<FastMap<usize, usize>>,
+}
+
+impl<'u> Scope<'u> {
+    fn new(file: usize, includer: usize, unit: Option<&'u Value>) -> Self {
+        Self {
+            file,
+            includer,
+            unit,
+            reach: OnceCell::new(),
+            order: OnceCell::new(),
+        }
+    }
+}
+
+/// What a table means if no struct in a declaration of a variable changes it.
+struct Read<'a> {
+    names: Vec<String>,
+    owner: Option<usize>,
+    handlers: Handlers<'a>,
+}
+
+/// The tables of a file, or of a header as one includer sees it.
+struct Tables<'a> {
+    file: usize,
+    includer: usize,
+    unit: Cow<'a, Value>,
+    read: Vec<Read<'a>>,
+    arrays: Vec<(String, Array<'a>)>,
+}
+
 struct Linker<'m, 'a> {
     model: &'m Model<'a>,
-    files: Vec<(&'a str, &'a Value)>,
-    pointers: HashSet<&'a str>,
-    functions: HashSet<&'a str>,
-    includes: HashMap<&'a str, Vec<&'a str>>,
-    reached: HashMap<&'a str, Rc<HashSet<&'a str>>>,
-    macros: HashMap<&'a str, Rc<Macros<'a>>>,
-    declarations: Vec<Declaration<'a>>,
-    named: HashMap<String, Vec<usize>>,
-    /// Declarations with a function pointer field of this name.
-    owners: HashMap<String, Vec<usize>>,
-    variables: HashMap<String, Vec<(&'a str, usize)>>,
-    slots: HashMap<(usize, String), Vec<&'a str>>,
-    arrays: HashMap<String, Vec<Array<'a>>>,
+    pointers: FastSet<&'a str>,
+    functions: FastSet<&'a str>,
+    /// Files that a file includes, by position.
+    direct: Vec<Vec<usize>>,
+    includes: Includes,
+    /// Macros and aliases by name, with their files.
+    macros: Table<'a, Vec<(usize, &'a Value)>>,
+    aliases: Table<'a, Vec<(usize, &'a Value)>>,
+    /// Files by the switches that they define.
+    defines: Table<'a, Vec<usize>>,
+    declarations: Vec<Declaration>,
+    named: FastMap<String, Vec<usize>>,
+    /// Names that a declaration of a variable has added.
+    late: FastSet<String>,
+    /// Declarations with a function pointer field of this name, in order.
+    owners: FastMap<String, Vec<usize>>,
+    variables: FastMap<String, Vec<(usize, usize)>>,
+    slots: FastMap<(usize, String), Vec<&'a str>>,
+    arrays: FastMap<String, Vec<Array<'a>>>,
 }
 
 impl<'a> Linker<'_, 'a> {
-    /// Every file that a file includes, directly or not.
-    fn reach(&mut self, path: &'a str) -> Rc<HashSet<&'a str>> {
-        if let Some(found) = self.reached.get(path) {
-            return found.clone();
-        }
-        let (mut seen, mut queue) = (HashSet::new(), vec![path]);
-        while let Some(next) = queue.pop() {
-            for include in self.includes.get(next).into_iter().flatten() {
-                if seen.insert(*include) {
-                    queue.push(include);
-                }
-            }
-        }
-        let found = Rc::new(seen);
-        self.reached.insert(path, found.clone());
-        found
+    fn path(&self, file: usize) -> &'a str {
+        self.model.files.at(file).0
     }
 
-    fn declare(&mut self, path: &'a str, name: &str, fields: &str) -> usize {
-        let fields: Vec<_> = fields
-            .split(',')
-            .map(|f| {
-                let (kind, name) = f.split_once(':').unwrap_or_default();
-                let pointer = !name.is_empty()
-                    && (kind == "*"
-                        || self.pointers.contains(kind)
-                        || self.functions.contains(kind));
-                (kind.to_owned(), name.to_owned(), pointer)
-            })
-            .collect();
+    fn unit(&self, file: usize) -> &'a Value {
+        &self.model.files.at(file).1[super::KEY]["c"]
+    }
+
+    fn pointer(&self, kind: &str) -> bool {
+        kind == "*" || self.pointers.contains(kind) || self.functions.contains(kind)
+    }
+
+    fn fields(&self, layout: &str) -> Vec<Field> {
+        let fields = layout.split(',').map(|f| {
+            let (kind, name) = f.split_once(':').unwrap_or_default();
+            let pointer = !name.is_empty() && self.pointer(kind);
+            (kind.to_owned(), name.to_owned(), pointer)
+        });
+        fields.collect()
+    }
+
+    fn declare(&mut self, file: usize, name: &str, fields: Vec<Field>) -> usize {
         let index = self.declarations.len();
         for (_, field, _) in fields.iter().filter(|f| f.2) {
             let owners = self.owners.entry(field.clone()).or_default();
@@ -520,7 +555,7 @@ impl<'a> Linker<'_, 'a> {
         }
         self.named.entry(name.into()).or_default().push(index);
         self.declarations.push(Declaration {
-            path,
+            file,
             name: name.into(),
             fields,
         });
@@ -528,52 +563,80 @@ impl<'a> Linker<'_, 'a> {
     }
 
     /// The declaration of a struct name that a file sees.
-    fn visible(&mut self, path: &'a str, name: &str) -> Option<usize> {
-        let found = self.named.get(name)?.clone();
-        let at = |i: &usize| self.declarations[*i].path;
-        if let Some(own) = found.iter().find(|i| at(i) == path) {
+    fn visible(&self, scope: &Scope, name: &str) -> Option<usize> {
+        let found = self.named.get(name)?;
+        let at = |i: &usize| self.declarations[*i].file;
+        if let Some(own) = found.iter().find(|i| at(i) == scope.file) {
             return Some(*own);
         }
         if let [only] = found[..] {
             return Some(only);
         }
-        let reached = self.reach(path);
-        let at = |i: &usize| self.declarations[*i].path;
-        found
-            .iter()
-            .find(|i| reached.contains(at(i)))
-            .copied()
-            .or_else(|| {
-                let mut headers = found.iter().filter(|i| at(i).contains(".h"));
-                headers.next().filter(|_| headers.next().is_none()).copied()
-            })
+        let reach = scope.reach.get_or_init(|| self.includes.reach(scope.file));
+        let seen = found.iter().find(|i| reach.contains(at(i)));
+        seen.copied().or_else(|| {
+            let mut headers = found.iter().filter(|i| self.path(at(i)).contains(".h"));
+            headers.next().filter(|_| headers.next().is_none()).copied()
+        })
     }
 
-    fn environment(&mut self, path: &'a str) -> Rc<Macros<'a>> {
-        if let Some(found) = self.macros.get(path) {
-            return found.clone();
-        }
-        let mut found = Macros::default();
-        let (mut seen, mut level) = (HashSet::from([path]), vec![path]);
-        for _ in 0..3 {
-            let mut next = Vec::new();
-            for file in level {
-                found.read(&self.model.files[file][super::KEY]["c"], false);
-                for include in self.includes.get(file).into_iter().flatten() {
-                    if seen.insert(*include) {
-                        next.push(*include);
-                    }
+    /// The first of some facts that a file sees: its own, then those of the files that it
+    /// includes, then of those that they include.
+    fn nearest(&self, scope: &Scope, known: Option<&Vec<(usize, &'a Value)>>) -> Option<&'a Value> {
+        let known = known?;
+        let order = scope.order.get_or_init(|| {
+            let mut order = FastMap::default();
+            order.insert(scope.includer, 0);
+            let mut level = vec![scope.includer];
+            for _ in 0..2 {
+                let mut next = Vec::new();
+                for file in level.iter().flat_map(|file| &self.direct[*file]) {
+                    let place = order.len();
+                    order.entry(*file).or_insert_with(|| {
+                        next.push(*file);
+                        place
+                    });
                 }
+                level = next;
             }
-            level = next;
-        }
-        let found = Rc::new(found);
-        self.macros.insert(path, found.clone());
-        found
+            order
+        });
+        let seen = known
+            .iter()
+            .filter_map(|(file, m)| Some((order.get(file)?, m)));
+        seen.min_by_key(|(place, _)| **place).map(|(_, m)| *m)
     }
 
-    /// The function that a table in `paths` names.
-    fn function(&self, name: &str, paths: [&str; 2]) -> Option<&'a str> {
+    fn expand(&self, scope: &Scope, source: &str) -> String {
+        expand(source, |name| {
+            let own = scope.unit.and_then(|unit| macro_in(unit, name));
+            own.or_else(|| {
+                let found = self.nearest(scope, self.macros.get(name))?;
+                Some((text(found, 1), text(found, 2)))
+            })
+        })
+    }
+
+    /// A name with those that it is an alias of.
+    fn names(&self, scope: &Scope, name: &str) -> Vec<String> {
+        let mut names = vec![name.to_owned()];
+        for i in 0..5 {
+            let name = names[i].as_str();
+            let own = || {
+                let mut own = list(&scope.unit?["aliases"]);
+                own.find(|m| text(m, 0) == name)
+            };
+            let Some(next) = self.nearest(scope, self.aliases.get(name)).or_else(own) else {
+                break;
+            };
+            names.push(text(next, 1).to_owned());
+        }
+        names
+    }
+
+    /// The function that a table names.
+    fn function(&self, scope: &Scope, name: &str) -> Option<&'a str> {
+        let paths = [self.path(scope.file), self.path(scope.includer)];
         let pool = self.model.named(name).iter().copied();
         let pool = pool.filter(|n| is(n, FUNCTIONS) && family(get(n, "language")) == "c");
         let local = pool.clone().find(|n| paths.contains(&get(n, "filePath")));
@@ -585,88 +648,62 @@ impl<'a> Linker<'_, 'a> {
             .map(id)
     }
 
-    fn fill(&mut self, owner: usize, value: &str, paths: [&str; 2], macros: &Macros) {
-        let expanded;
-        let value = match value.strip_prefix('!') {
-            Some(raw) => {
-                expanded = slots(&macros.expand(raw));
-                &expanded
-            }
-            None => value,
-        };
-        let mut position = 0;
-        for slot in value.split(',') {
-            let (field, name) = if let Some(designated) = slot.strip_prefix('.') {
-                let (field, name) = designated.split_once('=').unwrap_or_default();
-                let fields = &self.declarations[owner].fields;
-                (fields.iter().find(|f| f.1 == field), name)
-            } else {
-                position += 1;
-                (self.declarations[owner].fields.get(position - 1), slot)
+    /// The functions in the values of a table.
+    fn handlers(&self, scope: &Scope, fields: &[Field], values: &Value) -> Handlers<'a> {
+        let mut out = Vec::new();
+        for value in list(values).filter_map(Value::as_str) {
+            let expanded;
+            let value = match value.strip_prefix('!') {
+                Some(raw) => {
+                    expanded = slots(&self.expand(scope, raw));
+                    &expanded
+                }
+                None => value,
             };
-            let Some(field) = field
-                .filter(|f| f.2 && !name.is_empty())
-                .map(|f| f.1.clone())
-            else {
-                continue;
-            };
-            if let Some(target) = self.function(name, paths) {
-                let targets = self.slots.entry((owner, field)).or_default();
-                if !targets.contains(&target) {
-                    targets.push(target);
+            let mut position = 0;
+            for slot in value.split(',') {
+                let (field, name) = if let Some(designated) = slot.strip_prefix('.') {
+                    let (field, name) = designated.split_once('=').unwrap_or_default();
+                    (fields.iter().find(|f| f.1 == field), name)
+                } else {
+                    position += 1;
+                    (fields.get(position - 1), slot)
+                };
+                let Some(field) = field.filter(|f| f.2 && !name.is_empty()) else {
+                    continue;
+                };
+                if let Some(target) = self.function(scope, name) {
+                    out.push((field.1.clone(), target));
                 }
             }
+        }
+        out
+    }
+
+    fn read(&self, scope: &Scope, table: &Value) -> Read<'a> {
+        let names = self.names(scope, text(table, 0));
+        let last = &names[names.len() - 1];
+        let name = names.iter().find(|name| self.named.contains_key(*name));
+        let owner = self.visible(scope, name.unwrap_or(last));
+        let owner = owner.filter(|i| self.declarations[*i].fields.iter().any(|f| f.2));
+        let handlers = owner.map(|i| {
+            let fields = &self.declarations[i].fields;
+            self.handlers(scope, fields, &table[2])
+        });
+        Read {
+            names,
+            owner,
+            handlers: handlers.unwrap_or_default(),
         }
     }
 
-    /// Register the tables of a file, or of a header as one includer sees it.
-    fn register(&mut self, path: &'a str, includer: &'a str, unit: &Value, macros: &Macros) {
-        let paths = [path, includer];
-        for f in list(&unit["inline"]) {
-            let pointers =
-                |k: &str| k == "*" || self.pointers.contains(k) || self.functions.contains(k);
-            let layout = text(f, 1);
-            if !layout
-                .split(',')
-                .any(|f| pointers(f.split(':').next().unwrap_or_default()))
-            {
-                continue;
-            }
-            let own = self.named.get(text(f, 0)).into_iter().flatten().copied();
-            let own = own.into_iter().find(|i| {
-                let found = &self.declarations[*i];
-                found.path == path && found.fields.iter().any(|f| f.2)
-            });
-            let owner = own.unwrap_or_else(|| self.declare(path, text(f, 0), layout));
-            self.variables
-                .entry(text(f, 2).into())
-                .or_default()
-                .push((path, owner));
-            for value in list(&f[3]).filter_map(Value::as_str) {
-                self.fill(owner, value, paths, macros);
-            }
-        }
-        for f in list(&unit["tables"]) {
-            let mut name = text(f, 0);
-            for _ in 0..5 {
-                match macros.aliases.get(name) {
-                    Some(next) if !self.named.contains_key(name) => name = next,
-                    _ => break,
-                }
-            }
-            let Some(owner) = self.visible(path, name) else {
-                continue;
-            };
-            if self.declarations[owner].fields.iter().any(|f| f.2) {
-                self.variables
-                    .entry(text(f, 1).into())
-                    .or_default()
-                    .push((path, owner));
-                for value in list(&f[2]).filter_map(Value::as_str) {
-                    self.fill(owner, value, paths, macros);
-                }
-            }
-        }
+    /// Read the tables of a text. The structs of all files have to be known.
+    fn tables(&self, file: usize, includer: usize, unit: Cow<'a, Value>) -> Tables<'a> {
+        let own = matches!(unit, Cow::Owned(_)).then_some(&*unit);
+        let scope = Scope::new(file, includer, own);
+        let read = list(&unit["tables"]).map(|table| self.read(&scope, table));
+        let read = read.collect();
+        let mut arrays = Vec::new();
         for f in list(&unit["arrays"]) {
             let kind = text(f, 0);
             if !(self.pointers.contains(kind) || f[1] == true && self.functions.contains(kind)) {
@@ -677,13 +714,13 @@ impl<'a> Linker<'_, 'a> {
                 let expanded;
                 let names = match name.strip_prefix('!') {
                     Some(raw) => {
-                        expanded = macros.expand(raw);
+                        expanded = self.expand(&scope, raw);
                         entries(&expanded)
                     }
                     None => vec![name],
                 };
                 for name in names {
-                    if let Some(target) = self.function(name, paths) {
+                    if let Some(target) = self.function(&scope, name) {
                         if !targets.contains(&target) {
                             targets.push(target);
                         }
@@ -691,26 +728,120 @@ impl<'a> Linker<'_, 'a> {
                 }
             }
             if !targets.is_empty() {
-                self.arrays
-                    .entry(text(f, 2).into())
-                    .or_default()
-                    .push(Array {
-                        path,
-                        shared: f[4] == true,
-                        targets,
-                    });
+                let shared = f[4] == true;
+                let array = Array {
+                    file,
+                    shared,
+                    targets,
+                };
+                arrays.push((text(f, 2).to_owned(), array));
+            }
+        }
+        drop(scope);
+        Tables {
+            file,
+            includer,
+            unit,
+            read,
+            arrays,
+        }
+    }
+
+    /// The tables that a file sees: its own, and those that its switches select in headers.
+    fn seen(&self, file: usize) -> Vec<Tables<'a>> {
+        let unit_of = self.unit(file);
+        let mut out = Vec::new();
+        let tables = ["inline", "tables", "arrays"];
+        if tables.iter().any(|k| unit_of[*k].is_array()) {
+            out.push(self.tables(file, file, Cow::Borrowed(unit_of)));
+        }
+        let mut reach = None;
+        for target in &self.direct[file] {
+            let header = self.unit(*target);
+            let Some(guarded) = header["guarded"].as_str() else {
+                continue;
+            };
+            let own = |name: &str| list(&header["defines"]).any(|d| d == name);
+            let reach = reach.get_or_insert_with(|| self.includes.reach(file));
+            let names = re!(r"\w+").find_iter(guarded).map(|name| name.as_str());
+            let defined = names.filter(|name| {
+                let mut by = self.defines.get(name).into_iter().flatten();
+                by.any(|file| reach.contains(*file)) && !own(name)
+            });
+            let defined: HashSet<_> = defined.collect();
+            if defined.is_empty() {
+                continue;
+            }
+            let unit = Value::from(unit(&preprocess(guarded, &defined)));
+            out.push(self.tables(*target, file, Cow::Owned(unit)));
+        }
+        out
+    }
+
+    fn put(&mut self, owner: usize, handlers: Handlers<'a>) {
+        for (field, target) in handlers {
+            let targets = self.slots.entry((owner, field)).or_default();
+            if !targets.contains(&target) {
+                targets.push(target);
             }
         }
     }
 
+    fn register(&mut self, tables: Tables<'a>) {
+        let Tables {
+            file,
+            includer,
+            unit,
+            read,
+            arrays,
+        } = tables;
+        let own = matches!(unit, Cow::Owned(_)).then_some(&*unit);
+        let scope = Scope::new(file, includer, own);
+        for f in list(&unit["inline"]) {
+            let kinds = text(f, 1).split(',');
+            let mut kinds = kinds.map(|f| f.split(':').next().unwrap_or_default());
+            if !kinds.any(|kind| self.pointer(kind)) {
+                continue;
+            }
+            let own = self.named.get(text(f, 0)).into_iter().flatten().copied();
+            let own = own.into_iter().find(|i| {
+                let found = &self.declarations[*i];
+                found.file == file && found.fields.iter().any(|f| f.2)
+            });
+            let owner = own.unwrap_or_else(|| {
+                self.late.insert(text(f, 0).into());
+                self.declare(file, text(f, 0), self.fields(text(f, 1)))
+            });
+            let variables = self.variables.entry(text(f, 2).into()).or_default();
+            variables.push((file, owner));
+            let fields = &self.declarations[owner].fields;
+            let handlers = self.handlers(&scope, fields, &f[3]);
+            self.put(owner, handlers);
+        }
+        for (f, mut read) in list(&unit["tables"]).zip(read) {
+            if read.names.iter().any(|name| self.late.contains(name)) {
+                read = self.read(&scope, f);
+            }
+            if let Some(owner) = read.owner {
+                let variables = self.variables.entry(text(f, 1).into()).or_default();
+                variables.push((file, owner));
+                self.put(owner, read.handlers);
+            }
+        }
+        for (name, array) in arrays {
+            self.arrays.entry(name).or_default().push(array);
+        }
+    }
+
     fn owns(&self, owner: usize, field: &str) -> bool {
-        self.owners.get(field).is_some_and(|o| o.contains(&owner))
+        let owners = self.owners.get(field);
+        owners.is_some_and(|o| o.binary_search(&owner).is_ok())
     }
 
     /// The declaration behind one of several candidate type names.
-    fn typed(&mut self, path: &'a str, types: &str, field: &str) -> Option<usize> {
+    fn typed(&self, scope: &Scope, types: &str, field: &str) -> Option<usize> {
         types.split(' ').find_map(|name| {
-            let found = self.visible(path, name).filter(|&i| self.owns(i, field));
+            let found = self.visible(scope, name).filter(|&i| self.owns(i, field));
             found.or_else(|| {
                 // Same-named structs that nothing tells apart, one with the field.
                 let named = self.named.get(name)?;
@@ -721,35 +852,34 @@ impl<'a> Linker<'_, 'a> {
     }
 
     /// The struct whose `field` a call such as `c->cmd->proc()` reads.
-    fn receiver(&mut self, path: &'a str, f: &Value) -> Option<usize> {
+    fn receiver(&self, scope: &Scope, f: &Value) -> Option<usize> {
         let (chain, field) = (text(f, 2), text(f, 3));
         let mut segments = chain.split('.');
         let first = segments.next().unwrap_or(chain);
-        let mut types = text(f, 4).to_owned();
-        let mut owner = types.split(' ').find_map(|t| self.visible(path, t));
+        let mut types = text(f, 4);
+        let mut owner = types.split(' ').find_map(|t| self.visible(scope, t));
         if types.is_empty() {
             let variables = self.variables.get(first).into_iter().flatten();
-            let own = variables.clone().find(|v| v.0 == path);
+            let own = variables.clone().find(|v| v.0 == scope.file);
             let mut all = variables.map(|v| v.1);
             let shared = all.next().filter(|first| all.all(|v| v == *first));
             owner = own.map(|v| v.1).or(shared);
         }
         for segment in segments {
-            types = owner
-                .and_then(|i| {
-                    let fields = &self.declarations[i].fields;
-                    fields.iter().find(|f| f.1 == segment).map(|f| f.0.clone())
-                })
-                .unwrap_or_default();
-            owner = self.visible(path, &types);
+            let field = owner.and_then(|i| {
+                let fields = &self.declarations[i].fields;
+                fields.iter().find(|f| f.1 == segment)
+            });
+            types = field.map_or("", |f| f.0.as_str());
+            owner = self.visible(scope, types);
         }
         if let Some(owner) = owner.filter(|&i| self.owns(i, field)) {
             return Some(owner);
         }
-        if let Some(owner) = self.typed(path, &types, field) {
+        if let Some(owner) = self.typed(scope, types, field) {
             return Some(owner);
         }
-        if let Some(owner) = self.typed(path, text(f, 5), field) {
+        if let Some(owner) = self.typed(scope, text(f, 5), field) {
             return Some(owner);
         }
         // Only a field name is left. A receiver of another known type or a method
@@ -769,125 +899,178 @@ impl<'a> Linker<'_, 'a> {
         let other = owner.is_some() || types.split(' ').chain(text(f, 5).split(' ')).any(known);
         (!method && !other).then_some(only)
     }
+
+    /// `a->f = b->g` in a file, as owners with fields.
+    fn copies(&self, file: usize) -> Vec<[(usize, String); 2]> {
+        let scope = Scope::new(file, file, None);
+        let copies = list(&self.unit(file)["copies"]).filter_map(|f| {
+            let (to, from) = (text(f, 1), text(f, 3));
+            if !self.owners.contains_key(to) || !self.owners.contains_key(from) {
+                return None;
+            }
+            let left = self.typed(&scope, text(f, 0), to)?;
+            let right = self.typed(&scope, text(f, 2), from)?;
+            Some([(left, to.to_owned()), (right, from.to_owned())])
+        });
+        copies.collect()
+    }
+
+    /// The calls of a file with what they reach.
+    fn calls(&self, file: usize) -> Vec<Value> {
+        let (path, facts) = (self.path(file), self.unit(file));
+        let scope = Scope::new(file, file, None);
+        let mut out = Vec::new();
+        let mut added = FastMap::<_, FastSet<_>>::default();
+        let mut link = |f: &'a Value, via: String, targets: &[&'a str]| {
+            let seen = added.entry(text(f, 0)).or_default();
+            for target in targets {
+                if *target != text(f, 0) && seen.len() < TARGETS && seen.insert(*target) {
+                    let line = f[1].as_u64();
+                    out.push(calls(
+                        text(f, 0),
+                        target,
+                        line,
+                        json!({"synthesizedBy":"fn-pointer-dispatch", "via":via,
+                               "registeredAt":site(path, line.unwrap_or(0))}),
+                    ));
+                }
+            }
+        };
+        for f in list(&facts["calls"]) {
+            let field = text(f, 3);
+            if !self.owners.contains_key(field) {
+                continue;
+            }
+            let Some(owner) = self.receiver(&scope, f) else {
+                continue;
+            };
+            if let Some(targets) = self.slots.get(&(owner, field.to_owned())) {
+                let via = format!("{}.{field}", self.declarations[owner].name);
+                link(f, via, targets);
+            }
+        }
+        for f in list(&facts["indexed"]) {
+            let name = text(f, 2);
+            let Some(arrays) = self.arrays.get(name) else {
+                continue;
+            };
+            let mut shared = arrays.iter().filter(|a| a.shared);
+            let only = shared.next().filter(|_| shared.next().is_none());
+            let own = arrays.iter().find(|a| a.file == file);
+            let included = || arrays.iter().find(|a| self.direct[file].contains(&a.file));
+            if let Some(array) = own.or_else(included).or(only) {
+                link(f, format!("{name}[]"), &array.targets);
+            }
+        }
+        out
+    }
 }
 
-pub(super) fn edges(model: &Model, out: &mut Vec<Value>) {
-    let files: Vec<_> = model
-        .files
-        .iter()
-        .map(|(path, file)| (path, &file[super::KEY]["c"]))
-        .filter(|(_, facts)| facts.is_object())
-        .collect();
-    let any = |keys: &[&str]| {
-        files
-            .iter()
-            .any(|(_, f)| keys.iter().any(|k| f[*k].is_array()))
-    };
-    if !any(&["calls", "indexed"]) || !any(&["inline", "tables", "arrays"]) && files.is_empty() {
-        return;
-    }
-    let mut suffixes = HashMap::<_, Vec<&str>>::new();
-    for path in model.files.keys().filter(|p| sources(p)) {
+/// The files that each file includes, by position.
+fn includes(files: &Files, own: &[usize]) -> Vec<Vec<usize>> {
+    let mut suffixes = FastMap::<_, Vec<(&str, usize)>>::default();
+    for (at, path) in files.keys().enumerate().filter(|(_, p)| sources(p)) {
         let name = path.rsplit('/').next().unwrap_or(path);
-        suffixes.entry(name).or_default().push(path);
+        suffixes.entry(name).or_default().push((path, at));
     }
-    let include = |path: &str, spec: &str| -> Option<&str> {
+    let include = |path: &str, spec: &str| -> Option<usize> {
         let exact = [join(directory(path), spec), join("", spec)];
-        let exact = exact
-            .into_iter()
-            .flatten()
-            .find_map(|p| model.files.get_key_value(&p));
-        exact.map(|(p, _)| p).or_else(|| {
+        let exact = exact.into_iter().flatten().find_map(|p| files.position(&p));
+        exact.or_else(|| {
             // An include path of the build: accept a unique suffix.
             let suffix = format!("/{}", spec.trim_start_matches("../"));
             let mut found = suffixes
                 .get(spec.rsplit('/').next()?)?
                 .iter()
-                .filter(|p| p.ends_with(&suffix));
-            found.next().filter(|_| found.next().is_none()).copied()
+                .filter(|(p, _)| p.ends_with(&suffix));
+            let (_, only) = found.next().filter(|_| found.next().is_none())?;
+            Some(*only)
         })
     };
-    let names = |key: &str| {
-        files
-            .iter()
-            .flat_map(|(_, f)| list(&f[key]))
-            .filter_map(Value::as_str)
-            .collect::<HashSet<_>>()
+    let found = parallel::map(own, |file| {
+        let (path, content) = files.at(*file);
+        let specs = list(&content[super::KEY]["c"]["includes"]).filter_map(Value::as_str);
+        specs.filter_map(|s| include(path, s)).collect()
+    });
+    let mut out = vec![Vec::new(); files.len()];
+    for (file, found) in own.iter().zip(found) {
+        out[*file] = found;
+    }
+    out
+}
+
+pub(super) fn edges(model: &Model, out: &mut Vec<Value>) {
+    let unit = |file: usize| &model.files.at(file).1[super::KEY]["c"];
+    let files = (0..model.files.len()).filter(|file| unit(*file).is_object());
+    let files: Vec<_> = files.collect();
+    let any = |keys: &[&str]| {
+        let mut units = files.iter().map(|file| unit(*file));
+        units.any(|f| keys.iter().any(|k| f[*k].is_array()))
     };
+    if !any(&["calls", "indexed"]) || !any(&["inline", "tables", "arrays"]) {
+        return;
+    }
+    let names = |key: &str| {
+        let units = files.iter().flat_map(|file| list(&unit(*file)[key]));
+        units.filter_map(Value::as_str).collect::<FastSet<_>>()
+    };
+    let by_name = |key: &'static str| {
+        Table::gather(
+            model.files,
+            |file, content, emit| {
+                let facts = list(&content[super::KEY]["c"][key]);
+                facts.for_each(|m| emit(text(m, 0), (file, m)));
+            },
+            |known: &mut Vec<_>, m| known.push(m),
+        )
+    };
+    let direct = includes(model.files, &files);
     let mut linker = Linker {
         model,
         pointers: names("pointers"),
         functions: names("functions"),
-        includes: files
-            .iter()
-            .map(|(path, f)| {
-                let specs = list(&f["includes"]).filter_map(Value::as_str);
-                (*path, specs.filter_map(|s| include(path, s)).collect())
-            })
-            .collect(),
-        files,
-        reached: HashMap::new(),
-        macros: HashMap::new(),
+        includes: Includes::new(&direct),
+        direct,
+        macros: by_name("macros"),
+        aliases: by_name("aliases"),
+        defines: Table::gather(
+            model.files,
+            |file, content, emit| {
+                let names = list(&content[super::KEY]["c"]["defines"]);
+                names.for_each(|name| emit(super::string(name), file));
+            },
+            |known: &mut Vec<_>, file| known.push(file),
+        ),
         declarations: Vec::new(),
-        named: HashMap::new(),
-        owners: HashMap::new(),
-        variables: HashMap::new(),
-        slots: HashMap::new(),
-        arrays: HashMap::new(),
+        named: FastMap::default(),
+        late: FastSet::default(),
+        owners: FastMap::default(),
+        variables: FastMap::default(),
+        slots: FastMap::default(),
+        arrays: FastMap::default(),
     };
-    let files = std::mem::take(&mut linker.files);
-    for (path, facts) in &files {
-        for f in list(&facts["structs"]) {
-            linker.declare(path, text(f, 0), text(f, 1));
+    let structs = parallel::map(&files, |file| {
+        let structs = list(&unit(*file)["structs"]);
+        let structs = structs.map(|f| (text(f, 0), linker.fields(text(f, 1))));
+        structs.collect::<Vec<_>>()
+    });
+    for (file, structs) in files.iter().zip(structs) {
+        for (name, fields) in structs {
+            linker.declare(*file, name, fields);
         }
     }
-    for (path, facts) in &files {
-        if ["inline", "tables", "arrays"]
-            .iter()
-            .any(|k| facts[*k].is_array())
-        {
-            let macros = linker.environment(path);
-            linker.register(path, path, facts, &macros);
-        }
-        for target in linker.includes.get(path).cloned().unwrap_or_default() {
-            let header = &model.files[target][super::KEY]["c"];
-            let Some(guarded) = header["guarded"].as_str() else {
-                continue;
-            };
-            let own: HashSet<_> = list(&header["defines"]).filter_map(Value::as_str).collect();
-            let reached = linker.reach(path);
-            let defined: HashSet<_> = std::iter::once(*path)
-                .chain(reached.iter().copied())
-                .flat_map(|p| list(&model.files[p][super::KEY]["c"]["defines"]))
-                .filter_map(Value::as_str)
-                .filter(|d| !own.contains(d))
-                .collect();
-            if !defined.iter().any(|d| super::has_word(guarded, d)) {
-                continue;
-            }
-            let unit = Value::from(unit(&preprocess(guarded, &defined)));
-            let mut macros = (*linker.environment(path)).clone();
-            macros.read(&unit, true);
-            linker.register(target, path, &unit, &macros);
-        }
+    let tables = parallel::map(&files, |file| linker.seen(*file));
+    for tables in tables.into_iter().flatten() {
+        linker.register(tables);
+    }
+    if linker.slots.is_empty() && linker.arrays.is_empty() {
+        return;
     }
 
     // `a->f = b->g` passes the handlers of `g` on to `f`.
-    let mut copies = Vec::new();
-    for (path, facts) in &files {
-        for f in list(&facts["copies"]) {
-            let (to, from) = (text(f, 1), text(f, 3));
-            if linker.owners.contains_key(to) && linker.owners.contains_key(from) {
-                let left = linker.typed(path, text(f, 0), to);
-                let right = linker.typed(path, text(f, 2), from);
-                if let (Some(left), Some(right)) = (left, right) {
-                    copies.push(((left, to.to_owned()), (right, from.to_owned())));
-                }
-            }
-        }
-    }
+    let copies = parallel::map(&files, |file| linker.copies(*file)).concat();
     for _ in 0..3 {
-        for (to, from) in &copies {
+        for [to, from] in &copies {
             let handlers = linker.slots.get(from).cloned().unwrap_or_default();
             if !handlers.is_empty() {
                 let targets = linker.slots.entry(to.clone()).or_default();
@@ -899,59 +1082,8 @@ pub(super) fn edges(model: &Model, out: &mut Vec<Value>) {
             }
         }
     }
-
-    let mut added = HashMap::<_, HashSet<_>>::new();
-    let mut link = |path: &str, f: &Value, via: String, targets: &[&str]| {
-        let seen = added.entry(text(f, 0).to_owned()).or_default();
-        for target in targets {
-            if *target != text(f, 0) && seen.len() < TARGETS && seen.insert(target.to_string()) {
-                let line = f[1].as_u64();
-                out.push(calls(
-                    text(f, 0),
-                    target,
-                    line,
-                    json!({"synthesizedBy":"fn-pointer-dispatch", "via":via,
-                           "registeredAt":site(path, line.unwrap_or(0))}),
-                ));
-            }
-        }
-    };
-    if linker.slots.is_empty() && linker.arrays.is_empty() {
-        return;
-    }
-    for (path, facts) in &files {
-        for f in list(&facts["calls"]) {
-            let field = text(f, 3);
-            if !linker.owners.contains_key(field) {
-                continue;
-            }
-            let Some(owner) = linker.receiver(path, f) else {
-                continue;
-            };
-            if let Some(targets) = linker.slots.get(&(owner, field.to_owned())) {
-                let via = format!("{}.{field}", linker.declarations[owner].name);
-                link(path, f, via, targets);
-            }
-        }
-        for f in list(&facts["indexed"]) {
-            let name = text(f, 2);
-            let Some(arrays) = linker.arrays.get(name) else {
-                continue;
-            };
-            let mut shared = arrays.iter().filter(|a| a.shared);
-            let only = shared.next().filter(|_| shared.next().is_none());
-            let reached = |a: &&Array| {
-                linker
-                    .includes
-                    .get(path)
-                    .is_some_and(|i| i.contains(&a.path))
-            };
-            let own = arrays.iter().find(|a| a.path == *path);
-            if let Some(array) = own.or_else(|| arrays.iter().find(reached)).or(only) {
-                link(path, f, format!("{name}[]"), &array.targets);
-            }
-        }
-    }
+    let found = parallel::map(&files, |file| linker.calls(*file));
+    out.extend(found.into_iter().flatten());
 }
 
 #[cfg(test)]
@@ -982,14 +1114,13 @@ mod tests {
         let unit = Value::from(unit(
             "#define P(a, b) a, b\n#define E(n, f) { P(1, f), #n }\n",
         ));
-        let mut macros = Macros::default();
-        macros.read(&unit, false);
-        assert_eq!(slots(&macros.expand("E(x, run)")), ",run");
+        let text = expand("E(x, run)", |name| macro_in(&unit, name));
+        assert_eq!(slots(&text), ",run");
         // A macro that calls itself stops.
         let text = "#define R(a) R(a) a\n";
         let unit = Value::from(super::unit(text));
-        macros.read(&unit, false);
-        assert!(macros.expand("R(x)").len() <= 32 * ELEMENT);
+        let text = expand("R(x)", |name| macro_in(&unit, name));
+        assert!(text.len() <= 32 * ELEMENT);
     }
 
     #[test]
