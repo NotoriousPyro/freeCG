@@ -58,7 +58,7 @@ The databases in `freecg-local-v1` are SQLite files. `HASH` stands for a clone, 
 | File | Holds |
 | --- | --- |
 | `freecg-v1-HASH/baseline.sqlite` | The graph of one commit. All worktrees of the clone share it |
-| `extract-v2-HASH.sqlite` | Parsed files of a clone, so that an unchanged file is not parsed again |
+| `extract-v3-HASH.sqlite` | Parsed files of a clone, so that an unchanged file is not parsed again. Up to 2.0.0 this was `extract-v2`, which is removed when nothing was written to it for 7 days |
 | `overlay-HASH.sqlite` | What the uncommitted edits of one checkout change |
 
 - **Clean:** freeCG removes the graph of a commit when no worktree of the clone uses it any more. The files of a clone that you deleted stay. To remove everything, stop every `freecg` process and delete `freecg-local-v1`.

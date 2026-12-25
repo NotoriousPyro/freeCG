@@ -164,6 +164,9 @@ fn find(
     .map(whole)
 }
 
+/// Parsed files of an older version that nobody wrote for so long are removed.
+const UNUSED: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
 /// Remove unused baselines of the clone with everything that belongs to them.
 fn tidy(root: &Path, git: &GitIdentity) -> Result<()> {
     for (fingerprint, sha256) in cache::prune(root, git)? {
@@ -173,9 +176,15 @@ fn tidy(root: &Path, git: &GitIdentity) -> Result<()> {
         };
         let _ = fs::remove_file(root.join(format!("csr-{}.bin", hash(key(&view)))));
     }
-    // An older version kept its parsed files here, which can be many gigabytes.
-    let old = root.join(extracts(git, 1));
-    if old.exists() {
+    // Older versions kept their parsed files here, which can be many gigabytes. One that
+    // is still in use beside this one writes to its own.
+    for version in [1, 2] {
+        let old = root.join(extracts(git, version));
+        let written = fs::metadata(&old).and_then(|meta| meta.modified());
+        let age = written.ok().and_then(|at| at.elapsed().ok());
+        if age.is_none_or(|age| age < UNUSED) {
+            continue;
+        }
         for suffix in ["", "-wal", "-shm"] {
             let mut name = old.clone().into_os_string();
             name.push(suffix);

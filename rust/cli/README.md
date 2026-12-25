@@ -133,7 +133,7 @@ An optional `freecg.json` in the checkout root adjusts what is indexed and shown
 
 ### Settings of your own
 
-To keep settings out of the repository, put them in `.git/info/freecg.json` of the clone. Git never commits files there. This file is used instead of `freecg.json`, not in addition, and applies to all worktrees of the clone.
+To keep settings out of the repository, put them in `.git/info/freecg.json` of the clone. Git never commits files there. In a very large repository, write it before the first index, for example `{"exclude": ["data/", "third_party/"]}`. This file is used instead of `freecg.json`, not in addition, and applies to all worktrees of the clone.
 
 ### A folder with several checkouts
 
