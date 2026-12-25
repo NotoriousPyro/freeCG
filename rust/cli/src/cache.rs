@@ -18,6 +18,19 @@ use std::{
 
 const REPOSITORIES: &str = "freecg-repositories-v1";
 
+/// The directory of the option, or the one that the user chose for all programs.
+pub fn chosen(option: Option<PathBuf>) -> Result<Option<PathBuf>, String> {
+    if option.is_some() {
+        return Ok(option);
+    }
+    match env::var_os("FREECG_CACHE").filter(|dir| !dir.is_empty()) {
+        Some(dir) if !Path::new(&dir).is_absolute() => {
+            Err("FREECG_CACHE must be an absolute path".into())
+        }
+        dir => Ok(dir.map(PathBuf::from)),
+    }
+}
+
 /// The platform's per-user cache directory, created on first use.
 pub fn default() -> Result<PathBuf, String> {
     let absolute = |name: &str| {
@@ -177,6 +190,19 @@ fn note(file: &Path) -> Option<Value> {
 pub fn known(cache: &Path, git: &GitIdentity) -> bool {
     let name = extraction_key(&json!(git.key.clone));
     recorded(&cache.join(REPOSITORIES).join(format!("{name}.json"))).is_some()
+}
+
+/// What to tell a person before the first index of a clone with this cache.
+pub fn first(cache: &Path, repo: &Path) -> Option<String> {
+    let git = discover(repo, &Value::Null).ok()?;
+    (!known(cache, &git)).then(|| {
+        let shown = cache.display().to_string();
+        format!(
+            "freecg: there is no index of this project in {} yet, so it is built now. \
+             If your agent uses another folder, stop this with Ctrl+C and pass --cache.",
+            shown.trim_start_matches(r"\\?\")
+        )
+    })
 }
 
 /// What `summarize` noted last about this clone.

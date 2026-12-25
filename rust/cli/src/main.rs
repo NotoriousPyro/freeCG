@@ -74,7 +74,8 @@ repositories of a team server.
 hooks install lets Git start an index after a commit, switch, merge or rebase, in
 the background and only for a clone that was indexed before.
 migrate shows how to move a checkout from spannercg. --write creates freecg.json.
-Local commands index current changes. Without --cache they use the per-user cache directory.
+Local commands index current changes. Without --cache they use the directory
+in FREECG_CACHE, or else the per-user cache directory.
 A cache directory must be private, exist already and lie outside the checkout.
 With a fetched graph, --repo adds that checkout's private changes.
 The token of a server is read from FREECG_TOKEN. Its certificate has to be valid for
@@ -129,7 +130,10 @@ fn options(mut args: impl Iterator<Item = OsString>) -> Result<Options, String> 
 
 /// The cache for local use.
 fn own(cache: Option<PathBuf>) -> Result<PathBuf, String> {
-    cache.map_or_else(cache::default, existing)
+    match cache::chosen(cache)? {
+        Some(cache) => existing(cache),
+        None => cache::default(),
+    }
 }
 
 /// Print the log of what freeCG did, the oldest lines first.
@@ -166,13 +170,9 @@ fn local(
     limit: usize,
 ) -> Result<Value, String> {
     let cancel = AtomicBool::new(false);
-    let progress = progress::Progress::start();
-    let work = Workspace::open(
-        &cache,
-        &repo.unwrap_or_else(|| ".".into()),
-        Traversal::Direct,
-        &cancel,
-    )?;
+    let repo = repo.unwrap_or_else(|| ".".into());
+    let progress = progress::Progress::start(cache::first(&cache, &repo));
+    let work = Workspace::open(&cache, &repo, Traversal::Direct, &cancel)?;
     drop(progress);
     let snap = work.catalog.snapshot();
     if matches!(command, "index" | "status") {

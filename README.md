@@ -236,7 +236,7 @@ In SQLite files in a folder of your user account, never in your project:
 | macOS | `~/Library/Caches/freecg` |
 | Linux and WSL | `$XDG_CACHE_HOME/freecg`, or `~/.cache/freecg` if that is not set |
 
-`--cache DIR` chooses another existing folder outside of the checkout. It holds names, signatures and comments from your code, so keep it private. You can delete it when no `freecg` process runs, and freeCG builds the index again. Only copies from a team server have to be fetched again. [The cache](docs/upgrading.md#the-cache) says what each file is.
+The environment variable `FREECG_CACHE` or the option `--cache DIR` chooses another existing folder outside of the checkout. Use the same one for your agent and for commands you type, or each builds its own index. The folder holds names, signatures and comments from your code, so keep it private. You can delete it when no `freecg` process runs, and freeCG builds the index again. Only copies from a team server have to be fetched again. [The cache](docs/upgrading.md#the-cache) says what each file is.
 
 ## What it does not do yet
 

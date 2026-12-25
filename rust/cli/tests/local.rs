@@ -215,3 +215,38 @@ fn a_folder_that_git_refuses_is_no_damaged_cache() {
     assert!(done, "{text}");
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn a_variable_chooses_the_cache_and_the_option_wins() {
+    let root = std::env::temp_dir().join(format!("freecg-variable-{}", std::process::id()));
+    let [repo, one, two] = ["repo", "one", "two"].map(|name| root.join(name));
+    for dir in [&repo, &one, &two] {
+        fs::create_dir_all(dir).unwrap();
+    }
+    let git = (Command::new("git").current_dir(&repo).arg("init")).output();
+    assert!(git.unwrap().status.success());
+    fs::write(repo.join("a.py"), "def first():\n    pass\n").unwrap();
+    let index = |variable: &Path, option: &[&str]| {
+        (Command::new(env!("CARGO_BIN_EXE_freecg")).args(["index", "--repo"]))
+            .arg(&repo)
+            .args(option)
+            .env("FREECG_CACHE", variable)
+            .output()
+            .unwrap()
+    };
+    let used = |cache: &Path| cache.join("freecg-local-v1").is_dir();
+    let wrong = index(Path::new("one"), &[]);
+    assert!(!wrong.status.success());
+    let error = String::from_utf8_lossy(&wrong.stderr).into_owned();
+    assert!(
+        error.contains("FREECG_CACHE must be an absolute path"),
+        "{error}"
+    );
+
+    let option = ["--cache", two.to_str().unwrap()];
+    assert!(index(&one, &option).status.success());
+    assert!(used(&two) && !used(&one));
+    assert!(index(&one, &[]).status.success());
+    assert!(used(&one));
+    fs::remove_dir_all(root).unwrap();
+}

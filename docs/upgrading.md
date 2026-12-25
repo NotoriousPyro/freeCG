@@ -44,7 +44,9 @@ It holds names, signatures and comments from your source, in a folder of your us
 | macOS | `~/Library/Caches/freecg` |
 | Linux and WSL | `$XDG_CACHE_HOME/freecg`, or `~/.cache/freecg` if that is not set |
 
-`--cache DIR` replaces it. The directory has to exist and to be outside of the checkout. Windows and WSL each have their own.
+To use another folder, set the environment variable `FREECG_CACHE` to its full path, or pass `--cache DIR` to one command. The folder has to exist and to be outside of the checkout. Windows and WSL each have their own.
+
+Your agent and the commands you type share an index only if they use the same folder. So set the variable for both, or pass the same `--cache` to both. If you change neither, they share the default folder.
 
 | Below it | Holds |
 | --- | --- |
