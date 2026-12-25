@@ -70,10 +70,6 @@ const NAMES: [&str; 8] = [
     "explore", "search", "callers", "callees", "impact", "node", "status", "files",
 ];
 
-pub fn known(name: &str) -> bool {
-    label(name).is_some()
-}
-
 /// The name of a tool without the prefix.
 pub fn label(name: &str) -> Option<&'static str> {
     let name = name.strip_prefix("freecg_")?;
