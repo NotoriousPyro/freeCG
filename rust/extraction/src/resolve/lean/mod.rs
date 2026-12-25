@@ -18,7 +18,7 @@ use super::{list, nodes, Files, Hit};
 use crate::files::{FastMap, FastSet};
 use crate::parallel;
 use crate::value::Value;
-use std::collections::hash_map::Entry;
+use hashbrown::HashTable;
 use std::sync::Arc;
 
 /// Some of `BLOCK` files in a row.
@@ -97,6 +97,8 @@ struct Declaration<'a> {
 
 /// The declarations of one name. Most names have one.
 struct Declarations<'a> {
+    /// The full name, if it is not that of the first node.
+    name: Option<Box<str>>,
     first: Declaration<'a>,
     /// In a box, since a large project has millions of names and an empty `Vec` is large.
     #[allow(clippy::box_collection)]
@@ -104,8 +106,66 @@ struct Declarations<'a> {
 }
 
 impl<'a> Declarations<'a> {
+    fn is(&self, name: &str) -> bool {
+        match &self.name {
+            Some(own) => **own == *name,
+            None => is_full(self.first.node, name),
+        }
+    }
+
     fn iter(&self) -> impl Iterator<Item = &Declaration<'a>> {
         std::iter::once(&self.first).chain(self.others.iter().flat_map(|others| others.iter()))
+    }
+}
+
+/// Declarations by full name. A large project has millions, so the table has only their
+/// numbers and not their names.
+#[derive(Default)]
+struct Names<'a> {
+    list: Vec<Declarations<'a>>,
+    numbers: HashTable<(u32, u32)>,
+}
+
+impl<'a> Names<'a> {
+    fn hash(name: &str) -> u32 {
+        (part::hash(name) >> 32) as u32
+    }
+
+    fn spread(hash: u32) -> u64 {
+        // The table uses the low and the highest bits.
+        u64::from(hash) << 32 | u64::from(hash)
+    }
+
+    fn number(&self, name: &str) -> Option<usize> {
+        let hash = Self::hash(name);
+        let same = |(own, at): &(u32, u32)| *own == hash && self.list[*at as usize].is(name);
+        let (_, at) = self.numbers.find(Self::spread(hash), same)?;
+        Some(*at as usize)
+    }
+
+    fn get(&self, name: &str) -> Option<&Declarations<'a>> {
+        Some(&self.list[self.number(name)?])
+    }
+
+    fn get_mut(&mut self, name: &str) -> Option<&mut Declarations<'a>> {
+        let at = self.number(name)?;
+        Some(&mut self.list[at])
+    }
+
+    fn add(&mut self, name: &str, new: Declaration<'a>) {
+        if let Some(known) = self.get_mut(name) {
+            return known.others.get_or_insert_default().push(new);
+        }
+        let hash = Self::hash(name);
+        let at = self.list.len() as u32;
+        let spread = |(own, _): &(u32, u32)| Self::spread(*own);
+        self.numbers
+            .insert_unique(Self::spread(hash), (hash, at), spread);
+        self.list.push(Declarations {
+            name: (!is_full(new.node, name)).then(|| name.into()),
+            first: new,
+            others: None,
+        });
     }
 }
 
@@ -190,7 +250,7 @@ struct Context<'a> {
 pub(super) struct Index<'a> {
     /// Files that each file sees.
     seen: Vec<Set>,
-    declarations: FastMap<Box<str>, Declarations<'a>>,
+    declarations: Names<'a>,
     /// Files that add to each namespace.
     spaces: FastMap<String, Vec<u32>>,
     /// `export A (x)` by the new name: file and full old name.
@@ -198,7 +258,7 @@ pub(super) struct Index<'a> {
     imports: Vec<Vec<Option<Import>>>,
     contexts: Vec<Vec<Context<'a>>>,
     /// Types of declarations by the address of their node, with the file.
-    types: FastMap<usize, (usize, &'a Value)>,
+    types: FastMap<usize, (u32, u32)>,
     notations: FastMap<&'a str, Vec<(usize, &'a Value)>>,
     /// Names of declarations that attributes make, and whether by `to_dual`.
     made: Vec<(String, bool)>,
@@ -228,6 +288,26 @@ fn outer(space: &str) -> Option<&str> {
         "" => None,
         _ => Some(space.rsplit_once('.').map_or("", |p| p.0)),
     }
+}
+
+/// Whether `full` gives this name.
+fn is_full(node: &Value, name: &str) -> bool {
+    let Some(own) = node["qualifiedName"].as_str() else {
+        return false;
+    };
+    let mut rest = name;
+    for (at, part) in own.split("::").enumerate() {
+        let start = if at == 0 {
+            Some(rest)
+        } else {
+            rest.strip_prefix('.')
+        };
+        match start.and_then(|rest| rest.strip_prefix(part)) {
+            Some(next) => rest = next,
+            None => return false,
+        }
+    }
+    rest.is_empty()
 }
 
 fn full(node: &Value) -> Option<String> {
@@ -454,7 +534,7 @@ impl<'a> Index<'a> {
         drop(public);
         let mut index = Self {
             seen,
-            declarations: FastMap::default(),
+            declarations: Names::default(),
             spaces: FastMap::default(),
             exports: FastMap::default(),
             imports,
@@ -515,18 +595,20 @@ impl<'a> Index<'a> {
             if let (Some(of), Some(own), "field") = (outer(&name), node["name"].as_str(), kind) {
                 self.fields.entry(of.to_owned()).or_default().push(own);
             }
-            self.declare(name, at, node);
+            self.declare(&name, at, node);
         }
         for other in list(&file["lean"]["others"]) {
             if let (Some(name), Some(node)) = (other[0].as_str(), other[1].as_u64()) {
                 self.space(outer(name).unwrap_or_default(), at);
-                self.declare(name.to_owned(), at, &file["nodes"][node as usize]);
+                self.declare(name, at, &file["nodes"][node as usize]);
             }
         }
-        for of in list(&file["lean"]["types"]) {
+        for (i, of) in list(&file["lean"]["types"]).enumerate() {
             if let Some(node) = of[0].as_u64() {
-                self.types
-                    .insert(address(&file["nodes"][node as usize]), (at, of));
+                self.types.insert(
+                    address(&file["nodes"][node as usize]),
+                    (at as u32, i as u32),
+                );
             }
         }
         for longer in list(&file["lean"]["longer"]) {
@@ -631,15 +713,15 @@ impl<'a> Index<'a> {
             self.asked.insert(part::hash(&source));
             known.entry(source).or_insert_with(|| name.clone());
             self.asked.insert(part::hash(&name));
-            let Some(node) = node.filter(|_| !exists && !self.declarations.contains_key(&*name))
+            let Some(node) = node.filter(|_| !exists && self.declarations.get(&name).is_none())
             else {
                 continue;
             };
             self.space(outer(&name).unwrap_or_default(), at);
-            self.declare(name.clone(), at, node);
+            self.declare(&name, at, node);
             self.made.push((name.clone(), dual));
             // It is the first of its name.
-            if let Some(new) = self.declarations.get_mut(&*name) {
+            if let Some(new) = self.declarations.get_mut(&name) {
                 new.first.made = self.made.len() as u32;
             }
         }
@@ -657,7 +739,7 @@ impl<'a> Index<'a> {
         }
     }
 
-    fn declare(&mut self, name: String, file: usize, node: &'a Value) {
+    fn declare(&mut self, name: &str, file: usize, node: &'a Value) {
         let new = Declaration {
             made: 0,
             file: file as u32,
@@ -665,15 +747,14 @@ impl<'a> Index<'a> {
             private: node["visibility"] == "private",
             protected: node["visibility"] == "protected",
         };
-        match self.declarations.entry(name.into()) {
-            Entry::Vacant(slot) => {
-                slot.insert(Declarations {
-                    first: new,
-                    others: None,
-                });
-            }
-            Entry::Occupied(mut slot) => slot.get_mut().others.get_or_insert_default().push(new),
-        }
+        self.declarations.add(name, new);
+    }
+
+    /// The type of a declaration, with its file.
+    fn type_of(&self, node: &Value) -> Option<(usize, &'a Value)> {
+        let (file, i) = *self.types.get(&address(node))?;
+        let file = file as usize;
+        Some((file, &self.files[file]["lean"]["types"][i as usize]))
     }
 
     fn sees(&self, from: usize, file: usize) -> bool {
@@ -773,7 +854,7 @@ impl<'a> Index<'a> {
             .collect();
         for (file, old) in self.exports.get(name).into_iter().flatten() {
             if self.sees(from, *file) {
-                let old = self.declarations.get(&**old).into_iter();
+                let old = self.declarations.get(old).into_iter();
                 let old = old.flat_map(Declarations::iter);
                 found.extend(old.filter(|d| self.sees(from, d.file as usize)).copied());
             }
@@ -1043,7 +1124,7 @@ impl<'a> Index<'a> {
             return None;
         }
         if node.node["kind"] == "function" {
-            let (file, own) = self.types.get(&address(node.node))?;
+            let (file, own) = self.type_of(node.node)?;
             // `abbrev T := U`
             let value = if own[5].is_array() {
                 &own[5][0]
@@ -1052,7 +1133,7 @@ impl<'a> Index<'a> {
             };
             value.as_str().filter(|v| !v.starts_with('='))?;
             let of = self.head(
-                Place(*file, own[4].as_u64()? as usize),
+                Place(file, own[4].as_u64()? as usize),
                 value,
                 See::default(),
                 depth,
@@ -1205,7 +1286,7 @@ impl<'a> Index<'a> {
             let mut of = self.result(&source, args, depth)?;
             let new = |name: &String| self.translations[usize::from(dual)].get(name);
             if let Some(name) = of.node.and_then(|n| self.name(n)).as_ref().and_then(new) {
-                of.node = Some(self.declarations.get(&**name)?.first);
+                of.node = Some(self.declarations.get(name)?.first);
             }
             for name in &mut of.names {
                 if let Some(new) = new(name) {
@@ -1215,8 +1296,8 @@ impl<'a> Index<'a> {
             of.inner = None;
             return Some(of);
         }
-        let (file, own) = self.types.get(&address(of.of.node))?;
-        let place = Place(*file, own[4].as_u64()? as usize);
+        let (file, own) = self.type_of(of.of.node)?;
+        let place = Place(file, own[4].as_u64()? as usize);
         if let Some(same) = own[5].as_str().and_then(|v| v.strip_prefix('=')) {
             let same = self.walk(place, same, See::default(), depth)?;
             return self.result(&same, args, depth);

@@ -571,3 +571,21 @@ fn a_clause_can_end_the_file() {
     let source = "def size (n : Nat) : Nat := n\ndef run : Nat → Nat\n  | 0 => 0\n  | _+1 => size fun _ => 1\ntermination_by n";
     assert_eq!(one(source), ["4 run > size"]);
 }
+
+#[test]
+fn names_compare_with_a_node_without_a_copy() {
+    let node = crate::value::json!({"qualifiedName":"A.B::c::d"});
+    assert_eq!(super::full(&node).as_deref(), Some("A.B.c.d"));
+    assert!(super::is_full(&node, "A.B.c.d"));
+    for other in [
+        "",
+        "A.B.c",
+        "A.B.c.d.e",
+        "A.B.c.dd",
+        "A.B::c::d",
+        "A.B.cd",
+        ".A.B.c.d",
+    ] {
+        assert!(!super::is_full(&node, other), "{other}");
+    }
+}
