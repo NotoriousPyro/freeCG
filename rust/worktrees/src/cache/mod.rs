@@ -179,7 +179,8 @@ fn entries(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-fn verify(dir: &Path, key: &IdentityKey, used: File) -> Result<Pin> {
+/// `known` is the digest of a database that was read a moment ago.
+fn verify(dir: &Path, key: &IdentityKey, used: File, known: Option<&str>) -> Result<Pin> {
     if !present(dir, true)?
         || entries(dir)?.len() != 3
         || check(fs::read(dir.join(OWNER)))? != key.fingerprint().as_bytes()
@@ -188,7 +189,10 @@ fn verify(dir: &Path, key: &IdentityKey, used: File) -> Result<Pin> {
     }
     let path = dir.join(DB);
     let mut file = check(File::open(&path))?;
-    let sha256 = digest(&mut file)?;
+    let sha256 = match known {
+        Some(digest) => digest.to_owned(),
+        None => digest(&mut file)?,
+    };
     let raw = check(fs::read(dir.join(MANIFEST)))?;
     let mut doc: serde_json::Value = serde_json::from_slice(&raw).map_err(|_| Error::Corrupt)?;
     let inventory = doc.pointer_mut("/body/files").ok_or(Error::Corrupt)?;
@@ -224,7 +228,7 @@ pub fn pin(root: &Path, git: &GitIdentity) -> Result<Option<Pin>> {
     if !present(&dir, true)? {
         return Ok(None);
     }
-    let pin = verify(&dir, &git.key, used)?;
+    let pin = verify(&dir, &git.key, used, None)?;
     note(&dir, &git.key)?;
     Ok(Some(pin))
 }
@@ -565,9 +569,9 @@ fn store(
         let used = lock_file(&dir, "use")?;
         check(used.lock_shared())?;
         // This closes the database, which has to move.
-        let Pin { _use: used, .. } = verify(&stage, &git.key, used)?;
+        let Pin { _use: used, .. } = verify(&stage, &git.key, used, None)?;
         check(fs::rename(&stage, &dir))?;
-        let pin = verify(&dir, &git.key, used)?;
+        let pin = verify(&dir, &git.key, used, Some(&expected))?;
         note(&dir, &git.key)?;
         Ok(pin)
     })();

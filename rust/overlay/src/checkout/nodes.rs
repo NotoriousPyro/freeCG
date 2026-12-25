@@ -39,9 +39,10 @@ impl Writer {
             // written are free after a commit, before links take most of the memory.
             db.execute_batch("COMMIT; PRAGMA shrink_memory; PRAGMA cache_size=-65536; BEGIN")
                 .map_err(storage)?;
+            index_words(&db, &triggers)?;
             // Without a sender the links have failed.
             let renames = renamed.recv().map_err(|_| Error::Cancelled)?;
-            index_words(&db, &renames, &triggers)?;
+            rename(&db, &renames)?;
             Ok((db, count))
         });
         Self {
@@ -140,14 +141,19 @@ fn drop_triggers(db: &Connection) -> Result<Vec<String>> {
     Ok(all.into_iter().map(|(_, sql)| sql).collect())
 }
 
-/// Give some nodes another name, fill the full-text index and restore the triggers.
-fn index_words(db: &Connection, renames: &Renames, triggers: &[String]) -> Result<()> {
+/// Give some nodes another name. The triggers change the full-text index as well.
+fn rename(db: &Connection, renames: &Renames) -> Result<()> {
     let mut rename = db
         .prepare("UPDATE nodes SET name=?2 WHERE rowid=?1")
         .map_err(storage)?;
     for (rowid, name) in renames {
         rename.execute(params![rowid, name]).map_err(storage)?;
     }
+    Ok(())
+}
+
+/// Fill the full-text index and restore the triggers.
+fn index_words(db: &Connection, triggers: &[String]) -> Result<()> {
     db.execute_batch("INSERT INTO nodes_fts(nodes_fts) VALUES('rebuild')")
         .map_err(storage)?;
     for sql in triggers {
