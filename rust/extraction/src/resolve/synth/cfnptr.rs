@@ -748,13 +748,9 @@ impl<'a> Linker<'_, 'a> {
     }
 
     /// The tables that a file sees: its own, and those that its switches select in headers.
-    fn seen(&self, file: usize) -> Vec<Tables<'a>> {
-        let unit_of = self.unit(file);
+    /// Headers with tables for the switches of a file, with those that it sets.
+    fn guarded(&self, file: usize) -> Vec<(usize, usize, HashSet<&'a str>)> {
         let mut out = Vec::new();
-        let tables = ["inline", "tables", "arrays"];
-        if tables.iter().any(|k| unit_of[*k].is_array()) {
-            out.push(self.tables(file, file, Cow::Borrowed(unit_of)));
-        }
         let mut reach = None;
         for target in &self.direct[file] {
             let header = self.unit(*target);
@@ -769,11 +765,37 @@ impl<'a> Linker<'_, 'a> {
                 by.any(|file| reach.contains(*file)) && !own(name)
             });
             let defined: HashSet<_> = defined.collect();
-            if defined.is_empty() {
-                continue;
+            if !defined.is_empty() {
+                out.push((file, *target, defined));
             }
-            let unit = Value::from(unit(&preprocess(guarded, &defined)));
-            out.push(self.tables(*target, file, Cow::Owned(unit)));
+        }
+        out
+    }
+
+    /// The tables of all files, each with those of its headers behind it.
+    fn seen(&self, files: &[usize]) -> Vec<Tables<'a>> {
+        let own = parallel::map(files, |file| {
+            let unit = self.unit(*file);
+            let any = ["inline", "tables", "arrays"].iter();
+            let any = any.clone().any(|k| unit[*k].is_array());
+            let own = any.then(|| self.tables(*file, *file, Cow::Borrowed(unit)));
+            (own, self.guarded(*file))
+        });
+        let (own, headers): (Vec<_>, Vec<_>) = own.into_iter().unzip();
+        // One file can include most of them.
+        let headers = headers.concat();
+        let read = parallel::map(&headers, |(file, target, defined)| {
+            let guarded = super::string(&self.unit(*target)["guarded"]);
+            let unit = Value::from(unit(&preprocess(guarded, defined)));
+            self.tables(*target, *file, Cow::Owned(unit))
+        });
+        let mut read = read.into_iter().peekable();
+        let mut out = Vec::new();
+        for (file, own) in files.iter().zip(own) {
+            out.extend(own);
+            while let Some(more) = read.next_if(|more| more.includer == *file) {
+                out.push(more);
+            }
         }
         out
     }
@@ -1058,8 +1080,7 @@ pub(super) fn edges(model: &Model, out: &mut Vec<Value>) {
             linker.declare(*file, name, fields);
         }
     }
-    let tables = parallel::map(&files, |file| linker.seen(*file));
-    for tables in tables.into_iter().flatten() {
+    for tables in linker.seen(&files) {
         linker.register(tables);
     }
     if linker.slots.is_empty() && linker.arrays.is_empty() {
