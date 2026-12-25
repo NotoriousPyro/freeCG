@@ -124,11 +124,31 @@ pub fn same(old: &Doc, new: &Doc) -> bool {
     equal(false) || (returns(old) != returns(new) && equal(true))
 }
 
-/// Whether the texts of the nodes have line ends of Windows.
+/// Whether texts of the file have line ends of Windows.
 fn returns(doc: &Doc) -> bool {
-    let nodes = doc.value()["nodes"].as_array().into_iter().flatten();
-    let mut texts = nodes.flat_map(|node| ["signature", "docstring"].map(|key| node[key].as_str()));
-    texts.any(|text| text.is_some_and(|text| text.contains('\r')))
+    let file = doc.value();
+    let nodes = file["nodes"].as_array().into_iter().flatten();
+    let texts = nodes.flat_map(|node| ["signature", "docstring"].map(|key| &node[key]));
+    let types = file["types"].as_object().into_iter();
+    let types = types.flat_map(|types| types.iter().map(|(_, text)| text));
+    let mut all = texts.chain(types).filter_map(Value::as_str);
+    all.any(|text| text.contains('\r'))
+}
+
+/// Give all texts in a value the same line ends.
+fn all_ends(value: &mut Value) {
+    if let Some(text) = value.as_str() {
+        *value = ends(text).into();
+    } else if let Some(list) = value.as_array_mut() {
+        list.iter_mut().for_each(all_ends);
+    } else if let Some(map) = value.as_object() {
+        let new = map.iter().map(|(key, value)| {
+            let mut value = value.clone();
+            all_ends(&mut value);
+            (key.to_owned(), value)
+        });
+        *value = new.collect::<Map>().into();
+    }
 }
 
 /// A text as it is with either line ends. One that was cut has room for less of a text
@@ -297,8 +317,12 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
         .iter()
         .filter(|(key, _)| !APART.contains(key));
     let rest: Map = rest.map(|(key, value)| (key, value.clone())).collect();
+    let mut rest = Value::from(rest);
+    if plain {
+        all_ends(&mut rest);
+    }
     Some(
-        json!({"nodes": shown, "sites": sites, "decls": seen, "rows": rows, "top": top, "exports": exports, "rest": Value::from(rest)}),
+        json!({"nodes": shown, "sites": sites, "decls": seen, "rows": rows, "top": top, "exports": exports, "rest": rest}),
     )
 }
 
