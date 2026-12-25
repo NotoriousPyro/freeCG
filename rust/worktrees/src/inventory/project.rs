@@ -21,12 +21,13 @@ pub const FILES: [&str; 2] = ["freecg.json", "spannercg.json"];
 /// never commits what is in this directory, and all worktrees share it.
 const PRIVATE: &str = ".git/info/freecg.json";
 const MAX_SIZE: u64 = 1024 * 1024;
-const KEYS: [&str; 5] = [
+const KEYS: [&str; 6] = [
     "extensions",
     "exclude",
     "include",
     "aside",
     "includeIgnored",
+    "log",
 ];
 
 const LANGUAGES: [&str; 53] = [
@@ -95,6 +96,8 @@ pub struct Project {
     aside: Vec<String>,
     /// Files that `.gitattributes` marks as generated or as code of others.
     marked: Vec<String>,
+    /// Whether to log what freeCG does with this project. Off by default.
+    pub log: bool,
     pub warnings: Vec<String>,
 }
 
@@ -271,6 +274,12 @@ impl Project {
                     .into(),
             );
         }
+        let log = value.get("log").is_some_and(|log| {
+            if !log.is_boolean() {
+                warnings.push("log: must be true or false".into());
+            }
+            *log == true
+        });
         Self {
             source: None,
             extensions,
@@ -278,6 +287,7 @@ impl Project {
             include,
             aside,
             marked: Vec::new(),
+            log,
             warnings,
         }
     }
@@ -343,6 +353,19 @@ mod tests {
         let aside = p.aside().unwrap();
         assert!(aside.holds("old/a/b.ts") && !aside.holds("new/old.ts"));
         assert!(Project::default().settings().is_empty());
+    }
+
+    #[test]
+    fn the_log_is_off_by_default_and_needs_no_new_index() {
+        let log = |value: Value| {
+            let p = Project::read("freecg.json", &value);
+            assert!(p.settings().is_empty());
+            (p.log, p.warnings.len())
+        };
+        assert_eq!(log(json!({})), (false, 0));
+        assert_eq!(log(json!({"log": true})), (true, 0));
+        assert_eq!(log(json!({"log": false})), (false, 0));
+        assert_eq!(log(json!({"log": "yes"})), (false, 1));
     }
 
     #[test]

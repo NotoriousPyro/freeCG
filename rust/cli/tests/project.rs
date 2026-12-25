@@ -186,3 +186,53 @@ fn private_settings_stay_out_of_the_repository() {
     expect(true, false);
     f.end();
 }
+
+#[test]
+fn the_log_is_off_by_default_and_never_quotes_the_project() {
+    let f = Fixture::new("log");
+    f.write(
+        "secretfolder/hiddenfile.ts",
+        "export function privatename(){}\n",
+    );
+    f.git(&["add", "."]);
+    f.git(&["commit", "-qm", "one"]);
+    assert!(f.finds("privatename"));
+    let log = f.root.join("cache/freecg-log-v1/activity.log");
+    assert!(!exists(&log));
+
+    f.write(".git/info/freecg.json", r#"{"log": true}"#);
+    f.write(
+        "secretfolder/hiddenfile.ts",
+        "export function othername(){}\n",
+    );
+    assert!(f.finds("othername"));
+    let text = fs::read_to_string(&log).unwrap();
+    for part in [
+        "open project",
+        "the index of this commit serves",
+        "files 1, changed 1",
+    ] {
+        assert!(text.contains(part), "{part}: {text}");
+    }
+    // The setting alone made no new index.
+    assert!(!text.contains("a new index is needed"), "{text}");
+    let root = f.root.file_name().unwrap().to_str().unwrap();
+    for private in [
+        "secretfolder",
+        "hiddenfile",
+        "privatename",
+        "othername",
+        ".ts",
+        root,
+    ] {
+        assert!(!text.contains(private), "{private}: {text}");
+    }
+    let cache = f.root.join("cache");
+    let shown = f
+        .command(env!("CARGO_BIN_EXE_freecg"))
+        .args(["log", "--cache", cache.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(shown.stdout).unwrap(), text);
+    f.end();
+}

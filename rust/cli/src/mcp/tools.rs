@@ -70,9 +70,10 @@ const NAMES: [&str; 8] = [
     "explore", "search", "callers", "callees", "impact", "node", "status", "files",
 ];
 
-pub fn known(name: &str) -> bool {
-    name.strip_prefix("freecg_")
-        .is_some_and(|n| NAMES.contains(&n))
+/// The name of a tool without the prefix.
+pub fn label(name: &str) -> Option<&'static str> {
+    let name = name.strip_prefix("freecg_")?;
+    NAMES.into_iter().find(|known| *known == name)
 }
 
 pub fn list() -> Vec<Value> {

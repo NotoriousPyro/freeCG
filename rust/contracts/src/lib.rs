@@ -5,6 +5,7 @@
 // https://opensource.org/licenses/MIT.
 
 //! FreeCG v1. Readers are immutable and permanently bound to one View.
+pub mod log;
 pub mod search;
 use std::sync::atomic::AtomicBool;
 
@@ -27,7 +28,7 @@ pub fn step() -> Option<&'static str> {
     STEP.lock().ok().and_then(|step| *step)
 }
 
-/// Name the step that starts now on standard error, if FREECG_PHASES is set.
+/// Name the step that starts now in the log, and on standard error if FREECG_PHASES is set.
 /// `baseline/large_project.py` measures the memory of each.
 pub fn phase(name: &'static str) {
     if let Ok(mut step) = STEP.lock() {
@@ -37,6 +38,7 @@ pub fn phase(name: &'static str) {
     if *WANTED.get_or_init(|| std::env::var_os("FREECG_PHASES").is_some()) {
         eprintln!("phase {name}");
     }
+    log::note(name, &[]);
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

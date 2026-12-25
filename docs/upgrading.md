@@ -48,6 +48,7 @@ It holds names, signatures and comments from your source, in a folder of your us
 | Below it | Holds |
 | --- | --- |
 | `freecg-local-v1` | Indexes of your checkouts. freeCG builds them again when needed |
+| `freecg-log-v1` | What freeCG did, if a project [asks for it](../rust/cli/README.md#find-out-why-freecg-is-slow-or-large). It has no code or names |
 | `freecg-repositories-v1` | The repository list of the dashboard |
 | `freecg-team-v1` | Graphs that the dashboard fetched from a team server |
 | `freecg-sync-v1` | Graphs from `freecg fetch`. Offline use depends on them |
