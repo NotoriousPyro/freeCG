@@ -24,7 +24,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 mod branches;
 pub(super) mod face;
@@ -95,17 +95,66 @@ struct Known<'a> {
     /// Full name of the namespace of a scope, and whether it is anonymous.
     spaces: Vec<Option<(String, bool)>>,
     /// Declarations in classes, functions and blocks: scope -> name.
-    inner: FastMap<usize, FastMap<&'a str, Vec<Id>>>,
+    inner: OnceLock<Inner<'a>>,
 }
 
 struct File<'a> {
     path: &'a str,
     facts: &'a Value,
-    nodes: FastMap<(u64, u64), Vec<&'a Value>>,
+    content: &'a Value,
+    /// See `File::nodes`.
+    nodes: OnceLock<Placed<'a>>,
     root: Option<&'a Value>,
     /// Included files by the name in the directive.
     includes: FastMap<&'a str, usize>,
     known: Known<'a>,
+}
+
+/// Nodes by line and column.
+type Placed<'a> = FastMap<(u64, u64), Vec<&'a Value>>;
+
+/// Declarations by scope and name.
+type Inner<'a> = FastMap<usize, FastMap<&'a str, Vec<Id>>>;
+
+impl<'a> File<'a> {
+    /// Few files are asked for theirs after an edit.
+    fn nodes(&self) -> &Placed<'a> {
+        self.nodes.get_or_init(|| {
+            let mut found = Placed::default();
+            let own = nodes(self.content);
+            for node in own.filter(|n| !matches!(n["kind"].as_str(), Some("import" | "file"))) {
+                if let (Some(line), Some(column)) =
+                    (node["startLine"].as_u64(), node["startColumn"].as_u64())
+                {
+                    found.entry((line, column)).or_default().push(node);
+                }
+            }
+            found
+        })
+    }
+
+    /// Whether a declaration is a function with a qualified name.
+    fn outside(&self, def: &Value) -> bool {
+        def["k"] == "fn" && !self.facts["scopes"][number(&def["o"])]["q"].is_null()
+    }
+
+    /// What is in no namespace. `file` is the number of this file.
+    fn inner(&self, file: usize) -> &Inner<'a> {
+        self.known.inner.get_or_init(|| {
+            let mut inner = Inner::default();
+            for (row, def) in rows(&self.facts["defs"]).enumerate() {
+                let scope = number(&def["s"]);
+                if self.known.spaces[scope].is_none() && !self.outside(def) {
+                    let names = inner.entry(scope).or_default();
+                    names.entry(text(&def["n"])).or_default().push((file, row));
+                }
+            }
+            for list in inner.values_mut().flat_map(HashMap::values_mut) {
+                without_windows(list, |(_, row)| &self.facts["defs"][row]);
+            }
+            inner
+        })
+    }
 }
 
 /// Declarations by full name, in parts that threads fill.
@@ -138,11 +187,22 @@ impl Global<'_> {
     }
 }
 
+/// A declaration in a namespace.
+struct Named<'a> {
+    part: usize,
+    name: Cow<'a, str>,
+    row: usize,
+    /// Whether it is only for Windows.
+    windows: bool,
+    /// Whether it is a class with a body.
+    class: bool,
+}
+
 /// What a file declares for others.
 #[derive(Default)]
 struct Shared<'a> {
-    /// With the part of the name.
-    global: Vec<(usize, Cow<'a, str>, usize)>,
+    /// Ordered by part.
+    global: Vec<Named<'a>>,
     outside: Vec<(&'a str, usize)>,
     takers: Vec<(String, usize)>,
     spaces: FastSet<String>,
@@ -306,6 +366,14 @@ fn without_windows<'a>(list: &mut Vec<Id>, def: impl Fn(Id) -> &'a Value) {
     });
 }
 
+/// There are many lists, which one thread takes long to free.
+impl Drop for Tables<'_> {
+    fn drop(&mut self) {
+        parallel::map_owned(std::mem::take(&mut self.global.0), |_, part| drop(part));
+        self.macros.clear();
+    }
+}
+
 impl<'a> Tables<'a> {
     fn new(files: &'a Files) -> Self {
         let mut tables = Self::default();
@@ -316,20 +384,11 @@ impl<'a> Tables<'a> {
             if !facts.is_object() {
                 return None;
             }
-            let mut found: FastMap<_, Vec<_>> = FastMap::default();
-            for node in
-                nodes(file).filter(|n| !matches!(n["kind"].as_str(), Some("import" | "file")))
-            {
-                if let (Some(line), Some(column)) =
-                    (node["startLine"].as_u64(), node["startColumn"].as_u64())
-                {
-                    found.entry((line, column)).or_default().push(node);
-                }
-            }
             Some(File {
                 path,
                 facts,
-                nodes: found,
+                content: file,
+                nodes: OnceLock::new(),
                 root: nodes(file).find(|n| n["kind"] == "file"),
                 includes: FastMap::default(),
                 known: Known::default(),
@@ -378,21 +437,40 @@ impl<'a> Tables<'a> {
         let def = |(file, row): Id| &files[file].facts["defs"][row];
         let parts: Vec<_> = (0..PARTS).collect();
         let parts = parallel::map(&parts, |number| {
+            let of = |own: &Shared<'a>| {
+                let first = own.global.partition_point(|own| own.part < *number);
+                let len = own.global[first..].partition_point(|own| own.part == *number);
+                first..first + len
+            };
+            let ranges: Vec<_> = shared.iter().map(of).collect();
             let mut part = Part::default();
-            for (file, own) in shared.iter().enumerate() {
-                for (_, name, row) in own.global.iter().filter(|(at, ..)| at == number) {
-                    match part.all.get_mut(name) {
-                        Some(list) => list.push((file, *row)),
-                        None => _ = part.all.insert(name.clone(), vec![(file, *row)]),
+            part.all
+                .reserve(ranges.iter().map(ExactSizeIterator::len).sum());
+            let mut windows = FastSet::default();
+            for (file, (own, range)) in shared.iter().zip(ranges).enumerate() {
+                for own in &own.global[range] {
+                    let id = (file, own.row);
+                    match part.all.get_mut(&own.name) {
+                        Some(list) => list.push(id),
+                        None => _ = part.all.insert(own.name.clone(), vec![id]),
+                    }
+                    if own.windows {
+                        windows.insert(&own.name);
+                    }
+                    if own.class {
+                        part.classes.entry(own.name.clone()).or_default().push(id);
                     }
                 }
             }
-            for (name, list) in &mut part.all {
+            for name in windows {
+                let list = part.all.get_mut(name).expect("a declaration");
                 without_windows(list, def);
-                let class = |id: &Id| def(*id)["k"] == "class" && def(*id)["special"] != true;
-                let classes: Vec<Id> = list.iter().copied().filter(class).collect();
-                if !classes.is_empty() {
-                    part.classes.insert(name.clone(), classes);
+                let kept = |id: &Id| list.contains(id);
+                if let Some(classes) = part.classes.get_mut(name) {
+                    classes.retain(kept);
+                    if classes.is_empty() {
+                        part.classes.remove(name);
+                    }
                 }
             }
             part
@@ -412,7 +490,7 @@ impl<'a> Tables<'a> {
 
     /// Declarations in a class, function or block by name.
     fn inner(&self, (file, scope): Id) -> Option<&FastMap<&'a str, Vec<Id>>> {
-        self.files[file].known.inner.get(&scope)
+        self.files[file].inner(file).get(&scope)
     }
 
     /// Find the files that directives include.
@@ -513,8 +591,14 @@ impl<'a> Tables<'a> {
 impl<'a> Index<'a> {
     pub(super) fn new(files: &'a Files) -> Self {
         let tables = Arc::new(Tables::new(files));
-        let renamed = tables.macros.values().flatten();
-        let renamed: FastSet<&str> = renamed.filter_map(|(_, to)| *to).collect();
+        let renamed = Table::gather(
+            files,
+            |_, content, emit| {
+                let macros = rows(&content["cc"]["macros"]);
+                macros.for_each(|entry| entry[1].as_str().into_iter().for_each(|to| emit(to, ())));
+            },
+            |(), ()| (),
+        );
         let numbers: Vec<_> = (0..tables.files.len()).collect();
         let index = || Self::over(tables.clone());
         let found = parallel::map_with(&numbers, index, |own, file| own.read(*file, &renamed));
@@ -524,10 +608,9 @@ impl<'a> Index<'a> {
     }
 
     /// The declarations of a file. `renamed` has the names that macros stand for.
-    fn read(&self, file: usize, renamed: &FastSet<&str>) -> (Known<'a>, Shared<'a>) {
+    fn read(&self, file: usize, renamed: &Table<'a, ()>) -> (Known<'a>, Shared<'a>) {
         let facts = self.files[file].facts;
         let mut shared = Shared::default();
-        let mut inner: FastMap<usize, FastMap<_, Vec<_>>> = FastMap::default();
         let mut spaces: Vec<Option<(String, bool)>> = Vec::new();
         for scope in rows(&facts["scopes"]) {
             let outer = if spaces.is_empty() {
@@ -565,26 +648,26 @@ impl<'a> Index<'a> {
         }
         for (row, def) in rows(&facts["defs"]).enumerate() {
             let (scope, name) = (number(&def["s"]), text(&def["n"]));
-            if renamed.contains(name) {
+            if renamed.contains_key(name) {
                 shared.declared.push(name);
             }
-            let own = &facts["scopes"][number(&def["o"])];
-            if def["k"] == "fn" && !own["q"].is_null() {
+            if self.files[file].outside(def) {
                 shared.outside.push((name, row));
             } else if let Some((space, _)) = &spaces[scope] {
                 let name = match space.as_str() {
                     "" => Cow::Borrowed(name),
                     space => within(space, name).into(),
                 };
-                shared.global.push((part(&name), name, row));
-            } else {
-                let names = inner.entry(scope).or_default();
-                names.entry(name).or_default().push((file, row));
+                shared.global.push(Named {
+                    part: part(&name),
+                    name,
+                    row,
+                    windows: def["win"] == true,
+                    class: def["k"] == "class" && def["special"] != true,
+                });
             }
         }
-        for list in inner.values_mut().flat_map(HashMap::values_mut) {
-            without_windows(list, |(_, row)| &facts["defs"][row]);
-        }
+        shared.global.sort_by_key(|own| own.part);
         for (row, scope) in rows(&facts["scopes"]).enumerate() {
             let takes = ["use", "with", "short"]
                 .iter()
@@ -593,6 +676,7 @@ impl<'a> Index<'a> {
                 shared.takers.push((space.clone(), row));
             }
         }
+        let inner = OnceLock::new();
         (Known { spaces, inner }, shared)
     }
 
@@ -2383,7 +2467,7 @@ impl<'a> Index<'a> {
             _ => return None,
         };
         let place = (def["l"][0].as_u64()?, def["l"][1].as_u64()?);
-        let list = self.files[id.0].nodes.get(&place)?;
+        let list = self.files[id.0].nodes().get(&place)?;
         list.iter()
             .copied()
             .find(|n| n["kind"].as_str().is_some_and(|k| kinds.contains(&k)))

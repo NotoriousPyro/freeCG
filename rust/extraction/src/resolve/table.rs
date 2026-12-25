@@ -112,6 +112,11 @@ impl<'a, V: Default> Table<'a, V> {
 }
 
 impl<'a, V: Default + Send> Table<'a, V> {
+    /// Free many lists, which one thread takes long for. Nothing is found afterwards.
+    pub fn clear(&mut self) {
+        parallel::map_owned(std::mem::take(self).parts, |_, part| drop(part));
+    }
+
     /// Combine what `read` finds in each file, in path order. It gets the
     /// position of the file too.
     pub fn gather<T: Send>(
