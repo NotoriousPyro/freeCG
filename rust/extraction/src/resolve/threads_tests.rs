@@ -187,3 +187,17 @@ fn variables_in_a_circle_have_no_type() {
         assert!(!found.is_empty(), "{path}");
     }
 }
+
+#[test]
+fn python() {
+    check(
+        Engine::Python,
+        "py",
+        "class S:\n    def step(self):\n        pass\n\n",
+        "class A~:\n    def __init__(self):\n        self.b = B~()\n        self.s = S()\n\nclass B~:\n    def __init__(self):\n        self.a = A~()\n        self.s = S()\n\n",
+        [
+            "from kinds import A~\ndef run@(x: A~):\n    x.b.a.s.step()\n    x.b.s.step()\n",
+            "from kinds import B~\ndef run@(x: B~):\n    x.a.b.s.step()\n    x.a.s.step()\n",
+        ],
+    );
+}

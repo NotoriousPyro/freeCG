@@ -1388,6 +1388,9 @@ struct Snapshot<'a> {
     empty: Names<'a>,
     /// Use one thread for each engine, to compare in tests.
     alone: bool,
+    /// Set if a limit cut short what the links of a Python file are. Then they depend on
+    /// all files.
+    limited: AtomicBool,
 }
 
 impl<'a> Snapshot<'a> {
@@ -1514,12 +1517,13 @@ impl<'a> Snapshot<'a> {
             Engine::Jvm => self.jvm(web, list),
             Engine::Rust => self.rust(web, list),
             Engine::Python => {
-                // On one thread. A file does not find itself by name, so who asks first
-                // decides for others, and projects where that happens gain nothing.
                 let index = python::Index::new(files);
-                self.in_order(web, list, |local, path, site| {
-                    index.resolve(files, local, path, site)
-                })
+                let (found, limited) =
+                    self.try_threads(web, list, index, |own, local, path, site| {
+                        own.resolve(files, local, path, site)
+                    });
+                self.limited.fetch_or(limited, Ordering::Relaxed);
+                found
             }
             Engine::Go => {
                 let index = go::Index::new(files, &self.go);
@@ -1590,6 +1594,17 @@ impl<'a> Snapshot<'a> {
         index: Resolver<T, S>,
         find: impl Fn(&Resolver<T, S>, &Names<'a>, &str, &Value) -> Option<Hit<'a>> + Sync,
     ) -> Vec<Resolved<'a>> {
+        self.try_threads(web, positions, index, find).0
+    }
+
+    /// Also whether there was a limit, so that all sites were resolved in order.
+    fn try_threads<T: Send + Sync, S: State>(
+        &self,
+        web: &web::Index<'_, 'a>,
+        positions: &[usize],
+        index: Resolver<T, S>,
+        find: impl Fn(&Resolver<T, S>, &Names<'a>, &str, &Value) -> Option<Hit<'a>> + Sync,
+    ) -> (Vec<Resolved<'a>>, bool) {
         let tables = index.tables;
         let new = || Resolver::over(tables.clone());
         let limit = AtomicBool::new(self.alone);
@@ -1650,18 +1665,20 @@ impl<'a> Snapshot<'a> {
         let done: Option<Vec<_>> = positions.iter().zip(done).map(again).collect();
         if let Some(done) = done.filter(|_| !limit.into_inner()) {
             let done = done.into_iter().zip(positions).collect();
-            return parallel::map_owned(done, |_, ((done, hits), position)| {
+            let done = parallel::map_owned(done, |_, ((done, hits), position)| {
                 if hits.is_empty() {
                     return done;
                 }
                 let mut hits = hits.into_iter();
                 self.file(web, *position, |_, _| hits.next()?.0)
             });
+            return (done, false);
         }
         let index = new();
-        self.in_order(web, positions, |local, path, site| {
+        let done = self.in_order(web, positions, |local, path, site| {
             find(&index, local, path, site)
-        })
+        });
+        (done, true)
     }
 }
 
@@ -1759,6 +1776,7 @@ fn engine_with(files: &Files, engine: Engine, alone: bool) -> Vec<Vec<Link>> {
         indexes: language_indexes(files),
         empty: Names::default(),
         alone,
+        limited: AtomicBool::default(),
     };
     let modules = Modules::new(files);
     let web = web::Index::new(&modules, &snapshot.names, &snapshot.indexes);
@@ -1782,6 +1800,7 @@ fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
         indexes: language_indexes(files),
         empty: Names::default(),
         alone: false,
+        limited: AtomicBool::default(),
     };
     let modules = Modules::new(files);
     let web = web::Index::new(&modules, &snapshot.names, &snapshot.indexes);
@@ -1852,6 +1871,7 @@ pub fn links_of<'a>(
         indexes: language_indexes(files),
         empty: Names::default(),
         alone: false,
+        limited: AtomicBool::default(),
     };
     let Snapshot { names, indexes, .. } = &snapshot;
     let modules = Modules::new(files);
@@ -1884,6 +1904,7 @@ pub fn links_of<'a>(
     phase("resolve");
     let mut engines: BTreeMap<Engine, Vec<usize>> = BTreeMap::new();
     let mut plain = Vec::new();
+    let mut python = Vec::new();
     let all = || (0..files.len()).collect();
     let positions = only.clone().unwrap_or_else(all);
     let kinds = parallel::map(&positions, |position| {
@@ -1893,6 +1914,9 @@ pub fn links_of<'a>(
     });
     for (position, engine) in positions.into_iter().zip(kinds) {
         match engine {
+            Some(Engine::Python) if hooks.kept.is_some() && only.is_none() => {
+                python.push(position);
+            }
             Some(engine) => engines.entry(engine).or_default().push(position),
             None => plain.push(position),
         }
@@ -1900,14 +1924,21 @@ pub fn links_of<'a>(
     let kept = hooks.kept.filter(|_| only.is_none());
     let mut kept = kept.map(|kept| kept.lock().expect("no panic"));
     let mut known = Vec::new();
+    let mut known_python = Vec::new();
+    let every_python = python.clone();
     if let Some(kept) = &kept {
-        plain.retain(|position| match kept.get(*position) {
-            Some(own) => {
-                known.push((*position, own.clone()));
-                false
-            }
-            None => true,
-        });
+        for (list, known) in [(&mut plain, &mut known), (&mut python, &mut known_python)] {
+            list.retain(|position| match kept.get(*position) {
+                Some(own) => {
+                    known.push((*position, own.clone()));
+                    false
+                }
+                None => true,
+            });
+        }
+    }
+    if !python.is_empty() {
+        engines.insert(Engine::Python, python.clone());
     }
     let mut tasks: Vec<_> = engines
         .into_iter()
@@ -1916,7 +1947,7 @@ pub fn links_of<'a>(
     // Those of an engine come first, since one of them can take long.
     tasks.extend(plain.chunks(8).map(|list| Task::Files(list.to_vec())));
     let give_lean = hooks.lean;
-    let done = parallel::map_with(
+    let mut done = parallel::map_with(
         &tasks,
         || Shapes::new(names, &modules, &ambient, &overrides),
         |shapes, task| match task {
@@ -1982,6 +2013,18 @@ pub fn links_of<'a>(
                 .collect(),
         },
     );
+    let limited = snapshot.limited.load(Ordering::Relaxed);
+    if limited && !known_python.is_empty() {
+        let again = |(task, done): (&mut Task, &mut Vec<_>)| {
+            if let Task::Engine(Engine::Python, list) = task {
+                list.clone_from(&every_python);
+                *done = snapshot.engine(&web, Engine::Python, list);
+            }
+        };
+        tasks.iter_mut().zip(&mut done).for_each(again);
+        known_python.clear();
+    }
+    known.append(&mut known_python);
     result.edges.resize_with(files.len(), Vec::new);
     for (task, done) in tasks.iter().zip(done) {
         let (Task::Engine(_, list) | Task::Files(list)) = task;
@@ -1999,6 +2042,10 @@ pub fn links_of<'a>(
             if !open.is_empty() {
                 result.unresolved.insert(files.at(*position).0, open);
             }
+        }
+        match limited {
+            true => kept.forget(&every_python),
+            false => plain.append(&mut python),
         }
         kept.keep(files, &plain, &result);
     }

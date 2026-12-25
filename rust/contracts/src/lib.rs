@@ -15,9 +15,9 @@ pub const VERSION: u32 = 1;
 pub const LAYOUT: i64 = 1001;
 /// Bump when the native file set, projected graph semantics or SQLite layout change.
 /// This also participates in the checkout key and CI file fingerprint.
-pub const NATIVE_SCOPE: &str = "native-source-v71";
+pub const NATIVE_SCOPE: &str = "native-source-v72";
 /// The same rules, but a file with errors keeps what could be recovered.
-pub const RECOVERY_SCOPE: &str = "local-recovery-source-v71";
+pub const RECOVERY_SCOPE: &str = "local-recovery-source-v72";
 pub type Id = String;
 
 /// What was begun last by any thread, as `phase` tells it.

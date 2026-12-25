@@ -4,7 +4,7 @@
 // license that can be found in the LICENSE file or at
 // https://opensource.org/licenses/MIT.
 
-//! What the links of other files can depend on in a script. An edit that leaves it as it
+//! What the links of other files can depend on in a script or a Python file. An edit that leaves it as it
 //! is changes only links of its own file, and ids in those of others.
 use super::reader::{decl_links, links};
 use crate::{
@@ -22,6 +22,7 @@ const APART: &[&str] = &[
     "durationMs",
     "nodes",
     "script",
+    "python",
     "unresolvedReferences",
     "synth",
     "dom",
@@ -117,7 +118,7 @@ fn decl_of(decl: &Value) -> Value {
     decl
 }
 
-/// Whether other files see the same in two versions of a script.
+/// Whether other files see the same in two versions of a file.
 pub fn same(old: &Doc, new: &Doc) -> bool {
     let equal = |plain| face(old, plain).is_some_and(|old| face(new, plain) == Some(old));
     // Git can store other line ends than it writes to the disk.
@@ -170,14 +171,16 @@ fn ends(text: &str) -> String {
         .collect()
 }
 
-/// `None` if the file is no script. `plain` is for texts with other line ends.
+/// `None` if the file is in another language. `plain` is for texts with other line ends.
 pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
     let file = doc.value();
     let nodes = file["nodes"].as_array()?;
     let language = nodes.first()?["language"].as_str()?;
-    if !matches!(language, "typescript" | "tsx" | "javascript" | "jsx") {
-        return None;
-    }
+    let mut python = match language {
+        "typescript" | "tsx" | "javascript" | "jsx" => Value::Null,
+        "python" => crate::resolve::python::face::face(&file["python"])?,
+        _ => return None,
+    };
     let script = doc
         .script()
         .map_or(Value::Null, |script| script.root().value());
@@ -221,6 +224,17 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
                 .filter_map(|key| node[*key].as_u64()),
         );
     }
+    let mut placed = |list: &str, key: &dyn Fn(&Value) -> Option<u64>| {
+        lines.extend(
+            python[list]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(key),
+        );
+    };
+    placed("defs", &|def| def["l"].as_u64());
+    placed("stars", &|star| star[1].as_u64());
     let mut exports = forwarded(file);
     for export in &exports {
         lines.extend(
@@ -305,6 +319,14 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
         json!([from, kind, name, shape])
     });
     let sites: Vec<Value> = sites.collect();
+    if let Some(map) = python.as_object_mut() {
+        for def in map.get_mut("defs")?.as_array_mut()? {
+            order.line(def.get_mut("l")?);
+        }
+        for star in map.get_mut("stars")?.as_array_mut()? {
+            order.line(star.as_array_mut()?.get_mut(1)?);
+        }
+    }
     for export in &mut exports {
         for key in ["line", "end"] {
             if export[key].as_u64().is_some() {
@@ -322,7 +344,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
         all_ends(&mut rest);
     }
     Some(
-        json!({"nodes": shown, "sites": sites, "decls": seen, "rows": rows, "top": top, "exports": exports, "rest": rest}),
+        json!({"nodes": shown, "sites": sites, "decls": seen, "rows": rows, "python": python, "top": top, "exports": exports, "rest": rest}),
     )
 }
 
@@ -367,5 +389,50 @@ mod tests {
             &old,
             &read(&FILE.replace("one:", "uno:").replace('\n', "\r\n"))
         ));
+    }
+    const PYTHON: &str = "from base import Base\nfrom kinds import *\nLIMIT = 3\n\nclass Tool(Base):\n    size: int = 2\n    def __init__(self, part):\n        self.part = Part()\n    def run(self, x: str):\n        y = x.strip()\n        return Other()\n\ndef guess(tool: Tool):\n    def inner():\n        return 1\n    return tool.run('a')\n";
+
+    #[test]
+    fn other_files_see_what_python_gives_back_and_not_how() {
+        let read = |text: &str| -> Doc {
+            let file = Extractor::Native.extract_for_resolution("a.py", "python", text);
+            file.unwrap().into()
+        };
+        let old = read(PYTHON);
+        for (from, to) in [
+            (
+                "y = x.strip()",
+                "y = x.strip()\n        print(LIMIT, y)\n        Third().go(y)",
+            ),
+            ("y = x.strip()", "y = Fourth(x)"),
+            ("return 1", "return Third().go()"),
+            ("from base", "# A note.\n\nfrom base"),
+            ("\n", "\r\n"),
+        ] {
+            assert!(
+                PYTHON.contains(from) && same(&old, &read(&PYTHON.replace(from, to))),
+                "{to:?}"
+            );
+        }
+        for (from, to) in [
+            ("(Base)", "(Third)"),
+            ("return Other()", "return Third()"),
+            ("return tool.run('a')", "return tool"),
+            ("self.part = Part()", "self.part = Third()"),
+            ("self.part", "self.piece"),
+            ("x: str", "x: int"),
+            ("size: int", "size: str"),
+            ("def run", "@property\n    def run"),
+            ("def run", "async def run"),
+            ("LIMIT = 3", "LIMIT = Third()"),
+            ("LIMIT = 3", "LIMIT = 3\nMORE = 4"),
+            ("LIMIT = 3", "__all__ = ['guess']"),
+            ("from kinds", "from others"),
+        ] {
+            assert!(
+                PYTHON.contains(from) && !same(&old, &read(&PYTHON.replace(from, to))),
+                "{to:?}"
+            );
+        }
     }
 }
