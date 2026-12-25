@@ -23,6 +23,10 @@ pub(super) struct Own {
 
 impl Own {
     fn of(file: &Value, links: &[Link], open: &[Cow<Value>]) -> Option<Self> {
+        // `Hooks::lean` took its links.
+        if file["lean"].is_object() {
+            return None;
+        }
         let mut rest = open.iter().peekable();
         let mut places = Vec::new();
         for (i, site) in list(&file["unresolvedReferences"]).enumerate() {
@@ -119,5 +123,18 @@ impl Kept {
                 *own = better;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::value::json;
+
+    #[test]
+    fn links_that_were_given_away_are_not_kept() {
+        let file = |lean: Value| json!({"nodes":[],"unresolvedReferences":[],"lean":lean});
+        assert!(Own::of(&file(json!({})), &[], &[]).is_none());
+        assert!(Own::of(&file(Value::Null), &[], &[]).is_some());
     }
 }
