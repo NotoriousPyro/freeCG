@@ -16,13 +16,15 @@
 //! The reference resolver ranks nodes of the same name. Ranking only supplies
 //! metadata here, when it agrees.
 
-use super::{identifier, nodes, ranked, unique, Files, Hit, Names};
+use super::{identifier, nodes, ranked, unique, Files, Hit, Names, Resolver};
 use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 mod external;
+pub(super) mod face;
 mod facts;
 pub(crate) use facts::annotate;
 
@@ -103,12 +105,21 @@ struct File<'a> {
     nodes: HashMap<(u64, &'a str), Vec<&'a Value>>,
 }
 
-pub(super) struct Index<'a> {
+/// What the project declares.
+#[derive(Default)]
+pub(super) struct Tables<'a> {
     files: Vec<File<'a>>,
     paths: HashMap<&'a str, usize>,
     directories: BTreeSet<&'a str>,
+}
+
+/// What one thread found out.
+#[derive(Default)]
+pub(super) struct State {
     modules: RefCell<HashMap<(String, String), Option<Place>>>,
     orders: RefCell<HashMap<Id, Rc<Vec<Base>>>>,
+    /// Those that hold only for the evaluation in progress, or are not done yet.
+    draft_orders: RefCell<HashMap<Id, Rc<Vec<Base>>>>,
     /// Values, and types where the last part is set.
     known: RefCell<HashMap<(Id, bool), Ty>>,
     /// Answers that hold only for the evaluation in progress.
@@ -117,6 +128,15 @@ pub(super) struct Index<'a> {
     nesting: Cell<usize>,
     /// Set when a limit or cycle cut an evaluation short.
     cut: Cell<bool>,
+}
+
+/// What a cycle cut short is a draft, so an answer depends only on where its evaluation
+/// began and not on what was asked before. Only the limit is `ordered`.
+pub(super) type Index<'a> = Resolver<Tables<'a>, State>;
+
+impl super::State for State {
+    type Kept = ();
+    fn kept(self) {}
 }
 
 fn rows(value: &Value) -> impl Iterator<Item = &Value> {
@@ -245,18 +265,7 @@ fn class_of(ty: &Ty) -> Ty {
 
 impl<'a> Index<'a> {
     pub(super) fn new(files: &'a Files) -> Self {
-        let mut index = Self {
-            files: Vec::new(),
-            paths: HashMap::new(),
-            directories: BTreeSet::new(),
-            modules: RefCell::default(),
-            orders: RefCell::default(),
-            known: RefCell::default(),
-            draft: RefCell::default(),
-            active: RefCell::default(),
-            nesting: Cell::new(0),
-            cut: Cell::new(false),
-        };
+        let mut index = Tables::default();
         for (path, file) in files {
             if !file["python"].is_object() {
                 continue;
@@ -284,7 +293,7 @@ impl<'a> Index<'a> {
                 nodes: places,
             });
         }
-        index
+        Self::over(Arc::new(index))
     }
 
     fn row(&self, (file, row): Id) -> &'a Value {
@@ -317,13 +326,20 @@ impl<'a> Index<'a> {
     /// lies, in a directory above it, or in `src` of one of these.
     fn module(&self, file: usize, name: &str) -> Option<Place> {
         let name: String = name.chars().filter(|c| !c.is_whitespace()).collect();
-        let here = directory(self.files[file].path);
+        let path = self.files[file].path;
+        let here = directory(path);
+        // A file does not find itself, so its answer is not that of its folder.
+        let own = path.strip_suffix("/__init__.py").unwrap_or(path);
+        let own = own.rsplit('/').next().unwrap_or(own);
+        if own.split('.').next() == Some(name.as_str()) {
+            return self.find_module(file, here, &name);
+        }
         let key = (here.to_owned(), name);
-        if let Some(found) = self.modules.borrow().get(&key) {
+        if let Some(found) = self.state.modules.borrow().get(&key) {
             return found.clone();
         }
         let found = self.find_module(file, here, &key.1);
-        self.modules.borrow_mut().insert(key, found.clone());
+        self.state.modules.borrow_mut().insert(key, found.clone());
         found
     }
 
@@ -461,34 +477,46 @@ impl<'a> Index<'a> {
 
     // Evaluation
 
+    /// Forget the drafts if this is where an evaluation begins.
+    fn begin(&self) -> usize {
+        let state = &self.state;
+        let depth = state.nesting.get();
+        if depth == 0 {
+            state.cut.set(false);
+            state.draft.borrow_mut().clear();
+            state.draft_orders.borrow_mut().clear();
+        }
+        depth
+    }
+
     fn guarded(&self, id: Id, types: bool, run: impl FnOnce() -> Ty) -> Ty {
         if id.1 == 0 {
             return Ty::Unknown;
         }
         let key = (id, types);
-        let depth = self.nesting.get();
-        if depth == 0 {
-            self.cut.set(false);
-            self.draft.borrow_mut().clear();
-        }
-        for known in [&self.known, &self.draft] {
+        let state = &self.state;
+        let depth = self.begin();
+        for known in [&state.known, &state.draft] {
             if let Some(found) = known.borrow().get(&key) {
                 return found.clone();
             }
         }
-        if depth >= MAX_NESTING || !self.active.borrow_mut().insert(key) {
-            self.cut.set(true);
+        if depth >= MAX_NESTING {
+            self.ordered.set(true);
+        }
+        if depth >= MAX_NESTING || !state.active.borrow_mut().insert(key) {
+            state.cut.set(true);
             return Ty::Unknown;
         }
-        self.nesting.set(depth + 1);
+        state.nesting.set(depth + 1);
         let found = run();
-        self.nesting.set(depth);
-        self.active.borrow_mut().remove(&key);
+        state.nesting.set(depth);
+        state.active.borrow_mut().remove(&key);
         // A shortened answer depends on where evaluation began.
-        let known = if self.cut.get() {
-            &self.draft
+        let known = if state.cut.get() {
+            &state.draft
         } else {
-            &self.known
+            &state.known
         };
         known.borrow_mut().insert(key, found.clone());
         found
@@ -785,9 +813,16 @@ impl<'a> Index<'a> {
 
     /// The class and its bases in the order that members are searched.
     fn order(&self, class: Id) -> Rc<Vec<Base>> {
-        if let Some(found) = self.orders.borrow().get(&class) {
+        let state = &self.state;
+        let depth = self.begin();
+        if let Some(found) = state.orders.borrow().get(&class) {
             return found.clone();
         }
+        if let Some(found) = state.draft_orders.borrow().get(&class) {
+            state.cut.set(true);
+            return found.clone();
+        }
+        state.nesting.set(depth + 1);
         // A class that inherits from itself has no further bases.
         let own: Vec<_> = self
             .generics(class)
@@ -795,7 +830,7 @@ impl<'a> Index<'a> {
             .map(|id| Ty::Var(id, Box::new(Ty::Unknown)))
             .collect();
         let start = Rc::new(vec![Base::Own(class, own.clone())]);
-        self.orders.borrow_mut().insert(class, start);
+        state.draft_orders.borrow_mut().insert(class, start);
         let mut lists: Vec<Vec<Base>> = Vec::new();
         let mut direct = Vec::new();
         for row in rows(&self.def(class)["b"]) {
@@ -848,10 +883,15 @@ impl<'a> Index<'a> {
             result.push(head);
         }
         let result = Rc::new(result);
-        if self.cut.get() {
-            self.orders.borrow_mut().remove(&class);
+        state.nesting.set(depth);
+        if state.cut.get() {
+            state
+                .draft_orders
+                .borrow_mut()
+                .insert(class, result.clone());
         } else {
-            self.orders.borrow_mut().insert(class, result.clone());
+            state.draft_orders.borrow_mut().remove(&class);
+            state.orders.borrow_mut().insert(class, result.clone());
         }
         result
     }
@@ -1283,12 +1323,12 @@ impl<'a> Index<'a> {
             if let Some((own, items, _)) = Self::receiver(receiver) {
                 let binding: Binding = self.generics(own).into_iter().zip(items.to_vec()).collect();
                 let order = self.order(own);
+                let class = (id.0, class as usize);
                 let theirs = order.iter().find_map(|base| match base {
-                    Base::Own(id, items) if id.1 == class as usize => Some(items),
+                    Base::Own(id, items) if *id == class => Some(items),
                     _ => None,
                 });
                 let items = theirs.into_iter().flatten().map(|t| apply(&binding, t));
-                let class = (id.0, class as usize);
                 found = apply(
                     &self.generics(class).into_iter().zip(items).collect(),
                     &found,

@@ -465,3 +465,16 @@ fn notebooks_are_no_rivals_of_modules() {
     assert_eq!(alone.0, both.0);
     assert_eq!(both.1, alone.1 + 1);
 }
+
+/// The script in the folder does not import itself but the module above. That is no
+/// answer for its neighbour, which could mean either.
+#[test]
+fn a_file_that_imports_its_own_name_does_not_decide_for_others() {
+    let found = links(&[
+        ("shapes.py", "def draw():\n    pass\n"),
+        ("tools/shapes.py", "import shapes\nshapes.draw()\n"),
+        ("tools/zoom.py", "\n\nimport shapes\nshapes.draw()\n"),
+    ]);
+    let expected = ["1 shapes > shapes.py:1", "2 shapes.draw > shapes.py:1"];
+    assert_eq!(found, expected);
+}

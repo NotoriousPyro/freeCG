@@ -76,6 +76,14 @@ impl Kept {
         }
     }
 
+    pub(super) fn forget(&mut self, positions: &[usize]) {
+        for position in positions {
+            if let Some(own) = self.0.get_mut(*position) {
+                *own = None;
+            }
+        }
+    }
+
     /// Prepare for the next content of some files. If other files can see a change, or
     /// there are other files than before, nothing is kept.
     pub fn change(&mut self, files: &Files, changes: &[(String, Option<Arc<Doc>>)]) {
