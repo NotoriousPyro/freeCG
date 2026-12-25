@@ -691,6 +691,19 @@ impl Checkout {
         Ok((warm.decoded.clone(), parsed))
     }
 
+    /// Give the memory of decoded files and libraries back.
+    fn close(&self) -> Result<()> {
+        *self.warm.lock().map_err(storage)? = Warm::default();
+        self.builds.iter().for_each(|builds| builds.jars.close());
+        Ok(())
+    }
+
+    /// Give back what only makes the next edit faster.
+    pub fn rest(&mut self) -> Result<()> {
+        self.known = OnceLock::new();
+        self.close()
+    }
+
     /// Take the known links of a view. Another edit that comes meanwhile has none.
     fn kept(&self, files: &Inventory) -> Result<Mutex<Kept>> {
         let mut warm = self.warm.lock().map_err(storage)?;
@@ -963,10 +976,10 @@ impl Checkout {
             for path in covered {
                 compiler::retain_imports(decoded.get_mut(&path).ok_or(Error::Corrupt)?)?;
             }
-            let huge = files.len() >= part::HUGE;
+            let give = files.len() >= part::HUGE && self.briefly()?;
             let kept = self.kept(files)?;
             let mut partial = false;
-            let native = if alone && !huge {
+            let native = if alone && !give {
                 partial = kept.lock().map_err(storage)?.any();
                 NativeGraph::after(view.clone(), &decoded, links, &kept)?
             } else {
@@ -974,14 +987,14 @@ impl Checkout {
             };
             if let Ok(kept) = kept.into_inner() {
                 let mut warm = self.warm.lock().map_err(storage)?;
-                if alone && !huge && warm.files == *files {
+                if alone && !give && warm.files == *files {
                     warm.kept = kept;
                 }
             }
             let mut own = None;
             if let Some(reading) = reading {
                 let known = reading.join().map_err(|_| Error::Corrupt)??;
-                if huge {
+                if give {
                     own = Some(known);
                 } else {
                     self.known.get_or_init(|| known);
@@ -995,10 +1008,9 @@ impl Checkout {
                 .filter(|site| site["referenceName"].as_str() != Some(RUN_TIME_NAME))
                 .count();
             native.discard();
-            if huge {
+            if give {
                 // The next edit seldom needs them, and they take gigabytes.
-                *self.warm.lock().map_err(storage)? = Warm::default();
-                self.builds.iter().for_each(|builds| builds.jars.close());
+                self.close()?;
             }
             Ok(((rows, unlinked, parsed), partial))
         })

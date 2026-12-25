@@ -18,6 +18,7 @@
 //! the snapshot, is unresolved.
 
 mod calls;
+pub(super) mod face;
 pub(super) mod facts;
 mod index;
 mod reader;
@@ -32,6 +33,7 @@ pub(crate) use index::Index;
 use index::{Den, File, Found, Ty};
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::rc::Rc;
 use std::sync::OnceLock;
 
@@ -170,6 +172,11 @@ impl<'a> Index<'a> {
         }
         let known = |package: &str, name: &str, sort| self.knows(package, name, sort);
         let found = jars::reach(&set, &wanted, &known);
+        let mut hash = DefaultHasher::new();
+        for (language, facts) in &found {
+            (language, facts).hash(&mut hash);
+        }
+        self.own().outside = hash.finish();
         for (language, facts) in found {
             self.add(File {
                 path: "",

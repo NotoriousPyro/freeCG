@@ -462,6 +462,7 @@ pub(crate) use erlang_behaviour::annotate_erlang;
 mod factories;
 mod go;
 mod java;
+mod jvm_links;
 mod kotlin;
 pub(crate) use kotlin::mend as mend_kotlin;
 mod scala;
@@ -1391,6 +1392,8 @@ struct Snapshot<'a> {
     /// Set if a limit cut short what the links of a Python file are. Then they depend on
     /// all files.
     limited: AtomicBool,
+    /// What is known of Java, Kotlin and Scala files, and what was linked.
+    jvm: jvm_links::Turn,
 }
 
 impl<'a> Snapshot<'a> {
@@ -1691,7 +1694,15 @@ impl<'a> Snapshot<'a> {
         let first = java::Index::new(files);
         let tables = first.tables();
         let groups: Vec<_> = positions.chunks(GROUP).collect();
+        let known = self.jvm.known(tables.outside);
+        let old = |group: &[usize]| group.iter().all(|position| known.contains(position));
+        let linked = groups.iter().filter(|group| !old(group));
+        self.jvm
+            .linked(tables.outside, linked.copied().flatten().copied().collect());
         let found = parallel::map(&groups, |group| {
+            if old(group) {
+                return vec![Resolved::default(); group.len()];
+            }
             let index = java::Index::over(tables.clone());
             let each = group.iter().map(|position| {
                 let (path, file) = files.at(*position);
@@ -1777,6 +1788,7 @@ fn engine_with(files: &Files, engine: Engine, alone: bool) -> Vec<Vec<Link>> {
         empty: Names::default(),
         alone,
         limited: AtomicBool::default(),
+        jvm: jvm_links::Turn::default(),
     };
     let modules = Modules::new(files);
     let web = web::Index::new(&modules, &snapshot.names, &snapshot.indexes);
@@ -1801,6 +1813,7 @@ fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
         empty: Names::default(),
         alone: false,
         limited: AtomicBool::default(),
+        jvm: jvm_links::Turn::default(),
     };
     let modules = Modules::new(files);
     let web = web::Index::new(&modules, &snapshot.names, &snapshot.indexes);
@@ -1872,6 +1885,7 @@ pub fn links_of<'a>(
         empty: Names::default(),
         alone: false,
         limited: AtomicBool::default(),
+        jvm: jvm_links::Turn::default(),
     };
     let Snapshot { names, indexes, .. } = &snapshot;
     let modules = Modules::new(files);
@@ -1926,6 +1940,7 @@ pub fn links_of<'a>(
     let mut known = Vec::new();
     let mut known_python = Vec::new();
     let every_python = python.clone();
+    let mut known_jvm = Vec::new();
     if let Some(kept) = &kept {
         for (list, known) in [(&mut plain, &mut known), (&mut python, &mut known_python)] {
             list.retain(|position| match kept.get(*position) {
@@ -1935,6 +1950,17 @@ pub fn links_of<'a>(
                 }
                 None => true,
             });
+        }
+    }
+    if let (Some(kept), Some(list)) = (&kept, engines.get(&Engine::Jvm)) {
+        let own = |position: &usize| Some((*position, kept.get(*position)?.clone()));
+        known_jvm.extend(list.iter().filter_map(own));
+        let same = kept.jvm.same(files.libraries());
+        if same && known_jvm.len() == list.len() {
+            engines.remove(&Engine::Jvm);
+        } else {
+            let known = known_jvm.iter().map(|(position, _)| *position);
+            snapshot.jvm.start(kept.jvm.outside, known.collect());
         }
     }
     if !python.is_empty() {
@@ -2025,6 +2051,12 @@ pub fn links_of<'a>(
         known_python.clear();
     }
     known.append(&mut known_python);
+    if let (Some(kept), Some((outside, linked))) = (&mut kept, snapshot.jvm.done()) {
+        kept.jvm = jvm_links::Outside::new(*outside, files.libraries());
+        known_jvm.retain(|(position, _)| !linked.contains(position));
+        plain.extend(linked);
+    }
+    known.append(&mut known_jvm);
     result.edges.resize_with(files.len(), Vec::new);
     for (task, done) in tasks.iter().zip(done) {
         let (Task::Engine(_, list) | Task::Files(list)) = task;

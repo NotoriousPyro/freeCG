@@ -595,6 +595,10 @@ pub fn run(
         }
         let how = random.below(12);
         let mut results = Vec::new();
+        if how == 2 {
+            side.checkout.rest().unwrap();
+            done.push("rest");
+        }
         match how {
             0 => {
                 // A new process finds what the last one left.

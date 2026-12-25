@@ -7,6 +7,15 @@
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
+/// Return freed memory to the system now. The allocator waits for the next work.
+fn give_memory_back() {
+    unsafe extern "C" {
+        fn mi_collect(force: bool);
+    }
+    // SAFETY: mimalloc is the allocator of this program and declares it so.
+    unsafe { mi_collect(true) }
+}
+
 mod cache;
 mod dashboard;
 mod hooks;

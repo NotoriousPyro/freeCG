@@ -284,6 +284,11 @@ impl Workspace {
         .inspect(|_| note("project is open", &[]))
     }
 
+    /// Give back what only makes the next edit faster.
+    pub fn rest(&mut self) {
+        let _ = self.checkout.rest();
+    }
+
     /// Bring the view up to date with the files on disk and with HEAD. `force`
     /// scans even if the file watcher saw no change.
     pub fn refresh(&mut self, force: bool, cancel: &AtomicBool) -> Result<(), String> {
