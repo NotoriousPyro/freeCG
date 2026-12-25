@@ -206,9 +206,9 @@ fn platform(nodes: Vec<Value>) -> Files {
 }
 
 fn across(files: &Files, resolved: &[Value]) -> Vec<String> {
-    let resolved = resolved.iter().cloned().map(Into::into).collect();
-    let mut parts = vec![Vec::new(); files.len()];
-    parts.push(resolved);
+    let resolved: Vec<_> = resolved.iter().cloned().map(Into::into).collect();
+    let mut parts = vec![super::Part::default(); files.len()];
+    parts.push(resolved.into());
     let mut found: Vec<_> = super::edges(files, &super::Ids::new(files), &parts)
         .iter()
         .map(|e| {

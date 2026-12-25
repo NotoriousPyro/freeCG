@@ -13,7 +13,7 @@
 //! `annotate_erlang` reads the syntax tree where the reference scans stripped
 //! text, so strings are ignored and `<<A, B>>` is one argument.
 
-use super::{Files, Link};
+use super::{Files, Part};
 use crate::trees::Fields;
 use crate::value::{json, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -130,7 +130,7 @@ fn enclosing(file: &Value, line: u64) -> Option<&str> {
 }
 
 /// Heuristic `calls` edges. `resolved` supplies the `implements` edges.
-pub(super) fn edges(files: &Files, resolved: &[Vec<Link>]) -> Vec<Value> {
+pub(super) fn edges(files: &Files, resolved: &[Part]) -> Vec<Value> {
     // Module node id and name for each file, and the file of each module.
     let mut modules = BTreeMap::new();
     let mut module_paths = BTreeMap::new();
@@ -167,7 +167,7 @@ pub(super) fn edges(files: &Files, resolved: &[Vec<Link>]) -> Vec<Value> {
     let mut implementers: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for edge in resolved
         .iter()
-        .flatten()
+        .flat_map(|part| part.iter())
         .filter(|e| e["kind"] == "implements")
     {
         let source = edge["source"].as_str();
@@ -282,11 +282,11 @@ mod tests {
         (path.into(), json!({ "nodes": nodes }))
     }
 
-    fn implements(source: &str, target: &str) -> Link {
+    fn implements(source: &str, target: &str) -> crate::resolve::Link {
         json!({"source":source, "target":target, "kind":"implements"}).into()
     }
 
-    fn project() -> (Files, Vec<Vec<Link>>) {
+    fn project() -> (Files, Vec<Part>) {
         let mut files = Files::from([
             file("b.erl", &[]),
             file("x.erl", &[("init", true)]),
@@ -298,7 +298,7 @@ mod tests {
             json!({"dispatches": [["init", 1, 3], ["init", 1, 4], ["init", 2, 5]]});
         (
             files,
-            vec![vec![implements("x", "b"), implements("y", "b")]],
+            vec![vec![implements("x", "b"), implements("y", "b")].into()],
         )
     }
 
@@ -321,10 +321,10 @@ mod tests {
         for i in 0..FANOUT_CAP {
             let path = format!("m{i}.erl");
             files.extend([file(&path, &[("init", true)])]);
-            resolved[0].push(implements(&format!("m{i}"), "b"));
+            std::sync::Arc::make_mut(&mut resolved[0]).push(implements(&format!("m{i}"), "b"));
         }
         assert!(edges(&files, &resolved).is_empty());
-        resolved[0].pop();
+        std::sync::Arc::make_mut(&mut resolved[0]).pop();
         assert_eq!(edges(&files, &resolved).len(), FANOUT_CAP);
         // A second declaring behaviour counts even without implementers.
         files.extend([file("c.erl", &[])]);

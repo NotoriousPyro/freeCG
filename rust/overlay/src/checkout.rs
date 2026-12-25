@@ -11,6 +11,7 @@ use super::{
     catalog::bodies,
     check, digest, key,
     projection::{
+        again::Before,
         delta::{changes, Baseline, Change},
         NativeGraph,
     },
@@ -82,6 +83,7 @@ struct Warm {
     decoded: Files,
     /// Links that still hold for `files`. Only for projects that are large.
     kept: Kept,
+    before: Option<Before>,
 }
 
 pub struct Snapshot {
@@ -705,11 +707,14 @@ impl Checkout {
     }
 
     /// Take the known links of a view. Another edit that comes meanwhile has none.
-    fn kept(&self, files: &Inventory) -> Result<Mutex<Kept>> {
+    fn kept(&self, files: &Inventory) -> Result<(Mutex<Kept>, Option<Before>)> {
         let mut warm = self.warm.lock().map_err(storage)?;
         let kept = std::mem::take(&mut warm.kept);
-        let same = warm.files == *files;
-        Ok(Mutex::new(if same { kept } else { Kept::default() }))
+        let before = warm.before.take();
+        Ok(match warm.files == *files {
+            true => (Mutex::new(kept), before),
+            false => Default::default(),
+        })
     }
 
     /// Optional one-time cache fill for a verified clean checkout. Check the
@@ -977,11 +982,11 @@ impl Checkout {
                 compiler::retain_imports(decoded.get_mut(&path).ok_or(Error::Corrupt)?)?;
             }
             let give = files.len() >= part::HUGE && self.briefly()?;
-            let kept = self.kept(files)?;
+            let (kept, mut before) = self.kept(files)?;
             let mut partial = false;
             let native = if alone && !give {
                 partial = kept.lock().map_err(storage)?.any();
-                NativeGraph::after(view.clone(), &decoded, links, &kept)?
+                NativeGraph::after(view.clone(), &decoded, links, &kept, &mut before)?
             } else {
                 NativeGraph::with_compiler_edges(view.clone(), &decoded, links)?
             };
@@ -989,6 +994,7 @@ impl Checkout {
                 let mut warm = self.warm.lock().map_err(storage)?;
                 if alone && !give && warm.files == *files {
                     warm.kept = kept;
+                    warm.before = before;
                 }
             }
             let mut own = None;

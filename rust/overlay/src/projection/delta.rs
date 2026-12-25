@@ -15,6 +15,7 @@ use freecg_sqlite::SqliteReader;
 use rusqlite::types::ValueRef;
 use sha2::{Digest, Sha256};
 use std::{
+    borrow::Cow,
     ops::RangeInclusive,
     sync::atomic::{AtomicBool, AtomicU64, Ordering},
 };
@@ -175,6 +176,16 @@ impl Baseline {
     }
 }
 
+/// The sums of the edges in a file: from each of its nodes, and the sum of each edge with
+/// its target.
+pub(crate) struct Sums {
+    outgoing: Vec<Sum>,
+    incoming: Vec<(Number, Sum)>,
+}
+
+/// The digest of each node of a file. Some have none.
+pub(crate) type Nodes = Vec<Option<Sum>>;
+
 /// One replaced slot of a node: its ID, the slot and the stored text.
 pub(crate) type Change = (String, usize, String);
 
@@ -188,7 +199,12 @@ pub(crate) fn changes(
         .map(|_| [AtomicU64::new(0), AtomicU64::new(0)])
         .collect();
     let files: Vec<usize> = (0..graph.own.files.len()).collect();
-    let outgoing = parallel::map_with(&files, RowDigest::default, |digest, file| {
+    let to = |target: Number, sum: Sum| {
+        for (total, part) in incoming[target as usize].iter().zip(sum) {
+            total.fetch_add(part, Ordering::Relaxed);
+        }
+    };
+    let read = |digest: &mut RowDigest, file: &usize, to: &mut dyn FnMut(Number, Sum)| {
         let numbers = graph.numbers(*file);
         let mut own = vec![[0; 2]; numbers.len()];
         let edges = &graph.edges[*file];
@@ -203,11 +219,26 @@ pub(crate) fn changes(
             digest.text(label.provenance.as_ref().map(Text::as_str));
             let sum = digest.finish();
             add(&mut own[(r.source - numbers.start) as usize], sum);
-            for (total, part) in incoming[r.target as usize].iter().zip(sum) {
-                total.fetch_add(part, Ordering::Relaxed);
-            }
+            to(r.target, sum);
         }
         own
+    };
+    let outgoing = parallel::map_with(&files, RowDigest::default, |digest, file| {
+        if !graph.lasting {
+            return Cow::Owned(read(digest, file, &mut |target, sum| to(target, sum)));
+        }
+        let sums = graph.edges[*file].sums.get_or_init(|| {
+            let mut incoming = Vec::new();
+            let outgoing = read(digest, file, &mut |target, sum| {
+                incoming.push((target, sum))
+            });
+            incoming.shrink_to_fit();
+            Sums { outgoing, incoming }
+        });
+        sums.incoming
+            .iter()
+            .for_each(|(target, sum)| to(*target, *sum));
+        Cow::Borrowed(&sums.outgoing)
     });
     check(cancel)?;
 
@@ -215,13 +246,33 @@ pub(crate) fn changes(
     let work: Vec<_> = files.iter().zip(&outgoing).collect();
     let changed = parallel::map_with(&work, RowDigest::default, |digest, (file, outgoing)| {
         let mut changed: Vec<(Number, usize)> = Vec::new();
-        for (number, outgoing) in graph.numbers(**file).zip(outgoing.iter()) {
-            let Some(cells) = graph.cells(number)? else {
+        let mut read = || -> Result<Nodes> {
+            let sums = graph.numbers(**file).map(|number| {
+                let Some(cells) = graph.cells(number)? else {
+                    return Ok(None);
+                };
+                for cell in &cells {
+                    digest.push(cell.into());
+                }
+                Ok(Some(digest.finish()))
+            });
+            sums.collect()
+        };
+        // A new name of a node comes from other files.
+        let nodes = &graph.edges[**file].nodes;
+        let nodes = match nodes.get().filter(|_| graph.names.is_empty()) {
+            Some(known) => Cow::Borrowed(known),
+            None if graph.lasting && graph.names.is_empty() => {
+                let own = read()?;
+                Cow::Borrowed(nodes.get_or_init(|| own))
+            }
+            None => Cow::Owned(read()?),
+        };
+        let nodes = graph.numbers(**file).zip(nodes.iter());
+        for ((number, node), outgoing) in nodes.zip(outgoing.iter()) {
+            let Some(node) = node else {
                 continue;
             };
-            for cell in &cells {
-                digest.push(cell.into());
-            }
             let [a, b] = &incoming[number as usize];
             let incoming = [a.load(Ordering::Relaxed), b.load(Ordering::Relaxed)];
             let old = match base.numbers.get(graph.id(number)) {
@@ -231,7 +282,7 @@ pub(crate) fn changes(
                 }
                 None => &ABSENT,
             };
-            let new = [digest.finish(), incoming, *outgoing];
+            let new = [*node, incoming, *outgoing];
             changed.extend((0..3).filter(|i| new[*i] != old[*i]).map(|i| (number, i)));
         }
         Ok(changed)

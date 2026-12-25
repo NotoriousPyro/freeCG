@@ -17,7 +17,7 @@
 //! anywhere. `Model::target` asks for evidence instead: the same file, an import, or
 //! a unique symbol where the language has no imports to consult.
 
-use super::{table::Table, Files, Ids, Link, Names};
+use super::{table::Table, Files, Ids, Link, Names, Part};
 use crate::files::{FastMap, FastSet};
 use crate::parallel;
 use crate::value::{json, Map, Value};
@@ -168,7 +168,7 @@ const KINDS: &[&str] = &[
 struct Model<'a> {
     files: &'a Files,
     ids: &'a Ids<'a>,
-    resolved: &'a [Vec<Link>],
+    resolved: &'a [Part],
     names: OnceLock<Names<'a>>,
     /// The files with each kind of fact, in path order.
     facts: OnceLock<Table<'a, Vec<usize>>>,
@@ -182,7 +182,7 @@ struct Model<'a> {
 }
 
 impl<'a> Model<'a> {
-    fn new(files: &'a Files, ids: &'a Ids<'a>, resolved: &'a [Vec<Link>]) -> Self {
+    fn new(files: &'a Files, ids: &'a Ids<'a>, resolved: &'a [Part]) -> Self {
         let mut links = Vec::new();
         links.resize_with(files.len() + 1, OnceLock::new);
         Self {
@@ -288,7 +288,8 @@ impl<'a> Model<'a> {
                 } else {
                     self.resolved.get(count..)
                 };
-                self.link(edges.into_iter().flatten().flatten())
+                let edges = edges.into_iter().flatten();
+                self.link(edges.flat_map(|part| part.iter()))
             });
             links.get(&(path, name)).copied()
         };
@@ -475,7 +476,7 @@ const PASSES: &[Pass] = &[
 
 /// Synthesized edges for a snapshot whose ordinary references are resolved.
 /// `resolved` starts with one part per file.
-pub(super) fn edges(files: &Files, ids: &Ids, resolved: &[Vec<Link>]) -> Vec<Link> {
+pub(super) fn edges(files: &Files, ids: &Ids, resolved: &[Part]) -> Vec<Link> {
     // Go interfaces come first: interface dispatch reads the result.
     let mut model = Model::new(files, ids, resolved);
     let go = types::go(&model);
