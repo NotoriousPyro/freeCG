@@ -358,31 +358,33 @@ impl<'a> Context<'a> {
         let source = end(&edge.source)?;
         let language = text(source, "language");
         let name = metadata["refName"].as_str().unwrap_or_default();
-        if !self.labels.ruled(language, name) {
+        let target = end(&edge.target)?;
+        if !(self.labels).ruled(language, name, text(target, "kind"), confidence) {
             return None;
         }
-        let target = end(&edge.target)?;
         let kind = metadata["refKind"].as_str().or(edge.kind.as_str())?;
         let site = json!({"referenceName": name, "referenceKind": kind,
             "fromNodeId": edge.source, "line": edge.line, "column": edge.column});
         let path = text(source, "filePath");
+        let same = |node: &Value| {
+            node["id"] == target["id"]
+                || twin(node) && ["filePath", "name"].iter().all(|k| node[*k] == target[*k])
+        };
+        let better = |rule: Option<&Verdict>| {
+            rule.is_some_and(|rule| rule.confidence > confidence && same(rule.node))
+        };
         let Some(Verdict {
             node,
             strategy: strategy @ "framework",
-            confidence: better,
-        }) = self.labels.verdict(path, language, &site)
+            confidence,
+        }) = self.labels.verdict_if(path, language, &site, better)
         else {
             return None;
         };
-        let same = node["id"] == target["id"]
-            || twin(node) && ["filePath", "name"].iter().all(|k| node[*k] == target[*k]);
-        if !same || better <= confidence {
-            return None;
-        }
         let hit = Hit {
             node,
             strategy,
-            confidence: better,
+            confidence,
         };
         hit.edge(self.files.get(path)?, &site)
     }

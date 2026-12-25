@@ -431,11 +431,15 @@ impl<'a> Labels<'a> {
         names.get(name).map_or(&[], Vec::as_slice)
     }
 
-    /// Whether a framework rule can choose a target for a name.
-    pub(super) fn ruled(&self, language: &str, name: &str) -> bool {
+    /// Whether a framework rule can choose a target of a kind for a name, with more than
+    /// some confidence.
+    pub(super) fn ruled(&self, language: &str, name: &str, kind: &str, more: f64) -> bool {
+        // A twin can have another kind.
+        let fits = |rule: &Rule| language == "swift" || rule.kinds.contains(&kind);
         FRAMEWORKS.iter().any(|(framework, languages, rules)| {
             languages.contains(&language)
-                && rules.iter().any(|rule| rule.accepts(name))
+                && (rules.iter())
+                    .any(|rule| rule.confidence > more && fits(rule) && rule.accepts(name))
                 && self.active(framework)
         })
     }
@@ -463,8 +467,8 @@ impl<'a> Labels<'a> {
         best
     }
 
-    /// What framework rules and exact-name ranking choose for a bare name.
-    pub(super) fn verdict(&self, path: &str, language: &str, site: &Value) -> Option<Verdict<'a>> {
+    /// Declarations that a site can mean, by language.
+    fn gated(&self, language: &str, site: &Value) -> Option<Vec<&'a Value>> {
         let name = site["referenceName"].as_str()?;
         let home = family(language);
         let gate: fn(&str, &str) -> bool = match text(site, "referenceKind") {
@@ -472,13 +476,31 @@ impl<'a> Labels<'a> {
             "imports" => |a, b| a == b || !known(a) || !known(b),
             _ => |_, _| true,
         };
-        let pool: Vec<_> = self
-            .pool(name)
-            .iter()
-            .copied()
-            .filter(|n| gate(home, family(text(n, "language"))))
-            .collect();
+        let pool = self.pool(name).iter().copied();
+        let pool = pool.filter(|n| gate(home, family(text(n, "language"))));
+        Some(pool.collect())
+    }
+
+    /// What framework rules and exact-name ranking choose for a bare name.
+    pub(super) fn verdict(&self, path: &str, language: &str, site: &Value) -> Option<Verdict<'a>> {
+        self.verdict_if(path, language, site, |_| true)
+    }
+
+    /// The same, or `None` if the choice of the framework rules is not `wanted`. Ranking
+    /// all declarations of a name takes long.
+    pub(super) fn verdict_if(
+        &self,
+        path: &str,
+        language: &str,
+        site: &Value,
+        wanted: impl Fn(Option<&Verdict<'a>>) -> bool,
+    ) -> Option<Verdict<'a>> {
+        let name = site["referenceName"].as_str()?;
+        let pool = self.gated(language, site)?;
         let ruled = self.framework(language, name, &pool);
+        if !wanted(ruled.as_ref()) {
+            return None;
+        }
         let visible: Vec<_> = pool
             .into_iter()
             .filter(|n| reachable(self.files, path, site, n))
