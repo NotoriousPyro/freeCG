@@ -298,7 +298,7 @@ def survive():
         fresh(folder).rmdir()
         return fact
 
-    kinds = ("baseline.sqlite", "manifest.json", "overlay-*.sqlite", "extract-v2-*.sqlite")
+    kinds = ("baseline.sqlite", "manifest.json", "overlay-*.sqlite", "extract-v*.sqlite")
     cases = [(kind, how) for kind in kinds for how in ("truncated", "emptied", 0.0, 0.0001, 0.25, 0.5, 0.75, 0.999)]
     with ThreadPoolExecutor(4) as pool:
         facts = list(pool.map(case, range(len(cases)), *zip(*cases)))

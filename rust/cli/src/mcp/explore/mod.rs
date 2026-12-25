@@ -156,12 +156,15 @@ fn cut(text: String, most: usize) -> String {
     )
 }
 
+/// How an answer says that a name is not in the index.
+pub const NO_DEFINITION: &str = "No definition in the index: ";
+
 fn lost_note(names: &[String]) -> String {
     if names.is_empty() {
         return String::new();
     }
     format!(
-        "**No definition in the index: {}.** A dependency may define them, which is not indexed. The code below only uses or resembles them.\n\n",
+        "**{NO_DEFINITION}{}.** A dependency may define them, which is not indexed. The code below only uses or resembles them.\n\n",
         names.join(", ")
     )
 }

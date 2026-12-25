@@ -18,8 +18,8 @@ use super::{
     graph::{callable, Graph, Node, Source},
     paths::Path,
     seeds::precise,
-    text::{only_qualified, opens_question, regex, single, space, spelled},
-    CEILING,
+    text::{only_qualified, opens_question, regex, single, space, spelled, unprimed},
+    CEILING, NO_DEFINITION,
 };
 use freecg_contracts::Direction::{Incoming, Outgoing};
 use freecg_overlay::catalog::{
@@ -66,31 +66,36 @@ struct Words {
 fn words(query: &str, is_file: impl Fn(&str) -> Option<String>) -> Words {
     let symbol = regex!(r"^[A-Za-z_$][\w$]*(?:(?:::|\.)[\w$]+)*$");
     let mut out = Words::default();
-    for part in query.split(|c| space(c) || ",;()[]{}<>\"'`=|".contains(c)) {
+    for part in query.split(|c| space(c) || ",;()[]{}<>\"`=|".contains(c)) {
         let part = part.trim_matches(|c| ".:!?*&#/".contains(c));
-        if part.contains(['.', '/']) {
-            if let Some(file) = is_file(part) {
-                if !out.files.contains(&file) {
-                    out.files.push(file);
+        // A name can end with a prime, but a quoted one does not.
+        let whole = !part.starts_with('\'') && !unprimed(part).contains('\'');
+        let parts = part.split(|c| c == '\'' && !whole);
+        for part in parts.map(|p| p.trim_matches(|c| ".:!?*&#/".contains(c))) {
+            if part.contains(['.', '/']) {
+                if let Some(file) = is_file(part) {
+                    if !out.files.contains(&file) {
+                        out.files.push(file);
+                    }
+                    continue;
                 }
-                continue;
             }
-        }
-        let name = part.replace('#', ".");
-        if name.len() >= 3
-            && symbol.is_match(&name)
-            && !opens_question(query, &name)
-            && !out.names.contains(&name)
-        {
-            // `Type::method` also asks about the type.
-            let owner = name
-                .rsplit(['.', ':'])
-                .find(|p| !p.is_empty() && !name.ends_with(p));
-            let owner = owner
-                .filter(|o| precise(o) && o.len() >= 3)
-                .map(str::to_owned);
-            out.owners.extend(owner.filter(|o| !out.owners.contains(o)));
-            out.names.push(name);
+            let name = part.replace('#', ".");
+            if name.len() >= 3
+                && symbol.is_match(unprimed(&name))
+                && !opens_question(query, &name)
+                && !out.names.contains(&name)
+            {
+                // `Type::method` also asks about the type.
+                let owner = name
+                    .rsplit(['.', ':'])
+                    .find(|p| !p.is_empty() && !name.ends_with(p));
+                let owner = owner
+                    .filter(|o| precise(o) && o.len() >= 3)
+                    .map(str::to_owned);
+                out.owners.extend(owner.filter(|o| !out.owners.contains(o)));
+                out.names.push(name);
+            }
         }
     }
     out.names.truncate(MOST_NAMES);
@@ -142,6 +147,18 @@ struct Found {
     owner: bool,
 }
 
+/// Whether a definition can be what a name with another owner means. The namespace of a Lean
+/// theorem is a part of its name, so `Nat.le_of` is not the `le_of` of a proof.
+/// `h.le_of` can be any.
+fn can_mean(n: &Symbol, name: &str) -> bool {
+    !(n.detail.language == "lean" && owned(name)) || symbols::matches(n, name)
+}
+
+/// Whether a name starts with a namespace or type rather than a value.
+fn owned(name: &str) -> bool {
+    name.contains('.') && name.starts_with(char::is_uppercase)
+}
+
 /// Definitions of `Type.member`. A member that does not exist can be meant
 /// loosely, as `fetch` for `fetch_async`.
 fn qualified(g: &Graph, name: &str) -> Outcome<Vec<Node>> {
@@ -155,6 +172,7 @@ fn qualified(g: &Graph, name: &str) -> Outcome<Vec<Node>> {
         return Ok(nodes);
     };
     nodes = g.named(last)?;
+    nodes.retain(|n| can_mean(n, name));
     if !nodes.is_empty() {
         return Ok(nodes);
     }
@@ -510,7 +528,9 @@ impl Page<'_> {
 }
 
 fn mentions(text: &str, names: &HashSet<&str>, own: &str) -> bool {
-    text.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '$')
+    let words = text.split(|c: char| !c.is_alphanumeric() && !"_$'".contains(c));
+    words
+        .flat_map(|w| std::iter::once(w).chain(w.split('\'')))
         .any(|w| w != own && names.contains(w))
 }
 
@@ -645,7 +665,9 @@ pub fn lost(g: &Graph, query: &str) -> Outcome<Vec<String>> {
     let mut out = Vec::new();
     for name in words(query, |_| None).names {
         let last = name.rsplit(['.', ':']).next().unwrap_or(&name);
-        let defined = |n: &Node| !matches!(n.kind.as_str(), "import" | "export" | "file");
+        let defined = |n: &Node| {
+            !matches!(n.kind.as_str(), "import" | "export" | "file") && can_mean(n, &name)
+        };
         if spelled(&name) && !g.named(last)?.iter().any(defined) {
             out.push(name);
         }
@@ -945,6 +967,8 @@ fn look<'n>(g: &Graph, page: &Page, names: &[&'n str]) -> Outcome<Lost<'n>> {
         let wanted = HashSet::from([last]);
         let mut uses: Vec<(String, u32)> = Vec::new();
         let mut defined = None;
+        // The graph has all Lean theorems, so what is not there is not in the project.
+        let mut foreign = false;
         'files: for (path, language) in &files {
             let source = g.source(path)?;
             if !source.text.contains(last) {
@@ -954,6 +978,13 @@ fn look<'n>(g: &Graph, page: &Page, names: &[&'n str]) -> Outcome<Lost<'n>> {
             for line in (1..=source.lines() as u32).take_while(|l| *l < end) {
                 let text = source.cut(line, line);
                 if !text.contains(last) || !mentions(text, &wanted, "") {
+                    continue;
+                }
+                if language == "lean" && owned(name) {
+                    if text.contains(name) && uses.len() < LINES {
+                        uses.push((path.clone(), line));
+                        foreign = true;
+                    }
                     continue;
                 }
                 if introduces(text, last) {
@@ -982,7 +1013,12 @@ fn look<'n>(g: &Graph, page: &Page, names: &[&'n str]) -> Outcome<Lost<'n>> {
         match defined {
             Some(n) => out.defined.push(n),
             None if uses.is_empty() => out.unknown.push(*name),
-            None => out.used.extend(uses),
+            None => {
+                if foreign {
+                    out.unknown.push(*name);
+                }
+                out.used.extend(uses);
+            }
         }
     }
     Ok(out)
@@ -1035,7 +1071,7 @@ fn print(
         out += &format!("\nNot shown in full for size: {}.", cut.join(", "));
     }
     if !unknown.is_empty() {
-        out += &format!("\nNo definition in the index: {}.", unknown.join(", "));
+        out += &format!("\n{NO_DEFINITION}{}.", unknown.join(", "));
     }
     if !vague.is_empty() {
         out += &format!(
