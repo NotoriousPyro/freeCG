@@ -41,7 +41,8 @@ fn line(step: Option<&str>, after: Duration) -> String {
 
 impl Progress {
     /// Only for a person: nothing is written if the output goes to a program.
-    pub fn start() -> Self {
+    /// `first` is shown once, above the line.
+    pub fn start(first: Option<String>) -> Self {
         if !stderr().is_terminal() {
             return Self(None);
         }
@@ -50,7 +51,11 @@ impl Progress {
         let show = move || {
             let mut wait = QUIET;
             let mut shown = false;
+            let mut first = first;
             while stopped.recv_timeout(wait) == Err(RecvTimeoutError::Timeout) {
+                if let Some(first) = first.take() {
+                    let _ = writeln!(stderr(), "{first}");
+                }
                 let line = line(freecg_contracts::step(), began.elapsed());
                 shown = write!(stderr(), "\r\x1b[K{line}").is_ok();
                 wait = TICK;

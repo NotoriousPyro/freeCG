@@ -64,8 +64,9 @@ fn quoted(path: &Path) -> Result<String, String> {
 fn line(cache: Option<&Path>) -> Result<String, String> {
     let program = env::current_exe().map_err(|e| e.to_string())?;
     let mut line = format!("{} hooks run", quoted(&program)?);
-    if let Some(cache) = cache {
-        line += &format!(" --cache {}", quoted(&crate::own(Some(cache.into()))?)?);
+    // Git may run without the variable, for example in an editor.
+    if let Some(cache) = crate::cache::chosen(cache.map(Into::into))? {
+        line += &format!(" --cache {}", quoted(&crate::own(Some(cache))?)?);
     }
     Ok(line + " </dev/null >/dev/null 2>&1 || :")
 }
