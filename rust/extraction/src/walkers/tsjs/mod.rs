@@ -32,7 +32,7 @@ use crate::walkers::tables::{
     Tables, FLAG_IS_ASYNC, FLAG_IS_EXPORTED, FLAG_IS_STATIC, FUNCTION_REF_CODE, NONE, NONE_STR,
 };
 use std::collections::{HashMap, HashSet};
-use tree_sitter::{Node, Parser};
+use tree_sitter::Node;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Variant {
@@ -291,12 +291,7 @@ pub fn extract_with_hints(
     let grammar = langs::grammar_for(language)
         .ok_or_else(|| format!("no grammar for language: {language}"))?;
 
-    let mut parser = Parser::new();
-    parser
-        .set_language(&grammar)
-        .map_err(|e| format!("set_language({language}) failed: {e}"))?;
-    let tree = parser
-        .parse(source, None)
+    let tree = crate::trees::parse(&grammar, source)
         .ok_or_else(|| "parser returned null tree".to_string())?;
 
     // Files with parse ERRORS defer to the wasm extractor (the `defer:` prefix
@@ -311,7 +306,7 @@ pub fn extract_with_hints(
     // One known TypeScript cast is valid despite an inserted identifier.
     if tree.root_node().has_error()
         && !(language == "typescript"
-            && import_array::equivalent(&mut parser, tree.root_node(), source))
+            && import_array::equivalent(&grammar, tree.root_node(), source))
         && crate::walkers::rejects(tree.root_node())
     {
         return Err("defer: the file has syntax errors".to_string());

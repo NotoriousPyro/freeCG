@@ -35,7 +35,7 @@ use crate::walkers::tables::{
 use crate::walkers::textutil as util;
 use regex::Regex;
 use std::sync::OnceLock;
-use tree_sitter::{Node, Parser};
+use tree_sitter::Node;
 
 /// CONSTANT_NAME (r.ts:43) — ALL_CAPS or DOTTED.CAPS top-level assignment.
 fn constant_name_re() -> &'static Regex {
@@ -84,12 +84,7 @@ pub struct Walker<'t> {
 
 pub fn extract(file_path: &str, source: &str) -> Result<EmitOut, String> {
     let grammar = crate::walkers::langs::grammar_for("r").ok_or("no r grammar")?;
-    let mut parser = Parser::new();
-    parser
-        .set_language(&grammar)
-        .map_err(|e| format!("set_language(r) failed: {e}"))?;
-    let tree = parser
-        .parse(source, None)
+    let tree = crate::trees::parse(&grammar, source)
         .ok_or_else(|| "parser returned null tree".to_string())?;
     if crate::walkers::rejects(tree.root_node()) {
         return Err("defer: the file has syntax errors".to_string());

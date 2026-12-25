@@ -43,12 +43,7 @@ struct Facts<'s> {
 }
 
 pub(crate) fn annotate(file: &mut Value, src: &str, language: &str) {
-    let mut parser = tree_sitter::Parser::new();
-    let Some(tree) = parser
-        .set_language(&crate::objc_language())
-        .ok()
-        .and_then(|()| parser.parse(src, None))
-    else {
+    let Some(tree) = crate::trees::parse(&crate::objc_language(), src) else {
         return;
     };
     let mut facts = Facts {

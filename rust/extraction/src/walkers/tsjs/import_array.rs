@@ -7,7 +7,7 @@
 //! The pinned TypeScript grammar treats the array suffix in `as import("m").T[]`
 //! as element access with a missing identifier. Limit recovery to that
 //! shape and require matching trees under both native and WASM encodings.
-use tree_sitter::{Node, Parser};
+use tree_sitter::{Language, Node, Parser};
 
 fn import_array(node: Node<'_>, source: &str) -> Option<()> {
     if !node.is_missing() || node.kind() != "identifier" {
@@ -40,7 +40,7 @@ fn import_array(node: Node<'_>, source: &str) -> Option<()> {
     Some(())
 }
 
-pub(super) fn equivalent(parser: &mut Parser, root: Node<'_>, source: &str) -> bool {
+pub(super) fn equivalent(grammar: &Language, root: Node<'_>, source: &str) -> bool {
     if source.len() > 4 * 1024 * 1024 || !source.contains("import(") || !source.contains("[]") {
         return false;
     }
@@ -67,6 +67,10 @@ pub(super) fn equivalent(parser: &mut Parser, root: Node<'_>, source: &str) -> b
         return false;
     }
     let encoded: Vec<_> = source.encode_utf16().collect();
+    let mut parser = Parser::new();
+    if parser.set_language(grammar).is_err() {
+        return false;
+    }
     let Some(other) = parser.parse_utf16_le(&encoded, None) else {
         return false;
     };

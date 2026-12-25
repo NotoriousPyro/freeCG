@@ -423,10 +423,8 @@ fn close(source: &str, from: usize, tag: &str) -> usize {
 }
 
 fn broken(code: &str) -> bool {
-    let mut parser = tree_sitter::Parser::new();
-    let ready = crate::walkers::grammar_for("javascript")
-        .is_some_and(|grammar| parser.set_language(&grammar).is_ok());
-    let tree = ready.then(|| parser.parse(code, None)).flatten();
+    let grammar = crate::walkers::grammar_for("javascript");
+    let tree = grammar.and_then(|grammar| crate::trees::parse(&grammar, code));
     tree.is_none_or(|tree| tree.root_node().has_error())
 }
 

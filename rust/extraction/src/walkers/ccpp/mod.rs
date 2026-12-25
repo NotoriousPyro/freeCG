@@ -80,7 +80,7 @@ use crate::walkers::textutil as util;
 use regex::Regex;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::OnceLock;
-use tree_sitter::{Node, Parser};
+use tree_sitter::Node;
 
 const MAX_VALUE_REF_NODES: usize = 20_000;
 
@@ -454,12 +454,7 @@ pub fn extract(file_path: &str, source: &str, language: &str) -> Result<EmitOut,
         other => return Err(format!("ccpp walker got language '{other}'")),
     };
     let grammar = crate::walkers::langs::grammar_for(language).ok_or("no c/cpp grammar")?;
-    let mut parser = Parser::new();
-    parser
-        .set_language(&grammar)
-        .map_err(|e| format!("set_language({language}) failed: {e}"))?;
-    let tree = parser
-        .parse(source, None)
+    let tree = crate::trees::parse(&grammar, source)
         .ok_or_else(|| "parser returned null tree".to_string())?;
     if crate::walkers::rejects(tree.root_node()) {
         return Err("defer: the file has syntax errors".to_string());

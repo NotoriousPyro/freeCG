@@ -44,6 +44,7 @@ mod solidity;
 pub mod spill;
 mod sql;
 mod terraform;
+mod trees;
 pub mod value;
 mod vbnet;
 mod walkers;
@@ -215,11 +216,8 @@ fn extract_native(path: &str, language: &str, content: &str, hints: bool) -> Res
                 "nix" => nix_language(),
                 _ => terraform_language(),
             };
-            let mut parser = tree_sitter::Parser::new();
-            parser.set_language(&grammar).map_err(|e| e.to_string())?;
             let mended = (language == "vbnet").then(|| vbnet::mend(content));
-            let tree = parser
-                .parse(mended.as_deref().unwrap_or(content), None)
+            let tree = trees::parse(&grammar, mended.as_deref().unwrap_or(content))
                 .ok_or("defer: parser cancelled")?;
             let root = tree.root_node();
             if crate::walkers::rejects(root) {

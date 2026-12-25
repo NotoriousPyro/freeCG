@@ -85,10 +85,8 @@ fn spells(name: &str, own: &str) -> bool {
 }
 
 pub(crate) fn annotate(file: &mut Value, src: &str) {
-    let mut parser = tree_sitter::Parser::new();
-    let tree = crate::walkers::grammar_for("rust")
-        .filter(|grammar| parser.set_language(grammar).is_ok())
-        .and_then(|_| parser.parse(src, None));
+    let tree =
+        crate::walkers::grammar_for("rust").and_then(|grammar| crate::trees::parse(&grammar, src));
     let Some(tree) = tree else { return };
     let mut facts = Facts {
         src,
