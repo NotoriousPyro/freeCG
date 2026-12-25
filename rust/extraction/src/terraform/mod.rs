@@ -16,6 +16,7 @@
 //! first identifier. References containing `:` cross a module boundary and are
 //! understood only by the Terraform resolver.
 
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -354,7 +355,7 @@ impl<'a> Extractor<'a> {
                 queue.extend(named(node));
                 continue;
             }
-            let value = node.child_by_field_name("val");
+            let value = node.field("val");
             if let Some(name) = value.and_then(|value| self.provider(value)) {
                 self.reference(from, format!("provider.{name}"), "references", node);
             }

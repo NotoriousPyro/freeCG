@@ -18,6 +18,7 @@
 //! (#1276), and `New().Method()` re-encodes as `New().Method` (#645/#608)
 //! only for bare-identifier factories. Files with parse errors defer to wasm.
 
+use crate::trees::Fields;
 use crate::walkers::docstring::preceding_docstring;
 use crate::walkers::ids;
 use crate::walkers::tables::{
@@ -341,7 +342,7 @@ impl<'t> Walker<'t> {
     }
 
     fn extract_name(&self, node: Node) -> String {
-        if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name_node) = node.field("name") {
             return self.text(name_node).to_string();
         }
         for i in 0..node.named_child_count() {
@@ -359,9 +360,9 @@ impl<'t> Walker<'t> {
 
     /// goExtractor.getSignature: params + ' ' + result.
     fn signature_of(&self, node: Node) -> Option<String> {
-        let params = node.child_by_field_name("parameters")?;
+        let params = node.field("parameters")?;
         let mut sig = self.text(params).to_string();
-        if let Some(result) = node.child_by_field_name("result") {
+        if let Some(result) = node.field("result") {
             sig.push(' ');
             sig.push_str(self.text(result));
         }
@@ -370,7 +371,7 @@ impl<'t> Walker<'t> {
 
     /// goExtractor.isExported: uppercase first letter of the name field.
     fn is_exported(&self, node: Node) -> bool {
-        if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name_node) = node.field("name") {
             let text = self.text(name_node);
             return text
                 .as_bytes()
@@ -383,12 +384,12 @@ impl<'t> Walker<'t> {
 
     /// extractGoReturnType (languages/go.ts).
     fn return_type_of(&self, node: Node) -> Option<String> {
-        let mut result = node.child_by_field_name("result")?;
+        let mut result = node.field("result")?;
         if result.kind() == "parameter_list" {
             let first = (0..result.named_child_count())
                 .filter_map(|i| result.named_child(i))
                 .find(|c| c.kind() == "parameter_declaration")?;
-            result = first.child_by_field_name("type").unwrap_or(first);
+            result = first.field("type").unwrap_or(first);
         }
         if result.kind() == "pointer_type" {
             result = (0..result.named_child_count())
@@ -414,7 +415,7 @@ impl<'t> Walker<'t> {
 
     /// goExtractor.getReceiverType: the regex over the receiver's text.
     fn receiver_type_of(&self, node: Node) -> Option<String> {
-        let receiver = node.child_by_field_name("receiver")?;
+        let receiver = node.field("receiver")?;
         let text = self.text(receiver);
         receiver_re().captures(text).map(|c| c[1].to_string())
     }
@@ -496,7 +497,7 @@ impl<'t> Walker<'t> {
         // function_declaration has none, so no reroute happens here)
         let name = self.extract_name(node);
         if name == "<anonymous>" {
-            if let Some(body) = node.child_by_field_name("body") {
+            if let Some(body) = node.field("body") {
                 self.visit_function_body(body);
             }
             return;
@@ -517,7 +518,7 @@ impl<'t> Walker<'t> {
             kind: "function",
             name,
         });
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             self.visit_function_body(body);
         }
         self.stack.pop();
@@ -572,7 +573,7 @@ impl<'t> Walker<'t> {
             kind: "method",
             name,
         });
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             self.visit_function_body(body);
         }
         self.stack.pop();
@@ -586,7 +587,7 @@ impl<'t> Walker<'t> {
         }
         let docstring = preceding_docstring(node, self.src);
         let is_exported = Some(self.is_exported(node));
-        let type_child = node.child_by_field_name("type");
+        let type_child = node.field("type");
         let resolved = type_child.map(|t| t.kind());
 
         if resolved == Some("struct_type") {
@@ -611,7 +612,7 @@ impl<'t> Walker<'t> {
                 // Struct embedding → extends (field_declaration without a
                 // field_identifier), reached via the inheritance recursion.
                 self.extract_inheritance(type_child, row);
-                let body = type_child.child_by_field_name("body").unwrap_or(type_child);
+                let body = type_child.field("body").unwrap_or(type_child);
                 for i in 0..body.named_child_count() {
                     if let Some(c) = body.named_child(i) {
                         self.visit_node(c);
@@ -676,7 +677,7 @@ impl<'t> Walker<'t> {
             if !matches!(m.kind(), "method_elem" | "method_spec") {
                 continue;
             }
-            let name_node = m.child_by_field_name("name").or_else(|| m.named_child(0));
+            let name_node = m.field("name").or_else(|| m.named_child(0));
             let Some(name_node) = name_node else { continue };
             let mname = self.text(name_node).to_string();
             if !mname.is_empty() {
@@ -734,7 +735,7 @@ impl<'t> Walker<'t> {
                 }
             }
             // Walk the initializer ATTRIBUTED to the declared symbol (#693).
-            if let Some(value_field) = spec.child_by_field_name("value") {
+            if let Some(value_field) = spec.field("value") {
                 if let Some(row) = var_row {
                     let name = self.nodes_meta[row as usize].name.clone();
                     self.stack.push(Scope {
@@ -751,8 +752,8 @@ impl<'t> Walker<'t> {
         }
 
         if node.kind() == "short_var_declaration" {
-            let left = node.child_by_field_name("left");
-            let right = node.child_by_field_name("right");
+            let left = node.field("left");
+            let right = node.field("right");
             if let Some(left) = left {
                 let identifiers: Vec<Node> = if left.kind() == "expression_list" {
                     (0..left.named_child_count())
@@ -836,22 +837,18 @@ impl<'t> Walker<'t> {
         if self.stack.is_empty() {
             return;
         }
-        let func = node
-            .child_by_field_name("function")
-            .or_else(|| node.named_child(0));
+        let func = node.field("function").or_else(|| node.named_child(0));
         let mut callee_name = String::new();
 
         if let Some(func) = func {
             if func.kind() == "selector_expression" {
-                let property = func
-                    .child_by_field_name("property")
-                    .or_else(|| func.child_by_field_name("field"));
+                let property = func.field("property").or_else(|| func.field("field"));
                 if let Some(property) = property {
                     let method_name = self.text(property);
                     let receiver = func
-                        .child_by_field_name("object")
-                        .or_else(|| func.child_by_field_name("operand"))
-                        .or_else(|| func.child_by_field_name("argument"))
+                        .field("object")
+                        .or_else(|| func.field("operand"))
+                        .or_else(|| func.field("argument"))
                         .or_else(|| func.named_child(0));
                     if let Some(r) = receiver {
                         if is_literal_receiver(r.kind()) {
@@ -871,7 +868,7 @@ impl<'t> Walker<'t> {
                             "call_expression" => {
                                 // Bare package-level factory chain `New().Method()`
                                 // re-encodes; instance chains keep the bare name.
-                                let inner_fn = r.child_by_field_name("function");
+                                let inner_fn = r.field("function");
                                 let reencode =
                                     inner_fn.map(|f| f.kind() == "identifier").unwrap_or(false);
                                 if reencode {
@@ -934,9 +931,9 @@ impl<'t> Walker<'t> {
             return;
         }
         let ctor = node
-            .child_by_field_name("constructor")
-            .or_else(|| node.child_by_field_name("type"))
-            .or_else(|| node.child_by_field_name("name"))
+            .field("constructor")
+            .or_else(|| node.field("type"))
+            .or_else(|| node.field("name"))
             .or_else(|| node.named_child(0));
         let Some(ctor) = ctor else { return };
         if !matches!(ctor.kind(), "type_identifier" | "qualified_type") {
@@ -1003,10 +1000,10 @@ impl<'t> Walker<'t> {
 
     /// extractTypeAnnotations — Go's returnField is `result`.
     fn extract_type_annotations(&mut self, node: Node<'t>, from_row: u32) {
-        if let Some(params) = node.child_by_field_name("parameters") {
+        if let Some(params) = node.field("parameters") {
             self.extract_type_refs_from_subtree(params, from_row);
         }
-        if let Some(ret) = node.child_by_field_name("result") {
+        if let Some(ret) = node.field("result") {
             self.extract_type_refs_from_subtree(ret, from_row);
         }
         let type_annotation = (0..node.named_child_count())
@@ -1064,11 +1061,8 @@ impl<'t> Walker<'t> {
                 }
             }
             "rhs" => {
-                if let Some(rhs) = node.child_by_field_name(field) {
-                    let lhs_text = node
-                        .child_by_field_name("left")
-                        .map(|l| self.text(l))
-                        .unwrap_or("");
+                if let Some(rhs) = node.field(field) {
+                    let lhs_text = node.field("left").map(|l| self.text(l)).unwrap_or("");
                     let lhs_last = util::lhs_last_name()
                         .captures(lhs_text)
                         .and_then(|c| c.get(1))
@@ -1079,7 +1073,7 @@ impl<'t> Walker<'t> {
                 }
             }
             "value" => {
-                let v = node.child_by_field_name("value").or_else(|| {
+                let v = node.field("value").or_else(|| {
                     if node.named_child_count() > 0 {
                         node.named_child(node.named_child_count() - 1)
                     } else {
@@ -1093,7 +1087,7 @@ impl<'t> Walker<'t> {
             _ => {
                 // varinit — Go var_spec names are plain identifiers (no
                 // destructuring patterns to skip).
-                if let Some(v) = node.child_by_field_name(field) {
+                if let Some(v) = node.field(field) {
                     values.push(v);
                 }
             }
@@ -1237,8 +1231,8 @@ impl<'t> Walker<'t> {
                 }
                 "short_var_declaration" => {
                     let left = n
-                        .child_by_field_name("left")
-                        .or_else(|| n.child_by_field_name("pattern"))
+                        .field("left")
+                        .or_else(|| n.field("pattern"))
                         .or_else(|| n.named_child(0));
                     if let Some(left) = left {
                         if left.kind() == "identifier" {

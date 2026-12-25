@@ -15,6 +15,7 @@
 //! BARE attribute name. Python is not a TYPE_ANNOTATION language — no type
 //! refs anywhere. Files with parse errors defer to wasm.
 
+use crate::trees::Fields;
 use crate::walkers::docstring::preceding_docstring;
 use crate::walkers::ids;
 use crate::walkers::tables::{
@@ -302,7 +303,7 @@ impl<'t> Walker<'t> {
     }
 
     fn extract_name(&self, node: Node) -> String {
-        if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name_node) = node.field("name") {
             return self.text(name_node).to_string();
         }
         for i in 0..node.named_child_count() {
@@ -320,9 +321,9 @@ impl<'t> Walker<'t> {
 
     /// pythonExtractor.getSignature: params + ` -> returnType`.
     fn signature_of(&self, node: Node) -> Option<String> {
-        let params = node.child_by_field_name("parameters")?;
+        let params = node.field("parameters")?;
         let mut sig = self.text(params).to_string();
-        if let Some(ret) = node.child_by_field_name("return_type") {
+        if let Some(ret) = node.field("return_type") {
             sig.push_str(" -> ");
             sig.push_str(self.text(ret));
         }
@@ -421,7 +422,7 @@ impl<'t> Walker<'t> {
     fn extract_function(&mut self, node: Node<'t>) {
         let name = self.extract_name(node);
         if name == "<anonymous>" {
-            if let Some(body) = node.child_by_field_name("body") {
+            if let Some(body) = node.field("body") {
                 self.visit_function_body(body);
             }
             return;
@@ -442,7 +443,7 @@ impl<'t> Walker<'t> {
             kind: "function",
             name,
         });
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             self.visit_function_body(body);
         }
         self.stack.pop();
@@ -465,7 +466,7 @@ impl<'t> Walker<'t> {
             kind: "method",
             name,
         });
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             self.visit_function_body(body);
         }
         self.stack.pop();
@@ -506,7 +507,7 @@ impl<'t> Walker<'t> {
             kind: "class",
             name,
         });
-        let body = node.child_by_field_name("body").unwrap_or(node);
+        let body = node.field("body").unwrap_or(node);
         for i in 0..body.named_child_count() {
             if let Some(c) = body.named_child(i) {
                 self.visit_node(c);
@@ -518,12 +519,8 @@ impl<'t> Walker<'t> {
     /// extractVariable's python branch: `left = right` at module scope.
     fn extract_variable(&mut self, node: Node<'t>) {
         let docstring = preceding_docstring(node, self.src);
-        let left = node
-            .child_by_field_name("left")
-            .or_else(|| node.named_child(0));
-        let right = node
-            .child_by_field_name("right")
-            .or_else(|| node.named_child(1));
+        let left = node.field("left").or_else(|| node.named_child(0));
+        let right = node.field("right").or_else(|| node.named_child(1));
         let Some(left) = left else { return };
         if !matches!(left.kind(), "identifier" | "constant") {
             return;
@@ -550,7 +547,7 @@ impl<'t> Walker<'t> {
         if node.kind() == "import_from_statement" {
             // Hook path: module_name field → import node + module ref, then
             // per-name binding refs (emitPyFromImportRefs).
-            let Some(module_node) = node.child_by_field_name("module_name") else {
+            let Some(module_node) = node.field("module_name") else {
                 return;
             };
             let module_name = self.text(module_node).to_string();
@@ -584,8 +581,8 @@ impl<'t> Walker<'t> {
                 }
                 let name_node = match child.kind() {
                     "aliased_import" => child
-                        .child_by_field_name("alias")
-                        .or_else(|| child.child_by_field_name("name"))
+                        .field("alias")
+                        .or_else(|| child.field("name"))
                         .or_else(|| child.named_child(0)),
                     "dotted_name" => Some(child),
                     _ => None,
@@ -646,9 +643,7 @@ impl<'t> Walker<'t> {
         if self.stack.is_empty() {
             return;
         }
-        let func = node
-            .child_by_field_name("function")
-            .or_else(|| node.named_child(0));
+        let func = node.field("function").or_else(|| node.named_child(0));
         let mut callee_name = String::new();
 
         if let Some(func) = func {
@@ -656,15 +651,15 @@ impl<'t> Walker<'t> {
                 // `property` and `field` fields don't exist on attribute —
                 // the generic path falls back to namedChild(1) (the attr name).
                 let property = func
-                    .child_by_field_name("property")
-                    .or_else(|| func.child_by_field_name("field"))
+                    .field("property")
+                    .or_else(|| func.field("field"))
                     .or_else(|| func.named_child(1));
                 if let Some(property) = property {
                     let method_name = self.text(property);
                     let receiver = func
-                        .child_by_field_name("object")
-                        .or_else(|| func.child_by_field_name("operand"))
-                        .or_else(|| func.child_by_field_name("argument"))
+                        .field("object")
+                        .or_else(|| func.field("operand"))
+                        .or_else(|| func.field("argument"))
                         .or_else(|| func.named_child(0));
                     if let Some(r) = receiver {
                         if is_literal_receiver(r.kind()) {
@@ -757,9 +752,7 @@ impl<'t> Walker<'t> {
                 continue;
             };
             if child.kind() == "call_expression" {
-                target = child
-                    .child_by_field_name("function")
-                    .or_else(|| child.named_child(0));
+                target = child.field("function").or_else(|| child.named_child(0));
                 if target.is_some() {
                     break;
                 }
@@ -838,11 +831,8 @@ impl<'t> Walker<'t> {
                 }
             }
             "rhs" => {
-                if let Some(rhs) = node.child_by_field_name(field) {
-                    let lhs_text = node
-                        .child_by_field_name("left")
-                        .map(|l| self.text(l))
-                        .unwrap_or("");
+                if let Some(rhs) = node.field(field) {
+                    let lhs_text = node.field("left").map(|l| self.text(l)).unwrap_or("");
                     let lhs_last = util::lhs_last_name()
                         .captures(lhs_text)
                         .and_then(|c| c.get(1))
@@ -853,7 +843,7 @@ impl<'t> Walker<'t> {
                 }
             }
             _ => {
-                if let Some(v) = node.child_by_field_name(field) {
+                if let Some(v) = node.field(field) {
                     values.push(v);
                 }
             }
@@ -864,8 +854,8 @@ impl<'t> Walker<'t> {
                 "identifier" => (self.text(v).to_string(), v),
                 // `self.handle_click` — object EXACTLY `self`; BARE attr name.
                 "attribute" => {
-                    let obj = v.child_by_field_name("object");
-                    let attr = v.child_by_field_name("attribute");
+                    let obj = v.field("object");
+                    let attr = v.field("attribute");
                     match (obj, attr) {
                         (Some(o), Some(a))
                             if o.kind() == "identifier" && self.text(o) == "self" =>
@@ -976,8 +966,8 @@ impl<'t> Walker<'t> {
             dvisited += 1;
             if n.kind() == "assignment" {
                 let left = n
-                    .child_by_field_name("left")
-                    .or_else(|| n.child_by_field_name("pattern"))
+                    .field("left")
+                    .or_else(|| n.field("pattern"))
                     .or_else(|| n.named_child(0));
                 if let Some(left) = left {
                     if left.kind() == "identifier" {

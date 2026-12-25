@@ -7,6 +7,7 @@
 //! The pinned TypeScript grammar treats the array suffix in `as import("m").T[]`
 //! as element access with a missing identifier. Limit recovery to that
 //! shape and require matching trees under both native and WASM encodings.
+use crate::trees::Fields;
 use tree_sitter::{Language, Node, Parser};
 
 fn import_array(node: Node<'_>, source: &str) -> Option<()> {
@@ -14,26 +15,25 @@ fn import_array(node: Node<'_>, source: &str) -> Option<()> {
         return None;
     }
     let index = node.parent()?;
-    if index.kind() != "subscript_expression" || index.child_by_field_name("index")? != node {
+    if index.kind() != "subscript_expression" || index.field("index")? != node {
         return None;
     }
-    let cast = index.child_by_field_name("object")?;
+    let cast = index.field("object")?;
     if cast.kind() != "as_expression" || source.get(cast.end_byte()..index.end_byte())? != "[]" {
         return None;
     }
     let member = cast.named_child(1)?;
     if member.kind() != "member_expression"
-        || member.child_by_field_name("property")?.kind() != "property_identifier"
-        || member.child_by_field_name("optional_chain").is_some()
+        || member.field("property")?.kind() != "property_identifier"
+        || member.field("optional_chain").is_some()
     {
         return None;
     }
-    let call = member.child_by_field_name("object")?;
-    if call.kind() != "call_expression" || call.child_by_field_name("function")?.kind() != "import"
-    {
+    let call = member.field("object")?;
+    if call.kind() != "call_expression" || call.field("function")?.kind() != "import" {
         return None;
     }
-    let args = call.child_by_field_name("arguments")?;
+    let args = call.field("arguments")?;
     if args.named_child_count() != 1 || args.named_child(0)?.kind() != "string" {
         return None;
     }

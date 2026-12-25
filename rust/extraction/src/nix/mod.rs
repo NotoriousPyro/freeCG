@@ -15,6 +15,7 @@
 //! Only functions open a scope. Attribute sets do not, so their members belong
 //! to the enclosing function or to the file.
 
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use sha2::{Digest, Sha256};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -32,9 +33,8 @@ fn last_named(node: Node<'_>) -> Option<Node<'_>> {
 }
 
 /// The named field, or the named child at `at` when the field is absent.
-fn field<'t>(node: Node<'t>, name: &str, at: usize) -> Option<Node<'t>> {
-    node.child_by_field_name(name)
-        .or_else(|| node.named_child(at))
+fn field<'t>(node: Node<'t>, name: &'static str, at: usize) -> Option<Node<'t>> {
+    node.field(name).or_else(|| node.named_child(at))
 }
 
 fn function(apply: Node<'_>) -> Option<Node<'_>> {
@@ -122,7 +122,7 @@ impl<'t> Step<'t> {
         match parent.kind() {
             "binding" => step.hidden = true,
             "attrset_expression" | "rec_attrset_expression" => step.in_attrset = true,
-            "let_expression" => step.hidden |= parent.child_by_field_name("body") != Some(node),
+            "let_expression" => step.hidden |= parent.field("body") != Some(node),
             "apply_expression" => step.callee = function(parent) == Some(node),
             _ => {}
         }

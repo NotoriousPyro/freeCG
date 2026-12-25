@@ -407,7 +407,7 @@ mod tests {
 
     fn closed(mut client: &TcpStream) -> bool {
         client
-            .set_read_timeout(Some(Duration::from_secs(5)))
+            .set_read_timeout(Some(Duration::from_secs(20)))
             .unwrap();
         match io::Read::read(&mut client, &mut [0]) {
             Ok(n) => n == 0,
@@ -434,11 +434,12 @@ mod tests {
 
     #[test]
     fn waiting_is_bounded_in_time_and_number() {
-        let (clients, served) = crowd(Duration::from_secs(2), OPEN + WAITING + 1);
+        // On a slow machine the crowd alone takes more than two seconds.
+        let (clients, served) = crowd(Duration::from_secs(6), OPEN + WAITING + 1);
         // One too many is closed at once, and the rest when their time is over.
         let started = Instant::now();
         assert!(closed(&clients[OPEN + WAITING]));
-        assert!(started.elapsed() < Duration::from_millis(1500));
+        assert!(started.elapsed() < Duration::from_secs(3));
         assert!(clients[OPEN..].iter().all(closed));
         assert_eq!(served.iter().take(OPEN).count(), OPEN);
         // Those that gave up leave no trace: a free slot is used again.

@@ -21,6 +21,7 @@
 //! reference names becomes one of `file["uses"]`.
 
 use super::super::{nodes, uses::Uses};
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
@@ -233,15 +234,13 @@ impl<'s> Facts<'s> {
     fn path(&self, node: Node<'_>) -> Option<String> {
         match node.kind() {
             "scoped_identifier" | "scoped_type_identifier" => {
-                let name = plain(self.text(node.child_by_field_name("name")?));
-                match node.child_by_field_name("path") {
+                let name = plain(self.text(node.field("name")?));
+                match node.field("path") {
                     Some(path) => Some(format!("{}::{name}", self.path(path)?)),
                     None => Some(format!("::{name}")),
                 }
             }
-            "generic_type" | "generic_type_with_turbofish" => {
-                self.path(node.child_by_field_name("type")?)
-            }
+            "generic_type" | "generic_type_with_turbofish" => self.path(node.field("type")?),
             "identifier" | "type_identifier" | "crate" | "self" | "super" => {
                 Some(plain(self.text(node)).to_owned())
             }
@@ -251,9 +250,9 @@ impl<'s> Facts<'s> {
 
     fn named(&mut self, node: Node<'_>, arguments: Vec<usize>) -> usize {
         // `<T as Trait>::Name` and `Name::<T>::Other` keep their own type.
-        if let Some(path) = node.child_by_field_name("path") {
+        if let Some(path) = node.field("path") {
             if matches!(path.kind(), "bracketed_type" | "generic_type") {
-                let name = node.child_by_field_name("name").map(|n| self.text(n));
+                let name = node.field("name").map(|n| self.text(n));
                 let (owner, via) = self.qualifier(path);
                 return self.add(json!(["Q", owner, name, via]));
             }
@@ -271,8 +270,8 @@ impl<'s> Facts<'s> {
         }
         match path.named_child(0) {
             Some(inner) if inner.kind() == "qualified_type" => {
-                let owner = inner.child_by_field_name("type");
-                let via = inner.child_by_field_name("alias");
+                let owner = inner.field("type");
+                let via = inner.field("alias");
                 (
                     owner.map_or(0, |n| self.ty(n)),
                     via.map_or(0, |n| self.ty(n)),
@@ -285,13 +284,13 @@ impl<'s> Facts<'s> {
 
     /// Types in front of the last name of a path, as `Shape` in `Shape::Circle`.
     fn prefixes(&mut self, node: Node<'_>) {
-        let Some(path) = node.child_by_field_name("path") else {
+        let Some(path) = node.field("path") else {
             return;
         };
         let name = match path.kind() {
             "scoped_identifier" | "scoped_type_identifier" => {
                 self.prefixes(path);
-                path.child_by_field_name("name")
+                path.field("name")
             }
             "identifier" | "type_identifier" => Some(path),
             _ => None,
@@ -308,9 +307,9 @@ impl<'s> Facts<'s> {
         match node.kind() {
             "type_identifier" | "scoped_type_identifier" => {
                 let row = self.named(node, vec![]);
-                let name = node.child_by_field_name("name").unwrap_or(node);
+                let name = node.field("name").unwrap_or(node);
                 self.site(name, "type", self.text(name))(self, row);
-                if let Some(path) = node.child_by_field_name("path") {
+                if let Some(path) = node.field("path") {
                     if path.kind() == "type_identifier" {
                         self.ty(path);
                     } else {
@@ -322,7 +321,7 @@ impl<'s> Facts<'s> {
             "generic_type" => {
                 let mut arguments = Vec::new();
                 for argument in node
-                    .child_by_field_name("type_arguments")
+                    .field("type_arguments")
                     .map(children)
                     .into_iter()
                     .flatten()
@@ -330,15 +329,13 @@ impl<'s> Facts<'s> {
                     match argument.kind() {
                         "lifetime" | "block" => {}
                         // Only Iterator<Item = T> and friends have one.
-                        "type_binding" => arguments.push(
-                            argument
-                                .child_by_field_name("type")
-                                .map_or(0, |n| self.ty(n)),
-                        ),
+                        "type_binding" => {
+                            arguments.push(argument.field("type").map_or(0, |n| self.ty(n)))
+                        }
                         _ => arguments.push(self.ty(argument)),
                     }
                 }
-                let Some(name) = node.child_by_field_name("type") else {
+                let Some(name) = node.field("type") else {
                     return 0;
                 };
                 self.ty(name);
@@ -346,17 +343,15 @@ impl<'s> Facts<'s> {
             }
             "primitive_type" => self.add(json!(["X", self.text(node), []])),
             "pointer_type" => {
-                let target = node.child_by_field_name("type").map_or(0, |n| self.ty(n));
+                let target = node.field("type").map_or(0, |n| self.ty(n));
                 self.add(json!(["X", "*", [target]]))
             }
-            "reference_type" => node.child_by_field_name("type").map_or(0, |n| self.ty(n)),
+            "reference_type" => node.field("type").map_or(0, |n| self.ty(n)),
             "array_type" => {
-                if let Some(length) = node.child_by_field_name("length") {
+                if let Some(length) = node.field("length") {
                     self.expr(length);
                 }
-                let element = node
-                    .child_by_field_name("element")
-                    .map_or(0, |n| self.ty(n));
+                let element = node.field("element").map_or(0, |n| self.ty(n));
                 self.add(json!(["X", "[]", [element]]))
             }
             "tuple_type" => {
@@ -365,20 +360,16 @@ impl<'s> Facts<'s> {
             }
             "function_type" => {
                 let types: Vec<_> = node
-                    .child_by_field_name("parameters")
+                    .field("parameters")
                     .map(children)
                     .into_iter()
                     .flatten()
-                    .map(|n| self.ty(n.child_by_field_name("type").unwrap_or(n)))
+                    .map(|n| self.ty(n.field("type").unwrap_or(n)))
                     .collect();
-                let result = node
-                    .child_by_field_name("return_type")
-                    .map_or(0, |n| self.ty(n));
+                let result = node.field("return_type").map_or(0, |n| self.ty(n));
                 self.add(json!(["K", types, result]))
             }
-            "dynamic_type" | "abstract_type" => {
-                node.child_by_field_name("trait").map_or(0, |n| self.ty(n))
-            }
+            "dynamic_type" | "abstract_type" => node.field("trait").map_or(0, |n| self.ty(n)),
             "bounded_type" => {
                 let types: Vec<_> = children(node)
                     .into_iter()
@@ -387,9 +378,7 @@ impl<'s> Facts<'s> {
                     .collect();
                 self.add(json!(["+", types]))
             }
-            "higher_ranked_trait_bound" => {
-                node.child_by_field_name("type").map_or(0, |n| self.ty(n))
-            }
+            "higher_ranked_trait_bound" => node.field("type").map_or(0, |n| self.ty(n)),
             _ => {
                 for inner in children(node) {
                     self.ty(inner);
@@ -413,10 +402,10 @@ impl<'s> Facts<'s> {
         let scope = self.open(json!({}));
         let mut list: Vec<(&str, Vec<usize>)> = Vec::new();
         self.within(scope, |facts| {
-            if let Some(parameters) = node.child_by_field_name("type_parameters") {
+            if let Some(parameters) = node.field("type_parameters") {
                 for parameter in children(parameters) {
-                    if let Some(name) = parameter.child_by_field_name("name") {
-                        let bounds = facts.bounds(parameter.child_by_field_name("bounds"));
+                    if let Some(name) = parameter.field("name") {
+                        let bounds = facts.bounds(parameter.field("bounds"));
                         if matches!(parameter.kind(), "type_parameter" | "const_parameter") {
                             list.push((facts.text(name), bounds));
                         }
@@ -428,8 +417,8 @@ impl<'s> Facts<'s> {
                 .into_iter()
                 .flatten()
             {
-                let bounds = facts.bounds(predicate.child_by_field_name("bounds"));
-                if let Some(left) = predicate.child_by_field_name("left") {
+                let bounds = facts.bounds(predicate.field("bounds"));
+                if let Some(left) = predicate.field("left") {
                     let left = facts.text(left);
                     if let Some(entry) = list.iter_mut().find(|(name, _)| *name == left) {
                         entry.1.extend(bounds);
@@ -446,9 +435,7 @@ impl<'s> Facts<'s> {
     // Declarations
 
     fn define(&mut self, node: Node<'_>, at: Node<'_>, kind: &str, mut def: Value) -> usize {
-        let name = node
-            .child_by_field_name("name")
-            .map_or("", |n| self.text(n));
+        let name = node.field("name").map_or("", |n| self.text(n));
         let (line, column) = self.position(at);
         def["n"] = plain(name).into();
         def["k"] = kind.into();
@@ -465,19 +452,14 @@ impl<'s> Facts<'s> {
         let def = self.within(scope, |facts| {
             let mut types = Vec::new();
             let (mut own, mut exclusive) = (false, false);
-            for parameter in node
-                .child_by_field_name("parameters")
-                .map(children)
-                .into_iter()
-                .flatten()
-            {
+            for parameter in node.field("parameters").map(children).into_iter().flatten() {
                 match parameter.kind() {
                     "self_parameter" => {
                         own = true;
                         exclusive = exclusive_self(parameter);
                     }
                     "parameter" => {
-                        let ty = parameter.child_by_field_name("type");
+                        let ty = parameter.field("type");
                         let mut row = ty.map_or(0, |n| facts.ty(n));
                         if ty.is_some_and(|n| child(n, "mutable_specifier").is_some()) {
                             let mut entry = facts.exprs[row].clone();
@@ -488,7 +470,7 @@ impl<'s> Facts<'s> {
                             }
                         }
                         if parameter
-                            .child_by_field_name("pattern")
+                            .field("pattern")
                             .is_some_and(|n| n.kind() == "self")
                         {
                             own = true;
@@ -499,11 +481,9 @@ impl<'s> Facts<'s> {
                     _ => {}
                 }
             }
-            let result = node
-                .child_by_field_name("return_type")
-                .map_or(0, |n| facts.ty(n));
+            let result = node.field("return_type").map_or(0, |n| facts.ty(n));
             json!({"s":scope, "a":types, "r":result, "self":own, "mut":exclusive,
-                   "body":node.child_by_field_name("body").is_some()})
+                   "body":node.field("body").is_some()})
         });
         let def = self.define(node, node, "fn", def);
         self.owned.insert(node.id(), (scope, def));
@@ -515,10 +495,7 @@ impl<'s> Facts<'s> {
         let Some(body) = body else { return fields };
         if body.kind() == "field_declaration_list" {
             for field in children(body) {
-                if let (Some(name), Some(ty)) = (
-                    field.child_by_field_name("name"),
-                    field.child_by_field_name("type"),
-                ) {
+                if let (Some(name), Some(ty)) = (field.field("name"), field.field("type")) {
                     fields[plain(self.text(name))] = self.ty(ty).into();
                 }
             }
@@ -545,10 +522,7 @@ impl<'s> Facts<'s> {
                     }
                 }
                 "type_item" => {
-                    if let (Some(name), Some(ty)) = (
-                        item.child_by_field_name("name"),
-                        item.child_by_field_name("type"),
-                    ) {
+                    if let (Some(name), Some(ty)) = (item.field("name"), item.field("type")) {
                         types[self.text(name)] = self.ty(ty).into();
                     }
                 }
@@ -559,7 +533,7 @@ impl<'s> Facts<'s> {
     }
 
     fn declare(&mut self, node: Node<'_>) {
-        let body = node.child_by_field_name("body");
+        let body = node.field("body");
         let def = match node.kind() {
             "function_item" | "function_signature_item" => self.function(node),
             "struct_item" | "union_item" => {
@@ -577,27 +551,23 @@ impl<'s> Facts<'s> {
                 let scope = self.generics(node);
                 let mut variants = json!({});
                 for variant in body.map(children).into_iter().flatten() {
-                    let Some(name) = variant.child_by_field_name("name") else {
+                    let Some(name) = variant.field("name") else {
                         continue;
                     };
                     let (line, column) = self.position(variant);
-                    let fields = self.within(scope, |facts| {
-                        facts.fields(variant.child_by_field_name("body"))
-                    });
+                    let fields = self.within(scope, |facts| facts.fields(variant.field("body")));
                     variants[plain(self.text(name))] = json!({"l":[line, column], "f":fields});
                 }
                 self.define(node, node, "enum", json!({"s":scope, "v":variants}))
             }
             "type_item" => {
                 let scope = self.generics(node);
-                let row = self.within(scope, |facts| {
-                    node.child_by_field_name("type").map_or(0, |n| facts.ty(n))
-                });
+                let row = self.within(scope, |facts| node.field("type").map_or(0, |n| facts.ty(n)));
                 self.define(node, node, "alias", json!({"s":scope, "t":row}))
             }
             "const_item" | "static_item" => {
-                let row = node.child_by_field_name("type").map_or(0, |n| self.ty(n));
-                let name = node.child_by_field_name("name").unwrap_or(node);
+                let row = node.field("type").map_or(0, |n| self.ty(n));
+                let name = node.field("name").unwrap_or(node);
                 self.define(node, name, "const", json!({"t":row}))
             }
             "trait_item" => {
@@ -605,7 +575,7 @@ impl<'s> Facts<'s> {
                 let def = self.define(node, node, "trait", json!({"s":scope}));
                 self.scopes[scope]["trait"] = def.into();
                 self.within(scope, |facts| {
-                    let supers = facts.bounds(node.child_by_field_name("bounds"));
+                    let supers = facts.bounds(node.field("bounds"));
                     let (functions, _) = facts.members(body);
                     facts.defs[def]["sup"] = json!(supers);
                     facts.defs[def]["fns"] = functions;
@@ -617,9 +587,9 @@ impl<'s> Facts<'s> {
                 let scope = self.generics(node);
                 self.owned.insert(node.id(), (scope, 0));
                 self.within(scope, |facts| {
-                    let ty = node.child_by_field_name("type");
+                    let ty = node.field("type");
                     let own = ty.map_or(0, |n| facts.ty(n));
-                    let via = node.child_by_field_name("trait").map_or(0, |n| {
+                    let via = node.field("trait").map_or(0, |n| {
                         let row = facts.ty(n);
                         facts.site(n, "implements", "")(facts, row);
                         row
@@ -659,7 +629,7 @@ impl<'s> Facts<'s> {
             }
             "use_declaration" => {
                 let public = child(node, "visibility_modifier").is_some();
-                if let Some(argument) = node.child_by_field_name("argument") {
+                if let Some(argument) = node.field("argument") {
                     self.import(argument, "", public);
                 }
                 return;
@@ -704,7 +674,7 @@ impl<'s> Facts<'s> {
             let path = path.strip_suffix("::self").unwrap_or(&path);
             let last = path.rsplit("::").next().unwrap_or(path);
             let row = facts.add(json!(["U", facts.scope, path]));
-            let name = at.child_by_field_name("name").unwrap_or(at);
+            let name = at.field("name").unwrap_or(at);
             facts.site(at, "use", facts.text(name))(facts, row);
             facts.append(
                 facts.scope,
@@ -714,10 +684,7 @@ impl<'s> Facts<'s> {
         };
         match node.kind() {
             "use_as_clause" => {
-                if let (Some(path), Some(alias)) = (
-                    node.child_by_field_name("path"),
-                    node.child_by_field_name("alias"),
-                ) {
+                if let (Some(path), Some(alias)) = (node.field("path"), node.field("alias")) {
                     bind(self, path, Some(plain(self.text(alias))));
                 }
             }
@@ -727,9 +694,9 @@ impl<'s> Facts<'s> {
                 self.append(self.scope, "glob", json!([path, public]));
             }
             "scoped_use_list" | "use_list" => {
-                let path = node.child_by_field_name("path").and_then(|n| self.path(n));
+                let path = node.field("path").and_then(|n| self.path(n));
                 let path = path.map_or(prefix.to_owned(), |path| full(&path));
-                let list = node.child_by_field_name("list").unwrap_or(node);
+                let list = node.field("list").unwrap_or(node);
                 for item in children(list) {
                     self.import(item, &path, public);
                 }
@@ -775,27 +742,20 @@ impl<'s> Facts<'s> {
         self.within(scope, |facts| {
             let types = facts.defs[def]["a"].clone();
             let mut types = types.as_array().into_iter().flatten();
-            for parameter in node
-                .child_by_field_name("parameters")
-                .map(children)
-                .into_iter()
-                .flatten()
-            {
-                let pattern = parameter.child_by_field_name("pattern");
+            for parameter in node.field("parameters").map(children).into_iter().flatten() {
+                let pattern = parameter.field("pattern");
                 if parameter.kind() == "self_parameter" {
                     let own = facts.add(json!(["T", scope, "Self", [], exclusive_self(parameter)]));
                     facts.env.push(("self", own));
                 } else if let Some(pattern) = pattern.filter(|n| n.kind() == "self") {
-                    let own = parameter
-                        .child_by_field_name("type")
-                        .map_or(0, |n| facts.ty(n));
+                    let own = parameter.field("type").map_or(0, |n| facts.ty(n));
                     facts.env.push((facts.text(pattern), own));
                 } else if let Some(pattern) = pattern {
                     let row = types.next().and_then(Value::as_u64).unwrap_or_default();
                     facts.bind(pattern, row as usize);
                 }
             }
-            if let Some(body) = node.child_by_field_name("body") {
+            if let Some(body) = node.field("body") {
                 facts.block(body);
             }
         });
@@ -858,7 +818,7 @@ impl<'s> Facts<'s> {
                 }
             }
             "tuple_struct_pattern" => {
-                let Some(ty) = node.child_by_field_name("type") else {
+                let Some(ty) = node.field("type") else {
                     return;
                 };
                 let path = self.path(ty).or_else(|| self.path(ty.named_child(0)?));
@@ -878,7 +838,7 @@ impl<'s> Facts<'s> {
                 }
             }
             "struct_pattern" => {
-                let ty = node.child_by_field_name("type");
+                let ty = node.field("type");
                 if let Some(ty) = ty {
                     self.ty(ty);
                 }
@@ -887,7 +847,7 @@ impl<'s> Facts<'s> {
                     .into_iter()
                     .filter(|n| n.kind() == "field_pattern")
                 {
-                    let Some(name) = part.child_by_field_name("name") else {
+                    let Some(name) = part.field("name") else {
                         continue;
                     };
                     let field = plain(self.text(name));
@@ -895,7 +855,7 @@ impl<'s> Facts<'s> {
                         Some(path) => self.add(json!(["V", row, self.scope, path, field])),
                         None => 0,
                     };
-                    self.bind(part.child_by_field_name("pattern").unwrap_or(name), row);
+                    self.bind(part.field("pattern").unwrap_or(name), row);
                 }
             }
             "scoped_identifier" => {
@@ -908,7 +868,7 @@ impl<'s> Facts<'s> {
     /// A path that stands for a value or a constructor.
     fn mention(&mut self, node: Node<'_>) -> usize {
         let row = self.value(node);
-        let name = node.child_by_field_name("name").unwrap_or(node);
+        let name = node.field("name").unwrap_or(node);
         if !self.local(node) {
             self.site(name, "value", self.text(name))(self, row);
         }
@@ -917,7 +877,7 @@ impl<'s> Facts<'s> {
 
     /// The pattern of a match arm with its condition.
     fn guarded(&mut self, pattern: Node<'_>, value: usize) {
-        let condition = pattern.child_by_field_name("condition");
+        let condition = pattern.field("condition");
         for part in children(pattern) {
             if Some(part) != condition {
                 self.bind(part, value);
@@ -934,15 +894,15 @@ impl<'s> Facts<'s> {
         }
     }
 
-    fn field(&mut self, node: Node<'_>, name: &str) -> usize {
-        node.child_by_field_name(name).map_or(0, |n| self.expr(n))
+    fn field(&mut self, node: Node<'_>, name: &'static str) -> usize {
+        node.field(name).map_or(0, |n| self.expr(n))
     }
 
     /// Row of a callee or another value path.
     fn value(&mut self, node: Node<'_>) -> usize {
-        if let Some(path) = node.child_by_field_name("path") {
+        if let Some(path) = node.field("path") {
             if matches!(path.kind(), "bracketed_type" | "generic_type") {
-                let name = node.child_by_field_name("name").map(|n| self.text(n));
+                let name = node.field("name").map(|n| self.text(n));
                 let (owner, via) = self.qualifier(path);
                 return self.add(json!(["Q", owner, name, via]));
             }
@@ -973,7 +933,7 @@ impl<'s> Facts<'s> {
     ) -> usize {
         let mut first = 0;
         for (i, argument) in node
-            .child_by_field_name("arguments")
+            .field("arguments")
             .map(children)
             .into_iter()
             .flatten()
@@ -993,9 +953,7 @@ impl<'s> Facts<'s> {
 
     /// `list.push(item)` tells the elements of a list that started out empty.
     fn pushed(&mut self, callee: Node<'_>, item: usize) {
-        let list = callee
-            .child_by_field_name("value")
-            .filter(|n| n.kind() == "identifier");
+        let list = callee.field("value").filter(|n| n.kind() == "identifier");
         let Some(name) = list.map(|n| plain(self.text(n))).filter(|_| item != 0) else {
             return;
         };
@@ -1015,25 +973,21 @@ impl<'s> Facts<'s> {
         let depth = self.env.len();
         let mut types = Vec::new();
         for (i, parameter) in node
-            .child_by_field_name("parameters")
+            .field("parameters")
             .map(children)
             .into_iter()
             .flatten()
             .enumerate()
         {
-            let pattern = parameter
-                .child_by_field_name("pattern")
-                .unwrap_or(parameter);
-            let row = match parameter.child_by_field_name("type") {
+            let pattern = parameter.field("pattern").unwrap_or(parameter);
+            let row = match parameter.field("type") {
                 Some(ty) if parameter.kind() == "parameter" => self.ty(ty),
                 _ => known(self, i),
             };
             types.push(row);
             self.bind(pattern, row);
         }
-        let result = node
-            .child_by_field_name("return_type")
-            .map_or(0, |n| self.ty(n));
+        let result = node.field("return_type").map_or(0, |n| self.ty(n));
         let body = self.field(node, "body");
         self.env.truncate(depth);
         let result = if result == 0 { body } else { result };
@@ -1041,7 +995,7 @@ impl<'s> Facts<'s> {
     }
 
     fn call(&mut self, node: Node<'_>) -> usize {
-        let Some(mut callee) = node.child_by_field_name("function") else {
+        let Some(mut callee) = node.field("function") else {
             return 0;
         };
         while callee.kind() == "parenthesized_expression" {
@@ -1052,15 +1006,15 @@ impl<'s> Facts<'s> {
         }
         let mut turbofish = 0;
         let inner = match callee.kind() {
-            "generic_function" => callee.child_by_field_name("function").unwrap_or(callee),
+            "generic_function" => callee.field("function").unwrap_or(callee),
             _ => callee,
         };
         if inner.kind() == "field_expression" {
-            let Some(name) = inner.child_by_field_name("field").map(|n| self.text(n)) else {
+            let Some(name) = inner.field("field").map(|n| self.text(n)) else {
                 return 0;
             };
             let fill = self.site(node, "calls", plain(name));
-            if let Some(list) = callee.child_by_field_name("type_arguments") {
+            if let Some(list) = callee.field("type_arguments") {
                 turbofish = children(list).into_iter().fold(0, |_, n| self.ty(n));
             }
             let receiver = self.field(inner, "value");
@@ -1080,10 +1034,10 @@ impl<'s> Facts<'s> {
             self.arguments(node, |_, _, _, _| 0);
             return self.add(json!(["C", row, 0]));
         }
-        let name = self.text(inner.child_by_field_name("name").unwrap_or(inner));
+        let name = self.text(inner.field("name").unwrap_or(inner));
         let fill = self.site(node, "calls", plain(name));
         let row = self.value(inner);
-        if let Some(list) = callee.child_by_field_name("type_arguments") {
+        if let Some(list) = callee.field("type_arguments") {
             for ty in children(list) {
                 self.ty(ty);
             }
@@ -1112,7 +1066,7 @@ impl<'s> Facts<'s> {
                 };
                 let env = std::mem::take(&mut self.env);
                 self.within(scope, |facts| {
-                    if let Some(body) = node.child_by_field_name("body") {
+                    if let Some(body) = node.field("body") {
                         facts.all(body);
                     }
                 });
@@ -1121,7 +1075,7 @@ impl<'s> Facts<'s> {
             }
             "mod_item" => {
                 if let (Some(&(scope, _)), Some(body)) =
-                    (self.owned.get(&node.id()), node.child_by_field_name("body"))
+                    (self.owned.get(&node.id()), node.field("body"))
                 {
                     self.within(scope, |facts| facts.items(body));
                 }
@@ -1153,9 +1107,9 @@ impl<'s> Facts<'s> {
             }
             "let_declaration" => {
                 let value = self.field(node, "value");
-                let ty = node.child_by_field_name("type").map_or(0, |n| self.ty(n));
+                let ty = node.field("type").map_or(0, |n| self.ty(n));
                 self.field(node, "alternative");
-                if let Some(pattern) = node.child_by_field_name("pattern") {
+                if let Some(pattern) = node.field("pattern") {
                     let row = match (ty, value) {
                         (0, row) | (row, 0) => row,
                         _ => self.add(json!(["=", ty, value])),
@@ -1166,7 +1120,7 @@ impl<'s> Facts<'s> {
             }
             "let_condition" => {
                 let value = self.field(node, "value");
-                if let Some(pattern) = node.child_by_field_name("pattern") {
+                if let Some(pattern) = node.field("pattern") {
                     self.bind(pattern, value);
                 }
                 0
@@ -1177,7 +1131,7 @@ impl<'s> Facts<'s> {
                 let then = self.field(node, "consequence");
                 self.env.truncate(depth);
                 let other = node
-                    .child_by_field_name("alternative")
+                    .field("alternative")
                     .and_then(|n| n.named_child(0))
                     .map_or(0, |n| self.expr(n));
                 self.add(json!(["|", [then, other]]))
@@ -1192,7 +1146,7 @@ impl<'s> Facts<'s> {
             "for_expression" => {
                 let value = self.field(node, "value");
                 let depth = self.env.len();
-                if let Some(pattern) = node.child_by_field_name("pattern") {
+                if let Some(pattern) = node.field("pattern") {
                     let row = self.add(json!(["E", value]));
                     self.bind(pattern, row);
                 }
@@ -1203,14 +1157,9 @@ impl<'s> Facts<'s> {
             "match_expression" => {
                 let value = self.field(node, "value");
                 let mut rows = Vec::new();
-                for arm in node
-                    .child_by_field_name("body")
-                    .map(children)
-                    .into_iter()
-                    .flatten()
-                {
+                for arm in node.field("body").map(children).into_iter().flatten() {
                     let depth = self.env.len();
-                    if let Some(pattern) = arm.child_by_field_name("pattern") {
+                    if let Some(pattern) = arm.field("pattern") {
                         self.guarded(pattern, value);
                     }
                     rows.push(self.field(arm, "value"));
@@ -1221,26 +1170,19 @@ impl<'s> Facts<'s> {
             "closure_expression" => self.closure(node, |_, _| 0),
             "call_expression" => self.call(node),
             "struct_expression" => {
-                let Some(name) = node.child_by_field_name("name") else {
+                let Some(name) = node.field("name") else {
                     return 0;
                 };
                 let path = match name.kind() {
-                    "generic_type_with_turbofish" => {
-                        name.child_by_field_name("type").unwrap_or(name)
-                    }
+                    "generic_type_with_turbofish" => name.field("type").unwrap_or(name),
                     _ => name,
                 };
-                let last = path.child_by_field_name("name").unwrap_or(path);
+                let last = path.field("name").unwrap_or(path);
                 let fill = self.site(node, "instantiates", self.text(last));
                 let row = self.named(path, vec![]);
                 fill(self, row);
                 self.prefixes(path);
-                for field in node
-                    .child_by_field_name("body")
-                    .map(children)
-                    .into_iter()
-                    .flatten()
-                {
+                for field in node.field("body").map(children).into_iter().flatten() {
                     if field.kind() == "field_initializer" {
                         self.field(field, "value");
                     } else {
@@ -1251,9 +1193,7 @@ impl<'s> Facts<'s> {
             }
             "field_expression" => {
                 let value = self.field(node, "value");
-                let name = node
-                    .child_by_field_name("field")
-                    .map(|n| plain(self.text(n)));
+                let name = node.field("field").map(|n| plain(self.text(n)));
                 self.add(json!(["F", value, name]))
             }
             "identifier" | "self" => {
@@ -1265,7 +1205,7 @@ impl<'s> Facts<'s> {
             }
             "scoped_identifier" => self.mention(node),
             "generic_function" => {
-                if let Some(list) = node.child_by_field_name("type_arguments") {
+                if let Some(list) = node.field("type_arguments") {
                     for ty in children(list) {
                         self.ty(ty);
                     }
@@ -1321,7 +1261,7 @@ impl<'s> Facts<'s> {
             }
             "type_cast_expression" => {
                 self.field(node, "value");
-                node.child_by_field_name("type").map_or(0, |n| self.ty(n))
+                node.field("type").map_or(0, |n| self.ty(n))
             }
             "tuple_expression" => {
                 let rows: Vec<_> = children(node).into_iter().map(|n| self.expr(n)).collect();

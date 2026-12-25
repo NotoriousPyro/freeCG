@@ -9,6 +9,7 @@
 //! normalization, and the `this.member` special form. The flush-time gate
 //! lives in the walker (it needs the file's nodes and import refs).
 
+use crate::trees::Fields;
 use tree_sitter::Node;
 
 /// CaptureMode (function-ref.ts) — gate policy keys on it.
@@ -72,11 +73,11 @@ pub fn capture(container: Node, mode: Mode, src: &str) -> Vec<(Candidate, Mode)>
             }
         }
         Mode::Rhs => {
-            if let Some(rhs) = container.child_by_field_name("right") {
+            if let Some(rhs) = container.field("right") {
                 // Param-storage skip: `this.status = status` — LHS's trailing
                 // identifier equals the RHS text ⇒ a stored local/parameter.
                 let lhs_text = container
-                    .child_by_field_name("left")
+                    .field("left")
                     .map(|l| &src[l.byte_range()])
                     .unwrap_or("");
                 let lhs_last = super::util::lhs_last_name()
@@ -90,18 +91,18 @@ pub fn capture(container: Node, mode: Mode, src: &str) -> Vec<(Candidate, Mode)>
             }
         }
         Mode::Value => {
-            if let Some(v) = container.child_by_field_name("value") {
+            if let Some(v) = container.field("value") {
                 value_nodes.push(v);
             }
         }
         Mode::VarInit => {
             // Destructuring extracts DATA, never a function alias.
-            let name_node = container.child_by_field_name("name");
+            let name_node = container.field("name");
             let is_pattern = name_node
                 .map(|n| matches!(n.kind(), "object_pattern" | "array_pattern"))
                 .unwrap_or(false);
             if !is_pattern {
-                if let Some(v) = container.child_by_field_name("value") {
+                if let Some(v) = container.field("value") {
                     value_nodes.push(v);
                 }
             }
@@ -135,8 +136,8 @@ fn normalize<'t>(node: Node<'t>, src: &str) -> Vec<(String, Node<'t>)> {
     match node.kind() {
         "identifier" => vec![(src[node.byte_range()].to_string(), node)],
         "member_expression" => {
-            let obj = node.child_by_field_name("object");
-            let prop = node.child_by_field_name("property");
+            let obj = node.field("object");
+            let prop = node.field("property");
             if let (Some(o), Some(p)) = (obj, prop) {
                 if o.kind() == "this" && p.kind() == "property_identifier" {
                     return vec![(format!("this.{}", &src[p.byte_range()]), p)];

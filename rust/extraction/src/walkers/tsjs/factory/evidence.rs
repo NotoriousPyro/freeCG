@@ -7,6 +7,7 @@
 //! Receiver evidence from declared types and assignments. Nodes are inspected
 //! only when a call uses the binding, so the shared walk stays cheap.
 use super::{awaitable, bind, callee, literal_import, lookup, member, Binding, Factory, Scope};
+use crate::trees::Fields;
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
@@ -51,9 +52,9 @@ pub(super) fn record<'a>(
             "identifier" | "shorthand_property_identifier_pattern" => {
                 writes.push((scope, &source[node.byte_range()], None))
             }
-            "pair_pattern" => pending.extend(node.child_by_field_name("value")),
+            "pair_pattern" => pending.extend(node.field("value")),
             "assignment_pattern" | "object_assignment_pattern" => {
-                pending.extend(node.child_by_field_name("left"))
+                pending.extend(node.field("left"))
             }
             "array_pattern"
             | "object_pattern"
@@ -95,7 +96,7 @@ fn instance(node: Node<'_>) -> bool {
 }
 
 fn annotation(node: Node<'_>) -> Option<Node<'_>> {
-    let ty = node.child_by_field_name("type")?;
+    let ty = node.field("type")?;
     (ty.kind() == "type_annotation" && !ty.has_error() && ty.named_child_count() == 1)
         .then(|| ty.named_child(0))?
 }
@@ -122,10 +123,10 @@ pub(super) fn generic<'a, 's>(ty: Node<'a>, source: &'s str) -> Option<(&'s str,
     if ty.kind() != "generic_type" {
         return None;
     }
-    let args = ty.child_by_field_name("type_arguments")?;
+    let args = ty.field("type_arguments")?;
     (args.named_child_count() == 1).then_some(())?;
     Some((
-        &source[ty.child_by_field_name("name")?.byte_range()],
+        &source[ty.field("name")?.byte_range()],
         args.named_child(0)?,
     ))
 }
@@ -215,7 +216,7 @@ impl<'s, 'a> Finder<'s, 'a> {
         let name = self.text(property);
         let mut found = None;
         for item in class_body(access)?.named_children(&mut self.root.walk()) {
-            let Some(key) = item.child_by_field_name("name").map(|n| self.text(n)) else {
+            let Some(key) = item.field("name").map(|n| self.text(n)) else {
                 continue;
             };
             if key == name {
@@ -226,14 +227,14 @@ impl<'s, 'a> Finder<'s, 'a> {
                     return None;
                 }
             } else if key == "constructor" && item.kind() == "method_definition" {
-                let parameters = item.child_by_field_name("parameters")?;
+                let parameters = item.field("parameters")?;
                 for parameter in parameters.named_children(&mut parameters.walk()) {
                     let property = parameter
                         .children(&mut parameter.walk())
                         .any(|c| matches!(c.kind(), "accessibility_modifier" | "readonly"));
                     if property
                         && parameter
-                            .child_by_field_name("pattern")
+                            .field("pattern")
                             .is_some_and(|p| self.text(p) == name)
                         && found.replace(parameter).is_some()
                     {
@@ -247,7 +248,7 @@ impl<'s, 'a> Finder<'s, 'a> {
 
     /// Element type of a Set field, iterated directly or through a copy.
     fn element(&self, statement: Node<'a>) -> Option<Evidence> {
-        let mut right = statement.child_by_field_name("right")?;
+        let mut right = statement.field("right")?;
         if right.kind() == "array" {
             let spread = right.named_child(0)?;
             if right.named_child_count() != 1
@@ -259,17 +260,15 @@ impl<'s, 'a> Finder<'s, 'a> {
             right = spread.named_child(0)?;
         }
         let field = self.field(right)?;
-        let element = if field.child_by_field_name("type").is_some() {
+        let element = if field.field("type").is_some() {
             let (name, element) = generic(annotation(field)?, self.source)?;
             (name == "Set").then_some(element)?
         } else {
-            let value = field.child_by_field_name("value")?;
-            if value.kind() != "new_expression"
-                || self.text(value.child_by_field_name("constructor")?) != "Set"
-            {
+            let value = field.field("value")?;
+            if value.kind() != "new_expression" || self.text(value.field("constructor")?) != "Set" {
                 return None;
             }
-            let args = value.child_by_field_name("type_arguments")?;
+            let args = value.field("type_arguments")?;
             (args.named_child_count() == 1).then(|| args.named_child(0))??
         };
         let result = self.named(element)?;
@@ -294,9 +293,7 @@ impl<'s, 'a> Finder<'s, 'a> {
         }
         let mut found = None;
         for item in object.named_children(&mut object.walk()) {
-            if item
-                .child_by_field_name("name")
-                .is_some_and(|n| self.text(n) == property)
+            if item.field("name").is_some_and(|n| self.text(n) == property)
                 && found.replace(item).is_some()
             {
                 return None;
@@ -307,7 +304,7 @@ impl<'s, 'a> Finder<'s, 'a> {
         if function.kind() != "function_type" {
             return None;
         }
-        let result = function.child_by_field_name("return_type")?;
+        let result = function.field("return_type")?;
         if !awaited {
             return self.named(result);
         }
@@ -345,12 +342,10 @@ impl<'s, 'a> Finder<'s, 'a> {
                     else {
                         return None;
                     };
-                    if decl.end_byte() > value.start_byte()
-                        || decl.child_by_field_name("type").is_some()
-                    {
+                    if decl.end_byte() > value.start_byte() || decl.field("type").is_some() {
                         return None;
                     }
-                    let (import, true) = awaitable(decl.child_by_field_name("value")?)? else {
+                    let (import, true) = awaitable(decl.field("value")?)? else {
                         return None;
                     };
                     return Some(Evidence {
@@ -416,11 +411,11 @@ impl<'s, 'a> Finder<'s, 'a> {
         match *binding {
             Binding::Element(statement) => evidence.push(self.element(statement)?),
             Binding::Declared(decl, reassigned) => {
-                if decl.child_by_field_name("type").is_some() {
+                if decl.field("type").is_some() {
                     // Plain annotations already reach the receiver scan.
                     return Some(vec![self.imported_instance(annotation(decl)?)?]);
                 }
-                match decl.child_by_field_name("value") {
+                match decl.field("value") {
                     Some(value) => evidence.extend(self.value(scope, value)?),
                     None if !reassigned => return None,
                     None => (),
@@ -443,10 +438,7 @@ impl<'s, 'a> Finder<'s, 'a> {
     ) -> Option<Vec<Evidence>> {
         let (node, ready) = match *binding {
             Binding::Declared(decl, _) => (decl, decl.end_byte()),
-            Binding::Element(statement) => (
-                statement,
-                statement.child_by_field_name("right")?.end_byte(),
-            ),
+            Binding::Element(statement) => (statement, statement.field("right")?.end_byte()),
             _ => return None,
         };
         if receiver.start_byte() < ready {

@@ -14,6 +14,7 @@ mod path;
 
 use crate::files::FastMap;
 use crate::sheet::Sheet;
+use crate::trees::Fields;
 use crate::value::{json, Map, Value};
 use path::Val;
 use regex::Regex;
@@ -175,10 +176,7 @@ impl<'a> Reader<'a> {
     }
 
     fn function(&mut self, node: Node<'_>, around: Around) {
-        let (Some(name), Some(body)) = (
-            node.child_by_field_name("name"),
-            node.child_by_field_name("body"),
-        ) else {
+        let (Some(name), Some(body)) = (node.field("name"), node.field("body")) else {
             return;
         };
         let title = self.titles.get(&node.start_byte()).cloned();
@@ -211,10 +209,7 @@ impl<'a> Reader<'a> {
     }
 
     fn assign(&mut self, node: Node<'_>, around: Around, fixed: bool) {
-        let (Some(name), value) = (
-            node.child_by_field_name("name"),
-            node.child_by_field_name("value"),
-        ) else {
+        let (Some(name), value) = (node.field("name"), node.field("value")) else {
             return;
         };
         if name.kind() != "variable_name" {

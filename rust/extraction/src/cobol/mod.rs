@@ -13,6 +13,7 @@
 //! limit count UTF-16 code units. A limit that splits a surrogate pair leaves
 //! U+FFFD. Trees with errors are deferred to the reference.
 
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use regex::Regex;
 use sha2::{Digest, Sha256};
@@ -266,7 +267,7 @@ impl<'a> Extractor<'a> {
 
     /// `COPY book` gives an import node and an imports reference.
     fn copy(&mut self, node: Node<'_>) {
-        let Some(book) = node.child_by_field_name("book") else {
+        let Some(book) = node.field("book") else {
             return;
         };
         let name = unquote(trim(self.text(book)));
@@ -430,7 +431,7 @@ impl<'a> Extractor<'a> {
                     self.write_refs(node, field, from);
                 }
                 "perform_statement_call_proc" => {
-                    let Some(procedure) = node.child_by_field_name("procedure") else {
+                    let Some(procedure) = node.field("procedure") else {
                         continue;
                     };
                     for label in named(procedure) {
@@ -441,14 +442,14 @@ impl<'a> Extractor<'a> {
                 }
                 // CALL through a data name is dynamic dispatch and skipped.
                 "call_statement" => {
-                    let target = node.child_by_field_name("x");
+                    let target = node.field("x");
                     if let Some(x) = target.filter(|x| x.kind() == "string") {
                         let name = trim(unquote(self.text(x)));
                         self.reference(from, name, "calls", x);
                     }
                 }
                 "goto_statement" => {
-                    if let Some(to) = node.child_by_field_name("to") {
+                    if let Some(to) = node.field("to") {
                         self.reference(from, trim(self.text(to)), "calls", to);
                     }
                 }

@@ -70,6 +70,7 @@
 //! Files with parse errors defer to wasm (`defer:`) — error recovery is
 //! encoding-dependent and the wasm recovery is canonical.
 
+use crate::trees::Fields;
 use crate::walkers::docstring::preceding_docstring;
 use crate::walkers::ids;
 use crate::walkers::tables::{
@@ -709,7 +710,7 @@ impl<'t> Walker<'t> {
                 return hook;
             }
         }
-        if let Some(name_node) = node.child_by_field_name("declarator") {
+        if let Some(name_node) = node.field("declarator") {
             let mut resolved = name_node;
             // Unwrap pointer/reference declarators (`int* f()`, `T& f()`).
             while matches!(
@@ -717,7 +718,7 @@ impl<'t> Walker<'t> {
                 "pointer_declarator" | "reference_declarator"
             ) {
                 let inner = resolved
-                    .child_by_field_name("declarator")
+                    .field("declarator")
                     .or_else(|| resolved.named_child(0));
                 match inner {
                     Some(i) => resolved = i,
@@ -733,7 +734,7 @@ impl<'t> Walker<'t> {
             }
             if resolved.kind() == "function_declarator" || resolved.kind() == "declarator" {
                 let inner = resolved
-                    .child_by_field_name("declarator")
+                    .field("declarator")
                     .or_else(|| resolved.named_child(0));
                 return match inner {
                     Some(i) => self.text(i).to_string(),
@@ -760,7 +761,7 @@ impl<'t> Walker<'t> {
         if let Some(n) = self.recover_cpp_macro_defined_name(node) {
             return Some(n);
         }
-        let declarator = node.child_by_field_name("declarator")?;
+        let declarator = node.field("declarator")?;
         let qid = find_declarator_qualified_id(declarator)?;
         let text = self.text(qid).trim();
         let parts: Vec<&str> = text.split("::").filter(|p| !p.is_empty()).collect();
@@ -772,11 +773,11 @@ impl<'t> Walker<'t> {
         if node.kind() != "function_definition" {
             return None;
         }
-        let declarator = node.child_by_field_name("declarator")?;
+        let declarator = node.field("declarator")?;
         if declarator.kind() != "function_declarator" {
             return None;
         }
-        let inner = declarator.child_by_field_name("declarator")?;
+        let inner = declarator.field("declarator")?;
         if inner.kind() != "identifier" {
             return None;
         }
@@ -784,7 +785,7 @@ impl<'t> Walker<'t> {
         if !macro_shaped_re().is_match(macro_name) {
             return None;
         }
-        let params = declarator.child_by_field_name("parameters")?;
+        let params = declarator.field("parameters")?;
         if params.named_child_count() < 2 {
             return None;
         }
@@ -816,7 +817,7 @@ impl<'t> Walker<'t> {
 
     /// extractCppReceiverType (languages/c-cpp.ts:86).
     fn receiver_type_of(&self, node: Node) -> Option<String> {
-        let declarator = node.child_by_field_name("declarator")?;
+        let declarator = node.field("declarator")?;
         let qid = find_declarator_qualified_id(declarator)?;
         let text = self.text(qid).trim();
         let parts: Vec<&str> = text.split("::").filter(|p| !p.is_empty()).collect();
@@ -833,7 +834,7 @@ impl<'t> Walker<'t> {
 
     /// extractCppReturnType: the `type` field, normalized.
     fn return_type_of(&self, node: Node) -> Option<String> {
-        let type_node = node.child_by_field_name("type")?;
+        let type_node = node.field("type")?;
         normalize_cpp_return_type(self.text(type_node))
     }
 
@@ -918,7 +919,7 @@ impl<'t> Walker<'t> {
         // namespaces fall through to the generic walk.
         if self.variant == Variant::Cpp && kind == "namespace_definition" {
             let ns_name = node
-                .child_by_field_name("name")
+                .field("name")
                 .map(|n| self.text(n).to_string())
                 .unwrap_or_default();
             if !ns_name.is_empty() {
@@ -992,14 +993,14 @@ impl<'t> Walker<'t> {
 
         let name = self.extract_name(node);
         if name == "<anonymous>" {
-            if let Some(body) = node.child_by_field_name("body") {
+            if let Some(body) = node.field("body") {
                 self.visit_function_body(body);
             }
             return;
         }
         // Misparse artifacts: drop the node, still walk the body (#946/#1061).
         if self.is_misparsed_function(&name, node) {
-            if let Some(body) = node.child_by_field_name("body") {
+            if let Some(body) = node.field("body") {
                 self.visit_function_body(body);
             }
             return;
@@ -1027,7 +1028,7 @@ impl<'t> Walker<'t> {
             kind: "function",
             name,
         });
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             self.visit_function_body(body);
         }
         self.stack.pop();
@@ -1048,7 +1049,7 @@ impl<'t> Walker<'t> {
 
         let name = self.extract_name(node);
         if self.is_misparsed_function(&name, node) {
-            if let Some(body) = node.child_by_field_name("body") {
+            if let Some(body) = node.field("body") {
                 self.visit_function_body(body);
             }
             return;
@@ -1104,7 +1105,7 @@ impl<'t> Walker<'t> {
             kind: "method",
             name,
         });
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             self.visit_function_body(body);
         }
         self.stack.pop();
@@ -1112,7 +1113,7 @@ impl<'t> Walker<'t> {
 
     /// extractClass for cpp class_specifier (skipBodilessClass, #1093).
     fn extract_class(&mut self, node: Node<'t>) {
-        let Some(body) = node.child_by_field_name("body") else {
+        let Some(body) = node.field("body") else {
             return;
         };
         let name = self.extract_name(node);
@@ -1140,7 +1141,7 @@ impl<'t> Walker<'t> {
 
     /// extractStruct: bodiless specifiers (fwd decls / elaborated refs) skip.
     fn extract_struct(&mut self, node: Node<'t>) {
-        let Some(body) = node.child_by_field_name("body") else {
+        let Some(body) = node.field("body") else {
             return;
         };
         let name = self.extract_name(node);
@@ -1171,7 +1172,7 @@ impl<'t> Walker<'t> {
     }
 
     fn extract_enum(&mut self, node: Node<'t>) {
-        let Some(body) = node.child_by_field_name("body") else {
+        let Some(body) = node.field("body") else {
             return;
         };
         let name = self.extract_name(node);
@@ -1209,7 +1210,7 @@ impl<'t> Walker<'t> {
     /// extractEnumMembers: enumerator's `name` field (C/C++ always has one;
     /// the TS fallbacks for other grammars are unreachable here).
     fn extract_enum_members(&mut self, node: Node<'t>) {
-        if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name_node) = node.field("name") {
             let name = self.text(name_node).to_string();
             self.create_node("enum_member", &name, node, Extra::default());
         }
@@ -1232,11 +1233,11 @@ impl<'t> Walker<'t> {
             let Some(child) = node.named_child(i) else {
                 continue;
             };
-            if child.kind() == "enum_specifier" && child.child_by_field_name("body").is_some() {
+            if child.kind() == "enum_specifier" && child.field("body").is_some() {
                 resolved = Some("enum");
                 break;
             }
-            if child.kind() == "struct_specifier" && child.child_by_field_name("body").is_some() {
+            if child.kind() == "struct_specifier" && child.field("body").is_some() {
                 resolved = Some("struct");
                 break;
             }
@@ -1260,11 +1261,11 @@ impl<'t> Walker<'t> {
                 name,
             });
             let type_child = node
-                .child_by_field_name("type")
+                .field("type")
                 .or_else(|| self.find_child_by_kind(node, "struct_specifier"));
             if let Some(tc) = type_child {
                 self.extract_inheritance(tc, row);
-                let body = tc.child_by_field_name("body").unwrap_or(tc);
+                let body = tc.field("body").unwrap_or(tc);
                 for i in 0..body.named_child_count() {
                     if let Some(c) = body.named_child(i) {
                         self.visit_node(c);
@@ -1294,7 +1295,7 @@ impl<'t> Walker<'t> {
             });
             if let Some(inner) = self.find_child_by_kind(node, "enum_specifier") {
                 self.extract_inheritance(inner, row);
-                if let Some(body) = inner.child_by_field_name("body") {
+                if let Some(body) = inner.field("body") {
                     for i in 0..body.named_child_count() {
                         let Some(child) = body.named_child(i) else {
                             continue;
@@ -1361,7 +1362,7 @@ impl<'t> Walker<'t> {
                     continue;
                 }
                 let value_node = if child.kind() == "init_declarator" {
-                    child.child_by_field_name("value")
+                    child.field("value")
                 } else {
                     None
                 };
@@ -1451,9 +1452,7 @@ impl<'t> Walker<'t> {
             return;
         }
         let caller_row = self.top_row();
-        let func = node
-            .child_by_field_name("function")
-            .or_else(|| node.named_child(0));
+        let func = node.field("function").or_else(|| node.named_child(0));
         let calls_kind = edge_kind_index("calls").unwrap();
 
         // C++ explicit operator call `a.operator+(b)` (#1247): the
@@ -1504,15 +1503,15 @@ impl<'t> Walker<'t> {
             if func.kind() == "field_expression" {
                 // `obj.method()` / `ptr->method()` — the `field` field.
                 let property = func
-                    .child_by_field_name("property")
-                    .or_else(|| func.child_by_field_name("field"))
+                    .field("property")
+                    .or_else(|| func.field("field"))
                     .or_else(|| func.named_child(1));
                 if let Some(property) = property {
                     let method_name = self.text(property);
                     let receiver = func
-                        .child_by_field_name("object")
-                        .or_else(|| func.child_by_field_name("operand"))
-                        .or_else(|| func.child_by_field_name("argument"))
+                        .field("object")
+                        .or_else(|| func.field("operand"))
+                        .or_else(|| func.field("argument"))
                         .or_else(|| func.named_child(0));
                     if let Some(r) = receiver {
                         if is_literal_receiver(r.kind()) {
@@ -1533,7 +1532,7 @@ impl<'t> Walker<'t> {
                         Some("call_expression") => {
                             // Call-result receiver (#645/#608): re-encode as
                             // `<innerCallee>().<method>` — C/C++ re-encode any inner.
-                            let inner_fn = receiver.unwrap().child_by_field_name("function");
+                            let inner_fn = receiver.unwrap().field("function");
                             let inner_callee = inner_fn
                                 .map(|f| arrow_dot_no_ws(self.text(f)))
                                 .unwrap_or_default();
@@ -1601,9 +1600,9 @@ impl<'t> Walker<'t> {
         }
         let from = self.top_row();
         let ctor = node
-            .child_by_field_name("constructor")
-            .or_else(|| node.child_by_field_name("type"))
-            .or_else(|| node.child_by_field_name("name"))
+            .field("constructor")
+            .or_else(|| node.field("type"))
+            .or_else(|| node.field("name"))
             .or_else(|| node.named_child(0));
         let Some(ctor) = ctor else { return };
 
@@ -1636,7 +1635,7 @@ impl<'t> Walker<'t> {
 
     /// isCppStackConstruction (#1035).
     fn is_cpp_stack_construction(&self, node: Node) -> bool {
-        let Some(type_node) = node.child_by_field_name("type") else {
+        let Some(type_node) = node.field("type") else {
             return false;
         };
         if !matches!(
@@ -1652,7 +1651,7 @@ impl<'t> Walker<'t> {
             if child.kind() != "init_declarator" {
                 continue;
             }
-            if let Some(value) = child.child_by_field_name("value") {
+            if let Some(value) = child.field("value") {
                 if matches!(value.kind(), "argument_list" | "initializer_list") {
                     return true;
                 }
@@ -1670,9 +1669,7 @@ impl<'t> Walker<'t> {
         if value.child(0).map(|c| c.kind() != "&").unwrap_or(true) {
             return; // `*p` dereference, not address-of
         }
-        let arg = value
-            .child_by_field_name("argument")
-            .or_else(|| value.named_child(0));
+        let arg = value.field("argument").or_else(|| value.named_child(0));
         let Some(arg) = arg else { return };
         if !matches!(
             arg.kind(),
@@ -1717,8 +1714,8 @@ impl<'t> Walker<'t> {
         if let Some(parent) = node.parent() {
             if parent.kind() == "call_expression" {
                 let callee = parent
-                    .child_by_field_name("function")
-                    .or_else(|| parent.child_by_field_name("method"))
+                    .field("function")
+                    .or_else(|| parent.field("method"))
                     .or_else(|| parent.named_child(0));
                 if let Some(callee) = callee {
                     if callee.start_byte() == node.start_byte() {
@@ -1728,9 +1725,9 @@ impl<'t> Walker<'t> {
             }
         }
         let recv = node
-            .child_by_field_name("object")
-            .or_else(|| node.child_by_field_name("expression"))
-            .or_else(|| node.child_by_field_name("scope"))
+            .field("object")
+            .or_else(|| node.field("expression"))
+            .or_else(|| node.field("scope"))
             .or_else(|| node.named_child(0));
         let Some(recv) = recv else { return };
         if !matches!(
@@ -1785,20 +1782,20 @@ impl<'t> Walker<'t> {
                     if child.kind() != "init_declarator" {
                         continue;
                     }
-                    let Some(decl) = child.child_by_field_name("declarator") else {
+                    let Some(decl) = child.field("declarator") else {
                         continue;
                     };
                     if decl.kind() != "identifier" {
                         continue;
                     }
                     let local = self.text(decl).to_string();
-                    self.record_cpp_fn_ptr_binding(&local, child.child_by_field_name("value"));
+                    self.record_cpp_fn_ptr_binding(&local, child.field("value"));
                 }
             } else if kind == "assignment_expression" {
-                if let Some(left) = node.child_by_field_name("left") {
+                if let Some(left) = node.field("left") {
                     if left.kind() == "identifier" {
                         let local = self.text(left).to_string();
-                        self.record_cpp_fn_ptr_binding(&local, node.child_by_field_name("right"));
+                        self.record_cpp_fn_ptr_binding(&local, node.field("right"));
                     }
                 }
             }
@@ -1915,12 +1912,9 @@ impl<'t> Walker<'t> {
                 }
             }
             Mode::Rhs => {
-                if let Some(rhs) = node.child_by_field_name("right") {
+                if let Some(rhs) = node.field("right") {
                     // Param-storage skip: `o->cb = cb` (LHS last name == RHS).
-                    let lhs_text = node
-                        .child_by_field_name("left")
-                        .map(|l| self.text(l))
-                        .unwrap_or("");
+                    let lhs_text = node.field("left").map(|l| self.text(l)).unwrap_or("");
                     let lhs_last = util::lhs_last_name()
                         .captures(lhs_text)
                         .and_then(|c| c.get(1))
@@ -1931,7 +1925,7 @@ impl<'t> Walker<'t> {
                 }
             }
             Mode::Value => {
-                let v = node.child_by_field_name("value").or_else(|| {
+                let v = node.field("value").or_else(|| {
                     if node.named_child_count() > 0 {
                         node.named_child(node.named_child_count() - 1)
                     } else {
@@ -1944,7 +1938,7 @@ impl<'t> Walker<'t> {
             }
             Mode::Varinit => {
                 // (init_declarator has no name/pattern field — no destructure skip)
-                if let Some(v) = node.child_by_field_name("value") {
+                if let Some(v) = node.field("value") {
                     values.push(v);
                 }
             }
@@ -1982,7 +1976,7 @@ impl<'t> Walker<'t> {
                 if v.child(0).map(|c| c.kind() != "&").unwrap_or(true) {
                     return;
                 }
-                let Some(inner) = v.child_by_field_name("argument") else {
+                let Some(inner) = v.field("argument") else {
                     return;
                 };
                 if inner.kind() == "qualified_identifier" {
@@ -2237,7 +2231,7 @@ fn c_declarator_identifier(node: Node) -> Option<Node> {
             | "pointer_declarator"
             | "array_declarator"
             | "parenthesized_declarator" => {
-                cur = n.child_by_field_name("declarator");
+                cur = n.field("declarator");
             }
             _ => return None,
         }
@@ -2249,7 +2243,7 @@ fn c_declarator_identifier(node: Node) -> Option<Node> {
 /// misparse residue — bodyless class/struct specifier in `type` + a
 /// non-function_declarator declarator.
 fn is_macro_misparsed_type_decl(node: Node) -> bool {
-    let Some(type_node) = node.child_by_field_name("type") else {
+    let Some(type_node) = node.field("type") else {
         return false;
     };
     if type_node.kind() != "class_specifier" && type_node.kind() != "struct_specifier" {
@@ -2261,7 +2255,7 @@ fn is_macro_misparsed_type_decl(node: Node) -> bool {
     if has_body {
         return false;
     }
-    if let Some(declarator) = node.child_by_field_name("declarator") {
+    if let Some(declarator) = node.field("declarator") {
         if declarator.kind() == "function_declarator" {
             return false;
         }

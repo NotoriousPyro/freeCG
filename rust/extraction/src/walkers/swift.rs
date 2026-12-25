@@ -27,6 +27,7 @@
 //! to wasm (structurally high incidence, 9–27% — the sweep runs
 //! --max-deferral 0.3 by measured both-arm reality).
 
+use crate::trees::Fields;
 use crate::walkers::docstring::preceding_docstring;
 use crate::walkers::ids;
 use crate::walkers::tables::{
@@ -567,7 +568,7 @@ impl<'t> Walker<'t> {
     /// (`extension KF.Builder`) takes the LAST type_identifier's text.
     fn extract_name(&self, node: Node) -> String {
         if node.kind() == "class_declaration" {
-            if let Some(name_node) = node.child_by_field_name("name") {
+            if let Some(name_node) = node.field("name") {
                 if name_node.kind() == "user_type" {
                     let ids: Vec<Node> = (0..name_node.named_child_count())
                         .filter_map(|i| name_node.named_child(i))
@@ -579,7 +580,7 @@ impl<'t> Walker<'t> {
                 }
             }
         }
-        if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name_node) = node.field("name") {
             return self.text(name_node).to_string();
         }
         for i in 0..node.named_child_count() {
@@ -682,7 +683,7 @@ impl<'t> Walker<'t> {
 
     /// swiftPropertyInfo (tree-sitter.ts:277).
     fn swift_property_info(&self, node: Node<'t>) -> SwiftPropInfo<'t> {
-        let pattern = node.child_by_field_name("name").or_else(|| {
+        let pattern = node.field("name").or_else(|| {
             (0..node.named_child_count())
                 .filter_map(|i| node.named_child(i))
                 .find(|c| matches!(c.kind(), "value_binding_pattern" | "pattern"))
@@ -943,7 +944,7 @@ impl<'t> Walker<'t> {
     fn extract_function(&mut self, node: Node<'t>) {
         let name = self.extract_name(node);
         if name == "<anonymous>" {
-            if let Some(body) = node.child_by_field_name("body") {
+            if let Some(body) = node.field("body") {
                 self.visit_function_body(body);
             }
             return;
@@ -967,7 +968,7 @@ impl<'t> Walker<'t> {
             kind: "function",
             name,
         });
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             self.visit_function_body(body);
         }
         self.stack.pop();
@@ -994,7 +995,7 @@ impl<'t> Walker<'t> {
             kind: "method",
             name,
         });
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             self.visit_function_body(body);
         }
         self.stack.pop();
@@ -1019,7 +1020,7 @@ impl<'t> Walker<'t> {
             kind: "class",
             name,
         });
-        let body = node.child_by_field_name("body").unwrap_or(node);
+        let body = node.field("body").unwrap_or(node);
         for i in 0..body.named_child_count() {
             if let Some(c) = body.named_child(i) {
                 self.visit_node(c);
@@ -1030,7 +1031,7 @@ impl<'t> Walker<'t> {
 
     fn extract_struct(&mut self, node: Node<'t>) {
         // Body gate (:1876) — bodiless mints nothing (record exemption is C#).
-        let Some(body) = node.child_by_field_name("body") else {
+        let Some(body) = node.field("body") else {
             return;
         };
         let name = self.extract_name(node);
@@ -1058,7 +1059,7 @@ impl<'t> Walker<'t> {
     }
 
     fn extract_enum(&mut self, node: Node<'t>) {
-        let Some(body) = node.child_by_field_name("body") else {
+        let Some(body) = node.field("body") else {
             return;
         };
         let name = self.extract_name(node);
@@ -1095,7 +1096,7 @@ impl<'t> Walker<'t> {
         // `name` field = the FIRST case name only — `case put, delete` mints
         // ONLY `put` (the identifier-scan fallback is dead, the field always
         // resolves). Associated/raw values never walked.
-        if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name_node) = node.field("name") {
             let name = self.text(name_node).to_string();
             self.create_node("enum_member", &name, node, Extra::default());
         }
@@ -1116,7 +1117,7 @@ impl<'t> Walker<'t> {
             kind: "interface",
             name,
         });
-        let body = node.child_by_field_name("body").unwrap_or(node);
+        let body = node.field("body").unwrap_or(node);
         for i in 0..body.named_child_count() {
             if let Some(c) = body.named_child(i) {
                 self.visit_node(c);
@@ -1140,7 +1141,7 @@ impl<'t> Walker<'t> {
         };
         let row = self.create_node("type_alias", &name, node, extra);
         if let Some(row) = row {
-            if let Some(value) = node.child_by_field_name("value") {
+            if let Some(value) = node.field("value") {
                 self.extract_type_refs_from_subtree(value, row);
             }
         }
@@ -1208,9 +1209,7 @@ impl<'t> Walker<'t> {
             return;
         }
         let caller = self.top_row();
-        let func = node
-            .child_by_field_name("function")
-            .or_else(|| node.named_child(0));
+        let func = node.field("function").or_else(|| node.named_child(0));
         let Some(func) = func else { return };
         let mut callee_name = String::new();
 
@@ -1218,8 +1217,8 @@ impl<'t> Walker<'t> {
             // property = property/field fields (null) → namedChild(1), with
             // the navigation_suffix simple_identifier unwrap.
             let property = func
-                .child_by_field_name("property")
-                .or_else(|| func.child_by_field_name("field"))
+                .field("property")
+                .or_else(|| func.field("field"))
                 .or_else(|| {
                     let c1 = func.named_child(1);
                     match c1 {
@@ -1233,9 +1232,9 @@ impl<'t> Walker<'t> {
             if let Some(property) = property {
                 let method_name = self.text(property);
                 let receiver = func
-                    .child_by_field_name("object")
-                    .or_else(|| func.child_by_field_name("operand"))
-                    .or_else(|| func.child_by_field_name("argument"))
+                    .field("object")
+                    .or_else(|| func.field("operand"))
+                    .or_else(|| func.field("argument"))
                     .or_else(|| func.named_child(0));
                 if let Some(r) = receiver {
                     if is_literal_receiver(r.kind()) {
@@ -1313,8 +1312,8 @@ impl<'t> Walker<'t> {
         if let Some(parent) = node.parent() {
             if parent.kind() == "call_expression" {
                 let callee = parent
-                    .child_by_field_name("function")
-                    .or_else(|| parent.child_by_field_name("method"))
+                    .field("function")
+                    .or_else(|| parent.field("method"))
                     .or_else(|| parent.named_child(0));
                 if let Some(callee) = callee {
                     if callee.start_byte() == node.start_byte() {
@@ -1324,9 +1323,9 @@ impl<'t> Walker<'t> {
             }
         }
         let recv = node
-            .child_by_field_name("object")
-            .or_else(|| node.child_by_field_name("expression"))
-            .or_else(|| node.child_by_field_name("scope"))
+            .field("object")
+            .or_else(|| node.field("expression"))
+            .or_else(|| node.field("scope"))
             .or_else(|| node.named_child(0));
         let Some(recv) = recv else { return };
         if matches!(
@@ -1373,11 +1372,11 @@ impl<'t> Walker<'t> {
     /// resolves (zero param refs), 'return_type' DOES; the direct
     /// type_annotation find is null for functions.
     fn extract_type_annotations(&mut self, node: Node<'t>, from_row: u32) {
-        if let Some(params) = node.child_by_field_name("parameter") {
+        if let Some(params) = node.field("parameter") {
             // Unreachable (field never resolves) — mirrored for shape.
             self.extract_type_refs_from_subtree(params, from_row);
         }
-        if let Some(ret) = node.child_by_field_name("return_type") {
+        if let Some(ret) = node.field("return_type") {
             self.extract_type_refs_from_subtree(ret, from_row);
         }
         let ta = (0..node.named_child_count())
@@ -1466,9 +1465,7 @@ impl<'t> Walker<'t> {
                 continue;
             };
             if child.kind() == "call_expression" {
-                target = child
-                    .child_by_field_name("function")
-                    .or_else(|| child.named_child(0));
+                target = child.field("function").or_else(|| child.named_child(0));
                 if target.is_some() {
                     break;
                 }
@@ -1530,12 +1527,12 @@ impl<'t> Walker<'t> {
                 }
             }
             Mode::Rhs => {
-                if let Some(rhs) = node.child_by_field_name("result") {
+                if let Some(rhs) = node.field("result") {
                     // Param-storage skip — swift's LHS field is `target`.
                     let lhs = node
-                        .child_by_field_name("left")
-                        .or_else(|| node.child_by_field_name("lhs"))
-                        .or_else(|| node.child_by_field_name("target"))
+                        .field("left")
+                        .or_else(|| node.field("lhs"))
+                        .or_else(|| node.field("target"))
                         .or_else(|| {
                             if node.named_child_count() >= 2 {
                                 node.named_child(0)
@@ -1557,9 +1554,7 @@ impl<'t> Walker<'t> {
             Mode::Varinit => {
                 // Destructuring gate: swift's name field is a `pattern` node —
                 // never in the pattern-kind set → never skipped.
-                let name_child = node
-                    .child_by_field_name("name")
-                    .or_else(|| node.child_by_field_name("pattern"));
+                let name_child = node.field("name").or_else(|| node.field("pattern"));
                 let is_destructuring = name_child
                     .map(|nc| {
                         matches!(
@@ -1569,7 +1564,7 @@ impl<'t> Walker<'t> {
                     })
                     .unwrap_or(false);
                 if !is_destructuring {
-                    if let Some(v) = node.child_by_field_name("value") {
+                    if let Some(v) = node.field("value") {
                         values.push(v);
                     }
                 }
@@ -1593,8 +1588,8 @@ impl<'t> Walker<'t> {
             "value_argument" => {
                 // Layer with field 'value' + the label-forward skip (the
                 // Alamofire A/B finding): label text == value text → dropped.
-                let label = v.child_by_field_name("name");
-                let value = v.child_by_field_name("value").or_else(|| {
+                let label = v.field("name");
+                let value = v.field("value").or_else(|| {
                     if v.named_child_count() > 0 {
                         v.named_child(v.named_child_count() - 1)
                     } else {
@@ -1606,7 +1601,7 @@ impl<'t> Walker<'t> {
                         return;
                     }
                 }
-                if let Some(inner) = v.child_by_field_name("value") {
+                if let Some(inner) = v.field("value") {
                     self.normalize_fn_ref_value(inner, from, depth + 1);
                 }
             }
@@ -1738,8 +1733,8 @@ impl<'t> Walker<'t> {
             dvisited += 1;
             if n.kind() == "assignment" {
                 let left = n
-                    .child_by_field_name("left")
-                    .or_else(|| n.child_by_field_name("pattern"))
+                    .field("left")
+                    .or_else(|| n.field("pattern"))
                     .or_else(|| n.named_child(0));
                 if let Some(left) = left {
                     if left.kind() == "identifier" {
@@ -1770,7 +1765,7 @@ impl<'t> Walker<'t> {
                     Some(vd) => (0..vd.named_child_count())
                         .filter_map(|i| vd.named_child(i))
                         .find(|c| c.kind() == "simple_identifier"),
-                    None => first_simple_identifier(n.child_by_field_name("name").or_else(|| {
+                    None => first_simple_identifier(n.field("name").or_else(|| {
                         (0..n.named_child_count())
                             .filter_map(|i| n.named_child(i))
                             .find(|c| matches!(c.kind(), "value_binding_pattern" | "pattern"))

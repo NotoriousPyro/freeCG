@@ -21,6 +21,7 @@
 //! - A bare `Foo;` is not a call. A bare `Foo.Bar;` is one in routine and
 //!   `begin` blocks, but not directly in an `initialization` section.
 
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -242,8 +243,7 @@ impl<'a, 't> Extractor<'a, 't> {
     }
 
     fn name(&self, node: Node<'_>) -> &'a str {
-        node.child_by_field_name("name")
-            .map_or("", |name| self.text(name))
+        node.field("name").map_or("", |name| self.text(name))
     }
 
     /// UTF-16 column of a byte offset, given its column in bytes.
@@ -383,7 +383,7 @@ impl<'a, 't> Extractor<'a, 't> {
     /// Parameters as written, then the return type. An operator's return type
     /// is missing because the grammar gives it another shape.
     fn signature(&self, node: Node<'_>) -> Option<String> {
-        let args = node.child_by_field_name("args");
+        let args = node.field("args");
         let mut signature = args.map_or("", |args| self.text(args)).to_string();
         if let Some(result) = child(node, "typeref") {
             signature.push_str(": ");
@@ -717,11 +717,11 @@ impl<'a, 't> Extractor<'a, 't> {
         let values = match node.kind() {
             "exprArgs" => named(node),
             "assignment" => {
-                let Some(value) = node.child_by_field_name("rhs") else {
+                let Some(value) = node.field("rhs") else {
                     return;
                 };
                 // `Self.Name := Name` stores a parameter.
-                let target = node.child_by_field_name("lhs");
+                let target = node.field("lhs");
                 let target = target.map_or("", |target| last_name(self.text(target)));
                 if !target.is_empty() && target == trim(self.text(value)) {
                     return;
@@ -736,7 +736,7 @@ impl<'a, 't> Extractor<'a, 't> {
             let mut value = Some(value);
             for _ in 0..4 {
                 value = value.and_then(|v| match v.kind() {
-                    "exprUnary" => v.child_by_field_name("operand"),
+                    "exprUnary" => v.field("operand"),
                     _ => Some(v),
                 });
             }
@@ -788,7 +788,7 @@ impl<'a, 't> Extractor<'a, 't> {
         while let Some(node) = stack.pop().filter(|_| visited < VALUE_SCAN_LIMIT) {
             visited += 1;
             let names: Vec<_> = match node.kind() {
-                "declConst" | "declVar" => node.child_by_field_name("name").into_iter().collect(),
+                "declConst" | "declVar" => node.field("name").into_iter().collect(),
                 // Assignments count because the reference shares this scan
                 // with Python, where they declare.
                 "assignment" => match node.named_child(0) {

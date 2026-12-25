@@ -16,6 +16,7 @@
 //! `Checkout::run_time_names` in `freecg-overlay` does this for a view with edits.
 
 use super::uses::Uses;
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use tree_sitter::Node;
 
@@ -41,8 +42,8 @@ pub(super) fn record(file: &mut Value, mut places: Vec<Place>) {
     file["runtime"] = sites.collect();
 }
 
-fn field<'t>(node: Node<'t>, name: &str) -> Option<Node<'t>> {
-    node.child_by_field_name(name)
+fn field<'t>(node: Node<'t>, name: &'static str) -> Option<Node<'t>> {
+    node.field(name)
 }
 
 /// First argument of a call.

@@ -23,6 +23,7 @@ mod extractors;
 mod factory;
 mod fnref;
 mod import_array;
+use crate::trees::{each_named, Fields};
 use crate::walkers::textutil as util;
 
 use crate::walkers::ids;
@@ -271,9 +272,24 @@ pub struct Walker<'t> {
     fs_value_counts: HashMap<String, u32>,
     value_scopes: Vec<ValueScope<'t>>,
     vue_store_file: Option<bool>,
+    decorators: bool,
 }
 
 const MAX_VALUE_REF_NODES: usize = 20_000;
+
+/// Whether an `@` can start a decorator. In `* @param` of a comment it cannot.
+fn may_decorate(source: &str) -> bool {
+    source
+        .match_indices('@')
+        .any(|(at, _)| !source[..at].trim_end().ends_with('*'))
+}
+
+fn is_value_name(kind: &str) -> bool {
+    matches!(
+        kind,
+        "identifier" | "constant" | "name" | "simple_identifier"
+    )
+}
 
 pub fn extract(file_path: &str, source: &str, language: &str) -> Result<EmitOut, String> {
     extract_with_hints(file_path, source, language, None)
@@ -357,7 +373,7 @@ fn walk_tree(
                 continue;
             }
             let mut children = statement.walk();
-            if let Some(spec) = statement.child_by_field_name("source") {
+            if let Some(spec) = statement.field("source") {
                 if statement
                     .children(&mut children)
                     .any(|child| child.kind() == "*")
@@ -383,10 +399,8 @@ fn walk_tree(
                 .filter(|n| n.kind() == "export_clause")
             {
                 for item in clause.named_children(&mut children) {
-                    if item.kind() == "export_specifier"
-                        && item.child_by_field_name("alias").is_none()
-                    {
-                        if let Some(name) = item.child_by_field_name("name") {
+                    if item.kind() == "export_specifier" && item.field("alias").is_none() {
+                        if let Some(name) = item.field("name") {
                             if item.byte_range() == name.byte_range() {
                                 hints
                                     .local_exports
@@ -403,15 +417,11 @@ fn walk_tree(
             {
                 continue;
             }
-            hints.inline_default = statement.child_by_field_name("declaration").is_some();
+            hints.inline_default = statement.field("declaration").is_some();
             let name = statement
-                .child_by_field_name("value")
+                .field("value")
                 .filter(|n| n.kind() == "identifier")
-                .or_else(|| {
-                    statement
-                        .child_by_field_name("declaration")?
-                        .child_by_field_name("name")
-                });
+                .or_else(|| statement.field("declaration")?.field("name"));
             hints.default_export = name
                 .filter(|_| !seen_default)
                 .map(|n| source[n.byte_range()].to_owned());
@@ -435,6 +445,7 @@ fn walk_tree(
         fs_value_counts: HashMap::new(),
         value_scopes: Vec::new(),
         vue_store_file: None,
+        decorators: may_decorate(source),
     };
 
     // File node (TreeSitterExtractor.extract): id `file:<path>`, endLine =
@@ -728,12 +739,15 @@ impl<'t> Walker<'t> {
         let mut decl_counts: HashMap<&str, u32> = HashMap::new();
         let mut dstack: Vec<Node> = vec![root];
         let mut dvisited = 0usize;
+        // Each use of such a name, the last one first. A scope then needs no walk.
+        let mut hits: Vec<(usize, &str)> = Vec::new();
         while let Some(n) = dstack.pop() {
-            if dvisited >= MAX_VALUE_REF_NODES {
-                break;
-            }
             dvisited += 1;
-            if n.kind() == "variable_declarator" {
+            let kind = n.kind();
+            if is_value_name(kind) && targets.contains_key(self.text(n)) {
+                hits.push((n.start_byte(), self.text(n)));
+            }
+            if dvisited <= MAX_VALUE_REF_NODES && kind == "variable_declarator" {
                 if let Some(first) = n.named_child(0) {
                     if first.kind() == "identifier" {
                         let nm = self.text(first);
@@ -743,11 +757,7 @@ impl<'t> Walker<'t> {
                     }
                 }
             }
-            for i in 0..n.named_child_count() {
-                if let Some(c) = n.named_child(i) {
-                    dstack.push(c);
-                }
-            }
+            each_named(n, |c| dstack.push(c));
         }
         let shadowed: Vec<String> = decl_counts
             .iter()
@@ -766,44 +776,46 @@ impl<'t> Walker<'t> {
             // Self-skip and per-scope dedupe compare node ID STRINGS (which
             // collide for same-(kind, name, line) nodes), matching the TS side.
             let mut seen: HashSet<&str> = HashSet::new();
-            let mut stack: Vec<Node> = vec![scope.node];
-            let mut visited = 0usize;
-            while let Some(n) = stack.pop() {
-                if visited >= MAX_VALUE_REF_NODES {
-                    break;
-                }
-                visited += 1;
-                if matches!(
-                    n.kind(),
-                    "identifier" | "constant" | "name" | "simple_identifier"
-                ) {
-                    let ref_name = self.text(n);
-                    if let Some(&target_row) = targets.get(ref_name) {
-                        let target_id = self.node_ids[target_row as usize].as_str();
-                        if target_id != self.node_ids[scope.row as usize]
-                            && ref_name != scope.name
-                            && !seen.contains(&target_id)
-                        {
-                            seen.insert(target_id);
-                            let meta = self.arena.put(r#"{"valueRef":true}"#);
-                            self.tables.push_edge(&EdgeRow {
-                                source_idx: scope.row,
-                                target_idx: target_row,
-                                kind: refs_kind,
-                                provenance: 0,
-                                line: NONE,
-                                column: NONE,
-                                metadata_json: meta,
-                                source_id_str: NONE_STR,
-                                target_id_str: NONE_STR,
-                            });
-                        }
+            let mut own = Vec::new();
+            let range = scope.node.byte_range();
+            let names = if scope.node.descendant_count() <= MAX_VALUE_REF_NODES {
+                let first = hits.partition_point(|(at, _)| *at >= range.end);
+                let end = hits.partition_point(|(at, _)| *at >= range.start);
+                &hits[first..end]
+            } else {
+                // Only the last part of a very large scope counts.
+                let mut stack: Vec<Node> = vec![scope.node];
+                let mut visited = 0usize;
+                while let Some(n) = stack.pop().filter(|_| visited < MAX_VALUE_REF_NODES) {
+                    visited += 1;
+                    if is_value_name(n.kind()) {
+                        own.push((n.start_byte(), self.text(n)));
                     }
+                    each_named(n, |c| stack.push(c));
                 }
-                for i in 0..n.named_child_count() {
-                    if let Some(c) = n.named_child(i) {
-                        stack.push(c);
-                    }
+                &own
+            };
+            for &(_, ref_name) in names {
+                let Some(&target_row) = targets.get(ref_name) else {
+                    continue;
+                };
+                let target_id = self.node_ids[target_row as usize].as_str();
+                if target_id != self.node_ids[scope.row as usize]
+                    && ref_name != scope.name
+                    && seen.insert(target_id)
+                {
+                    let meta = self.arena.put(r#"{"valueRef":true}"#);
+                    self.tables.push_edge(&EdgeRow {
+                        source_idx: scope.row,
+                        target_idx: target_row,
+                        kind: refs_kind,
+                        provenance: 0,
+                        line: NONE,
+                        column: NONE,
+                        metadata_json: meta,
+                        source_id_str: NONE_STR,
+                        target_id_str: NONE_STR,
+                    });
                 }
             }
         }
@@ -838,11 +850,7 @@ impl<'t> Walker<'t> {
         if self.variant != Variant::Arkts {
             self.maybe_capture_fn_refs(node);
         }
-        for i in 0..node.named_child_count() {
-            if let Some(c) = node.named_child(i) {
-                self.scan_fn_ref_subtree(c, depth + 1);
-            }
-        }
+        each_named(node, |c| self.scan_fn_ref_subtree(c, depth + 1));
     }
 
     fn flush_fn_ref_candidates(&mut self) {
@@ -906,8 +914,7 @@ impl<'t> Walker<'t> {
         } else if is_method_type(self.variant, kind) {
             if classify_ts_class_member(node) == Member::Property {
                 let prop = self.extract_property(node);
-                if let (Some((row, name)), Some(value)) = (prop, node.child_by_field_name("value"))
-                {
+                if let (Some((row, name)), Some(value)) = (prop, node.field("value")) {
                     self.stack.push(Scope {
                         row,
                         kind: "property",
@@ -935,12 +942,12 @@ impl<'t> Walker<'t> {
             skip_children = true;
         } else if kind == "import_statement" {
             self.extract_import(node);
-        } else if kind == "export_statement" && node.child_by_field_name("source").is_some() {
+        } else if kind == "export_statement" && node.field("source").is_some() {
             // Re-export: `export { X } from './y'`.
             self.emit_re_export_refs(node);
         } else if kind == "export_statement" && self.looks_like_vue_store_file() {
             // Vuex MODULE default export (`export default { actions: {…} }`).
-            if let Some(exported) = node.child_by_field_name("value") {
+            if let Some(exported) = node.field("value") {
                 if matches!(exported.kind(), "object" | "object_expression") {
                     self.extract_store_collection_methods(exported);
                     skip_children = true;
@@ -968,11 +975,7 @@ impl<'t> Walker<'t> {
         }
 
         if !skip_children {
-            for i in 0..node.named_child_count() {
-                if let Some(c) = node.named_child(i) {
-                    self.visit_node(c);
-                }
-            }
+            each_named(node, |c| self.visit_node(c));
         }
     }
 
@@ -1032,11 +1035,7 @@ impl<'t> Walker<'t> {
             return;
         }
 
-        for i in 0..node.named_child_count() {
-            if let Some(c) = node.named_child(i) {
-                self.visit_for_calls_and_structure(c);
-            }
-        }
+        each_named(node, |c| self.visit_for_calls_and_structure(c));
     }
 
     // --- name / signature / modifier helpers ------------------------------------
@@ -1046,11 +1045,11 @@ impl<'t> Walker<'t> {
         // javascriptExtractor.resolveName: field_definition names its key the
         // `property` field.
         if !self.variant.is_ts() && node.kind() == "field_definition" {
-            if let Some(prop) = node.child_by_field_name("property") {
+            if let Some(prop) = node.field("property") {
                 return self.text(prop).to_string();
             }
         }
-        if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name_node) = node.field("name") {
             return self.text(name_node).to_string();
         }
         if matches!(node.kind(), "arrow_function" | "function_expression") {
@@ -1071,10 +1070,10 @@ impl<'t> Walker<'t> {
 
     /// typescriptExtractor.getSignature / javascriptExtractor.getSignature.
     fn signature_of(&self, node: Node) -> Option<String> {
-        let params = node.child_by_field_name("parameters")?;
+        let params = node.field("parameters")?;
         let mut sig = self.text(params).to_string();
         if self.variant.is_ts() {
-            if let Some(ret) = node.child_by_field_name("return_type") {
+            if let Some(ret) = node.field("return_type") {
                 let ret_text = self.text(ret);
                 let stripped = ret_text.strip_prefix(':').unwrap_or(ret_text).trim_start();
                 sig.push_str(": ");
@@ -1166,7 +1165,7 @@ fn classify_ts_class_member(node: Node) -> Member {
             return Member::Method;
         }
         if child.kind() == "call_expression" {
-            if let Some(args) = child.child_by_field_name("arguments") {
+            if let Some(args) = child.field("arguments") {
                 for j in 0..args.named_child_count() {
                     if let Some(arg) = args.named_child(j) {
                         if matches!(arg.kind(), "arrow_function" | "function_expression") {
@@ -1189,14 +1188,14 @@ fn resolve_field_body(node: Node) -> Option<Node> {
     for i in 0..node.named_child_count() {
         let child = node.named_child(i)?;
         if matches!(child.kind(), "arrow_function" | "function_expression") {
-            return child.child_by_field_name("body");
+            return child.field("body");
         }
         if child.kind() == "call_expression" {
-            if let Some(args) = child.child_by_field_name("arguments") {
+            if let Some(args) = child.field("arguments") {
                 for j in 0..args.named_child_count() {
                     if let Some(arg) = args.named_child(j) {
                         if matches!(arg.kind(), "arrow_function" | "function_expression") {
-                            return arg.child_by_field_name("body");
+                            return arg.field("body");
                         }
                     }
                 }
@@ -1208,12 +1207,29 @@ fn resolve_field_body(node: Node) -> Option<Node> {
 
 /// resolveBody ?? getChildByField(node, 'body') — the body-walk resolution.
 fn body_of(node: Node) -> Option<Node> {
-    resolve_field_body(node).or_else(|| node.child_by_field_name("body"))
+    resolve_field_body(node).or_else(|| node.field("body"))
 }
 
 fn opt_str(arena: &mut Arena, s: Option<&str>) -> StrRef {
     match s {
         Some(s) => arena.put(s),
         None => NONE_STR,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_an_at_sign_of_a_comment_line_starts_no_decorator() {
+        for source in [
+            "@A class B {}",
+            "class B { /** * @x */ @A() c }",
+            "/* */ @A",
+        ] {
+            assert!(super::may_decorate(source), "{source}");
+        }
+        for source in ["class B {}", "/**\n * @param b */"] {
+            assert!(!super::may_decorate(source), "{source}");
+        }
     }
 }

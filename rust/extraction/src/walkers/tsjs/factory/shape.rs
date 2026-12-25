@@ -24,6 +24,7 @@ use super::{
     evidence::{concrete, generic, Write},
     lookup, Scope,
 };
+use crate::trees::Fields;
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
@@ -73,10 +74,8 @@ pub(super) fn destructure<'a>(
                             declare(scope, name, Decl::Value(owner, path));
                         }
                         "pair_pattern" => {
-                            let (Some(key), Some(value)) = (
-                                item.child_by_field_name("key"),
-                                item.child_by_field_name("value"),
-                            ) else {
+                            let (Some(key), Some(value)) = (item.field("key"), item.field("value"))
+                            else {
                                 continue;
                             };
                             if key.kind() == "property_identifier" {
@@ -149,15 +148,15 @@ pub(super) fn type_uses<'a>(
 /// file. Primitive members can never reach a declaration.
 pub(super) fn written_type<'a>(node: Node<'a>, source: &'a str) -> Option<(&'a str, String)> {
     let useful = |text: &str| text.contains(|c: char| c.is_ascii_uppercase());
-    let name = &source[node.child_by_field_name("name")?.byte_range()];
-    if node.child_by_field_name("type_parameters").is_some() || node.has_error() {
+    let name = &source[node.field("name")?.byte_range()];
+    if node.field("type_parameters").is_some() || node.has_error() {
         // Known, but not as a text.
         return Some((name, String::new()));
     }
-    let text = if let Some(value) = node.child_by_field_name("value") {
+    let text = if let Some(value) = node.field("value") {
         source[value.byte_range()].to_owned()
     } else {
-        let body = node.child_by_field_name("body")?;
+        let body = node.field("body")?;
         let members: Vec<_> = body
             .named_children(&mut body.walk())
             .filter(|n| n.kind() != "comment")
@@ -284,10 +283,10 @@ impl<'s, 'a> Shapes<'s, 'a> {
                 Some((name.to_owned(), shape))
             }
             Site::Argument(scope, node) if node.kind() == "member_expression" => {
-                if node.child_by_field_name("object")?.kind() != "this" {
+                if node.field("object")?.kind() != "this" {
                     return None;
                 }
-                let name = self.text(node.child_by_field_name("property")?);
+                let name = self.text(node.field("property")?);
                 let (_, this) = self.this(scope)?;
                 let shape = format!("[\"m\",{this},{}]", quote(name));
                 Some((format!("this.{name}"), shape))
@@ -303,8 +302,8 @@ impl<'s, 'a> Shapes<'s, 'a> {
     /// Name and shape of a member that is read, not called.
     pub(super) fn read(&mut self, scope: usize, node: Node<'a>) -> Option<(&'a str, String)> {
         self.steps = 0;
-        let property = self.text(node.child_by_field_name("property")?);
-        let object = node.child_by_field_name("object")?;
+        let property = self.text(node.field("property")?);
+        let object = node.field("object")?;
         if property == "constructor" {
             return None;
         }
@@ -334,7 +333,7 @@ impl<'s, 'a> Shapes<'s, 'a> {
 
     /// Whether a declarator only renames another module's value.
     fn required(&self, node: Node<'a>) -> bool {
-        node.child_by_field_name("value")
+        node.field("value")
             .is_some_and(|v| v.kind() == "call_expression" && self.text(v).starts_with("require("))
     }
 
@@ -366,8 +365,8 @@ impl<'s, 'a> Shapes<'s, 'a> {
         if function.kind() != "member_expression" {
             return None;
         }
-        let property = self.text(function.child_by_field_name("property")?);
-        let object = function.child_by_field_name("object")?;
+        let property = self.text(function.field("property")?);
+        let object = function.field("object")?;
         // The target is the member itself, not the type of a field.
         let shape = if object.kind() == "this" {
             self.this(scope)
@@ -444,7 +443,7 @@ impl<'s, 'a> Shapes<'s, 'a> {
     }
 
     fn annotation(&mut self, scope: usize, node: Node<'a>) -> Option<Option<Shape>> {
-        let ty = node.child_by_field_name("type")?;
+        let ty = node.field("type")?;
         let ty = (ty.kind() == "type_annotation").then(|| ty.named_child(0));
         Some(ty.flatten().and_then(|ty| {
             self.written(scope, ty)
@@ -483,7 +482,7 @@ impl<'s, 'a> Shapes<'s, 'a> {
             Decl::Function(node) => Self::of(format!("[\"f\",{},{}]", quote(name), line(node))),
             Decl::Class(node) => Self::of(format!("[\"c\",{},{}]", quote(name), line(node))),
             Decl::Element(statement) => {
-                let right = statement.child_by_field_name("right")?;
+                let right = statement.field("right")?;
                 let scope = self.scopes[at].parent?;
                 let list = self.value(scope, right)?;
                 Self::wrap("e", list)
@@ -511,7 +510,7 @@ impl<'s, 'a> Shapes<'s, 'a> {
             return ty;
         }
         let mut shapes = Vec::new();
-        match node.child_by_field_name("value") {
+        match node.field("value") {
             Some(value) => shapes.push(self.value(at, value)?),
             None if !plain => return None,
             None => (),
@@ -547,11 +546,11 @@ impl<'s, 'a> Shapes<'s, 'a> {
         {
             return None;
         }
-        let callee = arguments.parent()?.child_by_field_name("function")?;
+        let callee = arguments.parent()?.field("function")?;
         if callee.kind() != "member_expression" {
             return None;
         }
-        let tag = match self.text(callee.child_by_field_name("property")?) {
+        let tag = match self.text(callee.field("property")?) {
             "then" => "w",
             "forEach" | "map" | "filter" | "some" | "every" | "find" | "findIndex" | "flatMap" => {
                 "e"
@@ -559,13 +558,13 @@ impl<'s, 'a> Shapes<'s, 'a> {
             _ => return None,
         };
         let scope = self.scopes[at].parent?;
-        let object = self.value(scope, callee.child_by_field_name("object")?)?;
+        let object = self.value(scope, callee.field("object")?)?;
         Self::wrap(tag, object)
     }
 
     fn this(&self, scope: usize) -> Option<(Node<'a>, String)> {
         let (class, is_static) = self.scopes[scope].this?;
-        let name = self.text(class.child_by_field_name("name")?);
+        let name = self.text(class.field("name")?);
         let tag = if is_static { "c" } else { "i" };
         Some((
             class,
@@ -588,13 +587,11 @@ impl<'s, 'a> Shapes<'s, 'a> {
                         .and_modify(|n| *n = None)
                         .or_insert(Some(node));
                 };
-                let Some(body) = class.child_by_field_name("body") else {
+                let Some(body) = class.field("body") else {
                     return found;
                 };
                 for item in body.named_children(&mut body.walk()) {
-                    let key = item
-                        .child_by_field_name("name")
-                        .or_else(|| item.child_by_field_name("property"));
+                    let key = item.field("name").or_else(|| item.field("property"));
                     let Some(key) = key else {
                         continue;
                     };
@@ -602,14 +599,14 @@ impl<'s, 'a> Shapes<'s, 'a> {
                     match item.kind() {
                         "public_field_definition" | "field_definition" => add(key, item),
                         "method_definition" if key == "constructor" => {
-                            let Some(list) = item.child_by_field_name("parameters") else {
+                            let Some(list) = item.field("parameters") else {
                                 continue;
                             };
                             for parameter in list.named_children(&mut list.walk()) {
                                 if has(parameter, "accessibility_modifier")
                                     || has(parameter, "readonly")
                                 {
-                                    if let Some(p) = parameter.child_by_field_name("pattern") {
+                                    if let Some(p) = parameter.field("pattern") {
                                         add(&source[p.byte_range()], parameter);
                                     }
                                 }
@@ -626,8 +623,8 @@ impl<'s, 'a> Shapes<'s, 'a> {
     }
 
     fn member(&mut self, scope: usize, node: Node<'a>) -> Option<Shape> {
-        let object = node.child_by_field_name("object")?;
-        let property = node.child_by_field_name("property")?;
+        let object = node.field("object")?;
+        let property = node.field("property")?;
         if !matches!(
             property.kind(),
             "property_identifier" | "private_property_identifier"
@@ -649,7 +646,7 @@ impl<'s, 'a> Shapes<'s, 'a> {
                     match self.annotation(at, item) {
                         Some(ty) => ty,
                         None => {
-                            let value = item.child_by_field_name("value")?;
+                            let value = item.field("value")?;
                             // A field that holds a function is its own node.
                             if matches!(value.kind(), "arrow_function" | "function_expression") {
                                 return step;
@@ -668,7 +665,7 @@ impl<'s, 'a> Shapes<'s, 'a> {
     /// Declared result of a function in this file, or the agreeing results of
     /// its return statements.
     fn result(&mut self, scope: usize, function: Node<'a>) -> Option<Shape> {
-        if let Some(ty) = function.child_by_field_name("return_type") {
+        if let Some(ty) = function.field("return_type") {
             let ty = (ty.kind() == "type_annotation").then(|| ty.named_child(0))??;
             return self.written(scope, ty);
         }
@@ -704,31 +701,29 @@ impl<'s, 'a> Shapes<'s, 'a> {
                 Decl::Value(node, path)
                     if path.is_empty()
                         && node.kind() == "variable_declarator"
-                        && node.child_by_field_name("type").is_none()
+                        && node.field("type").is_none()
                         && !self.writes.contains_key(name) =>
                 {
-                    node.child_by_field_name("value")
+                    node.field("value")
                         .filter(|v| matches!(v.kind(), "arrow_function" | "function_expression"))?
                 }
                 _ => return None,
             };
             return Some((at, node));
         }
-        if callee.kind() != "member_expression"
-            || callee.child_by_field_name("object")?.kind() != "this"
-        {
+        if callee.kind() != "member_expression" || callee.field("object")?.kind() != "this" {
             return None;
         }
         let (class, _) = self.this(scope)?;
-        let name = self.text(callee.child_by_field_name("property")?);
+        let name = self.text(callee.field("property")?);
         let item = self.class_member(class, name)??;
         (item.kind() == "method_definition").then_some((scope, item))
     }
 
     fn call(&mut self, scope: usize, node: Node<'a>) -> Option<Shape> {
-        let callee = node.child_by_field_name("function")?;
+        let callee = node.field("function")?;
         let argument = || {
-            let list = node.child_by_field_name("arguments")?;
+            let list = node.field("arguments")?;
             let arg = list.named_child(0)?;
             (arg.kind() == "string" && list.named_child_count() == 1).then_some(arg)
         };
@@ -772,17 +767,17 @@ impl<'s, 'a> Shapes<'s, 'a> {
             },
             "member_expression" => self.member(scope, node),
             "subscript_expression" => {
-                let list = self.value(scope, node.child_by_field_name("object")?)?;
+                let list = self.value(scope, node.field("object")?)?;
                 Self::wrap("e", list)
             }
             "call_expression" => self.call(scope, node),
             "new_expression" => {
-                let class = node.child_by_field_name("constructor")?;
+                let class = node.field("constructor")?;
                 if class.kind() == "identifier"
                     && matches!(self.text(class), "Map" | "Set" | "Array")
                     && lookup(self.scopes, scope, self.text(class)).is_none()
                 {
-                    let args = node.child_by_field_name("type_arguments")?;
+                    let args = node.field("type_arguments")?;
                     self.written(scope, args)?;
                     let ty = format!("{}{}", self.text(class), self.text(args));
                     return Self::of(format!("[\"t\",{}]", quote(&ty)));
@@ -796,33 +791,33 @@ impl<'s, 'a> Shapes<'s, 'a> {
                 Self::wrap("w", shape)
             }
             "ternary_expression" => {
-                let a = self.value(scope, node.child_by_field_name("consequence")?)?;
-                let b = self.value(scope, node.child_by_field_name("alternative")?)?;
+                let a = self.value(scope, node.field("consequence")?)?;
+                let b = self.value(scope, node.field("alternative")?)?;
                 Self::agree(vec![a, b])
             }
             "binary_expression" => {
-                let right = node.child_by_field_name("right")?;
-                match self.text(node.child_by_field_name("operator")?) {
+                let right = node.field("right")?;
+                match self.text(node.field("operator")?) {
                     "&&" => self.value(scope, right),
                     "||" | "??" => {
-                        let a = self.value(scope, node.child_by_field_name("left")?)?;
+                        let a = self.value(scope, node.field("left")?)?;
                         let b = self.value(scope, right)?;
                         Self::agree(vec![a, b])
                     }
                     _ => None,
                 }
             }
-            "assignment_expression" => self.value(scope, node.child_by_field_name("right")?),
+            "assignment_expression" => self.value(scope, node.field("right")?),
             "object" => {
                 let mut items: Vec<(&str, String)> = Vec::new();
                 for item in node.named_children(&mut node.walk()) {
                     let (key, shape) = match item.kind() {
                         "pair" => {
-                            let key = item.child_by_field_name("key")?;
+                            let key = item.field("key")?;
                             if key.kind() != "property_identifier" {
                                 continue;
                             }
-                            let value = item.child_by_field_name("value")?;
+                            let value = item.field("value")?;
                             (self.text(key), self.value(scope, value))
                         }
                         "shorthand_property_identifier" => {

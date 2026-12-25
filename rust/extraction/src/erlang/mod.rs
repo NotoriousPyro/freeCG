@@ -15,6 +15,7 @@
 //! The grammar gives every clause its own `fun_decl`, so clauses are merged
 //! here. Types parse as calls, so forms that hold types are not searched.
 
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -30,8 +31,8 @@ fn named<'t>(node: Node<'t>) -> Vec<Node<'t>> {
     node.named_children(&mut node.walk()).collect()
 }
 
-fn field<'t>(node: Node<'t>, name: &str) -> Option<Node<'t>> {
-    node.child_by_field_name(name)
+fn field<'t>(node: Node<'t>, name: &'static str) -> Option<Node<'t>> {
+    node.field(name)
 }
 
 /// Whitespace as JavaScript's `trim` and `\s` define it.
@@ -203,7 +204,7 @@ impl<'a> Extractor<'a> {
         unquote(self.text(node))
     }
 
-    fn atom_field(&self, node: Node<'_>, name: &str) -> Option<&'a str> {
+    fn atom_field(&self, node: Node<'_>, name: &'static str) -> Option<&'a str> {
         field(node, name).map(|n| self.atom(n))
     }
 

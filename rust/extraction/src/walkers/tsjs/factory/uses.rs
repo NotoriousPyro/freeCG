@@ -12,17 +12,44 @@ use super::{
     shape::{self, Decl, Shapes},
     Scope,
 };
-use std::collections::{HashMap, HashSet};
+use crate::trees::Fields;
+use std::collections::HashSet;
 use tree_sitter::Node;
 
 /// Node of the name, kind of the reference, name and shape.
 pub(super) type Found<'a> = (Node<'a>, &'static str, &'a str, String);
 
+/// The nodes that `Uses` reads, in the order of the file, each with its scope and parent.
+#[derive(Default)]
+pub(super) struct Names<'a>(Vec<(usize, Node<'a>, Node<'a>)>);
+
+impl<'a> Names<'a> {
+    pub fn add(&mut self, kind: &str, scope: usize, node: Node<'a>, parent: Node<'a>) {
+        if matches!(
+            kind,
+            "type_identifier"
+                | "identifier"
+                | "shorthand_property_identifier"
+                | "member_expression"
+                | "import_statement"
+                | "export_statement"
+                | "import_require_clause"
+                | "call_expression"
+        ) {
+            self.0.push((scope, node, parent));
+        }
+    }
+
+    pub fn leaf(&mut self, scope: usize, node: Node<'a>, parent: Node<'a>) {
+        if node.is_named() {
+            self.add(node.kind(), scope, node, parent);
+        }
+    }
+}
+
 pub(super) struct Uses<'s, 'a> {
     pub source: &'a str,
     pub scopes: &'s [Scope<'a>],
-    /// Scope that a node opens.
-    pub opened: &'s HashMap<usize, usize>,
     /// Starts of type names that a type parameter or nested type declares.
     pub nested: HashSet<usize>,
     /// Names that an import of this file binds.
@@ -32,8 +59,8 @@ pub(super) struct Uses<'s, 'a> {
     found: Vec<Found<'a>>,
 }
 
-fn field<'a>(node: Node<'a>, name: &str) -> Option<Node<'a>> {
-    node.child_by_field_name(name)
+fn field<'a>(node: Node<'a>, name: &'static str) -> Option<Node<'a>> {
+    node.field(name)
 }
 
 /// Text of a string literal without escapes.
@@ -45,7 +72,7 @@ fn literal<'a>(node: Node<'_>, source: &'a str) -> Option<&'a str> {
 
 /// Whether an identifier declares a name, or is a key.
 fn binds(node: Node<'_>, parent: Node<'_>) -> bool {
-    let is = |name: &str| field(parent, name).is_some_and(|n| n.id() == node.id());
+    let is = |name: &'static str| field(parent, name).is_some_and(|n| n.id() == node.id());
     match parent.kind() {
         "assignment_pattern" | "object_assignment_pattern" | "for_in_statement" => is("left"),
         "arrow_function" | "catch_clause" => is("parameter"),
@@ -86,16 +113,10 @@ fn binds(node: Node<'_>, parent: Node<'_>) -> bool {
 }
 
 impl<'s, 'a> Uses<'s, 'a> {
-    pub fn new(
-        source: &'a str,
-        scopes: &'s [Scope<'a>],
-        opened: &'s HashMap<usize, usize>,
-        nested: HashSet<usize>,
-    ) -> Self {
+    pub fn new(source: &'a str, scopes: &'s [Scope<'a>], nested: HashSet<usize>) -> Self {
         Self {
             source,
             scopes,
-            opened,
             nested,
             imports: HashSet::new(),
             types: HashSet::new(),
@@ -267,7 +288,12 @@ impl<'s, 'a> Uses<'s, 'a> {
         }
     }
 
-    pub fn collect(mut self, root: Node<'a>, shapes: &mut Shapes<'s, 'a>) -> Vec<Found<'a>> {
+    pub fn collect(
+        mut self,
+        root: Node<'a>,
+        names: Names<'a>,
+        shapes: &mut Shapes<'s, 'a>,
+    ) -> Vec<Found<'a>> {
         for statement in root.named_children(&mut root.walk()) {
             if statement.kind() == "import_statement" {
                 self.import(statement);
@@ -283,27 +309,9 @@ impl<'s, 'a> Uses<'s, 'a> {
                 self.types.extend(field(own, "name").map(|n| self.text(n)));
             }
         }
-        let mut cursor = root.walk();
-        let mut scopes = vec![0];
-        let mut above = Vec::new();
-        loop {
-            let node = cursor.node();
-            let scope = scopes[scopes.len() - 1];
-            if let Some(&parent) = above.last().filter(|_| node.is_named()) {
-                self.visit(scope, node, parent, shapes);
-            }
-            if cursor.goto_first_child() {
-                scopes.push(self.opened.get(&node.id()).copied().unwrap_or(scope));
-                above.push(node);
-                continue;
-            }
-            while !cursor.goto_next_sibling() {
-                scopes.pop();
-                above.pop();
-                if !cursor.goto_parent() {
-                    return self.found;
-                }
-            }
+        for (scope, node, parent) in names.0 {
+            self.visit(scope, node, parent, shapes);
         }
+        self.found
     }
 }

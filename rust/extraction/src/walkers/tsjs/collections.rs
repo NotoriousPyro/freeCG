@@ -6,6 +6,7 @@
 
 //! Preserve the original extraction output but prevent a bare method name
 //! from resolving to a project symbol when the receiver is a collection.
+use crate::trees::Fields;
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
@@ -18,27 +19,27 @@ fn instance(node: Node<'_>) -> bool {
 }
 
 fn field<'a>(node: Node<'_>, source: &'a str) -> Option<&'a str> {
-    if node.kind() != "member_expression" || node.child_by_field_name("object")?.kind() != "this" {
+    if node.kind() != "member_expression" || node.field("object")?.kind() != "this" {
         return None;
     }
-    source.get(node.child_by_field_name("property")?.byte_range())
+    source.get(node.field("property")?.byte_range())
 }
 
 fn candidate<'a>(node: Node<'_>, source: &'a str) -> Option<(usize, &'a str, &'a str)> {
-    let func = node.child_by_field_name("function")?;
+    let func = node.field("function")?;
     if func.kind() != "member_expression" {
         return None;
     }
-    let name = field(func.child_by_field_name("object")?, source)?;
-    let method = source.get(func.child_by_field_name("property")?.byte_range())?;
+    let name = field(func.field("object")?, source)?;
+    let method = source.get(func.field("property")?.byte_range())?;
     let mut parent = node.parent()?;
     // Nested calls can share a start position and method spelling. The
     // reference key cannot distinguish the two calls in m.get(k)?.get(v).
     while parent.start_byte() == node.start_byte() {
         if parent.kind() == "call_expression"
             && parent
-                .child_by_field_name("function")
-                .and_then(|f| f.child_by_field_name("property"))
+                .field("function")
+                .and_then(|f| f.field("property"))
                 .is_some_and(|p| &source[p.byte_range()] == method)
         {
             return None;
@@ -115,11 +116,10 @@ impl<'tree, 'src> Collections<'tree, 'src> {
                 if TYPES.contains(&text) {
                     if let Some(p) = node.parent() {
                         let type_use = node.kind() == "type_identifier"
-                            && (p.kind() == "generic_type"
-                                || p.child_by_field_name("name") != Some(node));
+                            && (p.kind() == "generic_type" || p.field("name") != Some(node));
                         if !type_use
                             && !(p.kind() == "new_expression"
-                                && p.child_by_field_name("constructor") == Some(node))
+                                && p.field("constructor") == Some(node))
                         {
                             shadow.insert(text);
                         }
@@ -129,22 +129,21 @@ impl<'tree, 'src> Collections<'tree, 'src> {
             "public_field_definition" | "field_definition" if instance(node) => {
                 if let (Some(body), Some(key)) = (
                     node.parent(),
-                    node.child_by_field_name("name")
-                        .or_else(|| node.child_by_field_name("property")),
+                    node.field("name").or_else(|| node.field("property")),
                 ) {
                     let ty = node
-                        .child_by_field_name("value")
+                        .field("value")
                         .filter(|v| v.kind() == "new_expression")
-                        .and_then(|v| v.child_by_field_name("constructor"))
+                        .and_then(|v| v.field("constructor"))
                         .map(|n| &source[n.byte_range()])
                         .filter(|t| TYPES.contains(t))
                         .filter(|ty| {
-                            node.child_by_field_name("type").is_none_or(|annotation| {
+                            node.field("type").is_none_or(|annotation| {
                                 annotation.named_child_count() == 1
                                     && annotation
                                         .named_child(0)
                                         .filter(|n| n.kind() == "generic_type")
-                                        .and_then(|n| n.child_by_field_name("name"))
+                                        .and_then(|n| n.field("name"))
                                         .is_some_and(|n| &source[n.byte_range()] == *ty)
                             })
                         });
@@ -155,17 +154,14 @@ impl<'tree, 'src> Collections<'tree, 'src> {
                 }
             }
             "assignment_expression" | "augmented_assignment_expression" => {
-                if let Some(name) = node
-                    .child_by_field_name("left")
-                    .and_then(|n| field(n, source))
-                {
+                if let Some(name) = node.field("left").and_then(|n| field(n, source)) {
                     // Retain a constructor only if every write resets to the same built-in.
                     let reset = node
-                        .child_by_field_name("right")
+                        .field("right")
                         .filter(|v| {
                             node.kind() == "assignment_expression" && v.kind() == "new_expression"
                         })
-                        .and_then(|v| v.child_by_field_name("constructor"))
+                        .and_then(|v| v.field("constructor"))
                         .map(|n| &source[n.byte_range()])
                         .filter(|t| TYPES.contains(t));
                     writes

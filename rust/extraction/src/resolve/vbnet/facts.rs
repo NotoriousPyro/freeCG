@@ -12,6 +12,7 @@
 use super::super::csharp::nominal::build::{
     child, children, fields, Builder, OPTIONAL, RECEIVER, VARIADIC,
 };
+use crate::trees::Fields;
 use crate::value::{json, Value};
 use tree_sitter::Node;
 
@@ -164,7 +165,7 @@ impl<'s> Reader<'s> {
     /// Whether a keyword is in front of the name of a declaration.
     fn keyword(&self, node: Node<'_>, name: &str) -> bool {
         let end = node
-            .child_by_field_name("name")
+            .field("name")
             .map_or(node.end_byte(), |n| n.start_byte());
         let mut words = self.low[node.start_byte()..end].split_whitespace();
         words.any(|w| w == name)
@@ -180,7 +181,7 @@ impl<'s> Reader<'s> {
 
     /// Define what the `name` of a node says.
     fn named(&mut self, node: Node<'_>, kind: &str) -> usize {
-        let name = node.child_by_field_name("name");
+        let name = node.field("name");
         let spelling = name.map_or("", |n| &self.b.src[n.byte_range()]);
         self.define(name.map_or("", |n| self.name(n)), kind, node, spelling)
     }
@@ -191,16 +192,16 @@ impl<'s> Reader<'s> {
     fn path(&mut self, node: Node<'_>, path: &mut Vec<&'s str>) -> Vec<usize> {
         match node.kind() {
             "qualified_name" => {
-                if let Some(left) = node.child_by_field_name("qualifier") {
+                if let Some(left) = node.field("qualifier") {
                     self.path(left, path);
                     if left.kind() == "simple_name" || left.kind() == "qualified_name" {
                         let row = self.b.add(json!(["T", self.b.def, path.join("."), []]));
-                        let last = left.child_by_field_name("name").unwrap_or(left);
+                        let last = left.field("name").unwrap_or(left);
                         let spelling = self.spelling(last);
                         self.b.site(left, "name", spelling)(&mut self.b, row);
                     }
                 }
-                node.child_by_field_name("name")
+                node.field("name")
                     .map_or(vec![], |name| self.path(name, path))
             }
             "global_qualified_name" => {
@@ -209,7 +210,7 @@ impl<'s> Reader<'s> {
                 name.map_or(vec![], |name| self.path(name, path))
             }
             "generic_name" => {
-                path.extend(node.child_by_field_name("name").map(|n| self.name(n)));
+                path.extend(node.field("name").map(|n| self.name(n)));
                 child(node, "type_argument_list").map_or(vec![], |list| self.type_arguments(list))
             }
             _ => {
@@ -232,7 +233,7 @@ impl<'s> Reader<'s> {
     fn last<'t>(&self, node: Node<'t>) -> Node<'t> {
         let mut node = node;
         while let Some(next) = node
-            .child_by_field_name("name")
+            .field("name")
             .or_else(|| (node.kind() == "global_qualified_name").then(|| children(node).pop())?)
         {
             node = next;
@@ -260,16 +261,16 @@ impl<'s> Reader<'s> {
                 row
             }
             "array_type" => {
-                let item = node.child_by_field_name("element_type");
+                let item = node.field("element_type");
                 let item = item.map_or(0, |n| self.ty(n));
                 self.standard("Array", &[item])
             }
             "tuple_type" => {
                 let (mut types, mut names) = (Vec::new(), Vec::new());
                 for item in children(node) {
-                    let ty = item.child_by_field_name("type").unwrap_or(item);
+                    let ty = item.field("type").unwrap_or(item);
                     types.push(self.ty(ty));
-                    let name = item.child_by_field_name("name");
+                    let name = item.field("name");
                     names.push(name.map_or("", |n| self.name(n)));
                 }
                 self.b.add(json!(["(", types, names]))
@@ -300,7 +301,7 @@ impl<'s> Reader<'s> {
                 _ => self.ty(part),
             };
         }
-        let name = node.child_by_field_name("name");
+        let name = node.field("name");
         let text = name.map_or("", |n| &self.low[n.byte_range()]);
         if ty == 0 {
             ty = suffix(text).map_or(0, |name| self.standard(name, &[]));
@@ -343,7 +344,7 @@ impl<'s> Reader<'s> {
 
     /// `<Name(value, Property:=value)>`. The class can have `Attribute` after its name.
     fn attribute(&mut self, node: Node<'_>) {
-        if let Some(name) = node.child_by_field_name("name") {
+        if let Some(name) = node.field("name") {
             let mut path = Vec::new();
             let args = self.path(name, &mut path);
             let row = self.b.add(json!(["AT", self.b.def, path.join("."), args]));
@@ -371,7 +372,7 @@ impl<'s> Reader<'s> {
         match kind {
             "namespace_declaration" => {
                 let mut path = Vec::new();
-                let name = node.child_by_field_name("name");
+                let name = node.field("name");
                 if let Some(name) = name {
                     for part in self.low[name.byte_range()].split('.') {
                         path.push(part.trim().trim_matches(['[', ']']));
@@ -396,7 +397,7 @@ impl<'s> Reader<'s> {
                             let member = r.named(item, "field");
                             r.b.defs[member]["t"] = value.into();
                             r.b.defs[member]["s"] = true.into();
-                            if let Some(value) = item.child_by_field_name("value") {
+                            if let Some(value) = item.field("value") {
                                 r.visit(value, 0);
                             }
                         }
@@ -426,7 +427,7 @@ impl<'s> Reader<'s> {
             "event_declaration" | "custom_event_declaration" | "interface_event_declaration" => {
                 let def = self.named(node, "field");
                 self.b.defs[def]["s"] = self.modifier(node, "shared").into();
-                let list = node.child_by_field_name("parameters");
+                let list = node.field("parameters");
                 let mut ty = self.declared(node);
                 if let Some(list) = list {
                     let own = self.inside(def, |r| r.parameters(list));
@@ -454,7 +455,7 @@ impl<'s> Reader<'s> {
                 self.function(def, node);
             }
             "operator_declaration" => {
-                let list = node.child_by_field_name("parameters");
+                let list = node.field("parameters");
                 let end = list.map_or(node.end_byte(), |n| n.start_byte());
                 let head = &self.low[node.start_byte()..end];
                 let operator = head.rsplit("operator").next().unwrap_or_default().trim();
@@ -483,8 +484,8 @@ impl<'s> Reader<'s> {
     }
 
     fn import(&mut self, node: Node<'_>) {
-        let alias = node.child_by_field_name("alias");
-        let target = node.child_by_field_name("namespace");
+        let alias = node.field("alias");
+        let target = node.field("namespace");
         let target =
             target.or_else(|| children(node).into_iter().rev().find(|n| Some(*n) != alias));
         let Some(target) = target else {
@@ -547,7 +548,7 @@ impl<'s> Reader<'s> {
     ) {
         let mut waiting = Vec::new();
         for (at, &item) in items.iter().enumerate() {
-            let value = item.child_by_field_name("initializer");
+            let value = item.field("initializer");
             let typed = child(item, "as_clause").is_some();
             let ty = self.declared(item);
             if ty == 0 && !typed && value.is_none() && at + 1 < items.len() {
@@ -569,7 +570,7 @@ impl<'s> Reader<'s> {
     }
 
     fn property(&mut self, node: Node<'_>, default: bool) {
-        let list = node.child_by_field_name("parameters");
+        let list = node.field("parameters");
         let def = self.named(node, if list.is_some() { "method" } else { "field" });
         self.b.defs[def]["s"] = self.modifier(node, "shared").into();
         self.b.defs[def]["o"] = self.modifier(node, "overrides").into();
@@ -591,7 +592,7 @@ impl<'s> Reader<'s> {
             let types: Vec<_> = parameters.iter().map(|p| p[1].clone()).collect();
             let shape = r.b.add(json!(["K", types, ty]));
             r.implements(node, shape);
-            if let Some(first) = node.child_by_field_name("initializer") {
+            if let Some(first) = node.field("initializer") {
                 r.visit(first, value);
             }
             for accessor in children(node) {
@@ -618,18 +619,14 @@ impl<'s> Reader<'s> {
 
     /// Name of a declaration.
     fn name_of(&self, node: Node<'_>) -> &'s str {
-        node.child_by_field_name("name")
-            .map_or("", |n| self.name(n))
+        node.field("name").map_or("", |n| self.name(n))
     }
 
     /// `Implements I.M` of a member with the type `shape`.
     fn implements(&mut self, node: Node<'_>, shape: usize) {
         let list = child(node, "implements_member_clause");
         for item in list.map(children).into_iter().flatten() {
-            let (Some(owner), Some(name)) = (
-                item.child_by_field_name("qualifier"),
-                item.child_by_field_name("name"),
-            ) else {
+            let (Some(owner), Some(name)) = (item.field("qualifier"), item.field("name")) else {
                 continue;
             };
             // `Handles b.Click` after it reads like more of the list.
@@ -691,7 +688,7 @@ impl<'s> Reader<'s> {
             if self.keyword(item, "paramarray") {
                 flags |= VARIADIC;
             }
-            if let Some(first) = item.child_by_field_name("default_value") {
+            if let Some(first) = item.field("default_value") {
                 self.visit(first, value);
             }
             found.push(json!([name, ty, flags, null]));
@@ -711,7 +708,7 @@ impl<'s> Reader<'s> {
             ty => ty,
         };
         self.b.defs[def]["r"] = result.into();
-        if let Some(list) = node.child_by_field_name("parameters") {
+        if let Some(list) = node.field("parameters") {
             self.b.defs[def]["a"] = self.parameters(list).into();
         }
     }
@@ -720,7 +717,7 @@ impl<'s> Reader<'s> {
         let extension = children(node).into_iter().any(|list| {
             list.kind() == "attribute_list"
                 && children(list).into_iter().any(|a| {
-                    let name = a.child_by_field_name("name").map(|n| self.last(n));
+                    let name = a.field("name").map(|n| self.last(n));
                     name.is_some_and(|n| matches!(self.name(n), "extension" | "extensionattribute"))
                 })
         });
@@ -800,9 +797,8 @@ impl<'s> Reader<'s> {
         0
     }
 
-    fn part(&mut self, node: Node<'_>, field: &str, expected: usize) -> usize {
-        node.child_by_field_name(field)
-            .map_or(0, |n| self.visit(n, expected))
+    fn part(&mut self, node: Node<'_>, field: &'static str, expected: usize) -> usize {
+        node.field(field).map_or(0, |n| self.visit(n, expected))
     }
 
     fn known(&mut self, rows: Vec<usize>) -> usize {
@@ -831,14 +827,10 @@ impl<'s> Reader<'s> {
         for item in list {
             let named = item.kind() == "named_argument";
             let value = match named {
-                true => item.child_by_field_name("value"),
+                true => item.field("value"),
                 false => Some(item),
             };
-            labels.push(
-                item.child_by_field_name("name")
-                    .filter(|_| named)
-                    .map(|n| self.name(n)),
-            );
+            labels.push(item.field("name").filter(|_| named).map(|n| self.name(n)));
             let expected = match call {
                 0 => 0,
                 _ => self.b.add(json!(["X", call, rows.len()])),
@@ -852,7 +844,7 @@ impl<'s> Reader<'s> {
     fn lambda(&mut self, node: Node<'_>, expected: usize) -> usize {
         self.block(|r| {
             let mut rows = Vec::new();
-            let list = node.child_by_field_name("parameters");
+            let list = node.field("parameters");
             for (at, item) in list.map(children).into_iter().flatten().enumerate() {
                 let ty = r.declared(item);
                 let row = match (ty, expected) {
@@ -877,7 +869,7 @@ impl<'s> Reader<'s> {
                 result = r.b.add(json!(["W", result]));
             }
             r.returns.push((result, vec![]));
-            let body = node.child_by_field_name("body");
+            let body = node.field("body");
             let mut value = 0;
             for part in children(node) {
                 if !matches!(
@@ -912,13 +904,13 @@ impl<'s> Reader<'s> {
         let mut names = Vec::new();
         let mut at = node;
         while at.kind() == "member_access_expression" {
-            names.push(at.child_by_field_name("member")?);
-            at = at.child_by_field_name("object")?;
+            names.push(at.field("member")?);
+            at = at.field("object")?;
         }
         if at.kind() != "object_creation_expression" || children(at).len() != 1 {
             return None;
         }
-        let first = at.child_by_field_name("type")?;
+        let first = at.field("type")?;
         if !matches!(first.kind(), "simple_name" | "global_qualified_name") {
             return None;
         }
@@ -944,7 +936,7 @@ impl<'s> Reader<'s> {
             }
             return self.instance("String");
         }
-        let given = node.child_by_field_name("type_arguments");
+        let given = node.field("type_arguments");
         let arity = given.map(|n| children(n).len());
         let row = self.b.reserve();
         let own = self.created(function);
@@ -953,7 +945,7 @@ impl<'s> Reader<'s> {
         } else {
             match function.kind() {
                 "member_access_expression" | "with_member_access_expression" => {
-                    let member = function.child_by_field_name("member");
+                    let member = function.field("member");
                     let member = member.or_else(|| child(function, "identifier"));
                     let name = member.map_or("", |n| self.spelling(n));
                     let site = self.b.site(node, "call", name);
@@ -990,12 +982,12 @@ impl<'s> Reader<'s> {
 
     /// Receiver of a member access.
     fn owner(&mut self, node: Node<'_>) -> usize {
-        let Some(object) = node.child_by_field_name("object") else {
+        let Some(object) = node.field("object") else {
             return self.withs.last().copied().unwrap_or_default();
         };
         let row = self.visit(object, 0);
         let end = node
-            .child_by_field_name("member")
+            .field("member")
             .map_or(object.end_byte(), |m| m.start_byte());
         match self.low[object.end_byte()..end].contains('?') {
             true => self.wrap("!", row),
@@ -1027,7 +1019,7 @@ impl<'s> Reader<'s> {
             let member = node
                 .parent()
                 .filter(|p| p.kind() == "member_access_expression")
-                .and_then(|p| p.child_by_field_name("member"))
+                .and_then(|p| p.field("member"))
                 .filter(|m| *m != node)
                 .map(|m| self.name(m));
             if let Some(row) = self
@@ -1052,7 +1044,7 @@ impl<'s> Reader<'s> {
             };
             (node, own, own)
         } else {
-            let member = node.child_by_field_name("member");
+            let member = node.field("member");
             let Some(member) = member.or_else(|| child(node, "identifier")) else {
                 return self.all(node);
             };
@@ -1079,7 +1071,7 @@ impl<'s> Reader<'s> {
     /// `AddressOf F`.
     fn address(&mut self, node: Node<'_>, expected: usize) -> usize {
         let row = self.reference(node, true, false);
-        let member = node.child_by_field_name("member");
+        let member = node.field("member");
         let member = member.or_else(|| child(node, "identifier")).unwrap_or(node);
         if row != 0 && self.b.rows[row][0] != "v" {
             let own = self.b.add(json!(["A", row, expected]));
@@ -1109,9 +1101,7 @@ impl<'s> Reader<'s> {
     fn initialize(&mut self, node: Node<'_>, owner: usize) {
         for item in children(node) {
             if item.kind() == "member_initializer" {
-                let name = item
-                    .child_by_field_name("name")
-                    .map_or("", |n| self.name(n));
+                let name = item.field("name").map_or("", |n| self.name(n));
                 let field = self.member_of(owner, name, None);
                 self.part(item, "value", field);
                 continue;
@@ -1134,7 +1124,7 @@ impl<'s> Reader<'s> {
     }
 
     fn create(&mut self, node: Node<'_>) -> usize {
-        let ty = node.child_by_field_name("type");
+        let ty = node.field("type");
         let array = child(node, "array_initializer");
         let kind = ty.map_or("", |n| n.kind());
         if array.is_some()
@@ -1157,7 +1147,7 @@ impl<'s> Reader<'s> {
         }
         // `New Foo()` reads like an array in some places.
         let ty = match kind {
-            "array_type" => ty.and_then(|n| n.child_by_field_name("element_type")),
+            "array_type" => ty.and_then(|n| n.field("element_type")),
             _ => ty,
         };
         let row = self.b.reserve();
@@ -1183,10 +1173,7 @@ impl<'s> Reader<'s> {
 
     /// The operator of a binary expression.
     fn operator(&self, node: Node<'_>) -> &'s str {
-        let (Some(left), Some(right)) = (
-            node.child_by_field_name("left"),
-            node.child_by_field_name("right"),
-        ) else {
+        let (Some(left), Some(right)) = (node.field("left"), node.field("right")) else {
             return "";
         };
         self.low[left.end_byte()..right.start_byte()]
@@ -1196,7 +1183,7 @@ impl<'s> Reader<'s> {
     /// Long chains nest on the left side.
     fn binary(&mut self, node: Node<'_>) -> usize {
         let mut chain = vec![node];
-        while let Some(left) = chain[chain.len() - 1].child_by_field_name("left") {
+        while let Some(left) = chain[chain.len() - 1].field("left") {
             if left.kind() != "binary_expression" {
                 break;
             }
@@ -1221,7 +1208,7 @@ impl<'s> Reader<'s> {
 
     fn cast(&mut self, node: Node<'_>) -> usize {
         self.part(node, "expression", 0);
-        if let Some(ty) = node.child_by_field_name("type") {
+        if let Some(ty) = node.field("type") {
             let ty = self.ty(ty);
             return self.b.value(ty);
         }
@@ -1273,13 +1260,13 @@ impl<'s> Reader<'s> {
                         _ => self.b.value(ty),
                     };
                     *value = row;
-                    if let Some(name) = part.child_by_field_name("variable") {
+                    if let Some(name) = part.field("variable") {
                         self.b.env.push((self.name(name), row));
                     }
                 }
                 "expression_range_variable" => {
                     let row = self.part(part, "expression", 0);
-                    if let Some(name) = part.child_by_field_name("variable") {
+                    if let Some(name) = part.field("variable") {
                         self.b.env.push((self.name(name), row));
                     }
                     *value = 0;
@@ -1288,13 +1275,13 @@ impl<'s> Reader<'s> {
                     let items = children(part);
                     let mut rows = Vec::new();
                     for item in &items {
-                        let own = item.child_by_field_name("expression");
+                        let own = item.field("expression");
                         let own = own.or_else(|| children(*item).pop());
                         rows.push(own.map_or(0, |n| self.visit(n, 0)));
                     }
                     *value = if let [only] = rows[..] { only } else { 0 };
                     for (item, row) in items.iter().zip(rows) {
-                        if let Some(name) = item.child_by_field_name("name") {
+                        if let Some(name) = item.field("name") {
                             self.b.env.push((self.name(name), row));
                         }
                     }
@@ -1332,7 +1319,7 @@ impl<'s> Reader<'s> {
 
     /// The variable of a loop, which can be one that exists.
     fn counter(&mut self, node: Node<'_>, row: usize) {
-        let Some(name) = node.child_by_field_name("variable") else {
+        let Some(name) = node.field("variable") else {
             return;
         };
         if name.kind() != "identifier" {
@@ -1358,8 +1345,8 @@ impl<'s> Reader<'s> {
                 self.reference(node, false, false)
             }
             "invocation_expression" | "generic_invocation_expression" => {
-                let list = node.child_by_field_name("arguments").map(children);
-                match node.child_by_field_name("function") {
+                let list = node.field("arguments").map(children);
+                match node.field("function") {
                     Some(function) => self.call(node, function, list.unwrap_or_default()),
                     None => self.all(node),
                 }
@@ -1367,7 +1354,7 @@ impl<'s> Reader<'s> {
             "array_access_expression" => {
                 let list = fields(node, "indices");
                 let list = list.into_iter().filter(|n| n.is_named()).collect();
-                match node.child_by_field_name("array") {
+                match node.field("array") {
                     Some(function) => self.call(node, function, list),
                     None => self.all(node),
                 }
@@ -1393,19 +1380,15 @@ impl<'s> Reader<'s> {
                 let (mut rows, mut names) = (Vec::new(), Vec::new());
                 for item in children(node) {
                     let own = children(item);
-                    let name = item.child_by_field_name("name");
+                    let name = item.field("name");
                     // `.A = 1` reads like a comparison, `x.A` takes the name of the member.
                     let part = own.last().copied().unwrap_or(item);
                     let (name, value) = match part.kind() {
                         "binary_expression" if name.is_none() => (
-                            part.child_by_field_name("left")
-                                .and_then(|l| child(l, "identifier")),
-                            part.child_by_field_name("right"),
+                            part.field("left").and_then(|l| child(l, "identifier")),
+                            part.field("right"),
                         ),
-                        _ => (
-                            name.or(part.child_by_field_name("member")).or(Some(part)),
-                            Some(part),
-                        ),
+                        _ => (name.or(part.field("member")).or(Some(part)), Some(part)),
                     };
                     rows.push(value.map_or(0, |n| self.visit(n, 0)));
                     names.push(name.map_or("", |n| self.name(n)));
@@ -1470,14 +1453,14 @@ impl<'s> Reader<'s> {
             "binary_expression" => self.binary(node),
             "cast_expression" => self.cast(node),
             "typeof_expression" => {
-                if let Some(ty) = node.child_by_field_name("type") {
+                if let Some(ty) = node.field("type") {
                     self.ty(ty);
                 }
                 self.instance("Type")
             }
             "typeof_is_expression" => {
                 self.part(node, "expression", 0);
-                if let Some(ty) = node.child_by_field_name("type") {
+                if let Some(ty) = node.field("type") {
                     self.ty(ty);
                 }
                 self.instance("Boolean")
@@ -1605,8 +1588,8 @@ impl<'s> Reader<'s> {
                 0
             }
             "catch_block" => {
-                let ty = node.child_by_field_name("type").map_or(0, |n| self.ty(n));
-                if let Some(name) = node.child_by_field_name("exception") {
+                let ty = node.field("type").map_or(0, |n| self.ty(n));
+                if let Some(name) = node.field("exception") {
                     let row = match ty {
                         0 => self.instance("Exception"),
                         _ => self.b.value(ty),
@@ -1642,7 +1625,7 @@ impl<'s> Reader<'s> {
             }
             "raiseevent_statement" => {
                 self.part(node, "event", 0);
-                if let Some(list) = node.child_by_field_name("arguments") {
+                if let Some(list) = node.field("arguments") {
                     self.arguments(children(list), 0);
                 }
                 0

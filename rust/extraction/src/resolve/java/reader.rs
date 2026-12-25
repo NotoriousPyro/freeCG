@@ -7,6 +7,7 @@
 //! Reads the facts of a Java file. See `facts` for the tables.
 
 use super::facts::{child, children, has, Builder, Import, Member, Op, Parameter, Type};
+use crate::trees::Fields;
 use tree_sitter::Node;
 
 struct Reader<'b, 's> {
@@ -73,10 +74,7 @@ impl<'s> Reader<'_, 's> {
 
     /// Source text of a qualified name without spaces and comments.
     fn dotted(&self, node: Node<'_>) -> String {
-        match (
-            node.child_by_field_name("scope"),
-            node.child_by_field_name("name"),
-        ) {
+        match (node.field("scope"), node.field("name")) {
             (Some(scope), Some(name)) => format!("{}.{}", self.dotted(scope), self.b.text(name)),
             _ => self.b.text(node).to_owned(),
         }
@@ -120,10 +118,8 @@ impl<'s> Reader<'_, 's> {
                 self.b.row(Op::Primitive, self.b.text(node), vec![])
             }
             "array_type" => {
-                let element = node
-                    .child_by_field_name("element")
-                    .map_or(0, |n| self.ty(n));
-                let dimensions = node.child_by_field_name("dimensions");
+                let element = node.field("element").map_or(0, |n| self.ty(n));
+                let dimensions = node.field("dimensions");
                 self.array(element, dimensions)
             }
             // A bound stands for the wildcard.
@@ -204,19 +200,14 @@ impl<'s> Reader<'_, 's> {
     }
 
     fn annotation(&mut self, node: Node<'_>) {
-        let Some(name) = node.child_by_field_name("name") else {
+        let Some(name) = node.field("name") else {
             return;
         };
         let path = self.dotted(name);
         let row = self.b.row(Op::Type, &path, vec![self.b.scope]);
         let last = path.rsplit('.').next().unwrap_or(&path).to_owned();
         self.b.site(node, "mark", &last, row);
-        for argument in node
-            .child_by_field_name("arguments")
-            .map(children)
-            .iter()
-            .flatten()
-        {
+        for argument in node.field("arguments").map(children).iter().flatten() {
             self.expression(*argument, 0);
         }
     }
@@ -244,7 +235,7 @@ impl<'s> Reader<'_, 's> {
     // Declarations
 
     fn generics(&mut self, node: Node<'_>) {
-        let parameters = node.child_by_field_name("type_parameters");
+        let parameters = node.field("type_parameters");
         let parameters = parameters.or_else(|| child(node, "type_parameters"));
         for parameter in parameters.map(children).iter().flatten() {
             let Some(name) = child(*parameter, "type_identifier") else {
@@ -261,7 +252,7 @@ impl<'s> Reader<'_, 's> {
     }
 
     fn type_declaration(&mut self, node: Node<'_>) {
-        let Some(name) = node.child_by_field_name("name") else {
+        let Some(name) = node.field("name") else {
             return;
         };
         let name = self.b.text(name);
@@ -337,7 +328,7 @@ impl<'s> Reader<'_, 's> {
             if kind == "record" {
                 reader.components(node, number, scope);
             }
-            if let Some(body) = node.child_by_field_name("body") {
+            if let Some(body) = node.field("body") {
                 reader.body(body, number, kind, own);
             }
         });
@@ -345,7 +336,7 @@ impl<'s> Reader<'_, 's> {
 
     /// Fields, accessors and the constructor that a record header declares.
     fn components(&mut self, node: Node<'_>, owner: usize, scope: usize) {
-        let list = node.child_by_field_name("parameters");
+        let list = node.field("parameters");
         let parameters = list.map_or(vec![], |n| self.parameters(n).0);
         let new = Member {
             name: self.b.facts.types[owner].name.clone(),
@@ -373,7 +364,7 @@ impl<'s> Reader<'_, 's> {
         for node in children(body) {
             match node.kind() {
                 "enum_constant" => {
-                    if let Some(name) = node.child_by_field_name("name") {
+                    if let Some(name) = node.field("name") {
                         let member = Member {
                             name: self.b.text(name).to_owned(),
                             kind: "field".into(),
@@ -407,12 +398,12 @@ impl<'s> Reader<'_, 's> {
         if matches!(kind, "interface" | "annotation") {
             marks.push("static".into());
         }
-        let ty = node.child_by_field_name("type").map_or(0, |n| self.ty(n));
+        let ty = node.field("type").map_or(0, |n| self.ty(n));
         for declarator in children(node) {
-            let Some(name) = declarator.child_by_field_name("name") else {
+            let Some(name) = declarator.field("name") else {
                 continue;
             };
-            let result = self.array(ty, declarator.child_by_field_name("dimensions"));
+            let result = self.array(ty, declarator.field("dimensions"));
             let member = Member {
                 name: self.b.text(name).to_owned(),
                 kind: "field".into(),
@@ -423,7 +414,7 @@ impl<'s> Reader<'_, 's> {
                 ..Member::default()
             };
             self.b.declare(member, Some(owner));
-            if let Some(value) = declarator.child_by_field_name("value") {
+            if let Some(value) = declarator.field("value") {
                 self.b.block(|b| {
                     let mut reader = Reader {
                         b,
@@ -438,7 +429,7 @@ impl<'s> Reader<'_, 's> {
 
     fn method(&mut self, node: Node<'_>, owner: usize, kind: &str) {
         let mut marks = self.marks(node);
-        let body = node.child_by_field_name("body");
+        let body = node.field("body");
         if body.is_none()
             && matches!(kind, "interface" | "annotation")
             && !marks.iter().any(|m| m == "static" || m == "default")
@@ -453,9 +444,9 @@ impl<'s> Reader<'_, 's> {
                 returned: vec![],
             };
             reader.generics(node);
-            let ty = node.child_by_field_name("type").map_or(0, |n| reader.ty(n));
-            let result = reader.array(ty, node.child_by_field_name("dimensions"));
-            let list = node.child_by_field_name("parameters");
+            let ty = node.field("type").map_or(0, |n| reader.ty(n));
+            let result = reader.array(ty, node.field("dimensions"));
+            let list = node.field("parameters");
             let (parameters, variadic) =
                 list.map_or_else(Default::default, |n| reader.parameters(n));
             if variadic {
@@ -470,7 +461,7 @@ impl<'s> Reader<'_, 's> {
                     }
                 }
             } else {
-                let name = node.child_by_field_name("name");
+                let name = node.field("name");
                 let constructor = node.kind() == "constructor_declaration";
                 let member = Member {
                     name: name.map_or(String::new(), |n| reader.b.text(n).to_owned()),
@@ -498,11 +489,9 @@ impl<'s> Reader<'_, 's> {
             let (ty, name) = match parameter.kind() {
                 "formal_parameter" => {
                     self.marks(parameter);
-                    let ty = parameter
-                        .child_by_field_name("type")
-                        .map_or(0, |n| self.ty(n));
-                    let ty = self.array(ty, parameter.child_by_field_name("dimensions"));
-                    (ty, parameter.child_by_field_name("name"))
+                    let ty = parameter.field("type").map_or(0, |n| self.ty(n));
+                    let ty = self.array(ty, parameter.field("dimensions"));
+                    (ty, parameter.field("name"))
                 }
                 "spread_parameter" => {
                     variadic = true;
@@ -513,7 +502,7 @@ impl<'s> Reader<'_, 's> {
                         .find(|n| !matches!(n.kind(), "modifiers" | "variable_declarator"));
                     let ty = ty.map_or(0, |n| self.ty(*n));
                     let name = child(parameter, "variable_declarator");
-                    let name = name.and_then(|n| n.child_by_field_name("name"));
+                    let name = name.and_then(|n| n.field("name"));
                     (self.b.row(Op::Array, "", vec![ty]), name)
                 }
                 _ => continue,
@@ -543,15 +532,15 @@ impl<'s> Reader<'_, 's> {
             kind if is_type_declaration(kind) => self.type_declaration(node),
             "local_variable_declaration" => {
                 self.marks(node);
-                let ty = node.child_by_field_name("type");
+                let ty = node.field("type");
                 let inferred = ty.is_some_and(|n| self.b.text(n) == "var");
                 let ty = ty.filter(|_| !inferred).map_or(0, |n| self.ty(n));
                 for declarator in children(node) {
-                    let Some(name) = declarator.child_by_field_name("name") else {
+                    let Some(name) = declarator.field("name") else {
                         continue;
                     };
-                    let own = self.array(ty, declarator.child_by_field_name("dimensions"));
-                    let value = declarator.child_by_field_name("value");
+                    let own = self.array(ty, declarator.field("dimensions"));
+                    let value = declarator.field("value");
                     let value = value.map_or(0, |n| self.initializer(n, own));
                     self.b
                         .local(self.b.text(name), if inferred { value } else { own });
@@ -559,19 +548,17 @@ impl<'s> Reader<'_, 's> {
             }
             "enhanced_for_statement" => self.scoped(|r| {
                 r.marks(node);
-                let value = node
-                    .child_by_field_name("value")
-                    .map_or(0, |n| r.expression(n, 0));
-                let ty = node.child_by_field_name("type");
+                let value = node.field("value").map_or(0, |n| r.expression(n, 0));
+                let ty = node.field("type");
                 let ty = match ty.filter(|n| r.b.text(*n) != "var") {
                     Some(ty) => r.ty(ty),
                     None => r.b.row(Op::Element, "", vec![value]),
                 };
-                let ty = r.array(ty, node.child_by_field_name("dimensions"));
-                if let Some(name) = node.child_by_field_name("name") {
+                let ty = r.array(ty, node.field("dimensions"));
+                if let Some(name) = node.field("name") {
                     r.b.local(r.b.text(name), ty);
                 }
-                if let Some(body) = node.child_by_field_name("body") {
+                if let Some(body) = node.field("body") {
                     r.statement(body);
                 }
             }),
@@ -584,23 +571,21 @@ impl<'s> Reader<'_, 's> {
                         [only] => only,
                         _ => r.b.row(Op::Either, "", types),
                     };
-                    if let Some(name) = parameter.child_by_field_name("name") {
+                    if let Some(name) = parameter.field("name") {
                         r.b.local(r.b.text(name), ty);
                     }
                 }
-                if let Some(body) = node.child_by_field_name("body") {
+                if let Some(body) = node.field("body") {
                     r.statement(body);
                 }
             }),
             "resource" => {
                 self.marks(node);
-                let value = node
-                    .child_by_field_name("value")
-                    .map_or(0, |n| self.expression(n, 0));
-                let Some(name) = node.child_by_field_name("name") else {
+                let value = node.field("value").map_or(0, |n| self.expression(n, 0));
+                let Some(name) = node.field("name") else {
                     return self.all(node);
                 };
-                let ty = node.child_by_field_name("type");
+                let ty = node.field("type");
                 let ty = match ty.filter(|n| self.b.text(*n) != "var") {
                     Some(ty) => self.ty(ty),
                     None => value,
@@ -746,16 +731,14 @@ impl<'s> Reader<'_, 's> {
             "object_creation_expression" => self.creation(node, expected),
             "field_access" => self.access(node),
             "array_access" => {
-                let array = node
-                    .child_by_field_name("array")
-                    .map_or(0, |n| self.expression(n, 0));
-                if let Some(index) = node.child_by_field_name("index") {
+                let array = node.field("array").map_or(0, |n| self.expression(n, 0));
+                if let Some(index) = node.field("index") {
                     self.expression(index, 0);
                 }
                 self.b.row(Op::Element, "", vec![array])
             }
             "array_creation_expression" => {
-                let mut row = node.child_by_field_name("type").map_or(0, |n| self.ty(n));
+                let mut row = node.field("type").map_or(0, |n| self.ty(n));
                 for part in children(node) {
                     match part.kind() {
                         "dimensions_expr" => {
@@ -781,74 +764,57 @@ impl<'s> Reader<'_, 's> {
                     [only] => only,
                     _ => self.b.row(Op::All, "", types),
                 };
-                if let Some(value) = node.child_by_field_name("value") {
+                if let Some(value) = node.field("value") {
                     self.expression(value, ty);
                 }
                 ty
             }
             "assignment_expression" => {
-                let left = node
-                    .child_by_field_name("left")
-                    .map_or(0, |n| self.expression(n, 0));
-                if let Some(right) = node.child_by_field_name("right") {
+                let left = node.field("left").map_or(0, |n| self.expression(n, 0));
+                if let Some(right) = node.field("right") {
                     self.expression(right, left);
                 }
                 left
             }
             "binary_expression" => {
-                let sides = ["left", "right"].map(|side| {
-                    node.child_by_field_name(side)
-                        .map_or(0, |n| self.expression(n, 0))
-                });
-                let operator = node
-                    .child_by_field_name("operator")
-                    .map_or("", |n| self.b.text(n));
+                let sides = ["left", "right"]
+                    .map(|side| node.field(side).map_or(0, |n| self.expression(n, 0)));
+                let operator = node.field("operator").map_or("", |n| self.b.text(n));
                 self.b.row(Op::Operator, operator, sides.to_vec())
             }
             "unary_expression" => {
-                let operand = node
-                    .child_by_field_name("operand")
-                    .map_or(0, |n| self.expression(n, 0));
-                let operator = node
-                    .child_by_field_name("operator")
-                    .map_or("", |n| self.b.text(n));
+                let operand = node.field("operand").map_or(0, |n| self.expression(n, 0));
+                let operator = node.field("operator").map_or("", |n| self.b.text(n));
                 self.b.row(Op::Operator, operator, vec![operand])
             }
             "update_expression" => children(node).first().map_or(0, |n| self.expression(*n, 0)),
             "ternary_expression" => {
-                if let Some(condition) = node.child_by_field_name("condition") {
+                if let Some(condition) = node.field("condition") {
                     self.expression(condition, 0);
                 }
-                let sides = ["consequence", "alternative"].map(|side| {
-                    node.child_by_field_name(side)
-                        .map_or(0, |n| self.expression(n, expected))
-                });
+                let sides = ["consequence", "alternative"]
+                    .map(|side| node.field(side).map_or(0, |n| self.expression(n, expected)));
                 self.b.row(Op::Either, "", sides.to_vec())
             }
             "instanceof_expression" => {
-                if let Some(left) = node.child_by_field_name("left") {
+                if let Some(left) = node.field("left") {
                     self.expression(left, 0);
                 }
-                let ty = node.child_by_field_name("right").map_or(0, |n| self.ty(n));
-                if let Some(name) = node.child_by_field_name("name") {
+                let ty = node.field("right").map_or(0, |n| self.ty(n));
+                if let Some(name) = node.field("name") {
                     self.b.local(self.b.text(name), ty);
                 }
-                if let Some(pattern) = node.child_by_field_name("pattern") {
+                if let Some(pattern) = node.field("pattern") {
                     self.statement(pattern);
                 }
                 self.b.row(Op::Primitive, "boolean", vec![])
             }
             "switch_expression" => {
-                if let Some(value) = node.child_by_field_name("condition") {
+                if let Some(value) = node.field("condition") {
                     self.expression(value, 0);
                 }
                 let mut values = Vec::new();
-                for rule in node
-                    .child_by_field_name("body")
-                    .map(children)
-                    .iter()
-                    .flatten()
-                {
+                for rule in node.field("body").map(children).iter().flatten() {
                     self.scoped(|r| {
                         for part in children(*rule) {
                             let inner = children(part);
@@ -866,9 +832,7 @@ impl<'s> Reader<'_, 's> {
                 self.annotation(node);
                 0
             }
-            "element_value_pair" => node
-                .child_by_field_name("value")
-                .map_or(0, |n| self.expression(n, 0)),
+            "element_value_pair" => node.field("value").map_or(0, |n| self.expression(n, 0)),
             _ => {
                 self.all(node);
                 0
@@ -877,10 +841,7 @@ impl<'s> Reader<'_, 's> {
     }
 
     fn access(&mut self, node: Node<'_>) -> usize {
-        let (Some(object), Some(field)) = (
-            node.child_by_field_name("object"),
-            node.child_by_field_name("field"),
-        ) else {
+        let (Some(object), Some(field)) = (node.field("object"), node.field("field")) else {
             return 0;
         };
         if field.kind() == "this" {
@@ -905,7 +866,7 @@ impl<'s> Reader<'_, 's> {
     /// The name in front of a member can be a type.
     fn mention(&mut self, object: Node<'_>, row: usize) {
         let name = match object.kind() {
-            "field_access" => object.child_by_field_name("field"),
+            "field_access" => object.field("field"),
             "identifier" => Some(object),
             _ => None,
         };
@@ -924,13 +885,13 @@ impl<'s> Reader<'_, 's> {
     }
 
     fn call(&mut self, node: Node<'_>, expected: usize) -> usize {
-        let Some(name) = node.child_by_field_name("name") else {
+        let Some(name) = node.field("name") else {
             return 0;
         };
         let name = self.b.text(name);
         let row = self.b.reserve();
         self.b.site(node, "call", name, row);
-        let owner = match node.child_by_field_name("object") {
+        let owner = match node.field("object") {
             Some(object) if object.kind() != "super" && has(node, "super") => {
                 let path = self.b.text(object);
                 self.b.row(Op::Super, path, vec![self.b.scope])
@@ -942,17 +903,17 @@ impl<'s> Reader<'_, 's> {
             }
             None => 0,
         };
-        let types = node.child_by_field_name("type_arguments").map(children);
+        let types = node.field("type_arguments").map(children);
         let types: Vec<_> = types.iter().flatten().map(|n| self.ty(*n)).collect();
         let mut at = vec![self.b.scope, owner, expected, types.len()];
         at.extend(types);
-        at.extend(self.arguments(node.child_by_field_name("arguments"), row));
+        at.extend(self.arguments(node.field("arguments"), row));
         self.b.fill(row, Op::Call, name, at);
         row
     }
 
     fn creation(&mut self, node: Node<'_>, expected: usize) -> usize {
-        let Some(target) = node.child_by_field_name("type") else {
+        let Some(target) = node.field("type") else {
             return 0;
         };
         let name = self.b.text(simple(target));
@@ -974,7 +935,7 @@ impl<'s> Reader<'_, 's> {
             self.b.row(Op::Field, name, vec![outer, self.b.scope])
         };
         let mut at = vec![self.b.scope, ty, expected];
-        at.extend(self.arguments(node.child_by_field_name("arguments"), row));
+        at.extend(self.arguments(node.field("arguments"), row));
         self.b.fill(row, Op::New, "", at);
         if let Some(body) = child(node, "class_body") {
             // The extractor gives this site the line before.
@@ -1005,7 +966,7 @@ impl<'s> Reader<'_, 's> {
         let row = self.b.reserve();
         let known = self.b.env.len();
         let mut parameters = Vec::new();
-        if let Some(list) = node.child_by_field_name("parameters") {
+        if let Some(list) = node.field("parameters") {
             if list.kind() == "formal_parameters" {
                 parameters.extend(self.parameters(list).0.iter().map(|p| p.ty));
             } else {
@@ -1022,7 +983,7 @@ impl<'s> Reader<'_, 's> {
             }
         }
         let (mut result, mut shape) = (0, "block");
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             if body.kind() == "block" {
                 let outer = (
                     std::mem::take(&mut self.returned),

@@ -21,6 +21,7 @@
 //! value-ref DFS visits statements in REVERSE source order. Positions in
 //! UTF-16 code units. Files with parse errors defer to wasm (~0% incidence).
 
+use crate::trees::Fields;
 use crate::walkers::docstring::preceding_docstring;
 use crate::walkers::ids;
 use crate::walkers::tables::{
@@ -385,7 +386,7 @@ impl<'t> Walker<'t> {
     }
 
     fn extract_name(&self, node: Node) -> String {
-        if let Some(name_node) = node.child_by_field_name("name") {
+        if let Some(name_node) = node.field("name") {
             return self.text(name_node).to_string();
         }
         for i in 0..node.named_child_count() {
@@ -411,7 +412,7 @@ impl<'t> Walker<'t> {
         let mut sibling = node.prev_named_sibling();
         while let Some(s) = sibling {
             if s.kind() == "call" {
-                if let Some(method) = s.child_by_field_name("method") {
+                if let Some(method) = s.field("method") {
                     match self.text(method) {
                         "private" => return 2,
                         "protected" => return 3,
@@ -433,10 +434,10 @@ impl<'t> Walker<'t> {
     /// module already POPPED, so candidates re-attribute to the outer scope).
     fn try_visit_hook(&mut self, node: Node<'t>) -> bool {
         let kind = node.kind();
-        if kind == "call" && node.child_by_field_name("receiver").is_none() {
-            if let Some(method) = node.child_by_field_name("method") {
+        if kind == "call" && node.field("receiver").is_none() {
+            if let Some(method) = node.field("method") {
                 if matches!(self.text(method), "include" | "extend" | "prepend") {
-                    let args = node.child_by_field_name("arguments").or_else(|| {
+                    let args = node.field("arguments").or_else(|| {
                         (0..node.named_child_count())
                             .filter_map(|i| node.named_child(i))
                             .find(|c| c.kind() == "argument_list")
@@ -478,7 +479,7 @@ impl<'t> Walker<'t> {
         if kind != "module" {
             return false;
         }
-        let Some(name_node) = node.child_by_field_name("name") else {
+        let Some(name_node) = node.field("name") else {
             return false;
         };
         // `module A::B` keeps the scope_resolution text verbatim as the name.
@@ -491,7 +492,7 @@ impl<'t> Walker<'t> {
             kind: "module",
             name,
         });
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             for i in 0..body.named_child_count() {
                 if let Some(c) = body.named_child(i) {
                     self.visit_node(c);
@@ -569,9 +570,7 @@ impl<'t> Walker<'t> {
 
     /// isClassScopeConstantAssignment (tree-sitter.ts:1508).
     fn is_class_scope_constant_assignment(&self, node: Node) -> bool {
-        let left = node
-            .child_by_field_name("left")
-            .or_else(|| node.named_child(0));
+        let left = node.field("left").or_else(|| node.named_child(0));
         left.map(|l| l.kind() == "constant").unwrap_or(false)
     }
 
@@ -654,7 +653,7 @@ impl<'t> Walker<'t> {
     fn extract_function(&mut self, node: Node<'t>) {
         let name = self.extract_name(node);
         if name == "<anonymous>" {
-            if let Some(body) = node.child_by_field_name("body") {
+            if let Some(body) = node.field("body") {
                 self.visit_function_body(body);
             }
             return;
@@ -673,7 +672,7 @@ impl<'t> Walker<'t> {
             kind: "function",
             name,
         });
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             self.visit_function_body(body);
         }
         self.stack.pop();
@@ -695,7 +694,7 @@ impl<'t> Walker<'t> {
             kind: "method",
             name,
         });
-        if let Some(body) = node.child_by_field_name("body") {
+        if let Some(body) = node.field("body") {
             self.visit_function_body(body);
         }
         self.stack.pop();
@@ -735,7 +734,7 @@ impl<'t> Walker<'t> {
         });
         // Bodiless `class X; end` has no body field → the class node itself
         // is walked (name/superclass children revisit harmlessly).
-        let body = node.child_by_field_name("body").unwrap_or(node);
+        let body = node.field("body").unwrap_or(node);
         for i in 0..body.named_child_count() {
             if let Some(c) = body.named_child(i) {
                 self.visit_node(c);
@@ -750,12 +749,8 @@ impl<'t> Walker<'t> {
     /// `= <first 100 utf16 units>` initializer signature.
     fn extract_variable(&mut self, node: Node<'t>) {
         let docstring = preceding_docstring(node, self.src);
-        let left = node
-            .child_by_field_name("left")
-            .or_else(|| node.named_child(0));
-        let right = node
-            .child_by_field_name("right")
-            .or_else(|| node.named_child(1));
+        let left = node.field("left").or_else(|| node.named_child(0));
+        let right = node.field("right").or_else(|| node.named_child(1));
         let Some(left) = left else { return };
         if !matches!(left.kind(), "identifier" | "constant") {
             return;
@@ -861,7 +856,7 @@ impl<'t> Walker<'t> {
             return;
         }
         let caller = self.top_row();
-        let method_name = match node.child_by_field_name("method") {
+        let method_name = match node.field("method") {
             Some(m) => self.text(m),
             None => "",
         };
@@ -872,7 +867,7 @@ impl<'t> Walker<'t> {
         let col = self.col_of(node);
         let calls_kind = edge_kind_index("calls").unwrap();
 
-        let Some(receiver) = node.child_by_field_name("receiver") else {
+        let Some(receiver) = node.field("receiver") else {
             // Bare `foo(...)` — just the method name.
             self.push_ref(caller, method_name, calls_kind, line, col);
             return;
@@ -954,7 +949,7 @@ impl<'t> Walker<'t> {
                 }
             }
             Mode::PairValue => {
-                let value = node.child_by_field_name("value").or_else(|| {
+                let value = node.field("value").or_else(|| {
                     if node.named_child_count() > 0 {
                         node.named_child(node.named_child_count() - 1)
                     } else {
@@ -991,13 +986,13 @@ impl<'t> Walker<'t> {
                 // `method(:target_cb)` — method field literally `method`, one
                 // simple_symbol argument. Candidate = bare symbol name at the
                 // SYMBOL node (gated at flush on defined-in-file ∪ imports).
-                let Some(method) = v.child_by_field_name("method") else {
+                let Some(method) = v.field("method") else {
                     return;
                 };
                 if self.text(method) != "method" {
                     return;
                 }
-                let Some(args) = v.child_by_field_name("arguments") else {
+                let Some(args) = v.field("arguments") else {
                     return;
                 };
                 if args.named_child_count() != 1 {
@@ -1020,7 +1015,7 @@ impl<'t> Walker<'t> {
                 let Some(call) = ruby_enclosing_call(v) else {
                     return;
                 };
-                let Some(method) = call.child_by_field_name("method") else {
+                let Some(method) = call.field("method") else {
                     return;
                 };
                 if !is_ruby_hook_call(self.text(method)) {
@@ -1143,8 +1138,8 @@ impl<'t> Walker<'t> {
             dvisited += 1;
             if n.kind() == "assignment" {
                 let left = n
-                    .child_by_field_name("left")
-                    .or_else(|| n.child_by_field_name("pattern"))
+                    .field("left")
+                    .or_else(|| n.field("pattern"))
                     .or_else(|| n.named_child(0));
                 if let Some(left) = left {
                     if left.kind() == "identifier" {

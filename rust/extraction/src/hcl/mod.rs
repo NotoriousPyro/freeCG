@@ -12,6 +12,7 @@
 mod path;
 
 use crate::sheet::Sheet;
+use crate::trees::Fields;
 use crate::value::{json, Map, Value};
 use tree_sitter::Node;
 
@@ -197,9 +198,7 @@ impl<'a> Reader<'a> {
             // Each input sets a variable of the module.
             let object = child(value, "collection_value").and_then(|v| child(v, "object"));
             for pair in object.map(children).unwrap_or_default() {
-                let key = pair
-                    .child_by_field_name("key")
-                    .or_else(|| pair.named_child(0));
+                let key = pair.field("key").or_else(|| pair.named_child(0));
                 let key = key.filter(|_| pair.kind() == "object_elem");
                 if let Some(key) = key {
                     let name = format!("var.{}", self.string(key).trim());
