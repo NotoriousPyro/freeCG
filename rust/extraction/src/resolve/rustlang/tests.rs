@@ -501,10 +501,9 @@ fn const_parameters_match_any_argument() {
     );
 }
 
-/// The first use of a type in a cycle decides what the others find, and a deep
-/// type is found only if its parts were known before.
+/// Neither a cycle nor a deep type depends on which file asks first.
 #[test]
-fn threads_find_the_types_of_one_thread() {
+fn files_find_the_same_types_in_any_order() {
     use crate::resolve::{engine_in_order, Files};
     let start = "use crate::types::*;\n";
     let mut cycle = String::from("pub struct S;\nimpl S { pub fn step(&self) {} }\n");

@@ -1755,48 +1755,14 @@ impl<'a> Snapshot<'a> {
         found.into_iter().flatten().collect()
     }
 
-    /// As `engine`, on several threads. Only the sites whose types depend on
-    /// what was known before are then resolved in order.
     fn rust(&self, web: &web::Index<'_, 'a>, positions: &[usize]) -> Vec<Resolved<'a>> {
         let local = self.of("rust");
-        let first = rustlang::Index::new(self.files);
-        let tables = first.tables();
-        let sites = |position: usize| {
-            let (path, file) = self.files.at(position);
-            (
-                path,
-                &file["unresolvedReferences"],
-                self.files.uses(position),
-            )
-        };
+        let tables = rustlang::Index::new(self.files).tables().clone();
         let new = || rustlang::Index::over(tables.clone());
-        let mut found = parallel::map_with(positions, new, |index, position| {
-            let (path, references, uses) = sites(*position);
-            let hits = list(references).chain(list(&uses)).map(|site| {
-                let hit = index.resolve(self.files, local, path, site);
-                (hit, index.cyclic())
-            });
-            (hits.collect::<Vec<_>>(), index.ordered())
-        });
-        let mut ordered = found.iter().any(|(_, ordered)| *ordered);
-        for all in [false, true] {
-            if all && !ordered {
-                break;
-            }
-            let index = new();
-            for (position, (hits, _)) in positions.iter().zip(&mut found) {
-                let (path, references, uses) = sites(*position);
-                let sites = list(references).chain(list(&uses));
-                for (site, (hit, _)) in sites.zip(hits).filter(|(_, h)| all || h.1) {
-                    *hit = index.resolve(self.files, local, path, site);
-                }
-            }
-            ordered |= index.ordered();
-        }
-        let done = found.into_iter().zip(positions).collect();
-        parallel::map_owned(done, |_, ((hits, _), position)| {
-            let mut hits = hits.into_iter();
-            self.file(web, *position, |_, _| hits.next()?.0)
+        parallel::map_with(positions, new, |index, position| {
+            self.file(web, *position, |within, site| {
+                index.resolve(self.files, local, within.path, site)
+            })
         })
     }
 }
@@ -1827,7 +1793,7 @@ fn engine_with(files: &Files, engine: Engine, alone: bool) -> Vec<Vec<Link>> {
     found.map(|(edges, _)| edges).collect()
 }
 
-/// Rust links by file, found by several threads and by one.
+/// Rust links by file, found by several threads and by one from the last file on.
 #[cfg(test)]
 fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
     let snapshot = Snapshot {
@@ -1845,14 +1811,15 @@ fn engine_in_order(files: &Files) -> (Vec<Vec<Link>>, Vec<Vec<Link>>) {
     let web = web::Index::new(&modules, &snapshot.names, &snapshot.indexes);
     let list: Vec<usize> = (0..files.len()).collect();
     let index = rustlang::Index::new(files);
-    let order = list.iter().map(|position| {
+    let order = list.iter().rev().map(|position| {
         let local = snapshot.of("rust");
         let file = snapshot.file(&web, *position, |within, site| {
             index.resolve(files, local, within.path, site)
         });
         file.0
     });
-    let order = order.collect();
+    let mut order: Vec<_> = order.collect();
+    order.reverse();
     let threads = snapshot.rust(&web, &list).into_iter();
     (threads.map(|(edges, _)| edges).collect(), order)
 }
