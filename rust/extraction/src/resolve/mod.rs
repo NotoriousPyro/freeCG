@@ -1516,9 +1516,13 @@ impl<'a> Snapshot<'a> {
                 })
             }
             Engine::Cc => {
-                let index = ccpp::Index::new(files);
-                self.threads(web, list, index, |own, local, path, site| {
-                    own.resolve(files, local, path, site)
+                let first = ccpp::Index::new(files);
+                let new = || Resolver::over(first.tables.clone());
+                parallel::map_with(list, new, |index: &mut ccpp::Index<'a>, position| {
+                    self.file(web, *position, |within, site| {
+                        let local = self.of(within.language.unwrap_or_default());
+                        index.resolve(files, local, within.path, site)
+                    })
                 })
             }
             Engine::Jvm => self.jvm(web, list),

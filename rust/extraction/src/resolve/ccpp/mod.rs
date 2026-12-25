@@ -15,14 +15,16 @@
 //! visible macro replaces and names that only a library declares.
 
 use super::{nodes, ranked, unique, Files, Hit, Names, Resolver};
-use crate::{files::FastSet, value::Value};
+use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 use std::rc::Rc;
 use std::sync::Arc;
 
 mod branches;
 mod facts;
+mod includes;
 mod known;
 mod prepare;
 #[cfg(test)]
@@ -94,7 +96,7 @@ struct File<'a> {
     spaces: Vec<Option<(String, bool)>>,
 }
 
-type Reach = Rc<FastSet<usize>>;
+type Reach = Arc<includes::Set>;
 
 /// Definitions outside of their class or namespace, by it.
 #[derive(Default)]
@@ -120,9 +122,11 @@ struct Operands {
 pub(super) struct Tables<'a> {
     files: Vec<File<'a>>,
     paths: HashMap<&'a str, usize>,
-    includers: Vec<Vec<usize>>,
+    includes: includes::Includes,
     /// Declarations in namespaces by full name.
     global: HashMap<String, Vec<Id>>,
+    /// The classes among them that have a body.
+    classes: HashMap<String, Vec<Id>>,
     spaces: HashSet<String>,
     /// Declarations in classes, functions and blocks: scope -> name.
     inner: HashMap<Id, HashMap<&'a str, Vec<Id>>>,
@@ -137,20 +141,45 @@ pub(super) struct Tables<'a> {
     declared: HashSet<&'a str>,
 }
 
+/// Results that a thread found, `K` for what.
+struct Memo<K, V> {
+    /// With how much deeper than the question the search went.
+    known: HashMap<K, (V, usize)>,
+    /// Those that the limit cut short, which depend on the nesting of the question.
+    cut: HashMap<(K, usize), V>,
+    /// Those that met themselves, until the file is done. `None` while it is searched.
+    passing: HashMap<K, Option<V>>,
+}
+
+impl<K, V> Default for Memo<K, V> {
+    fn default() -> Self {
+        Self {
+            known: HashMap::new(),
+            cut: HashMap::new(),
+            passing: HashMap::new(),
+        }
+    }
+}
+
 /// What one thread found out.
 #[derive(Default)]
 pub(super) struct State<'a> {
-    by_owner: RefCell<HashMap<&'a str, (Rc<Outside>, bool)>>,
-    reaches: RefCell<HashMap<usize, Reach>>,
-    contexts: RefCell<HashMap<usize, Reach>>,
-    types: RefCell<HashMap<Id, (Option<Ty>, bool)>>,
-    owners: RefCell<HashMap<Id, (Option<Res>, bool)>>,
-    definitions: RefCell<HashMap<Id, (Option<Id>, bool)>>,
+    by_owner: RefCell<Memo<&'a str, Rc<Outside>>>,
+    /// The last file whose includes were asked for.
+    reach: RefCell<Option<(usize, Reach)>>,
+    types: RefCell<Memo<Id, Ty>>,
+    owners: RefCell<Memo<Id, Option<Res>>>,
+    definitions: RefCell<Memo<Id, Option<Id>>>,
     nesting: Cell<usize>,
-    /// Calls of `owner` that are not done.
-    owning: Cell<usize>,
+    /// The deepest nesting that was asked for.
+    deepest: Cell<usize>,
+    /// Whether the limit was met.
+    limited: Cell<bool>,
+    file: Cell<Option<usize>>,
 }
 
+/// A result does not depend on what was asked before in other files. One that met
+/// itself is known only until the end of the file.
 pub(super) type Index<'a> = Resolver<Tables<'a>, State<'a>>;
 
 impl super::State for State<'_> {
@@ -209,15 +238,13 @@ fn of_file(list: &[Id], file: usize) -> &[Id] {
 }
 
 /// Those of some files in a list in the order of files.
-fn among(list: &[Id], reach: &FastSet<usize>) -> Vec<Id> {
+fn among(list: &[Id], reach: &includes::Set) -> Vec<Id> {
     // The smaller side decides what it costs.
     if reach.len() < list.len() / 16 {
-        let mut files: Vec<_> = reach.iter().copied().collect();
-        files.sort_unstable();
-        let found = files.into_iter().flat_map(|file| of_file(list, file));
+        let found = reach.iter().flat_map(|file| of_file(list, file));
         return found.copied().collect();
     }
-    let seen = list.iter().filter(|id| reach.contains(&id.0));
+    let seen = list.iter().filter(|id| reach.contains(id.0));
     seen.copied().collect()
 }
 
@@ -226,8 +253,9 @@ impl<'a> Index<'a> {
         let mut index = Self::over(Arc::new(Tables {
             files: Vec::new(),
             paths: HashMap::new(),
-            includers: Vec::new(),
+            includes: includes::Includes::default(),
             global: HashMap::new(),
+            classes: HashMap::new(),
             spaces: HashSet::new(),
             inner: HashMap::new(),
             outside: HashMap::new(),
@@ -298,6 +326,13 @@ impl<'a> Index<'a> {
             let rest: Vec<Id> = list.iter().copied().filter(kept).collect();
             *list = rest;
         }
+        for (name, list) in &tables.global {
+            let class = |id: &&Id| def(id)["k"] == "class" && def(id)["special"] != true;
+            let list: Vec<Id> = list.iter().filter(class).copied().collect();
+            if !list.is_empty() {
+                tables.classes.insert(name.clone(), list);
+            }
+        }
         index
     }
 
@@ -308,7 +343,6 @@ impl<'a> Index<'a> {
             let name = file.path.rsplit('/').next().unwrap_or_default();
             by_name.entry(name).or_default().push(number);
         }
-        self.includers = vec![Vec::new(); self.files.len()];
         for number in 0..self.files.len() {
             let path = self.files[number].path;
             let mut found = HashMap::new();
@@ -323,13 +357,11 @@ impl<'a> Index<'a> {
                     found.insert(spec, target);
                 }
             }
-            for &target in found.values() {
-                if !self.includers[target].contains(&number) {
-                    self.includers[target].push(number);
-                }
-            }
             self.files[number].includes = found;
         }
+        let targets = self.files.iter().map(|file| file.includes.values());
+        let targets: Vec<Vec<usize>> = targets.map(|own| own.copied().collect()).collect();
+        self.includes = includes::Includes::new(&targets);
     }
 
     fn included(
@@ -469,14 +501,14 @@ impl<'a> Index<'a> {
             self.openers
                 .get(name)?
                 .iter()
-                .filter(|(file, _)| reach.contains(file))
+                .filter(|(file, _)| reach.contains(*file))
                 .map(|&(_, path)| path)
                 .collect::<HashSet<_>>()
                 .into_iter(),
         )?;
         let parts = path.split("::").map(|part| {
             let renames = self.macros.get(part).into_iter().flatten();
-            let renames = renames.filter(|(file, _)| reach.contains(file));
+            let renames = renames.filter(|(file, _)| reach.contains(*file));
             match renames.map(|&(_, to)| to).collect::<HashSet<_>>() {
                 all if all.is_empty() => Some(part),
                 all => unique(all.into_iter()).flatten(),
@@ -497,63 +529,97 @@ impl<'a> Index<'a> {
 
     /// Files that a file includes, directly or not, and itself.
     fn reach(&self, file: usize) -> Reach {
-        if let Some(found) = self.state.reaches.borrow().get(&file) {
+        let mut last = self.state.reach.borrow_mut();
+        if let Some((_, found)) = last.as_ref().filter(|(of, _)| *of == file) {
             return found.clone();
         }
-        let mut seen = FastSet::from_iter([file]);
-        let mut pending = vec![file];
-        while let Some(next) = pending.pop() {
-            for &target in self.files[next].includes.values() {
-                if seen.insert(target) {
-                    pending.push(target);
-                }
-            }
-        }
-        let found = Rc::new(seen);
-        self.state.reaches.borrow_mut().insert(file, found.clone());
+        let found = self.includes.reach(file);
+        *last = Some((file, found.clone()));
         found
     }
 
-    /// Files that are visible where a file is included. A header can rely on them.
-    fn context(&self, file: usize) -> Reach {
-        if let Some(found) = self.state.contexts.borrow().get(&file) {
-            return found.clone();
-        }
-        let mut seen = FastSet::from_iter([file]);
-        let mut pending = vec![file];
-        while let Some(next) = pending.pop() {
-            for &target in &self.includers[next] {
-                if seen.insert(target) {
-                    pending.push(target);
+    /// A result from before, or what `run` finds. While that runs it is `open`.
+    fn remember<K: Copy + Eq + Hash, V: Clone>(
+        &self,
+        memo: &RefCell<Memo<K, V>>,
+        key: K,
+        open: V,
+        run: impl FnOnce() -> V,
+    ) -> V {
+        let state = &self.state;
+        let nesting = state.nesting.get();
+        let deepest = state.deepest.get();
+        {
+            let memo = memo.borrow();
+            if let Some((found, more)) = memo.known.get(&key) {
+                // Otherwise the limit would have cut it short here.
+                if nesting + more <= MAX_NESTING {
+                    state.deepest.set(deepest.max(nesting + more));
+                    return found.clone();
                 }
             }
-        }
-        let mut all = FastSet::default();
-        for includer in seen {
-            all.insert(includer);
-            all.extend(self.files[includer].includes.values().copied());
-        }
-        let mut pending: Vec<_> = all.iter().copied().collect();
-        while let Some(next) = pending.pop() {
-            for &target in self.files[next].includes.values() {
-                if all.insert(target) {
-                    pending.push(target);
-                }
+            if let Some(found) = memo.passing.get(&key) {
+                self.cyclic.set(true);
+                return found.clone().unwrap_or(open);
+            }
+            if let Some(found) = memo.cut.get(&(key, nesting)) {
+                state.limited.set(true);
+                return found.clone();
             }
         }
-        let found = Rc::new(all);
-        self.state.contexts.borrow_mut().insert(file, found.clone());
+        memo.borrow_mut().passing.insert(key, None);
+        state.deepest.set(nesting);
+        let limited = state.limited.replace(false);
+        let (found, cyclic) = self.watched(run);
+        let cut = state.limited.get();
+        let own = found.clone();
+        let mut memo = memo.borrow_mut();
+        if cyclic {
+            memo.passing.insert(key, Some(own));
+        } else {
+            memo.passing.remove(&key);
+            if cut {
+                memo.cut.insert((key, nesting), own);
+            } else {
+                let more = state.deepest.get() - nesting;
+                memo.known.insert(key, (own, more));
+            }
+        }
+        state.deepest.set(deepest.max(state.deepest.get()));
+        state.limited.set(limited || cut);
         found
+    }
+
+    /// Whether the limit cuts a search short here.
+    fn too_deep(&self) -> bool {
+        let nesting = self.state.nesting.get();
+        self.state
+            .deepest
+            .set(self.state.deepest.get().max(nesting));
+        let cut = nesting > MAX_NESTING;
+        self.state.limited.set(self.state.limited.get() || cut);
+        cut
+    }
+
+    /// Forget what met itself in another file.
+    fn begin(&self, file: usize) {
+        if self.state.file.replace(Some(file)) != Some(file) {
+            self.state.by_owner.borrow_mut().passing.clear();
+            self.state.types.borrow_mut().passing.clear();
+            self.state.owners.borrow_mut().passing.clear();
+            self.state.definitions.borrow_mut().passing.clear();
+        }
     }
 
     // Names
 
     /// Pick what a list of declarations of one name means.
     fn denote(&self, list: &[Id], want: Want, args: &[Ty], owner: Option<Id>) -> Option<Res> {
-        let of = |kinds: &[&str]| -> Vec<Id> {
-            list.iter()
-                .copied()
-                .filter(|&id| kinds.contains(&text(&self.def(id)["k"])))
+        let kinds: Vec<_> = list.iter().map(|&id| text(&self.def(id)["k"])).collect();
+        let of = |own: &[&str]| -> Vec<Id> {
+            let all = list.iter().zip(&kinds);
+            all.filter(|(_, kind)| own.contains(kind))
+                .map(|(id, _)| *id)
                 .collect()
         };
         let values = of(&["fn", "proto", "var", "field", "item"]);
@@ -577,7 +643,7 @@ impl<'a> Index<'a> {
         let scope = number(&self.def(id)["s"]);
         let name = text(&self.def(id)["n"]);
         let list: &[Id] = match &self.files[id.0].spaces[scope] {
-            Some((space, _)) => self.global.get(&within(space, name))?,
+            Some((space, _)) => self.classes.get(&within(space, name))?,
             None => {
                 // `struct Class::Inner {` outside of its class.
                 let class = (id.0, number(&self.scope((id.0, scope))["d"]));
@@ -599,12 +665,11 @@ impl<'a> Index<'a> {
             }
         };
         let found = |all: bool| {
-            unique(list.iter().copied().filter(|&d| {
-                let def = self.def(d);
-                def["k"] == "class"
-                    && def["special"] != true
-                    && (all || d.0 == id.0 || header(self.files[d.0].path))
-            }))
+            unique(
+                list.iter()
+                    .copied()
+                    .filter(|&d| all || d.0 == id.0 || header(self.files[d.0].path)),
+            )
         };
         // Other files cannot see a class of a source file.
         found(false).or_else(|| found(true)).map(Res::Class)
@@ -619,7 +684,7 @@ impl<'a> Index<'a> {
             return list.clone();
         }
         let reach = if wide {
-            self.context(from)
+            self.includes.context(from)
         } else {
             self.reach(from)
         };
@@ -804,39 +869,26 @@ impl<'a> Index<'a> {
 
     /// Class or namespace that qualifies a function definition.
     fn owner(&self, def: Id) -> Option<Res> {
-        if let Some((known, cyclic)) = self.state.owners.borrow().get(&def) {
-            self.meets(*cyclic);
-            return known.clone();
-        }
-        self.state.owners.borrow_mut().insert(def, (None, true));
-        self.state.owning.set(self.state.owning.get() + 1);
-        let own = self.scope((def.0, number(&self.def(def)["o"])));
-        let outer = (def.0, number(&own["p"]));
-        let (found, cyclic) =
-            self.watched(|| match self.path(outer, text(&own["q"]), Want::Type) {
+        self.remember(&self.state.owners, def, None, || {
+            let own = self.scope((def.0, number(&self.def(def)["o"])));
+            let outer = (def.0, number(&own["p"]));
+            match self.path(outer, text(&own["q"]), Want::Type) {
                 Some(Res::Alias(list)) => match self.aliased(&list) {
                     Ty::Class(id, _) => Some(Res::Class(id)),
                     _ => None,
                 },
                 other => other,
-            });
-        self.state.owning.set(self.state.owning.get() - 1);
-        let known = (found.clone(), cyclic);
-        self.state.owners.borrow_mut().insert(def, known);
-        found
+            }
+        })
     }
 
     /// Functions with a name that are defined outside of their class or namespace.
     fn outside(&self, name: &str) -> Rc<Outside> {
-        if let Some((known, cyclic)) = self.state.by_owner.borrow().get(name) {
-            self.meets(*cyclic);
-            return known.clone();
-        }
-        let mut found = Outside::default();
         let Some((name, list)) = self.outside.get_key_value(name) else {
             return Rc::default();
         };
-        let ((), cyclic) = self.watched(|| {
+        self.remember(&self.state.by_owner, *name, Rc::default(), || {
+            let mut found = Outside::default();
             for &def in list {
                 match self.owner(def) {
                     Some(Res::Class(class)) => found.classes.entry(class).or_default().push(def),
@@ -844,14 +896,8 @@ impl<'a> Index<'a> {
                     _ => {}
                 }
             }
-        });
-        let found = Rc::new(found);
-        // Otherwise an owner of them can still be unknown.
-        if self.state.owning.get() == 0 {
-            let known = (found.clone(), cyclic);
-            self.state.by_owner.borrow_mut().insert(name, known);
-        }
-        found
+            Rc::new(found)
+        })
     }
 
     /// Resolve `a::b::name` as written in a scope.
@@ -986,22 +1032,15 @@ impl<'a> Index<'a> {
         if id.1 == 0 {
             return Ty::Unknown;
         }
-        if let Some((known, cyclic)) = self.state.types.borrow().get(&id) {
-            self.meets(*cyclic);
-            // None marks a type that is being computed.
-            return known.clone().unwrap_or(Ty::Unknown);
-        }
-        if self.state.nesting.get() > MAX_NESTING {
-            self.ordered.set(true);
+        if self.too_deep() {
             return Ty::Unknown;
         }
-        self.state.types.borrow_mut().insert(id, (None, true));
-        self.state.nesting.set(self.state.nesting.get() + 1);
-        let (ty, cyclic) = self.watched(|| self.compute(id).unwrap_or(Ty::Unknown));
-        self.state.nesting.set(self.state.nesting.get() - 1);
-        let known = (Some(ty.clone()), cyclic);
-        self.state.types.borrow_mut().insert(id, known);
-        ty
+        self.remember(&self.state.types, id, Ty::Unknown, || {
+            self.state.nesting.set(self.state.nesting.get() + 1);
+            let ty = self.compute(id).unwrap_or(Ty::Unknown);
+            self.state.nesting.set(self.state.nesting.get() - 1);
+            ty
+        })
     }
 
     fn compute(&self, (file, row): Id) -> Option<Ty> {
@@ -1718,17 +1757,9 @@ impl<'a> Index<'a> {
         if def["k"] != "proto" {
             return (def["k"] == "fn").then_some(id);
         }
-        if let Some((known, cyclic)) = self.state.definitions.borrow().get(&id) {
-            self.meets(*cyclic);
-            return *known;
-        }
-        let (found, cyclic) = self.watched(|| self.defined(id));
-        let found = found?;
-        self.state
-            .definitions
-            .borrow_mut()
-            .insert(id, (found, cyclic));
-        found
+        self.remember(&self.state.definitions, id, None, || {
+            self.defined(id).flatten()
+        })
     }
 
     /// As `definition` for a prototype. The outer `None` is for one in no namespace.
@@ -1745,7 +1776,7 @@ impl<'a> Index<'a> {
                 let same = self.global.get(&within(&space, name));
                 let same = same.into_iter().flatten().copied();
                 let seen =
-                    |d: &Id| !self.internal(*d) || d.0 == id.0 || self.reach(d.0).contains(&id.0);
+                    |d: &Id| !self.internal(*d) || d.0 == id.0 || self.includes.reaches(d.0, id.0);
                 let same = same.filter(|&d| self.def(d)["k"] == "fn").filter(seen);
                 let mut found: Vec<Id> = same.collect();
                 found.extend(self.outside(name).spaces.get(&space).into_iter().flatten());
@@ -1780,7 +1811,7 @@ impl<'a> Index<'a> {
             let near: Vec<_> = found
                 .iter()
                 .copied()
-                .filter(|d| self.reach(d.0).contains(&id.0))
+                .filter(|d| self.includes.reaches(d.0, id.0))
                 .collect();
             if !near.is_empty() {
                 found = near;
@@ -2198,8 +2229,7 @@ impl<'a> Index<'a> {
         if self.casts(value) {
             return Fit::Open;
         }
-        if self.state.nesting.get() > MAX_NESTING {
-            self.ordered.set(true);
+        if self.too_deep() {
             return Fit::Open;
         }
         let name = text(&self.def(class)["n"])
@@ -2267,7 +2297,7 @@ impl<'a> Index<'a> {
         self.macros.get(name).is_some_and(|files| {
             let reach = self.reach(from);
             files.iter().any(|(file, rename)| {
-                reach.contains(file)
+                reach.contains(*file)
                     && rename.is_none_or(|to| !to.contains(name) || self.declared.contains(to))
             })
         })
@@ -2404,6 +2434,7 @@ impl<'a> Index<'a> {
         site: &Value,
     ) -> Option<Hit<'a>> {
         let file = *self.paths.get(path)?;
+        self.begin(file);
         let name = site["referenceName"].as_str()?;
         if site["referenceKind"] == "imports" {
             let target = *self.files[file].includes.get(name)?;
