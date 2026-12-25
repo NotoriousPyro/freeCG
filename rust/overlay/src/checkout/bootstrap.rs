@@ -116,8 +116,21 @@ fn drop_indexes(db: &Connection) -> Result<Vec<(String, String)>> {
 /// Pages kept while tables are filled, in one thread.
 const CACHE: &str = "PRAGMA cache_size=-65536; PRAGMA threads=0";
 
+/// Open the database of a new baseline.
+pub(super) fn open_new(backup: &Path) -> Result<Connection> {
+    // One thread at a time has it. The locks of SQLite for more took a fifth of the time.
+    let alone = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let db = Connection::open_with_flags(backup, alone).map_err(storage)?;
+    // This file is a staging copy. After any failure it is thrown away, and
+    // publication syncs and verifies it. So it needs no journal.
+    db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF")
+        .map_err(storage)?;
+    db.execute_batch(CACHE).map_err(storage)?;
+    Ok(db)
+}
+
 /// Keep the order of the schema, which decides between equally good indexes.
-fn create_indexes(
+pub(super) fn create_indexes(
     db: &Connection,
     indexes: &[(String, String)],
     wanted: impl Fn(&str) -> bool,
@@ -197,8 +210,8 @@ const LONG: [&str; 2] = ["nodes", "nodes_fts"];
 /// also compares every index with its table. Those were built from the finished tables
 /// a moment ago.
 fn sound(backup: &Path) -> Result<bool> {
-    let open =
-        || Connection::open_with_flags(backup, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(storage);
+    let alone = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let open = || Connection::open_with_flags(backup, alone).map_err(storage);
     let sql = "SELECT name FROM sqlite_master WHERE type='table' ORDER BY rowid";
     let tables: Vec<String> = open()?
         .prepare(sql)
@@ -267,20 +280,14 @@ pub(super) fn build(
         }
     }
     fs::File::create_new(backup).map_err(storage)?;
-    let dest =
-        Connection::open_with_flags(backup, OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(storage)?;
-    // This file is a staging copy. After any failure it is thrown away, and
-    // publication syncs and verifies it. So it needs no journal.
-    dest.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF")
-        .map_err(storage)?;
-    dest.execute_batch(CACHE).map_err(storage)?;
+    let dest = open_new(backup)?;
     dest.execute_batch("BEGIN").map_err(storage)?;
     layout::create(&dest).map_err(storage)?;
     let indexes = drop_indexes(&dest)?;
     let mut name = backup.as_os_str().to_owned();
     name.push("-facts");
     let spill = Arc::new(Spill::new(name.into()));
-    let mut writer = nodes::Writer::start(dest, &git.checkout_root, backup);
+    let mut writer = nodes::Writer::start(dest, &git.checkout_root, backup, indexes.clone());
     phase("parse");
     let mut db = cache_db(root, git)?;
     let extraction_key = if scip.is_some() {
@@ -375,15 +382,10 @@ pub(super) fn build(
     write_edges(tx, &graph, &rowids, cancel)?;
     // From now on the schema changes, and then the file moves.
     drop(early);
-    phase("index nodes and links");
-    create_indexes(
-        tx,
-        &indexes,
-        |table| matches!(table, "nodes" | "links"),
-        cancel,
-    )?;
+    phase("index links");
+    create_indexes(tx, &indexes, |table| table == "links", cancel)?;
     phase("write references");
-    let mut references = layout::References::new(tx);
+    let mut references = layout::References::new(tx).map_err(storage)?;
     for (row, (path, digest)) in (1..).zip(&inventory) {
         check(cancel)?;
         // Templates can have component roots, and file-only formats have no nodes.
@@ -438,6 +440,7 @@ pub(super) fn build(
                 .map_err(storage)?;
         }
     }
+    drop(references);
     phase("write words");
     lists.write(tx).map_err(storage)?;
     phase("index references");

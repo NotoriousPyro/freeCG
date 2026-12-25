@@ -11,7 +11,7 @@
 //!
 //! The rowids of `nodes` are not declared, so `VACUUM` could change them. Never
 //! run it on such a database. The full-text index depends on them as well.
-use rusqlite::{params, Connection, OptionalExtension, Result};
+use rusqlite::{params, Connection, OptionalExtension, Result, Statement};
 use std::{collections::HashMap, fmt::Write};
 
 /// Links are clustered by source, which answers callees. `links_target` holds
@@ -134,8 +134,11 @@ pub struct Link<'a> {
 pub struct Links<'c> {
     db: &'c Connection,
     labels: Texts,
+    insert: Statement<'c>,
     /// The last source and its number of links.
     last: (i64, i64),
+    /// No source above this one has links yet.
+    highest: i64,
 }
 
 impl<'c> Links<'c> {
@@ -152,15 +155,27 @@ impl<'c> Links<'c> {
         Ok(Self {
             db,
             labels,
+            insert: db.prepare(
+                "INSERT INTO links(source,place,target,label,line,col) VALUES(?,?,?,?,?,?)",
+            )?,
             last: (0, 0),
+            highest: db.query_row("SELECT coalesce(max(source),0) FROM links", [], |r| {
+                r.get(0)
+            })?,
         })
     }
 
     pub fn add(&mut self, link: &Link<'_>) -> Result<()> {
         if self.last.0 != link.source {
-            let next = "SELECT coalesce(max(place)+1,0) FROM links WHERE source=?";
-            let mut next = self.db.prepare_cached(next)?;
-            self.last = (link.source, next.query_row([link.source], |r| r.get(0))?);
+            let mut place = 0;
+            if link.source > self.highest {
+                self.highest = link.source;
+            } else {
+                let next = "SELECT coalesce(max(place)+1,0) FROM links WHERE source=?";
+                let mut next = self.db.prepare_cached(next)?;
+                place = next.query_row([link.source], |r| r.get(0))?;
+            }
+            self.last = (link.source, place);
         }
         let texts = [Some(link.kind), link.metadata, link.provenance];
         let (label, new) = self.labels.number(texts);
@@ -169,18 +184,14 @@ impl<'c> Links<'c> {
                 .prepare_cached("INSERT INTO labels VALUES(?,?,?,?)")?
                 .execute(params![label, link.kind, link.metadata, link.provenance])?;
         }
-        self.db
-            .prepare_cached(
-                "INSERT INTO links(source,place,target,label,line,col) VALUES(?,?,?,?,?,?)",
-            )?
-            .execute(params![
-                link.source,
-                self.last.1,
-                link.target,
-                label,
-                link.line,
-                link.column
-            ])?;
+        self.insert.execute(params![
+            link.source,
+            self.last.1,
+            link.target,
+            label,
+            link.line,
+            link.column
+        ])?;
         self.last.1 += 1;
         Ok(())
     }
@@ -223,14 +234,16 @@ pub struct Reference<'a> {
 pub struct References<'c> {
     db: &'c Connection,
     names: Texts,
+    insert: Statement<'c>,
 }
 
 impl<'c> References<'c> {
-    pub fn new(db: &'c Connection) -> Self {
-        Self {
+    pub fn new(db: &'c Connection) -> Result<Self> {
+        Ok(Self {
             db,
             names: Texts::default(),
-        }
+            insert: db.prepare("INSERT INTO refs VALUES(?,?,?,?,?,?)")?,
+        })
     }
 
     pub fn add(&mut self, site: &Reference<'_>) -> Result<()> {
@@ -241,16 +254,14 @@ impl<'c> References<'c> {
                 .prepare_cached("INSERT INTO names VALUES(?,?,?,?)")?
                 .execute(params![name, site.name, site.kind, tail])?;
         }
-        self.db
-            .prepare_cached("INSERT INTO refs VALUES(?,?,?,?,?,?)")?
-            .execute(params![
-                site.node,
-                name,
-                site.line,
-                site.column,
-                site.file,
-                site.candidates
-            ])?;
+        self.insert.execute(params![
+            site.node,
+            name,
+            site.line,
+            site.column,
+            site.file,
+            site.candidates
+        ])?;
         Ok(())
     }
 }

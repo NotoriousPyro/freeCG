@@ -278,6 +278,7 @@ mod jars;
 mod nodes;
 mod part;
 mod places;
+mod text;
 pub use bootstrap::{bootstrap, bootstrap_scip, bootstrap_with};
 use builds::Builds;
 pub use commits::committed;
@@ -316,6 +317,12 @@ fn extracts(git: &GitIdentity, version: u32) -> String {
 
 fn cache_db(root: &Path, git: &GitIdentity) -> Result<Connection> {
     let (db, _) = writable(&root.join(extracts(git, 3)))?;
+    // A power cut can take the last files, which are then read again, but not damage it.
+    // Waiting for the disk at each commit took a third of the first index.
+    db.execute_batch(
+        "PRAGMA synchronous=NORMAL; PRAGMA wal_autocheckpoint=16384; PRAGMA cache_size=-32768",
+    )
+    .map_err(storage)?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS extracts(k TEXT PRIMARY KEY, data BLOB NOT NULL, checksum TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS briefs(k TEXT PRIMARY KEY, data BLOB NOT NULL, words BLOB NOT NULL);
         CREATE TABLE IF NOT EXISTS degraded(k TEXT PRIMARY KEY, path TEXT NOT NULL, content TEXT NOT NULL, reason TEXT NOT NULL) WITHOUT ROWID;

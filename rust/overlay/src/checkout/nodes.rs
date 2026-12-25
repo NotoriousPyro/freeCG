@@ -5,8 +5,8 @@
 // https://opensource.org/licenses/MIT.
 
 //! Write the nodes of a new baseline while its files are still being parsed, and
-//! index their words while links are made. So the linker can keep less of a file.
-use super::{early::Early, *};
+//! index them while links are made. So the linker can keep less of a file.
+use super::{bootstrap, early::Early, text, *};
 use crate::projection::{cells, complete, Cell, COLUMNS};
 use rusqlite::params_from_iter;
 use std::{
@@ -34,19 +34,35 @@ pub(super) struct Writer {
 }
 
 impl Writer {
-    pub fn start(db: Connection, checkout: &Path, path: &Path) -> Self {
+    /// `indexes` are those of all tables, each with its table.
+    pub fn start(
+        db: Connection,
+        checkout: &Path,
+        path: &Path,
+        indexes: Vec<(String, String)>,
+    ) -> Self {
         let (checkout, path) = (checkout.to_owned(), path.to_owned());
         let (files, waiting) = sync_channel(WAITING);
         let (renames, renamed) = channel();
         let thread = std::thread::spawn(move || {
             let triggers = drop_triggers(&db)?;
-            let count = write(&db, waiting)?;
-            // Pages that were written are free after a commit, before links take most of
-            // the memory.
-            db.execute_batch("COMMIT; PRAGMA shrink_memory; BEGIN")
-                .map_err(storage)?;
+            let text = text::Index::start(&db, &path)?;
+            let count = write(&db, waiting, &text)?;
+            db.execute_batch("COMMIT").map_err(storage)?;
+            // The next connection has no old state of the full-text index, and no pages
+            // while links take most of the memory.
+            db.close().map_err(|(_, e)| storage(e))?;
             let early = Early::show(&checkout, &path);
-            index_words(&db, &triggers)?;
+            let db = bootstrap::open_new(&path)?;
+            text.finish(&db)?;
+            db.execute_batch("BEGIN").map_err(storage)?;
+            for sql in &triggers {
+                db.execute_batch(sql).map_err(storage)?;
+            }
+            // Who reads names early uses no index, and gets no answer if the schema
+            // changes at that moment.
+            let never = AtomicBool::new(false);
+            bootstrap::create_indexes(&db, &indexes, |table| table == "nodes", &never)?;
             // Without a sender the links have failed.
             let renames = renamed.recv().map_err(|_| Error::Cancelled)?;
             early.hidden(|| rename(&db, &renames))?;
@@ -98,7 +114,7 @@ impl Drop for Writer {
 /// The reference inserts in path and extraction order, and row order breaks search
 /// ties. It also keeps the nodes of one file on neighbouring pages. A repeated id has
 /// the place of its first node and the content of its last.
-fn write(db: &Connection, files: Receiver<(usize, Arc<Doc>)>) -> Result<i64> {
+fn write(db: &Connection, files: Receiver<(usize, Arc<Doc>)>, text: &text::Index) -> Result<i64> {
     let columns = COLUMNS.join(",");
     let marks = "?,".repeat(COLUMNS.len());
     let mut insert = db
@@ -112,6 +128,9 @@ fn write(db: &Connection, files: Receiver<(usize, Arc<Doc>)>) -> Result<i64> {
             marks.trim_end_matches(',')
         ))
         .map_err(storage)?;
+    let mut old = db
+        .prepare("SELECT id,name,qualified_name,docstring,signature FROM nodes WHERE rowid=?")
+        .map_err(storage)?;
     // There is no index of ids yet. Two hashes of an id stand for it.
     let hashers = [RandomState::new(), RandomState::new()];
     let mut rows: HashMap<[u64; 2], i64> = HashMap::new();
@@ -122,22 +141,30 @@ fn write(db: &Connection, files: Receiver<(usize, Arc<Doc>)>) -> Result<i64> {
         while let Some(file) = early.remove(&next) {
             next += 1;
             let nodes = file.value()["nodes"].as_array().ok_or(Error::Corrupt)?;
-            for node in nodes.iter().filter(|node| complete(node).is_some()) {
+            let (mut new, mut changed) = (Vec::with_capacity(nodes.len()), Vec::new());
+            let known = nodes.iter().enumerate();
+            for (at, node) in known.filter(|(_, node)| complete(node).is_some()) {
                 let cells = cells(node)?;
                 let id = complete(node);
                 let row = rows.len() as i64 + 1;
                 match rows.entry(hashers.each_ref().map(|own| own.hash_one(id))) {
-                    Entry::Vacant(new) => {
-                        new.insert(row);
+                    Entry::Vacant(entry) => {
+                        entry.insert(row);
+                        new.push((at, row));
                         insert.execute(params_from_iter(&cells))
                     }
                     Entry::Occupied(first) => {
+                        let texts = old.query_row([first.get()], |r| {
+                            Ok([r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?])
+                        });
+                        changed.push((at, *first.get(), texts.map_err(storage)?));
                         let row = Cell::Int(u32::try_from(*first.get()).map_err(storage)?);
                         replace.execute(params_from_iter(cells.iter().chain([&row])))
                     }
                 }
                 .map_err(storage)?;
             }
+            text.add(text::Nodes { file, new, changed });
         }
     }
     db.query_row("SELECT coalesce(max(rowid),0) FROM nodes", [], |r| r.get(0))
@@ -170,16 +197,6 @@ fn rename(db: &Connection, renames: &Renames) -> Result<()> {
         .map_err(storage)?;
     for (rowid, name) in renames {
         rename.execute(params![rowid, name]).map_err(storage)?;
-    }
-    Ok(())
-}
-
-/// Fill the full-text index and restore the triggers.
-fn index_words(db: &Connection, triggers: &[String]) -> Result<()> {
-    db.execute_batch("INSERT INTO nodes_fts(nodes_fts) VALUES('rebuild')")
-        .map_err(storage)?;
-    for sql in triggers {
-        db.execute_batch(sql).map_err(storage)?;
     }
     Ok(())
 }
