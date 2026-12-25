@@ -35,6 +35,8 @@ const PROTOCOL: &str = "2024-11-05";
 const MAX_MESSAGE: u64 = 16 * 1024 * 1024;
 /// The longest wait for an index. Several clients give up after 60 seconds.
 const PATIENCE: Duration = Duration::from_secs(45);
+/// How long a search by name waits for the whole index if it can answer without.
+const NAMES: Duration = Duration::from_secs(5);
 const ROOTS_REQUEST: &str = "freecg-roots";
 /// A session began, or its client named the folder.
 const BEGIN: &str = "notifications/initialized";
@@ -266,8 +268,9 @@ impl Server {
         };
         // A file saved during the call would mix two states. Start over then.
         for again in [false, true, true] {
+            self.projects.names = (name.trim_start_matches("freecg_") == "search").then_some(NAMES);
             if let Some(wait) = self.projects.workspace(&root, again, cancel)? {
-                return Ok(note + &wait);
+                return Ok(note + &tools::names(&root, name, args).unwrap_or(wait));
             }
             let workspace = self.projects.last().ok_or("no open project")?;
             match tools::run(workspace, name, args, cancel) {

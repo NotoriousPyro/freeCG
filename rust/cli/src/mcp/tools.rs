@@ -10,12 +10,16 @@
 use super::{explore, files, symbols};
 use crate::workspace::Workspace;
 use freecg_contracts::{Direction, Edge, Error, Node};
-use freecg_overlay::catalog::{Filter, Symbol};
+use freecg_overlay::{
+    catalog::{Filter, Symbol},
+    checkout::early,
+};
 use freecg_sqlite::{callees, callers, impact};
 use freecg_worktrees::inventory;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
+    path::Path,
     sync::atomic::AtomicBool,
 };
 
@@ -245,6 +249,47 @@ pub(super) fn prefix(text: &str, max: usize) -> &str {
 
 pub(super) fn units(text: &str) -> usize {
     text.encode_utf16().count()
+}
+
+/// What can be said before the index is done: where the symbols are that a call names.
+pub fn names(root: &Path, tool: &str, args: &Value) -> Option<String> {
+    let text = args["query"].as_str().or(args["symbol"].as_str())?;
+    let last = |word: &str| {
+        let word = word.trim_matches(|c: char| !c.is_alphanumeric() && c != '_');
+        let word = word.rsplit(['.', ':', '#', '/']).next().unwrap_or_default();
+        word.to_owned()
+    };
+    // In a question only what looks like code is a name.
+    let code = |word: &String| word.contains('_') || word.chars().skip(1).any(char::is_uppercase);
+    let words = text.split_whitespace().map(last);
+    let tool = tool.trim_start_matches("freecg_");
+    let names: Vec<String> = match tool {
+        "explore" => words.filter(code).take(24).collect(),
+        _ => vec![last(text)],
+    };
+    let found = early::named(root, &names, count(args, "limit", 20, 100))?;
+    if found.is_empty() && tool != "search" {
+        return None;
+    }
+    let mut lines = vec![
+        "freeCG is still indexing this project. These are only the names in its committed \
+        files, without links, uncommitted edits or a full search. Call this tool again in a \
+        minute for the whole answer."
+            .to_owned(),
+        String::new(),
+    ];
+    if found.is_empty() {
+        lines.push(format!("No name contains \"{}\" so far.", names[0]));
+    }
+    for n in found {
+        lines.push(format!("**{}** ({})", n.name, n.kind));
+        lines.push(format!("{}{}", n.file, at(n.line)));
+        if let Some(s) = n.signature.filter(|s| !s.is_empty()) {
+            lines.push(format!("`{s}`"));
+        }
+        lines.push(String::new());
+    }
+    Some(truncate(lines.join("\n")))
 }
 
 fn truncate(text: String) -> String {

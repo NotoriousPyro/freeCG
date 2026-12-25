@@ -6,7 +6,7 @@
 
 //! Write the nodes of a new baseline while its files are still being parsed, and
 //! index their words while links are made. So the linker can keep less of a file.
-use super::*;
+use super::{early::Early, *};
 use crate::projection::{cells, complete, Cell, COLUMNS};
 use rusqlite::params_from_iter;
 use std::{
@@ -23,15 +23,19 @@ const WAITING: usize = 64;
 pub(super) type Give = SyncSender<(usize, Arc<Doc>)>;
 type Renames = Vec<(i64, String)>;
 
+/// The database, the number of its nodes, and who lets others read their names.
+type Written = (Connection, i64, Early);
+
 /// A thread that owns the database until it is done with the nodes.
 pub(super) struct Writer {
     files: Option<Give>,
     renames: Option<Sender<Renames>>,
-    thread: Option<JoinHandle<Result<(Connection, i64)>>>,
+    thread: Option<JoinHandle<Result<Written>>>,
 }
 
 impl Writer {
-    pub fn start(db: Connection) -> Self {
+    pub fn start(db: Connection, checkout: &Path, path: &Path) -> Self {
+        let (checkout, path) = (checkout.to_owned(), path.to_owned());
         let (files, waiting) = sync_channel(WAITING);
         let (renames, renamed) = channel();
         let thread = std::thread::spawn(move || {
@@ -41,11 +45,12 @@ impl Writer {
             // the memory.
             db.execute_batch("COMMIT; PRAGMA shrink_memory; BEGIN")
                 .map_err(storage)?;
+            let early = Early::show(&checkout, &path);
             index_words(&db, &triggers)?;
             // Without a sender the links have failed.
             let renames = renamed.recv().map_err(|_| Error::Cancelled)?;
-            rename(&db, &renames)?;
-            Ok((db, count))
+            early.hidden(|| rename(&db, &renames))?;
+            Ok((db, count, early))
         });
         Self {
             files: Some(files),
@@ -71,8 +76,7 @@ impl Writer {
         }
     }
 
-    /// The database and the number of its nodes.
-    pub fn finish(mut self) -> Result<(Connection, i64)> {
+    pub fn finish(mut self) -> Result<Written> {
         self.close();
         self.renames = None;
         let thread = self.thread.take().ok_or(Error::Corrupt)?;

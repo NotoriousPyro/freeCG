@@ -280,7 +280,7 @@ pub(super) fn build(
     let mut name = backup.as_os_str().to_owned();
     name.push("-facts");
     let spill = Arc::new(Spill::new(name.into()));
-    let mut writer = nodes::Writer::start(dest);
+    let mut writer = nodes::Writer::start(dest, &git.checkout_root, backup);
     phase("parse");
     let mut db = cache_db(root, git)?;
     let extraction_key = if scip.is_some() {
@@ -364,7 +364,7 @@ pub(super) fn build(
     }
     spill.close();
     phase("index words");
-    let (dest, count) = writer.finish()?;
+    let (dest, count, early) = writer.finish()?;
     if Some(count) != rowids.iter().max().copied().or(Some(0)) {
         return Err(Error::Corrupt);
     }
@@ -373,6 +373,8 @@ pub(super) fn build(
     phase("write links");
     writing(&inventory);
     write_edges(tx, &graph, &rowids, cancel)?;
+    // From now on the schema changes, and then the file moves.
+    drop(early);
     phase("index nodes and links");
     create_indexes(
         tx,
