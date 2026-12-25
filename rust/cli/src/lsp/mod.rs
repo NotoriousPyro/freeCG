@@ -236,7 +236,7 @@ impl Server {
     }
 
     fn run(mut self, queue: Receiver<(Option<Value>, Value)>) {
-        for (id, message) in queue {
+        while let Some((id, message)) = self.projects.next(&queue) {
             let method = message["method"].as_str().unwrap_or_default();
             let params = &message["params"];
             let Some(id) = id else {

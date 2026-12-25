@@ -165,7 +165,7 @@ impl Server {
     }
 
     fn run(mut self, queue: Receiver<(Value, Value)>) {
-        for (id, message) in queue {
+        while let Some((id, message)) = self.projects.next(&queue) {
             if message["method"] == BEGIN {
                 self.begin();
                 continue;

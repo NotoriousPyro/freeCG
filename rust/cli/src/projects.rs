@@ -21,6 +21,8 @@ use std::{
 };
 
 const MAX_OPEN: usize = 8;
+/// Without a request for so long, projects give memory back.
+const IDLE: Duration = Duration::from_secs(300);
 pub const STACK: usize = 64 * 1024 * 1024;
 /// How often a waiting request looks whether it was cancelled.
 const LOOK: Duration = Duration::from_millis(20);
@@ -90,6 +92,22 @@ impl Projects {
             cache,
             traversal,
             open: Vec::new(),
+        }
+    }
+
+    /// The next request of a server, or `None` after the last one.
+    pub fn next<T>(&mut self, queue: &Receiver<T>) -> Option<T> {
+        match queue.recv_timeout(IDLE) {
+            Ok(request) => Some(request),
+            Err(RecvTimeoutError::Disconnected) => None,
+            Err(RecvTimeoutError::Timeout) => {
+                for (_, workspace) in &mut self.open {
+                    workspace.rest();
+                }
+                crate::give_memory_back();
+                note("idle, gave memory back", &[]);
+                queue.recv().ok()
+            }
         }
     }
 

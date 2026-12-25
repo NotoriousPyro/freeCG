@@ -32,6 +32,8 @@ The server uses the client's workspace folder, or `--repo DIR`. Every tool also 
 
 `--traversal csr` is experimental. It reads the call graph of the committed baseline from a snapshot in memory, which costs memory and is not known to be faster overall. `freecg_status` shows how often it was used.
 
+Between questions the server keeps in memory what makes the next edit fast, which can be gigabytes in a large project. After five minutes without a request it gives that back, and the next edit takes longer once.
+
 Names map to the reference by prefix: `spannercg_search` is `freecg_search`. `freecg_explore` has no `repo` parameter, attached graphs or drift notices.
 
 ## Use it from an editor

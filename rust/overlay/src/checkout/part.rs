@@ -22,7 +22,7 @@ use std::collections::HashMap;
 
 /// A project of fewer files keeps them all in memory, which makes an edit as fast.
 pub(super) const LARGE: usize = 4096;
-/// A larger one gives them back after an edit that needed them all.
+/// A larger one that is mostly Lean gives them back after an edit that needed them all.
 pub(super) const HUGE: usize = 32768;
 /// Files to parse at once for their briefs alone.
 const BATCH: usize = 4096;
@@ -58,6 +58,12 @@ impl Checkout {
     pub fn with_large(mut self, files: usize) -> Self {
         self.large = files;
         self
+    }
+
+    /// Whether edits of this project seldom need all files.
+    pub(super) fn briefly(&self) -> Result<bool> {
+        let known = self.briefed.lock().map_err(storage)?;
+        Ok(matches!(*known, Some(Some(_))))
     }
 
     /// Briefs of Lean files, and the files that have none. Those that the cache lacks come
