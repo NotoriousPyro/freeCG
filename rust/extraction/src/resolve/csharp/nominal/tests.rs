@@ -193,6 +193,34 @@ class Use {
 }
 
 #[test]
+fn a_csharp_delegate_can_take_itself() {
+    let source = "delegate int Step(int at, Step next);
+delegate T Loop<T>(Loop<T> next, T value);
+delegate T Ping<T>(Pong<T> next, T value);
+delegate T Pong<T>(Ping<T> next, T value);
+class Item { public void Touch() {} }
+class Use {
+  static int Run(Step step) => 1;
+  static T Same<T>(Loop<T> a) => default;
+  static T Other<T>(Ping<T> a) => default;
+  void Go(Step step, Loop<Item> loop, Pong<Item> pong) {
+    Run(step);
+    Same(loop).Touch();
+    Other(pong);
+  }
+}";
+    let calls = [
+        "11 Run > 7",
+        "12 Same > 8",
+        "12 Same().Touch > 5",
+        "13 Other > 9",
+    ];
+    let mut found = own("a.cs", source);
+    found.retain(|link| calls.iter().any(|call| link == call));
+    assert_eq!(found, calls);
+}
+
+#[test]
 fn dart_scope_comes_from_imports() {
     let files = [
         ("pubspec.yaml", "name: app\n"),
