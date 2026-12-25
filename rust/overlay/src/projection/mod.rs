@@ -16,7 +16,7 @@ use freecg_extraction::{
         kept::Kept,
         lean::part::{Asked, Part},
         links_of,
-        table::Table,
+        table::Compact,
         Hooks, Link,
     },
     value::{Text, Value},
@@ -40,9 +40,35 @@ pub(crate) type Number = u32;
 pub(crate) struct Row {
     pub source: Number,
     pub target: Number,
-    pub line: Option<u32>,
-    pub column: Option<u32>,
+    line: Coordinate,
+    column: Coordinate,
     label: u32,
+}
+
+impl Row {
+    pub fn line(&self) -> Option<u32> {
+        self.line.get()
+    }
+    pub fn column(&self) -> Option<u32> {
+        self.column.get()
+    }
+}
+
+/// A line or column in four bytes, one more than its number. None comes first.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+struct Coordinate(u32);
+
+impl Coordinate {
+    fn new(number: Option<u32>) -> Result<Self> {
+        let next = number.map_or(Some(0), |n| n.checked_add(1));
+        Ok(Self(next.ok_or(Error::Corrupt)?))
+    }
+    fn of(value: &Value) -> Result<Self> {
+        Self::new(coordinate(value)?)
+    }
+    fn get(self) -> Option<u32> {
+        self.0.checked_sub(1)
+    }
 }
 
 /// What many edges have in common.
@@ -129,7 +155,8 @@ pub(crate) struct Numbering<'a> {
     nodes: Vec<Option<&'a Value>>,
     /// The first number of each file, and the end.
     starts: Vec<Number>,
-    numbers: Numbers<'a>,
+    /// The numbers of the nodes, by id.
+    numbers: Compact<Number>,
 }
 
 type GiveNames<'s> = &'s dyn Fn(Vec<(Number, String)>);
@@ -155,9 +182,6 @@ pub struct NativeGraph<'a> {
     /// Target, file and index of each edge, in order.
     incoming: OnceLock<Vec<(Number, u32, u32)>>,
 }
-
-/// The numbers of the first and the last node with an id.
-type Numbers<'a> = Table<'a, Option<(Number, Number)>>;
 
 fn coordinate(value: &Value) -> Result<Option<u32>> {
     if value.is_null() {
@@ -227,6 +251,11 @@ fn utf16(a: &str, b: &str) -> Ordering {
 /// and the others with the position of their file.
 pub(crate) type Routed = (Rows, Vec<(usize, Row, Label)>);
 
+fn id_of<'a>(nodes: &[Option<&'a Value>], number: Number) -> &'a str {
+    let id = nodes[number as usize].and_then(|node| node["id"].as_str());
+    id.unwrap_or_default()
+}
+
 impl<'a> Numbering<'a> {
     pub fn of(files: &'a Files) -> Result<Self> {
         phase("number nodes");
@@ -243,31 +272,31 @@ impl<'a> Numbering<'a> {
             let file = file_of(&starts, number);
             &files.at(file).1["nodes"][(number - starts[file]) as usize]
         };
-        let numbers = Numbers::gather(
-            files,
-            |file, content, emit| {
-                let nodes = content["nodes"].as_array().into_iter().flatten();
-                for (number, node) in (starts[file]..).zip(nodes) {
-                    if let Some(id) = complete(node) {
-                        emit(id, number);
-                    }
-                }
-            },
-            |slot, number| {
-                let first = slot.map_or(number, |(first, _)| first);
-                *slot = Some((first, number));
-            },
-        );
         let ranges = parallel::ranges(starts[files.len()] as usize, 4096);
-        let nodes = parallel::map(&ranges, |range| {
+        let mut nodes = parallel::map(&ranges, |range| {
             let nodes = range.clone().map(|number| {
-                let number = number as Number;
-                let (first, last) = (*numbers.get(complete(raw(number))?)?)?;
-                (first == number).then(|| raw(last))
+                let node = raw(number as Number);
+                complete(node).map(|_| node)
             });
             nodes.collect::<Vec<_>>()
         })
         .concat();
+        let repeated = Mutex::new(Vec::new());
+        let numbers = Compact::gather(
+            files.len(),
+            |file, emit| {
+                let own = starts[file]..starts[file + 1];
+                own.filter(|n| nodes[*n as usize].is_some()).for_each(emit);
+            },
+            |number| id_of(&nodes, number),
+            |first, later| {
+                let mut repeated = repeated.lock().expect("no panic");
+                repeated.push((*first as usize, later as usize));
+            },
+        );
+        for (first, later) in repeated.into_inner().expect("no panic") {
+            nodes[first] = nodes[later].take();
+        }
         Ok(Self {
             files,
             nodes,
@@ -278,7 +307,7 @@ impl<'a> Numbering<'a> {
 
     /// The number of the node with this id.
     pub fn number(&self, id: &str) -> Option<Number> {
-        self.numbers.get(id)?.map(|(first, _)| first)
+        self.numbers.get(id, |number| id_of(&self.nodes, number))
     }
 
     /// The numbers of the nodes of a file. Some have no node.
@@ -300,8 +329,8 @@ impl<'a> Numbering<'a> {
         Ok(Some(Row {
             source,
             target,
-            line: coordinate(&link.line)?,
-            column: coordinate(&link.column)?,
+            line: Coordinate::of(&link.line)?,
+            column: Coordinate::of(&link.column)?,
             label: labels.of(link)?,
         }))
     }
@@ -330,8 +359,8 @@ impl<'a> Numbering<'a> {
             let row = Row {
                 source,
                 target,
-                line: coordinate(&edge["line"])?,
-                column: coordinate(&edge["column"])?,
+                line: Coordinate::of(&edge["line"])?,
+                column: Coordinate::of(&edge["column"])?,
                 label,
             };
             self.place(file, row, &labels, &mut routed);
@@ -467,8 +496,8 @@ impl<'a> NativeGraph<'a> {
             let row = Row {
                 source,
                 target,
-                line: edge.line,
-                column: edge.column,
+                line: Coordinate::new(edge.line)?,
+                column: Coordinate::new(edge.column)?,
                 label: 0,
             };
             // A compiler link keeps its text.
@@ -596,8 +625,8 @@ impl<'a> NativeGraph<'a> {
             source: self.id(row.source).into(),
             target: self.id(row.target).into(),
             kind: label.kind.as_str().into(),
-            line: row.line,
-            column: row.column,
+            line: row.line(),
+            column: row.column(),
             metadata: label.metadata.as_deref().map(str::to_owned),
             provenance: label.provenance.as_ref().map(|p| p.as_str().to_owned()),
         }
@@ -643,8 +672,8 @@ impl Reader for NativeGraph<'_> {
         ids.iter()
             .map(|id| {
                 check(cancel)?;
-                match self.own.numbers.get(id).copied().flatten() {
-                    Some((number, _)) => self.node(number),
+                match self.own.number(id) {
+                    Some(number) => self.node(number),
                     None => Ok(None),
                 }
             })
@@ -661,13 +690,12 @@ impl Reader for NativeGraph<'_> {
         let mut slots = Vec::with_capacity(ids.len());
         for id in ids {
             check(cancel)?;
-            let mut slot: Vec<Edge> = match (self.own.numbers.get(id).copied().flatten(), direction)
-            {
+            let mut slot: Vec<Edge> = match (self.own.number(id), direction) {
                 (None, _) => Vec::new(),
-                (Some((number, _)), Direction::Outgoing) => {
+                (Some(number), Direction::Outgoing) => {
                     self.outgoing(number).map(|r| self.edge(r)).collect()
                 }
-                (Some((number, _)), Direction::Incoming) => {
+                (Some(number), Direction::Incoming) => {
                     self.incoming(number).map(|r| self.edge(r)).collect()
                 }
             };
@@ -739,5 +767,44 @@ mod tests {
             graph.edges(&ids, Direction::Outgoing, &stopped),
             Err(Error::Cancelled)
         );
+    }
+
+    #[test]
+    fn a_repeated_id_has_the_first_place_and_the_last_content() {
+        let node = |id: &str, name: &str, path: &str| json!({"id":id,"kind":"function","name":name,"language":"c","filePath":path});
+        let file = |nodes: Value| json!({"nodes":nodes,"edges":[]});
+        let files = Files::from([
+            (
+                "a.c".into(),
+                file(json!([
+                    node("x", "first", "a.c"),
+                    node("y", "y", "a.c"),
+                    node("x", "second", "a.c")
+                ])),
+            ),
+            (
+                "b.c".into(),
+                file(json!([node("x", "", "b.c"), node("x", "third", "b.c")])),
+            ),
+        ]);
+        let own = Numbering::of(&files).unwrap();
+        assert_eq!(
+            [own.number("x"), own.number("y"), own.number("z")],
+            [Some(0), Some(1), None]
+        );
+        assert_eq!(
+            (0..5).map(|n| own.has(n)).collect::<Vec<_>>(),
+            [true, true, false, false, false]
+        );
+        assert_eq!(own.nodes[0].unwrap()["name"], "third");
+    }
+
+    #[test]
+    fn lines_keep_their_number_and_order() {
+        let all = [None, Some(0), Some(7), Some(u32::MAX - 1)];
+        let kept = all.map(|n| Coordinate::new(n).unwrap());
+        assert_eq!(kept.map(Coordinate::get), all);
+        assert!(kept.is_sorted());
+        assert!(Coordinate::new(Some(u32::MAX)).is_err());
     }
 }

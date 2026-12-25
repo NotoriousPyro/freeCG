@@ -197,8 +197,8 @@ pub(crate) fn changes(
             digest.text(Some(graph.id(r.source)));
             digest.text(Some(graph.id(r.target)));
             digest.text(Some(label.kind.as_str()));
-            digest.number(r.line);
-            digest.number(r.column);
+            digest.number(r.line());
+            digest.number(r.column());
             digest.text(label.metadata.as_deref());
             digest.text(label.provenance.as_ref().map(Text::as_str));
             let sum = digest.finish();

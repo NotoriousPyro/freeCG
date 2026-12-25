@@ -191,8 +191,8 @@ fn write_edges(
                         source: rowids[r.source as usize],
                         target: rowids[r.target as usize],
                         kind: label.kind.as_str(),
-                        line: r.line,
-                        column: r.column,
+                        line: r.line(),
+                        column: r.column(),
                         metadata: label.metadata.as_deref(),
                         provenance: label.provenance.as_ref().map(Text::as_str),
                     })
