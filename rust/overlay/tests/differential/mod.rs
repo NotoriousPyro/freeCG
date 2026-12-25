@@ -341,7 +341,7 @@ impl Editor<'_> {
     fn apply(&mut self, side: &mut Side, kind: &str) -> Option<()> {
         let patterns = self.patterns;
         let write = |root: &Path, name: &str, text: &str| {
-            let path = root.join(name);
+            let path = root.join(name.trim_start_matches('/'));
             fs::create_dir_all(path.parent().unwrap()).unwrap();
             fs::write(path, text).unwrap();
         };
@@ -436,7 +436,7 @@ impl Editor<'_> {
                     format!("{folder}/moved{base}")
                 };
                 fs::remove_file(side.root.join(&name)).unwrap();
-                write(&side.root, target.trim_start_matches('/'), &text);
+                write(&side.root, &target, &text);
             }
             "import" => {
                 let (name, text, found) = self.site(side, &patterns.import)?;
