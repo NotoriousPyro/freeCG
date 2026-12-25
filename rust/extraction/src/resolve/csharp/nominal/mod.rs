@@ -15,12 +15,12 @@
 //! overloads that the known argument types do not separate.
 
 use super::super::{nodes, ranked, Files, Hit, Names, Resolver};
-use crate::value::Value;
+use crate::{parallel, value::Value};
 use std::cell::{Cell, RefCell};
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 pub(in crate::resolve) mod build;
 pub(in crate::resolve) mod face;
@@ -108,10 +108,32 @@ struct Rated<'c> {
     rates: Vec<Fit>,
 }
 
+/// Nodes by line, column and name.
+type Placed<'a> = HashMap<(u64, u64, &'a str), &'a Value>;
+
 pub(in crate::resolve) struct File<'a> {
     pub path: &'a str,
     pub facts: &'a Value,
-    nodes: HashMap<(u64, u64, &'a str), &'a Value>,
+    content: &'a Value,
+    /// See `File::nodes`.
+    nodes: OnceLock<Placed<'a>>,
+}
+
+impl<'a> File<'a> {
+    /// Few files are asked for theirs after an edit.
+    fn nodes(&self) -> &Placed<'a> {
+        self.nodes.get_or_init(|| {
+            nodes(self.content)
+                .filter(|n| n["kind"] != "import" && n["kind"] != "file")
+                // The parsed declaration, not the node that a framework adds to it.
+                .filter(|n| !crate::resolve::server::twin(n))
+                .filter_map(|n| {
+                    let line = n["startLine"].as_u64()?;
+                    Some(((line, n["startColumn"].as_u64()?, n["name"].as_str()?), n))
+                })
+                .collect()
+        })
+    }
 }
 
 pub(in crate::resolve) struct Type<'a> {
@@ -281,7 +303,8 @@ impl<'a> Index<'a> {
             files: vec![File {
                 path: "",
                 facts: &stub["nominal"],
-                nodes: HashMap::new(),
+                content: &Value::Null,
+                nodes: OnceLock::new(),
             }],
             paths: HashMap::new(),
             types: Vec::new(),
@@ -302,15 +325,8 @@ impl<'a> Index<'a> {
             index.files.push(File {
                 path,
                 facts,
-                nodes: nodes(file)
-                    .filter(|n| n["kind"] != "import" && n["kind"] != "file")
-                    // The parsed declaration, not the node that a framework adds to it.
-                    .filter(|n| !crate::resolve::server::twin(n))
-                    .filter_map(|n| {
-                        let line = n["startLine"].as_u64()?;
-                        Some(((line, n["startColumn"].as_u64()?, n["name"].as_str()?), n))
-                    })
-                    .collect(),
+                content: file,
+                nodes: OnceLock::new(),
             });
         }
         let mut groups = HashMap::new();
@@ -346,22 +362,41 @@ impl<'a> Index<'a> {
                 groups.extend(key.map(|key| (key, number)));
             }
         }
-        for file in 0..index.files.len() {
-            for (row, def) in rows(&index.files[file].facts["defs"]).enumerate() {
-                let owner = def["p"].as_u64().map(|p| (file, p as usize));
-                if let Some(&ty) = owner.and_then(|o| index.type_of.get(&o)) {
-                    let name = match text(&def["k"]) {
-                        "ctor" => "init",
-                        "init" => "",
-                        _ => text(&def["n"]),
-                    };
-                    if file != 0 && index.types[ty].kind != "ext" && !has_receiver(def) {
-                        index.declared.insert(name);
-                    }
-                    let members = &mut index.types[ty].members;
-                    members.entry(name).or_default().push((file, row));
+        let tables = &*index.tables;
+        let all: Vec<_> = (0..tables.files.len()).collect();
+        let found = parallel::map(&all, |file| {
+            let defs = rows(&tables.files[*file].facts["defs"]).enumerate();
+            let found = defs.filter_map(|(row, def)| {
+                let owner = (*file, def["p"].as_u64()? as usize);
+                let ty = *tables.type_of.get(&owner)?;
+                let name = match text(&def["k"]) {
+                    "ctor" => "init",
+                    "init" => "",
+                    _ => text(&def["n"]),
+                };
+                let own = *file != 0 && tables.types[ty].kind != "ext" && !has_receiver(def);
+                Some((ty, name, row, own))
+            });
+            found.collect::<Vec<_>>()
+        });
+        let mut members: Vec<Vec<(&str, Id)>> = vec![Vec::new(); index.types.len()];
+        for (file, found) in found.into_iter().enumerate() {
+            for (ty, name, row, own) in found {
+                if own {
+                    index.declared.insert(name);
                 }
+                members[ty].push((name, (file, row)));
             }
+        }
+        let members = parallel::map_owned(members, |_, list| {
+            let mut own: HashMap<_, Vec<_>> = HashMap::new();
+            for (name, id) in list {
+                own.entry(name).or_default().push(id);
+            }
+            own
+        });
+        for (ty, members) in index.types.iter_mut().zip(members) {
+            ty.members = members;
         }
         index
     }
@@ -369,17 +404,22 @@ impl<'a> Index<'a> {
     pub fn with(mut self, rules: impl Rules<'a> + 'a) -> Self {
         self.rules = Some(Box::new(rules));
         // Later lookups go through supertypes, so read them all first.
-        self.state.bare.set(true);
-        for ty in 0..self.types.len() {
+        let new = || {
+            let index = Self::over(self.tables.clone());
+            index.state.bare.set(true);
+            index
+        };
+        let all: Vec<_> = (0..self.types.len()).collect();
+        let supers = parallel::map_with(&all, new, |index, ty| {
             let mut found = Vec::new();
-            for &(file, part) in &self.types[ty].parts {
-                for base in rows(&self.def((file, part))["b"]) {
-                    found.push(self.ty(file, number(base)));
+            for &(file, part) in &index.types[*ty].parts {
+                for base in rows(&index.def((file, part))["b"]) {
+                    found.push(index.ty(file, number(base)));
                 }
             }
-            self.supers.push(found);
-        }
-        self.state.bare.set(false);
+            found
+        });
+        self.supers = supers;
         self
     }
 
@@ -460,7 +500,7 @@ impl<'a> Index<'a> {
         let def = self.def(id);
         let (line, column) = (def["l"][0].as_u64()?, def["l"][1].as_u64()?);
         let name = spelling(def);
-        let nodes = &self.files[id.0].nodes;
+        let nodes = self.files[id.0].nodes();
         let found = nodes.get(&(line, column, name));
         // A setter in Dart has the name of its getter.
         let setter = || nodes.get(&(line, column, name.strip_suffix('=')?));
