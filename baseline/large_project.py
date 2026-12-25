@@ -70,11 +70,13 @@ def lean_long(rng, number, lines):
     return "\n".join(out + [f"end {space}", ""])
 
 
-def lean_short(rng, number, lines, longs):
+def lean_short(rng, number, lines, longs, opens):
     bases = rng.sample(range(longs), min(2, longs))
     out = [f"import Project.Base.Part{b}" for b in bases]
     out += ["", f"/-! Statement {number}. -/", "", f"namespace Case{number}", ""]
     out += [f"open Base{b}" for b in bases] + [""]
+    if opens:
+        out += [f"open {' '.join(f'Library.Part{i}' for i in range(opens))}", ""]
     index = 0
     while len(out) < lines:
         verb, noun = rng.choice(VERBS), rng.choice(NOUNS)
@@ -142,7 +144,7 @@ def make(args):
             path = f"Project/Base/Part{i}.lean" if lean else f"src/base/part{i}.ts"
         else:
             lines = rng.randrange(args.short_lines // 2, args.short_lines * 3 // 2)
-            text = (lean_short if lean else script_short)(rng, i, lines, longs)
+            text = lean_short(rng, i, lines, longs, args.opens) if lean else script_short(rng, i, lines, longs)
             path = f"Project/Group{i // 1000}/Case{i}.lean" if lean else f"src/group{i // 1000}/case{i}.ts"
         path = root / path
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -278,6 +280,7 @@ def main():
     p.add_argument("--long-share", type=float, default=0.03)
     p.add_argument("--short-lines", type=int, default=120)
     p.add_argument("--long-lines", type=int, default=2500)
+    p.add_argument("--opens", type=int, default=0, help="namespaces that each short Lean file opens too")
     p.add_argument("--edits", type=int, default=0)
     p.add_argument("--seed", type=int, default=37)
     p.set_defaults(run=make)

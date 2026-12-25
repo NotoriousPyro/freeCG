@@ -19,7 +19,8 @@ use crate::files::{FastMap, FastSet};
 use crate::parallel;
 use crate::value::Value;
 use hashbrown::HashTable;
-use std::sync::Arc;
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// Some of `BLOCK` files in a row.
 type Block = Arc<[u64; BLOCK / 64]>;
@@ -233,6 +234,7 @@ fn operator(text: &str) -> Option<(u64, &'static str)> {
 type Operator<'a> = (u64, &'static str, Option<(usize, &'a Value)>);
 
 /// `open A`, with the namespaces that `A` can mean.
+#[derive(PartialEq, Eq, Hash)]
 enum Open<'a> {
     All(String),
     Except(String, Vec<&'a str>),
@@ -244,8 +246,12 @@ enum Open<'a> {
 
 struct Context<'a> {
     space: &'a str,
-    opens: Vec<Open<'a>>,
+    opens: Opens<'a>,
 }
+
+/// All that is open somewhere. Most places of a project share it with others, so each is
+/// kept once.
+type Opens<'a> = Arc<[Open<'a>]>;
 
 pub(super) struct Index<'a> {
     /// Files that each file sees.
@@ -554,8 +560,9 @@ impl<'a> Index<'a> {
             index.add(at, file);
         }
         index.make();
+        let shared = Mutex::default();
         let contexts = parallel::map(&list_, |(path, file)| {
-            index.contexts_of(index.places[path], file)
+            index.contexts_of(index.places[path], file, &shared)
         });
         index.contexts = contexts;
         index
@@ -796,8 +803,19 @@ impl<'a> Index<'a> {
         found
     }
 
-    fn contexts_of(&self, from: usize, file: &'a Value) -> Vec<Context<'a>> {
+    fn contexts_of(
+        &self,
+        from: usize,
+        file: &'a Value,
+        shared: &Mutex<HashSet<Opens<'a>>>,
+    ) -> Vec<Context<'a>> {
+        let mut last: Option<(&Value, Opens<'a>)> = None;
         let contexts = list(&file["lean"]["contexts"]).map(|context| {
+            let space = context[0].as_str().unwrap_or_default();
+            if let Some((_, opens)) = last.as_ref().filter(|(of, _)| **of == context[1]) {
+                let opens = opens.clone();
+                return Context { space, opens };
+            }
             let mut opens: Vec<Open<'a>> = Vec::new();
             for clause in list(&context[1]) {
                 let text = |i: usize| clause[i].as_str().unwrap_or_default();
@@ -826,10 +844,19 @@ impl<'a> Index<'a> {
                     }
                 }
             }
-            Context {
-                space: context[0].as_str().unwrap_or_default(),
-                opens,
-            }
+            let opens = {
+                let mut all = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                match all.get(&opens[..]) {
+                    Some(known) => known.clone(),
+                    None => {
+                        let new = Opens::from(opens);
+                        all.insert(new.clone());
+                        new
+                    }
+                }
+            };
+            last = Some((&context[1], opens.clone()));
+            Context { space, opens }
         });
         contexts.collect()
     }
@@ -1027,7 +1054,7 @@ impl<'a> Index<'a> {
                 names.push(join(space, head));
                 around = outer(space);
             }
-            for open in &context.opens {
+            for open in context.opens.iter() {
                 if let Open::All(space) = open {
                     names.push(join(space, head));
                 }
