@@ -469,7 +469,6 @@ struct Scope<'u> {
     /// The text of a header as its includer sees it. Its macros replace others.
     unit: Option<&'u Value>,
     reach: OnceCell<Arc<Set>>,
-    order: OnceCell<FastMap<usize, usize>>,
 }
 
 impl<'u> Scope<'u> {
@@ -479,7 +478,6 @@ impl<'u> Scope<'u> {
             includer,
             unit,
             reach: OnceCell::new(),
-            order: OnceCell::new(),
         }
     }
 }
@@ -584,27 +582,16 @@ impl<'a> Linker<'_, 'a> {
     /// includes, then of those that they include.
     fn nearest(&self, scope: &Scope, known: Option<&Vec<(usize, &'a Value)>>) -> Option<&'a Value> {
         let known = known?;
-        let order = scope.order.get_or_init(|| {
-            let mut order = FastMap::default();
-            order.insert(scope.includer, 0);
-            let mut level = vec![scope.includer];
-            for _ in 0..2 {
-                let mut next = Vec::new();
-                for file in level.iter().flat_map(|file| &self.direct[*file]) {
-                    let place = order.len();
-                    order.entry(*file).or_insert_with(|| {
-                        next.push(*file);
-                        place
-                    });
-                }
-                level = next;
-            }
-            order
-        });
-        let seen = known
-            .iter()
-            .filter_map(|(file, m)| Some((order.get(file)?, m)));
-        seen.min_by_key(|(place, _)| **place).map(|(_, m)| *m)
+        // They are in path order.
+        let of = |file: &usize| {
+            let first = known.partition_point(|(at, _)| at < file);
+            let (at, found) = known.get(first)?;
+            (at == file).then_some(*found)
+        };
+        let direct = &self.direct[scope.includer];
+        let later = direct.iter().flat_map(|file| &self.direct[*file]);
+        let mut seen = std::iter::once(&scope.includer).chain(direct).chain(later);
+        seen.find_map(of)
     }
 
     fn expand(&self, scope: &Scope, source: &str) -> String {
@@ -637,10 +624,15 @@ impl<'a> Linker<'_, 'a> {
     /// The function that a table names.
     fn function(&self, scope: &Scope, name: &str) -> Option<&'a str> {
         let paths = [self.path(scope.file), self.path(scope.includer)];
+        let c = |n: &&Value| is(n, FUNCTIONS) && family(get(n, "language")) == "c";
+        let own = |path: &str| {
+            let mut own = self.model.named_in(name, path).iter().copied();
+            own.find(|n| get(n, "filePath") == path && c(n))
+        };
+        // In path order, as all of the name.
+        let local = own(paths[0].min(paths[1])).or_else(|| own(paths[0].max(paths[1])));
         let pool = self.model.named(name).iter().copied();
-        let pool = pool.filter(|n| is(n, FUNCTIONS) && family(get(n, "language")) == "c");
-        let local = pool.clone().find(|n| paths.contains(&get(n, "filePath")));
-        let free = pool.filter(|n| is(n, &["function"]));
+        let free = pool.filter(|n| is(n, &["function"]) && c(n));
         let linked = || paths.iter().find_map(|p| self.model.linked(p, name));
         local
             .or_else(|| linked().filter(|n| is(n, &["function"])))
@@ -748,23 +740,34 @@ impl<'a> Linker<'_, 'a> {
     }
 
     /// The tables that a file sees: its own, and those that its switches select in headers.
+    /// The switches in a header with tables that it does not set, with the files that do.
+    fn switches(&self, header: usize) -> Vec<(&'a str, &[usize])> {
+        let header = self.unit(header);
+        let guarded = super::string(&header["guarded"]);
+        let names: FastSet<_> = re!(r"\w+").find_iter(guarded).map(|m| m.as_str()).collect();
+        let own = |name: &str| list(&header["defines"]).any(|d| d == name);
+        let names = names.into_iter().filter(|name| !own(name));
+        names
+            .filter_map(|name| Some((name, self.defines.get(name)?.as_slice())))
+            .collect()
+    }
+
     /// Headers with tables for the switches of a file, with those that it sets.
-    fn guarded(&self, file: usize) -> Vec<(usize, usize, HashSet<&'a str>)> {
+    fn guarded(
+        &self,
+        file: usize,
+        switches: &FastMap<usize, Vec<(&'a str, &[usize])>>,
+    ) -> Vec<(usize, usize, HashSet<&'a str>)> {
         let mut out = Vec::new();
         let mut reach = None;
         for target in &self.direct[file] {
-            let header = self.unit(*target);
-            let Some(guarded) = header["guarded"].as_str() else {
+            let Some(switches) = switches.get(target) else {
                 continue;
             };
-            let own = |name: &str| list(&header["defines"]).any(|d| d == name);
             let reach = reach.get_or_insert_with(|| self.includes.reach(file));
-            let names = re!(r"\w+").find_iter(guarded).map(|name| name.as_str());
-            let defined = names.filter(|name| {
-                let mut by = self.defines.get(name).into_iter().flatten();
-                by.any(|file| reach.contains(*file)) && !own(name)
-            });
-            let defined: HashSet<_> = defined.collect();
+            let set = switches.iter();
+            let set = set.filter(|(_, by)| by.iter().any(|file| reach.contains(*file)));
+            let defined: HashSet<_> = set.map(|(name, _)| *name).collect();
             if !defined.is_empty() {
                 out.push((file, *target, defined));
             }
@@ -774,12 +777,18 @@ impl<'a> Linker<'_, 'a> {
 
     /// The tables of all files, each with those of its headers behind it.
     fn seen(&self, files: &[usize]) -> Vec<Tables<'a>> {
+        let headers = files.iter().copied();
+        let headers = headers.filter(|file| self.unit(*file)["guarded"].is_string());
+        let headers: Vec<_> = headers.collect();
+        let switches = parallel::map(&headers, |file| (*file, self.switches(*file)));
+        let switches = switches.into_iter().filter(|(_, own)| !own.is_empty());
+        let switches: FastMap<_, _> = switches.collect();
         let own = parallel::map(files, |file| {
             let unit = self.unit(*file);
             let any = ["inline", "tables", "arrays"].iter();
             let any = any.clone().any(|k| unit[*k].is_array());
             let own = any.then(|| self.tables(*file, *file, Cow::Borrowed(unit)));
-            (own, self.guarded(*file))
+            (own, self.guarded(*file, &switches))
         });
         let (own, headers): (Vec<_>, Vec<_>) = own.into_iter().unzip();
         // One file can include most of them.
@@ -802,10 +811,7 @@ impl<'a> Linker<'_, 'a> {
 
     fn put(&mut self, owner: usize, handlers: Handlers<'a>) {
         for (field, target) in handlers {
-            let targets = self.slots.entry((owner, field)).or_default();
-            if !targets.contains(&target) {
-                targets.push(target);
-            }
+            add(self.slots.entry((owner, field)).or_default(), target);
         }
     }
 
@@ -988,6 +994,14 @@ impl<'a> Linker<'_, 'a> {
     }
 }
 
+/// Add one of the targets of a slot. A call skips itself and those that it has from other
+/// slots, and it takes `TARGETS` in all, so later ones are never asked for.
+fn add<'a>(targets: &mut Vec<&'a str>, target: &'a str) {
+    if targets.len() <= 2 * TARGETS && !targets.contains(&target) {
+        targets.push(target);
+    }
+}
+
 /// The files that each file includes, by position.
 fn includes(files: &Files, own: &[usize]) -> Vec<Vec<usize>> {
     let mut suffixes = FastMap::<_, Vec<(&str, usize)>>::default();
@@ -1095,9 +1109,7 @@ pub(super) fn edges(model: &Model, out: &mut Vec<Value>) {
             if !handlers.is_empty() {
                 let targets = linker.slots.entry(to.clone()).or_default();
                 for handler in handlers {
-                    if !targets.contains(&handler) {
-                        targets.push(handler);
-                    }
+                    add(targets, handler);
                 }
             }
         }
