@@ -108,7 +108,7 @@ impl Walk {
         let class = def["k"] == "c";
         let mut new = Map::new();
         for (key, value) in def.as_object()? {
-            let value = match key.as_ref() {
+            let value = match key {
                 "k" | "n" | "l" | "prop" | "async" | "over" => value.clone(),
                 "m" if !class => value.clone(),
                 "m" | "a" => self.map(value, Self::row)?,
@@ -166,7 +166,7 @@ pub fn face(facts: &Value) -> Option<Value> {
     }
     let known = ["rows", "defs", "names", "stars", "all"];
     let mut keys = facts.as_object()?.iter().map(|(key, _)| key);
-    keys.all(|key| known.contains(&key.as_ref())).then(|| {
+    keys.all(|key| known.contains(&key)).then(|| {
         json!({"names": names, "rows": new_rows, "defs": new_defs, "all": facts["all"].clone(),
             "stars": facts["stars"].clone()})
     })
