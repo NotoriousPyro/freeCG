@@ -7,6 +7,7 @@
 //! Projects that a server keeps open. Another thread opens one or brings it up to date,
 //! so that a request can stop to wait and the next one finds more done.
 use crate::workspace::{Traversal, Workspace};
+use freecg_contracts::log::note;
 use freecg_overlay::checkout::early;
 use std::{
     path::{Path, PathBuf},
@@ -168,6 +169,7 @@ impl Projects {
                     asked.elapsed() >= names && opening.root == root && early::ready(root)
                 });
                 if cancelled || names || asked.elapsed() >= self.patience {
+                    note("still indexing, told the client to come back", &[]);
                     let wait = waiting(&opening);
                     self.opening = Some(opening);
                     return match cancelled {

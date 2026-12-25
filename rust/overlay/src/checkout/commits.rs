@@ -109,6 +109,7 @@ fn find(
     let (git, own) = with_build(root, git, source, cancel)?;
     let git = &git;
     if let Some(pin) = cache::pin(root, git)? {
+        log::note("the index of this commit serves", &[]);
         return Ok(whole((pin, 0)));
     }
     let candidates = cache::candidates(root, git)?;
@@ -133,7 +134,7 @@ fn find(
             }
         }
         ranked.sort_by(|a, b| (a.0, &a.1.head).cmp(&(b.0, &b.1.head)));
-        for (_, other, known) in ranked {
+        for (distance, other, known) in ranked {
             // Another process can have removed it. A damaged one is no reason to fail.
             let Ok(Some(pin)) = cache::pin(root, &other) else {
                 continue;
@@ -143,6 +144,7 @@ fn find(
                 blobs.insert(path.to_owned(), bytes.to_vec());
                 Ok(())
             })?;
+            log::note("a near index serves", &[("changed", distance as u64)]);
             return Ok(Found {
                 pin,
                 head,
@@ -152,6 +154,7 @@ fn find(
             });
         }
     }
+    log::note("a new index is needed", &[]);
     // Another process may be at it. Its result is quicker to wait for, and two
     // builds of a large project may not fit into memory.
     let _turn = cache::turn(root, git, cancel)?;
@@ -289,7 +292,12 @@ impl Checkout {
             return Ok(false);
         };
         let tree = Tree::read(&now, &self.project, cancel)?;
-        if !near(tree.distance(&known), tree.len()) {
+        let distance = tree.distance(&known);
+        if !near(distance, tree.len()) {
+            log::note(
+                "the commit is far from this index",
+                &[("files", tree.len() as u64), ("changed", distance as u64)],
+            );
             return Ok(false);
         }
         let head = tree.inventory(&now, (&known, &pin.files), cancel, |_, _| Ok(()))?;

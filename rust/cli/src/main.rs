@@ -48,6 +48,7 @@ freecg index|status [--cache DIR] [--repo DIR]
 freecg report FILE [--cache DIR] [--repo DIR]
 freecg dashboard [--port PORT] [--cache DIR] [--repo DIR] [SERVER [--ca FILE]]
 freecg hooks install|remove [--cache DIR] [--repo DIR]
+freecg log [--cache DIR]
 freecg migrate [--write] [--repo DIR]
 freecg list SERVER [--ca FILE]
 freecg fetch|refresh --cache DIR --repository NAME --generation N SERVER [--ca FILE]
@@ -65,6 +66,8 @@ mcp serves an agent over standard input and output. Its --traversal option is
 experimental: csr reads edges from a snapshot in memory, csr-wait builds it first.
 lsp is a language server for editors: definitions, references, symbols and calls.
 report writes one HTML page about a checkout. It works offline.
+log prints what freeCG did in projects whose freecg.json sets `log`, with times and
+memory. It has no code, names, paths or questions, so you can share it.
 dashboard serves a page on this machine with search across repositories, branches
 and tags. It lists clones that were indexed with this cache. SERVER adds the
 repositories of a team server.
@@ -127,6 +130,20 @@ fn options(mut args: impl Iterator<Item = OsString>) -> Result<Options, String> 
 /// The cache for local use.
 fn own(cache: Option<PathBuf>) -> Result<PathBuf, String> {
     cache.map_or_else(cache::default, existing)
+}
+
+/// Print the log of what freeCG did, the oldest lines first.
+fn show_log(cache: &Path) -> Result<(), String> {
+    use freecg_contracts::log::{FILE, OLD};
+    let dir = child(cache, cache::LOG, false)
+        .map_err(|_| "no log in this cache. Set `log` to true in the freecg.json of a project")?;
+    for name in [OLD, FILE] {
+        if let Ok(text) = std::fs::read(dir.join(name)) {
+            // A reader such as `head` can have gone.
+            let _ = io::stdout().write_all(&text);
+        }
+    }
+    Ok(())
 }
 
 fn synced(cache: PathBuf, create: bool) -> Result<PathBuf, String> {
@@ -285,9 +302,8 @@ fn run() -> Result<Value, String> {
                 .filter(|v| !v.trim().is_empty())
                 .ok_or(USAGE)?,
         ),
-        "mcp" | "dashboard" | "index" | "status" | "list" | "fetch" | "refresh" | "rollback" => {
-            None
-        }
+        "mcp" | "dashboard" | "index" | "status" | "log" | "list" | "fetch" | "refresh"
+        | "rollback" => None,
         _ => return Err(USAGE.into()),
     };
     let Options {
@@ -334,6 +350,9 @@ fn run() -> Result<Value, String> {
         }
         ("index" | "status", None, cache, repo, None, None, None) => {
             local(command, "", own(cache)?, repo, limit)
+        }
+        ("log", None, cache, None, None, None, None) => {
+            show_log(&own(cache)?).map(|()| Value::Null)
         }
         ("report", Some(file), cache, repo, None, None, None) => {
             let cancel = AtomicBool::new(false);

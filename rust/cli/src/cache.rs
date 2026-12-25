@@ -47,6 +47,31 @@ pub fn default() -> Result<PathBuf, String> {
     existing(dir)
 }
 
+/// The folder of the log, see `freecg_contracts::log`.
+pub const LOG: &str = "freecg-log-v1";
+
+/// Log what this process does from now on.
+pub fn log(cache: &Path) {
+    const COMMANDS: [&str; 11] = [
+        "mcp",
+        "lsp",
+        "index",
+        "status",
+        "report",
+        "dashboard",
+        "hooks",
+        "search",
+        "node",
+        "callers",
+        "callees",
+    ];
+    let command = env::args().nth(1).unwrap_or_default();
+    let command = COMMANDS.into_iter().find(|known| *known == command);
+    if let Ok(dir) = child(cache, LOG, true) {
+        freecg_contracts::log::begin(dir, command.unwrap_or("other"));
+    }
+}
+
 pub fn existing(cache: PathBuf) -> Result<PathBuf, String> {
     let cache = cache
         .canonicalize()

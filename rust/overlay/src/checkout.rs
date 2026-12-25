@@ -16,7 +16,7 @@ use super::{
     },
     remove, storage, OverlayReader,
 };
-use freecg_contracts::{phase, Direction, Error, Id, Reader, Result, View};
+use freecg_contracts::{log, phase, Direction, Error, Id, Reader, Result, View};
 use freecg_csr::{Layer, Usage};
 pub use freecg_extraction::local::Extractor;
 use freecg_extraction::{
@@ -851,6 +851,8 @@ impl Checkout {
             generation: 2,
         };
         let mut partial = false;
+        let numbers = [("files", files.len()), ("changed", replaced.len())];
+        log::note("view", &numbers.map(|(name, n)| (name, n as u64)));
         phase("view: check changes");
         let (overlay, unlinked, parsed, reused, volatile) = match self.recover(&view, cancel) {
             Ok((reader, unlinked)) => {

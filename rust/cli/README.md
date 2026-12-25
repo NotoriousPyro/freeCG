@@ -135,6 +135,18 @@ An optional `freecg.json` in the checkout root adjusts what is indexed and shown
 
 To keep settings out of the repository, put them in `.git/info/freecg.json` of the clone. Git never commits files there. In a very large repository, write it before the first index, for example `{"exclude": ["data/", "third_party/"]}`. This file is used instead of `freecg.json`, not in addition, and applies to all worktrees of the clone.
 
+### Find out why freeCG is slow or large
+
+`"log": true` in the settings makes freeCG note what it does in this project. It is off by default. The setting needs no new index, but a running MCP server first sees it at the next question. Once on, the log of a process also covers other projects that it opens, and stays on until the process ends.
+
+```sh
+freecg log
+```
+
+prints it. Pass the same `--cache` as the MCP server does, if it has one. Each line has the time, the process, its memory now and at most since the line before, how much it has read from the disk, and the step, such as `all files are needed` with the reason. On macOS the memory and the reads are 0.
+
+A line can only hold fixed words of freeCG and numbers. No code, names, paths or questions get in, so you can add it to an issue. The files are `activity.log` and `activity-old.log` in `freecg-log-v1` of the cache, together at most about 8 MB. Nothing is sent anywhere.
+
 ### A folder with several checkouts
 
 If the client's workspace folder is not in a Git checkout, its `freecg.json` can name the checkouts to use:

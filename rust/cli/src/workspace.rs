@@ -8,7 +8,7 @@
 use crate::cache;
 #[cfg(windows)]
 use crate::watch::Watch;
-use freecg_contracts::{phase, Error};
+use freecg_contracts::{log::note, phase, Error};
 use freecg_extraction::notebook;
 use freecg_overlay::{
     catalog::{Catalog, Symbol},
@@ -220,6 +220,14 @@ impl Workspace {
         let fail = |e| explain(cache, "Git checkout", e);
         let root = discover(repo, &Value::Null).map_err(fail)?.checkout_root;
         let project = Project::load(&root);
+        if project.log {
+            cache::log(cache);
+        }
+        // A number that tells projects apart and not which they are.
+        let hash = root.to_string_lossy().bytes().fold(5381_u16, |hash, byte| {
+            hash.wrapping_mul(33) ^ u16::from(byte)
+        });
+        note("open project", &[("number", hash.into())]);
         let config = config(&extractor, &project);
         let git = discover(&root, &config).map_err(fail)?;
         if git.status == Status::Ambiguous {
@@ -273,12 +281,14 @@ impl Workspace {
             #[cfg(windows)]
             watch,
         })
+        .inspect(|_| note("project is open", &[]))
     }
 
     /// Bring the view up to date with the files on disk and with HEAD. `force`
     /// scans even if the file watcher saw no change.
     pub fn refresh(&mut self, force: bool, cancel: &AtomicBool) -> Result<(), String> {
         if Project::load(&self.root) != self.project {
+            note("settings changed", &[]);
             *self = Self::open(&self.cache, &self.root, self.traversal, cancel)?;
             return Ok(());
         }
@@ -313,7 +323,10 @@ impl Workspace {
             Ok(None) => return Ok(()),
             Ok(Some(snapshot)) => Ok(Some(snapshot)),
             // An editor saved a file during the scan.
-            Err(Error::Conflict) => Ok(None),
+            Err(Error::Conflict) => {
+                note("files changed during the scan", &[]);
+                Ok(None)
+            }
             Err(e) => Err(e),
         };
         match changed {
@@ -328,6 +341,7 @@ impl Workspace {
             }
             // HEAD moved. Usually the open baseline still serves.
             Err(Error::WrongView) => {
+                note("the commit or a build changed", &[]);
                 if self.checkout.follow(cancel).unwrap_or(false) {
                     self.head = self.checkout.head().into();
                     let catalog = self.current(cancel)?;

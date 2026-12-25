@@ -17,6 +17,7 @@ mod symbols;
 mod tools;
 
 use crate::{projects::Projects, uri::file_uri, workspace::Traversal};
+use freecg_contracts::log::note;
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -28,7 +29,7 @@ use std::{
         Arc, Mutex,
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const PROTOCOL: &str = "2024-11-05";
@@ -217,10 +218,20 @@ impl Server {
                 let Some(name) = params["name"].as_str() else {
                     return fail(id, -32602, "Missing tool name");
                 };
-                if !tools::known(name) {
+                let Some(label) = tools::label(name) else {
                     return fail(id, -32602, "Unknown tool");
-                }
+                };
+                let asked = Instant::now();
+                note("question", &[]);
+                note(label, &[]);
                 let result = self.call(name, &params["arguments"], cancel);
+                let took = ("ms", asked.elapsed().as_millis() as u64);
+                let size = result.as_ref().map_or(0, String::len) as u64;
+                match (cancel.load(Ordering::Relaxed), &result) {
+                    (true, _) => note("cancelled by the client", &[took]),
+                    (_, Ok(_)) => note("answered", &[took, ("bytes", size)]),
+                    (_, Err(_)) => note("answered with an error", &[took]),
+                }
                 // The client expects no answer to a request it cancelled.
                 if cancel.load(Ordering::Relaxed) {
                     return true;

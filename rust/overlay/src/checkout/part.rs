@@ -12,7 +12,7 @@ use super::{
     *,
 };
 use crate::{edge_text, node_text};
-use freecg_contracts::Edge;
+use freecg_contracts::{log, Edge};
 use freecg_extraction::{
     parallel,
     resolve::lean::part::{face, marks, words, Brief, Changed, Project as Lean, Reach, Seen},
@@ -37,6 +37,13 @@ pub(super) struct Known {
 }
 
 pub(super) type Rows = (Vec<Change>, usize, usize);
+
+/// Why an edit needs all files.
+fn all_files<T>(why: &'static str) -> Result<Option<T>> {
+    log::note("all files are needed", &[]);
+    log::note(why, &[]);
+    Ok(None)
+}
 
 fn is_lean(project: &Project, path: &str) -> bool {
     project.language(path) == Some("lean")
@@ -151,9 +158,11 @@ impl Checkout {
         if files.len() < self.large
             || self.pin.is_none()
             || !matches!(self.extractor, Extractor::Recovering)
-            || !changed.iter().all(|path| is_lean(&self.project, path))
         {
             return Ok(None);
+        }
+        if !changed.iter().all(|path| is_lean(&self.project, path)) {
+            return all_files("a changed file is not Lean");
         }
         let mut known = self.briefed.lock().map_err(storage)?;
         if known.is_none() {
@@ -161,15 +170,15 @@ impl Checkout {
             *known = Some(self.known(cancel)?);
         }
         let Some(Some(known)) = known.as_ref() else {
-            return Ok(None);
+            return all_files("the project is not mostly Lean");
         };
         if changed.iter().any(|path| known.lost.contains(path)) {
-            return Ok(None);
+            return all_files("a changed file could not be read");
         }
         phase("view: plan");
         let (covered, links) = self.base.compiler_partition(changed, cancel)?;
         if !covered.is_empty() || !links.is_empty() {
-            return Ok(None);
+            return all_files("compiler links are involved");
         }
         let split = |side: &Inventory| -> Vec<(String, String)> {
             let own = changed.iter().filter_map(|path| side.get_key_value(path));
@@ -179,7 +188,7 @@ impl Checkout {
         let fresh = split(files);
         let gone: Vec<_> = split(&self.inventory).into_iter().map(|f| f.0).collect();
         let Some(before) = self.before(&gone, cancel)? else {
-            return Ok(None);
+            return all_files("the old version of a file is not stored");
         };
         let (after, parsed) = self.decoded(&fresh, cancel)?;
         let before: BTreeMap<_, _> = before.into_iter().collect();
@@ -217,7 +226,7 @@ impl Checkout {
                     let (old, new) = ids.ok_or(Error::Corrupt)?;
                     let known = *renamed.entry(old).or_insert(new);
                     if known != new || *back.entry(new).or_insert(old) != old {
-                        return Ok(None);
+                        return all_files("an edit repeats an ID");
                     }
                 }
                 if hidden {
@@ -268,7 +277,7 @@ impl Checkout {
                     doc.names_file(&paths) || known.lost.contains(path) && doc.names_any(&names)
                 });
                 if named.contains(&true) {
-                    return Ok(None);
+                    return all_files("another file names one that came or went");
                 }
             }
         }
@@ -278,7 +287,7 @@ impl Checkout {
             let brief = match after.get(path) {
                 Some(doc) => match Brief::of(doc.value()) {
                     Some(brief) => Some(Arc::new(brief)),
-                    None => return Ok(None),
+                    None => return all_files("a changed file has no facts"),
                 },
                 None => None,
             };
@@ -286,7 +295,7 @@ impl Checkout {
         }
         let lean = known.lean.with(briefs);
         let Some(reach) = lean.reach(&known.lean, &seen) else {
-            return Ok(None);
+            return all_files("the reach of the edit is unknown");
         };
         let (mut only, names) = self.narrow(&lean, &reach, files, words, cancel)?;
         // Files whose declarations can all have got another meaning.
@@ -301,7 +310,7 @@ impl Checkout {
         loop {
             // Then the full way does not take much longer.
             if plan.read.len() * 2 > files.len() && files.len() >= LARGE {
-                return Ok(None);
+                return all_files("the edit reaches over half of the project");
             }
             let missing: Vec<_> = (plan.read.iter())
                 .filter(|path| !read.contains_key(path))
@@ -311,12 +320,12 @@ impl Checkout {
             let docs = self.decoded(&missing, cancel)?.0;
             read.change(docs.into_iter().map(|(path, doc)| (path, Some(doc))));
             let Some(part) = lean.part(&read, &plan.only) else {
-                return Ok(None);
+                return all_files("the part is unclear");
             };
             let only = part.only.clone();
             let (graph, asked) = NativeGraph::part(view.clone(), &read, part)?;
             let Some(asked) = asked else {
-                return Ok(None);
+                return all_files("the part asks for too much");
             };
             // Nobody has to import what these names mean.
             let whole = seen.iter().filter(|(_, edit)| edit.whole);
@@ -325,7 +334,7 @@ impl Checkout {
                 || were.any(|at| known.lean.declares(at, &asked))
                 || blurred.iter().any(|at| lean.declares(*at, &asked))
             {
-                return Ok(None);
+                return all_files("a name got another meaning");
             }
             if lean.declaring(&asked, &mut plan.read) {
                 continue;
@@ -339,7 +348,10 @@ impl Checkout {
             let old: usize = paths.iter().filter_map(|path| known.open.get(*path)).sum();
             let unlinked = (known.unlinked + open.count()).checked_sub(old);
             let unlinked = unlinked.ok_or(Error::Corrupt)?;
-            return Ok(rows.map(|rows| (rows, unlinked, parsed)));
+            let Some(rows) = rows else {
+                return all_files("the links depend on other passes");
+            };
+            return Ok(Some((rows, unlinked, parsed)));
         }
     }
 
