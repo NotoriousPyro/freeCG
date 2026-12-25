@@ -134,11 +134,6 @@ pub(super) struct State {
 /// began and not on what was asked before. Only the limit is `ordered`.
 pub(super) type Index<'a> = Resolver<Tables<'a>, State>;
 
-impl super::State for State {
-    type Kept = ();
-    fn kept(self) {}
-}
-
 fn rows(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }

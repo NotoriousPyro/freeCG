@@ -127,11 +127,6 @@ pub(super) struct State {
 
 pub(super) type Index<'s, 'a> = Resolver<Tables<'s, 'a>, State>;
 
-impl super::State for State {
-    type Kept = ();
-    fn kept(self) {}
-}
-
 fn rows(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }

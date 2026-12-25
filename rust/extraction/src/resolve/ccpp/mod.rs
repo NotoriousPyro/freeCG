@@ -232,11 +232,6 @@ pub(super) struct State<'a> {
 /// itself is known only until the end of the file.
 pub(super) type Index<'a> = Resolver<Tables<'a>, State<'a>>;
 
-impl super::State for State<'_> {
-    type Kept = ();
-    fn kept(self) {}
-}
-
 fn rows(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }

@@ -20,7 +20,7 @@ const OWN: &[&str] = &["calls", "instantiates", "function_ref"];
 const OWN_JVM: &[&str] = &["references", "decorates"];
 /// In Go. Imports are compared apart (`go::face::same_imports`).
 const OWN_GO: &[&str] = &["references", "imports"];
-/// In Rust, C and C++, whose tables tell what a declaration refers to.
+/// In Rust, C, C++, C#, Dart, Swift and Visual Basic, whose tables tell what a declaration refers to.
 const OWN_RUST: &[&str] = &["references", "imports"];
 /// Facts that only the file itself needs, or that steps read which run for all files.
 const APART: &[&str] = &[
@@ -34,6 +34,7 @@ const APART: &[&str] = &[
     "go",
     "rust",
     "cc",
+    "nominal",
     "unresolvedReferences",
     "synth",
     "dom",
@@ -195,7 +196,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
     let nodes: Vec<&Value> = shown(file).collect();
     let language = nodes.first()?["language"].as_str()?;
     let (mut python, mut jvm, mut go) = (Value::Null, Value::Null, Value::Null);
-    let (mut rust, mut cc) = (Value::Null, Value::Null);
+    let (mut rust, mut cc, mut nominal) = (Value::Null, Value::Null, Value::Null);
     match language {
         "typescript" | "tsx" | "javascript" | "jsx" => {}
         "python" => python = crate::resolve::python::face::face(&file["python"])?,
@@ -203,6 +204,9 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
         "go" => go = crate::resolve::go::face::face(&file["go"])?,
         "rust" => rust = crate::resolve::rustlang::face::face(&file["rust"])?,
         "c" | "cpp" => cc = crate::resolve::ccpp::face::face(&file["cc"])?,
+        "csharp" | "dart" | "swift" | "vbnet" => {
+            nominal = crate::resolve::csharp::nominal::face::face(&file["nominal"], language)?;
+        }
         _ => return None,
     }
     let script = doc
@@ -267,6 +271,9 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
     crate::resolve::go::face::lines(&mut go, &mut |line| lines.extend(line.as_u64()));
     crate::resolve::rustlang::face::lines(&mut rust, &mut |line| lines.extend(line.as_u64()));
     crate::resolve::ccpp::face::lines(&mut cc, &mut |line| lines.extend(line.as_u64()));
+    crate::resolve::csharp::nominal::face::lines(&mut nominal, &mut |line| {
+        lines.extend(line.as_u64());
+    });
     let mut exports = forwarded(file);
     for export in &exports {
         lines.extend(
@@ -284,7 +291,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
             OWN.contains(&k)
                 || !jvm.is_null() && OWN_JVM.contains(&k)
                 || !go.is_null() && OWN_GO.contains(&k)
-                || !(rust.is_null() && cc.is_null()) && OWN_RUST.contains(&k)
+                || [&rust, &cc, &nominal].iter().any(|own| !own.is_null()) && OWN_RUST.contains(&k)
         })
     });
     let mut shapes = Vec::new();
@@ -371,6 +378,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
     crate::resolve::go::face::lines(&mut go, &mut |line| order.line(line));
     crate::resolve::rustlang::face::lines(&mut rust, &mut |line| order.line(line));
     crate::resolve::ccpp::face::lines(&mut cc, &mut |line| order.line(line));
+    crate::resolve::csharp::nominal::face::lines(&mut nominal, &mut |line| order.line(line));
     for export in &mut exports {
         for key in ["line", "end"] {
             if export[key].as_u64().is_some() {
@@ -388,7 +396,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
         all_ends(&mut rest);
     }
     Some(
-        json!({"nodes": own, "sites": sites, "decls": seen, "rows": rows, "python": python, "jvm": jvm, "go": go, "rust": rust, "cc": cc, "top": top, "exports": exports, "rest": rest}),
+        json!({"nodes": own, "sites": sites, "decls": seen, "rows": rows, "python": python, "jvm": jvm, "go": go, "rust": rust, "cc": cc, "nominal": nominal, "top": top, "exports": exports, "rest": rest}),
     )
 }
 
@@ -486,6 +494,8 @@ mod tests {
         let language = match language {
             "kt" => "kotlin",
             "rs" => "rust",
+            "cs" => "csharp",
+            "vb" => "vbnet",
             "h" => "cpp",
             language => language,
         };
@@ -612,6 +622,122 @@ mod tests {
                 ("using namespace a;", ""),
                 ("Tool::run", "Other::run"),
                 ("Kind kind)", "int kind)"),
+            ],
+        );
+    }
+
+    #[test]
+    fn other_files_see_what_csharp_declares() {
+        check(
+            "a/Tool.cs",
+            "using B;\n\nnamespace A;\n\npublic delegate int Way(Part part);\n\npublic class Tool<T> : Base<T> where T : Kind {\n    public Part part = new Part();\n    public int Size { get; set; }\n    public Part Run(string x, int y = 1) {\n        var z = part.Go(x);\n        return z.Next(y);\n    }\n    public static void Start(this Part own) => own.Go(null);\n}\n\nenum Color { Red, Green }\n",
+            &[
+                ("var z = part.Go(x);", "Third a = Help(x);\n        var z = a.B<Part>();"),
+                ("var z = part.Go(x);", "int[] z = { 1, 2 };"),
+                ("return z.Next(y);", "return null;"),
+                ("own.Go(null)", "own.Stop()"),
+                ("using B;", "// A note.\nusing B;"),
+                ("\n", "\r\n"),
+            ],
+            &[
+                ("using B;", "using C;"),
+                ("using B;", "using Part = C.Part;"),
+                ("namespace A", "namespace C"),
+                ("int Way(Part part)", "int Way(Tool part)"),
+                ("Base<T>", "Base<int>"),
+                ("T : Kind", "T : Other"),
+                ("Part part =", "Other part ="),
+                ("int Size", "long Size"),
+                ("Part Run", "Other Run"),
+                ("string x", "int x"),
+                ("int y = 1", "int y"),
+                ("static void", "void"),
+                ("this Part", "Part"),
+                ("Red, Green", "Red, Blue"),
+                ("    public static", "    void More() { }\n    public static"),
+            ],
+        );
+    }
+
+    #[test]
+    fn other_files_see_what_dart_declares() {
+        check(
+            "a/tool.dart",
+            "import 'base.dart' show Base;\n\nclass Tool<T extends Kind> extends Base<T> with Mixed {\n  final part = Part();\n  int size = 1;\n  Part run(String x, {int? y}) {\n    var z = part.go(x);\n    return z.next(y);\n  }\n  Tool.named(this.size);\n}\n\nfinal all = make().first;\n\nextension More on Part {\n  void more() {}\n}\n",
+            &[
+                ("var z = part.go(x);", "Third a = help(x);\n    var z = a.b<Part>();"),
+                ("return z.next(y);", "return Part();"),
+                ("import 'base", "// A note.\nimport 'base"),
+                ("\n", "\r\n"),
+            ],
+            &[
+                ("show Base", "show Kind"),
+                ("base.dart", "other.dart"),
+                ("extends Kind", "extends Other"),
+                ("extends Base<T>", "extends Base<int>"),
+                ("with Mixed", "with Other"),
+                ("part = Part()", "part = Other()"),
+                ("int size", "double size"),
+                ("Part run", "Other run"),
+                ("String x", "int x"),
+                ("make().first", "make().last"),
+                ("on Part", "on Other"),
+                ("void more() {}", "void less() {}"),
+            ],
+        );
+    }
+
+    #[test]
+    fn other_files_see_what_swift_declares() {
+        check(
+            "a/Tool.swift",
+            "import Base\n\nclass Tool<T: Kind>: Parent {\n    let part = Part()\n    var size: Int\n    func run(_ x: String, by y: Int = 1) -> Part {\n        let z = part.go(x)\n        return z.next(y)\n    }\n    init(size: Int) { self.size = size }\n}\n\nenum Color { case red(Part), green }\n\nextension Part where Self: Kind {\n    func more() {}\n}\n",
+            &[
+                ("let z = part.go(x)", "let a: Third = help(x)\n        let z = a.b()"),
+                ("return z.next(y)", "return Part()"),
+                ("self.size = size", "self.size = 4"),
+                ("import Base", "// A note.\nimport Base"),
+                ("\n", "\r\n"),
+            ],
+            &[
+                ("import Base", "import Other"),
+                ("T: Kind", "T: Other"),
+                (": Parent", ": Other"),
+                ("part = Part()", "part = Other()"),
+                ("size: Int\n", "size: String\n"),
+                ("-> Part", "-> Tool"),
+                ("_ x: String", "x: String"),
+                ("by y: Int = 1", "by y: Int"),
+                ("init(size: Int)", "init(size: String)"),
+                ("red(Part)", "red(Tool)"),
+                ("green", "blue"),
+                ("func more", "func less"),
+            ],
+        );
+    }
+
+    #[test]
+    fn other_files_see_what_visual_basic_declares() {
+        check(
+            "a/Tool.vb",
+            "Imports B\n\nNamespace A\n    Public Class Tool(Of T As Kind)\n        Inherits Base(Of T)\n        Public part As New Part()\n        Public Property Size As Integer\n        Public Function Run(x As String, Optional y As Integer = 1) As Part\n            Dim z = part.Go(x)\n            Return z.Next(y)\n        End Function\n        Public Shared Sub Start()\n        End Sub\n    End Class\nEnd Namespace\n",
+            &[
+                ("Dim z = part.Go(x)", "Dim a As Third = Help(x)\n            Dim z = a.B()"),
+                ("Return z.Next(y)", "Return Nothing"),
+                ("        Public Shared", "\n\n        Public Shared"),
+                ("\n", "\r\n"),
+            ],
+            &[
+                ("Imports B", "Imports C"),
+                ("Namespace A", "Namespace C"),
+                ("As Kind", "As Other"),
+                ("Base(Of T)", "Base(Of Integer)"),
+                ("New Part()", "New Other()"),
+                ("Size As Integer", "Size As Long"),
+                ("As Part\n", "As Tool\n"),
+                ("x As String", "x As Integer"),
+                ("Optional y As Integer = 1", "y As Integer"),
+                ("Shared Sub Start", "Shared Sub Halt"),
             ],
         );
     }
