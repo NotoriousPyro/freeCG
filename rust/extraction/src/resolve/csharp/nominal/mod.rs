@@ -23,6 +23,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 pub(in crate::resolve) mod build;
+pub(in crate::resolve) mod face;
 use build::{NAMED, OPTIONAL, RECEIVER, VARIADIC};
 
 /// Limits nested evaluation, which uses the stack.

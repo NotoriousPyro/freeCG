@@ -1994,6 +1994,25 @@ pub fn links_of<'a>(
             snapshot.cc_files.start(0, known.collect());
         }
     }
+    // Declarations tell all that these need of other files.
+    let mut linked_nominal = Vec::new();
+    for engine in [Engine::CSharp, Engine::Dart, Engine::Swift, Engine::Basic] {
+        let Some(kept) = &kept else { break };
+        let Some(mut list) = engines.remove(&engine) else {
+            continue;
+        };
+        list.retain(|position| match kept.get(*position) {
+            Some(own) => {
+                known.push((*position, own.clone()));
+                false
+            }
+            None => true,
+        });
+        if !list.is_empty() {
+            linked_nominal.extend_from_slice(&list);
+            engines.insert(engine, list);
+        }
+    }
     if !python.is_empty() {
         engines.insert(Engine::Python, python.clone());
     }
@@ -2109,6 +2128,7 @@ pub fn links_of<'a>(
         plain.extend(linked);
     }
     known.append(&mut known_cc);
+    plain.append(&mut linked_nominal);
     result.edges.resize_with(files.len(), Vec::new);
     for (task, done) in tasks.iter().zip(done) {
         let (Task::Engine(_, list) | Task::Files(list)) = task;
