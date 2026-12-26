@@ -123,6 +123,51 @@ pub struct GitIdentity {
     pub key: IdentityKey,
 }
 
+/// Size, times and number of a file. On Unix every write changes one of them, also one that
+/// sets the time back. Windows gives no such time here.
+type Mark = [i64; 6];
+
+#[cfg(unix)]
+fn mark(meta: &std::fs::Metadata) -> Mark {
+    use std::os::unix::fs::MetadataExt;
+    let (size, number) = (meta.size() as i64, meta.ino() as i64);
+    let changed = [meta.ctime(), meta.ctime_nsec()];
+    let written = [meta.mtime(), meta.mtime_nsec()];
+    [size, written[0], written[1], changed[0], changed[1], number]
+}
+
+#[cfg(windows)]
+fn mark(meta: &std::fs::Metadata) -> Mark {
+    use std::os::windows::fs::MetadataExt;
+    let times = [meta.last_write_time(), meta.creation_time()];
+    [
+        meta.file_size() as i64,
+        times[0] as i64,
+        times[1] as i64,
+        0,
+        0,
+        0,
+    ]
+}
+
+/// Whether a file was last changed so long before `now` that a second write would show.
+/// Coarse file clocks could hide one soon after the first.
+fn settled(meta: &std::fs::Metadata, now: std::time::SystemTime) -> bool {
+    let long = std::time::Duration::from_secs(2);
+    let old = |time| now.duration_since(time).is_ok_and(|age| age > long);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let changed = u64::try_from(meta.ctime()).unwrap_or(0);
+        // Whole seconds are rounded down.
+        let changed = std::time::Duration::from_secs(changed + 1);
+        if !old(std::time::UNIX_EPOCH + changed) {
+            return false;
+        }
+    }
+    meta.modified().is_ok_and(old)
+}
+
 fn io(context: &str, e: std::io::Error) -> Error {
     Error::Storage(format!("{context}: {e}"))
 }

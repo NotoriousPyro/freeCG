@@ -32,7 +32,7 @@ mod perl;
 mod project;
 mod scope;
 
-use super::io;
+use super::{io, mark, settled, Mark};
 use crate::cache::Inventory;
 use crate::GitIdentity;
 use freecg_contracts::{Error, Result};
@@ -43,7 +43,7 @@ use std::io::{ErrorKind, Read};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 pub use project::{Project, FILES as PROJECT_FILES};
 pub use scope::{left_out, Aside};
@@ -801,12 +801,12 @@ fn included(root: &Path, scope: &Scope, out: &mut Vec<u8>, cancel: &AtomicBool) 
     Ok(())
 }
 
-/// Digests from earlier scans in this process, trusted while the size and
-/// modification time stay the same. A rewrite that keeps both goes unseen, so
-/// a new process always starts from an empty map and reads every file.
+/// Digests from earlier scans, trusted while the mark of the file stays the same.
 #[derive(Default)]
 pub struct Seen {
-    files: HashMap<String, (u64, SystemTime, String)>,
+    files: HashMap<String, (Mark, String)>,
+    /// How many of them `save` has not written.
+    unsaved: usize,
     /// Directories that Lake builds, from the last scan.
     pub packages: BTreeSet<String>,
     /// Files in which a build can name libraries, also from the last scan.
@@ -830,10 +830,92 @@ impl Seen {
     pub fn rebase(&mut self, old: &Inventory, new: &Inventory) {
         self.files.retain(|path, _| old.get(path) == new.get(path));
     }
+
+    pub fn is_empty(&self) -> bool {
+        self.files.is_empty()
+    }
+
+    /// Whether many files were read that the next process should not read again.
+    pub fn is_worth_saving(&self) -> bool {
+        self.unsaved >= 256
+    }
+
+    /// Write the digests for another process. `base` is that of the scans.
+    pub fn save(&mut self, path: &Path, base: &Inventory) -> Result<()> {
+        self.unsaved = 0;
+        let mut out = Vec::from(SAVED);
+        out.extend(identity(base));
+        for (name, (mark, digest)) in &self.files {
+            // Whether these are source depends on the settings of the project.
+            if doubtful(name, &Project::default()) || digest.len() != 64 {
+                continue;
+            }
+            out.extend((name.len() as u32).to_le_bytes());
+            out.extend(name.as_bytes());
+            out.extend(mark.iter().flat_map(|n| n.to_le_bytes()));
+            out.extend(digest.as_bytes());
+        }
+        out.extend(Sha256::digest(&out));
+        let part = path.with_extension(format!("{}.part", std::process::id()));
+        let saved = fs::write(&part, out).and_then(|()| fs::rename(&part, path));
+        saved.map_err(|e| {
+            let _ = fs::remove_file(&part);
+            io("times of files", e)
+        })
+    }
+
+    /// Read what `save` wrote. Nothing is known if that is damaged or missing.
+    pub fn load(path: &Path, base: &Inventory) -> Self {
+        let files = fs::read(path).ok().and_then(|all| read(&all, base));
+        Self {
+            files: files.unwrap_or_default(),
+            ..Self::default()
+        }
+    }
 }
 
-/// Coarse file clocks could hide a second write soon after the first.
-const SETTLED: Duration = Duration::from_secs(2);
+/// The start of a file that `Seen::save` writes.
+const SAVED: [u8; 16] = *b"freecg seen 1\n\0\0";
+
+fn identity(base: &Inventory) -> [u8; 32] {
+    let mut all = Sha256::new();
+    for (path, digest) in base {
+        all.update(path);
+        all.update([0]);
+        all.update(digest);
+        all.update([0]);
+    }
+    all.finalize().into()
+}
+
+fn read(all: &[u8], base: &Inventory) -> Option<HashMap<String, (Mark, String)>> {
+    let (body, sum) = all.split_last_chunk::<32>()?;
+    if Sha256::digest(body)[..] != sum[..] {
+        return None;
+    }
+    let (own, mut rest) = body.strip_prefix(&SAVED)?.split_first_chunk::<32>()?;
+    let same = *own == identity(base);
+    let mut files = HashMap::new();
+    while !rest.is_empty() {
+        let (len, after) = rest.split_first_chunk()?;
+        let (name, after) = after.split_at_checked(u32::from_le_bytes(*len) as usize)?;
+        let (numbers, after) = after.split_first_chunk::<48>()?;
+        let (digest, after) = after.split_first_chunk::<64>()?;
+        rest = after;
+        let name = std::str::from_utf8(name).ok()?;
+        let digest = std::str::from_utf8(digest).ok()?;
+        // With another base the line endings can count in another way, but not for a file
+        // that is equal to it.
+        if same || base.get(name).is_some_and(|own| own == digest) {
+            let mut mark = Mark::default();
+            for (n, bytes) in mark.iter_mut().zip(numbers.as_chunks().0) {
+                *n = i64::from_le_bytes(*bytes);
+            }
+            files.insert(name.to_owned(), (mark, digest.to_owned()));
+        }
+    }
+    Some(files)
+}
 
 /// Scan the supported source slice of the worktree identified by
 /// `git` and return path-to-SHA256 inventory. Read-only apart from running
@@ -848,11 +930,11 @@ pub fn scan(git: &GitIdentity, cancel: &AtomicBool) -> Result<Inventory> {
     )
 }
 
-/// Whether the size and time of a file identify its content from now on.
+/// Whether the mark of a file identifies its content from now on.
 enum Stamp {
     /// They did before, and nothing was read.
     Same,
-    Settled(u64, SystemTime),
+    Settled(Mark),
     Recent,
 }
 
@@ -862,7 +944,7 @@ fn examine(
     project: &Project,
     names: &[String],
     base: &Inventory,
-    seen: &HashMap<String, (u64, SystemTime, String)>,
+    seen: &HashMap<String, (Mark, String)>,
     cancel: &AtomicBool,
 ) -> Result<Vec<(String, String, Stamp)>> {
     let mut checked = HashSet::new();
@@ -881,9 +963,9 @@ fn examine(
         if meta.len() > MAX_FILE_SIZE {
             continue;
         }
-        let modified = meta.modified().map_err(|e| io("source", e))?;
-        if let Some((size, time, digest)) = seen.get(name) {
-            if (*size, *time) == (meta.len(), modified) {
+        let own = mark(&meta);
+        if let Some((mark, digest)) = seen.get(name) {
+            if *mark == own {
                 found.push((name.clone(), digest.clone(), Stamp::Same));
                 continue;
             }
@@ -904,9 +986,8 @@ fn examine(
                 digest.clone_from(expected);
             }
         }
-        let settled = read.duration_since(modified).is_ok_and(|d| d > SETTLED);
-        let stamp = if settled {
-            Stamp::Settled(meta.len(), modified)
+        let stamp = if settled(&meta, read) {
+            Stamp::Settled(own)
         } else {
             Stamp::Recent
         };
@@ -921,7 +1002,7 @@ fn examine_all(
     project: &Project,
     names: &[String],
     base: &Inventory,
-    seen: &HashMap<String, (u64, SystemTime, String)>,
+    seen: &HashMap<String, (Mark, String)>,
     cancel: &AtomicBool,
 ) -> Result<Vec<Vec<(String, String, Stamp)>>> {
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(8));
@@ -1032,9 +1113,9 @@ pub fn scan_against(
         for (name, digest, stamp) in part {
             match stamp {
                 Stamp::Same => {}
-                Stamp::Settled(size, time) => {
-                    seen.files
-                        .insert(name.clone(), (size, time, digest.clone()));
+                Stamp::Settled(mark) => {
+                    seen.unsaved += 1;
+                    seen.files.insert(name.clone(), (mark, digest.clone()));
                 }
                 Stamp::Recent => {
                     seen.files.remove(&name);
