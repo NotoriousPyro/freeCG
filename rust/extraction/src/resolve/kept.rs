@@ -16,11 +16,13 @@ use crate::{
     parallel,
     value::Value,
 };
-use std::{borrow::Cow, sync::Arc};
+use std::{borrow::Cow, collections::BTreeSet, sync::Arc};
 
 mod added;
+mod changed;
 mod stored;
 pub use added::{less, Again};
+pub use changed::{rest, Rest, Texts};
 pub use stored::Place;
 
 /// What linking a file gave.
@@ -100,13 +102,14 @@ impl Kept {
         }
     }
 
-    /// Prepare for the next content of some files. If other files can see a change, or
-    /// there are other files than before, nothing is kept.
+    /// Prepare for the next content of some files. If other files can see a change, the
+    /// links of those that mention it go. If nobody knows which those are, or there are
+    /// other files than before, nothing is kept.
     pub fn change(
         &mut self,
         files: &Files,
         changes: &[(String, Option<Arc<Doc>>)],
-        again: &Again<'_>,
+        texts: &dyn Texts,
     ) {
         if self.own.is_empty() || changes.is_empty() {
             return;
@@ -114,26 +117,46 @@ impl Kept {
         let pairs = parallel::map(changes, |(path, new)| {
             let (new, old) = (new.as_ref()?, files.shared(path)?);
             let equal = |new: &Doc| same(old, new) && added::same_imports(old, new, &self.go.names);
-            let less = match equal(new) {
-                true => None,
-                false => Some(added::before(path, (old, new), files, again).filter(equal)?),
+            let position = files.position(path)?;
+            if equal(new) {
+                return Some((position, moved(old, new), BTreeSet::new()));
+            }
+            let alike = |rest: &Rest| {
+                let (old, new) = (&rest.old, &rest.new);
+                same(old, new) && added::same_imports(old, new, &self.go.names)
             };
-            let new = less.as_ref().unwrap_or(new);
-            // They have the same nodes in the same order.
-            let ids = shown(old.value()).zip(shown(new.value()));
-            let ids = ids.filter(|(old, new)| old["id"] != new["id"]);
-            let ids = ids.filter_map(|(old, new)| Some((old["id"].as_str()?, new["id"].clone())));
-            Some((files.position(path)?, ids.collect::<Vec<_>>()))
+            if let Some(rest) = rest(path, (old, new), texts).filter(alike) {
+                return Some((position, moved(&rest.old, &rest.new), rest.names));
+            }
+            // The text from before may be lost.
+            let again = |path: &str, edit: &dyn Fn(&str) -> Option<String>| {
+                texts.read(path, &edit(&texts.now(path)?)?)
+            };
+            let (new, names) = less(path, (old, new), &again).filter(|(new, _)| equal(new))?;
+            Some((position, moved(old, &new), names))
         });
         let Some(pairs) = pairs.into_iter().collect::<Option<Vec<_>>>() else {
             self.own.clear();
             return;
         };
-        let mut moved: FastMap<&str, Value> = FastMap::default();
-        for (position, ids) in pairs {
+        let mut moved: FastMap<String, Value> = FastMap::default();
+        let mut names = BTreeSet::new();
+        for (position, ids, own) in pairs {
             self.own[position] = None;
             moved.extend(ids);
+            names.extend(own);
         }
+        let language = |path: &String| files.shared(path).and_then(|doc| shown(doc.value()).next());
+        let families = changes
+            .iter()
+            .filter_map(|(path, _)| language(path)?["language"].as_str());
+        let families: BTreeSet<&str> = families.map(changed::family).collect();
+
+        let Some(reached) = changed::reached(files, names, &families, texts) else {
+            self.own.clear();
+            return;
+        };
+        self.forget(&reached.into_iter().collect::<Vec<_>>());
         if moved.is_empty() {
             return;
         }
@@ -158,6 +181,14 @@ impl Kept {
             }
         }
     }
+}
+
+/// Ids that differ in two versions with the same nodes in the same order.
+fn moved(old: &Doc, new: &Doc) -> Vec<(String, Value)> {
+    let ids = shown(old.value()).zip(shown(new.value()));
+    let ids = ids.filter(|(old, new)| old["id"] != new["id"]);
+    ids.filter_map(|(old, new)| Some((old["id"].as_str()?.to_owned(), new["id"].clone())))
+        .collect()
 }
 
 #[cfg(test)]

@@ -8,6 +8,7 @@
 //! than a later one. They are kept for the baseline, beside it, and for the last view of a
 //! checkout that linked all files.
 use super::*;
+use std::io::Read;
 
 const START: &[u8; 16] = b"freecg links 1\n\0";
 
@@ -18,8 +19,8 @@ pub(super) const LARGE: usize = if cfg!(debug_assertions) {
     part::LARGE
 };
 
-/// Files that differ from the baseline, with their digest unless they are gone.
-type Changes = Vec<(String, Option<String>)>;
+/// Files that differ from the baseline, with their digest unless they are gone, and the text.
+type Changes = Vec<(String, Option<String>, Option<String>)>;
 
 /// The view that a file is of.
 type Of<'v> = (&'v IdentityKey, &'v Inventory);
@@ -38,15 +39,25 @@ pub(super) fn bytes(kept: &Kept, own: &Numbering<'_>) -> Vec<u8> {
 }
 
 /// Write the links of a view. Without them the next process links all files.
-pub(super) fn save(path: &Path, base: Of<'_>, files: &Inventory, links: &[u8]) {
+pub(super) fn save(
+    path: &Path,
+    base: Of<'_>,
+    files: &Inventory,
+    text: &dyn Fn(&str, &str) -> Option<String>,
+    links: &[u8],
+) {
     if links.is_empty() {
         return;
     }
-    let changes: Changes = differing(base.1, files)
-        .into_iter()
-        .map(|path| (files.get(&path).cloned(), path))
-        .map(|(digest, path)| (path, digest))
-        .collect();
+    let changed = differing(base.1, files);
+    let few = changed.len() <= FEW;
+    let changes = changed.into_iter().map(|path| {
+        let digest = files.get(&path).cloned();
+        let own = digest.as_ref().filter(|_| few);
+        let own = own.and_then(|digest| text(&path, digest));
+        (path, digest, own)
+    });
+    let changes: Changes = changes.collect();
     let head = json!([identity(base), changes]).to_string();
     let mut out = Vec::with_capacity(links.len() + head.len() + 64);
     out.extend(START);
@@ -63,8 +74,27 @@ pub(super) fn save(path: &Path, base: Of<'_>, files: &Inventory, links: &[u8]) {
     }
 }
 
+/// How many files differ from those of a saved view. `load` checks the sum.
+fn distance(path: &Path, base: Of<'_>, files: &Inventory) -> Option<usize> {
+    let mut file = fs::File::open(path).ok()?;
+    let mut start = [0; START.len() + 8];
+    file.read_exact(&mut start).ok()?;
+    let count = u64::from_le_bytes(*start.strip_prefix(START)?.first_chunk()?);
+    let mut head = Vec::new();
+    file.take(count).read_to_end(&mut head).ok()?;
+    let (_, changes): (String, Changes) = serde_json::from_slice(&head).ok()?;
+    let mut paths = differing(base.1, files);
+    paths.extend(changes.iter().map(|(path, ..)| path.clone()));
+    let now = |path: &String| {
+        let saved = changes.iter().find(|(own, ..)| own == path);
+        saved.map_or(base.1.get(path), |(_, digest, _)| digest.as_ref())
+    };
+    let differ = |path: &&String| now(path) != files.get(*path);
+    Some(paths.iter().filter(differ).count())
+}
+
 /// The files and the links of a view with this baseline.
-fn load(path: &Path, base: Of<'_>) -> Option<(Inventory, Vec<u8>)> {
+fn load(path: &Path, base: Of<'_>) -> Option<(Inventory, Edited, Vec<u8>)> {
     let mut all = fs::read(path).ok()?;
     let (body, sum) = all.split_last_chunk::<32>()?;
     if Sha256::digest(body)[..] != sum[..] {
@@ -79,25 +109,32 @@ fn load(path: &Path, base: Of<'_>) -> Option<(Inventory, Vec<u8>)> {
     }
     let links = body.len() - links.len()..body.len();
     let mut files = base.1.clone();
-    for (path, digest) in changes {
+    let mut texts = Edited::new();
+    for (path, digest, text) in changes {
+        if let (Some(digest), Some(text)) = (&digest, text) {
+            texts.insert(path.clone(), (digest.clone(), text));
+        }
         match digest {
             Some(digest) => files.insert(path, digest),
             None => files.remove(&path),
         };
     }
     all.truncate(links.end);
-    Some((files, all.split_off(links.start)))
+    Some((files, texts, all.split_off(links.start)))
 }
 
 /// Links of a view that is near, and its content of the files that differ.
 pub(super) struct Recalled {
     links: Vec<u8>,
     old: Batch,
+    /// The files of that view.
+    pub files: Inventory,
+    pub texts: Edited,
 }
 
 impl Recalled {
     /// The links that still hold for `files`.
-    pub fn kept(&self, files: &Files, again: &Again<'_>) -> Kept {
+    pub fn kept(&self, files: &Files, texts: &dyn Texts) -> Kept {
         let new = |path: &String| (path.clone(), files.shared(path).cloned());
         let changes: Vec<_> = self.old.iter().map(|(path, _)| new(path)).collect();
         let mut before = files.clone();
@@ -107,7 +144,7 @@ impl Recalled {
                 .map(|(path, doc)| (path.clone(), Some(doc.clone()))),
         );
         let mut kept = Kept::read(&self.links, &before).unwrap_or_default();
-        kept.change(&before, &changes, again);
+        kept.change(&before, &changes, texts);
         kept
     }
 }
@@ -129,9 +166,15 @@ impl Checkout {
         if files.len() >= part::HUGE && self.briefly()? {
             return Ok(None);
         }
-        for path in [Some(self.links_file()), beside(pin)].into_iter().flatten() {
+        let base = (&pin.key, &self.inventory);
+        let saved = [Some(self.links_file()), beside(pin)].into_iter().flatten();
+        let saved = saved.filter_map(|path| Some((distance(&path, base, files)?, path)));
+        let mut saved: Vec<_> = saved.collect();
+        // An edit that was undone can have changed many links.
+        saved.sort_by_key(|(distance, _)| *distance);
+        for (_, path) in saved {
             check(cancel)?;
-            let Some((view, links)) = load(&path, (&pin.key, &self.inventory)) else {
+            let Some((view, texts, links)) = load(&path, base) else {
                 continue;
             };
             let differ = differing(&view, files);
@@ -152,7 +195,14 @@ impl Checkout {
             }
             drop(db);
             match self.run(jobs, &|_| Err(Error::Conflict), cancel) {
-                Ok((old, _)) => return Ok(Some(Recalled { links, old })),
+                Ok((old, _)) => {
+                    return Ok(Some(Recalled {
+                        links,
+                        old,
+                        files: view,
+                        texts,
+                    }))
+                }
                 Err(Error::Cancelled) => return Err(Error::Cancelled),
                 Err(_) => {}
             }

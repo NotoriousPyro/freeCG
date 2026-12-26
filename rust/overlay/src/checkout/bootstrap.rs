@@ -493,7 +493,13 @@ pub(super) fn build(
     phase("publish");
     let pin = publish(root, git, &inventory, backup, &digest?)?;
     if let (Some(known), Some(path)) = (known.get(), links::beside(&pin)) {
-        links::save(&path, (&pin.key, &pin.files), &pin.files, known);
+        links::save(
+            &path,
+            (&pin.key, &pin.files),
+            &pin.files,
+            &|_, _| None,
+            known,
+        );
     }
     Ok((pin, parsed))
 }

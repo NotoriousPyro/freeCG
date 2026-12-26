@@ -320,7 +320,9 @@ fn the_first_edit_of_a_process_uses_known_links() {
         "web/b.ts",
         "export function b(n = 1) { return n; }\nexport class Fresh {}\n",
     );
-    assert!(!sync("others can see this"));
+    assert!(sync("few files mention this"));
+    own.write("web/fresh.ts", "export class More {}\n");
+    assert!(!sync("a new file"));
     own.write("web/a.ts", &body(2));
     assert!(sync("the last view has links"));
     let files = || {

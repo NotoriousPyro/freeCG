@@ -24,7 +24,7 @@ use freecg_extraction::{
     files::{Doc, Files},
     parallel,
     resolve::{
-        kept::{Again, Kept},
+        kept::{Kept, Texts},
         RUN_TIME_NAME,
     },
     value::Value as Facts,
@@ -87,6 +87,43 @@ struct Warm {
     /// Links that still hold for `files`. Only for projects that are large.
     kept: Kept,
     before: Option<Before>,
+    texts: Edited,
+}
+
+/// Digest and text of files that were edited.
+type Edited = BTreeMap<String, (String, String)>;
+
+/// So many files at a time are edits, whose text is kept for the next one.
+const FEW: usize = 64;
+
+/// Texts of the files of two views.
+struct Sources<'s> {
+    of: &'s Checkout,
+    old: &'s Inventory,
+    new: &'s Inventory,
+    texts: &'s Edited,
+}
+
+impl Texts for Sources<'_> {
+    fn old(&self, path: &str) -> Option<String> {
+        let digest = self.old.get(path)?;
+        if self.new.get(path) == Some(digest) {
+            return self.now(path);
+        }
+        if let Some((_, text)) = self.texts.get(path).filter(|(own, _)| own == digest) {
+            return Some(text.clone());
+        }
+        let bytes = freecg_worktrees::refs::blob(&self.of.git, path).ok()??;
+        String::from_utf8(inventory::matching(bytes, digest)?).ok()
+    }
+
+    fn now(&self, path: &str) -> Option<String> {
+        self.of.text(path, self.new.get(path)?)
+    }
+
+    fn read(&self, path: &str, text: &str) -> Option<Doc> {
+        decode::plain(&self.of.extractor, &self.of.project, path, text)
+    }
 }
 
 pub struct Snapshot {
@@ -688,6 +725,11 @@ impl Checkout {
         Ok((out.into_iter().map(open).collect::<Result<_>>()?, parsed))
     }
 
+    /// The present text of a file if it has this digest.
+    fn text(&self, path: &str, digest: &str) -> Option<String> {
+        String::from_utf8(inventory::matching(self.bytes(path).ok()?, digest)?).ok()
+    }
+
     /// The decoded files of a view and the number of files parsed for it.
     fn extract(&self, files: &Inventory, cancel: &AtomicBool) -> Result<(Files, usize)> {
         let mut warm = self.warm.lock().map_err(storage)?;
@@ -704,18 +746,36 @@ impl Checkout {
         };
         let (data, parsed) = self.decoded(&fresh, cancel)?;
         changed.extend(data.into_iter().map(|(path, doc)| (path, Some(doc))));
-        let Warm { decoded, kept, .. } = &mut *warm;
-        // A file in the state of this view, with a change to its text.
-        let again = |path: &str, edit: &dyn Fn(&str) -> Option<String>| {
-            let bytes = inventory::matching(self.bytes(path).ok()?, files.get(path)?)?;
-            let text = edit(std::str::from_utf8(&bytes).ok()?)?;
-            decode::plain(&self.extractor, &self.project, path, &text)
+        let old = recalled.as_ref().map(|recalled| recalled.files.clone());
+        let Warm {
+            decoded,
+            kept,
+            texts,
+            files: before,
+            ..
+        } = &mut *warm;
+        if let Some(recalled) = &recalled {
+            texts.extend(recalled.texts.clone());
+        }
+        let sources = Sources {
+            of: self,
+            old: old.as_ref().unwrap_or(before),
+            new: files,
+            texts,
         };
-        kept.change(decoded, &changed, &again);
+        kept.change(decoded, &changed, &sources);
         decoded.change(changed);
         if let Some(recalled) = recalled {
-            *kept = recalled.kept(decoded, &again);
+            *kept = recalled.kept(decoded, &sources);
         }
+        // For the next edit of these files.
+        let own = fresh.iter().filter(|_| fresh.len() <= FEW);
+        let own = own.filter_map(|(path, digest)| {
+            let text = self.text(path, digest)?;
+            Some((path.clone(), (digest.clone(), text)))
+        });
+        let own: Vec<_> = own.collect();
+        warm.texts.extend(own);
         warm.files.clone_from(files);
         if let Some(builds) = &self.builds {
             warm.decoded.set_libraries(builds.jars.set(files)?);
@@ -1026,7 +1086,9 @@ impl Checkout {
                 let save = |own: &Numbering<'_>| {
                     if let (Some(pin), Ok(kept)) = (&self.pin, kept.lock()) {
                         let of = (&pin.key, &self.inventory);
-                        links::save(&self.links_file(), of, files, &links::bytes(&kept, own));
+                        let text = |path: &str, digest: &str| self.text(path, digest);
+                        let links = links::bytes(&kept, own);
+                        links::save(&self.links_file(), of, files, &text, &links);
                     }
                 };
                 // An edit that keeps links is near the view that was saved.
