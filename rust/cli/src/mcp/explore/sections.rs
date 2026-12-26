@@ -47,6 +47,8 @@ pub struct Files<'a> {
     /// Callers and callees added next to the entry points.
     pub glue: &'a HashSet<String>,
     pub budget: &'a Budget,
+    /// Lines outside of all symbols that fit the query, by file.
+    pub loose: &'a HashMap<String, Vec<(u32, u32)>>,
 }
 
 fn numbered(text: &str, first: u32) -> String {
@@ -410,10 +412,23 @@ impl Files<'_> {
         let budget = limit.min(left);
         let large = |c: &Cluster| units(&c.text(source)) > budget;
         let ranges = self.ranges(file, nodes, source)?;
-        let clusters = match divided {
+        let mut clusters = match divided {
             true => divide(&ranges, large, self.budget.gap),
             false => cluster(ranges, self.budget.gap),
         };
+        // On their own, so that no neighbour takes their room.
+        for (start, end) in self.loose.get(file).into_iter().flatten() {
+            clusters.push(Cluster {
+                start: *start,
+                end: *end,
+                names: vec![],
+                key: vec![],
+                score: 1,
+                importance: 11,
+                spine: false,
+                call: None,
+            });
+        }
         if clusters.is_empty() {
             return Ok(None);
         }

@@ -496,6 +496,31 @@ fn explore_shows_the_file_that_a_query_names() {
             "{query}: {answer}"
         );
     }
+    // The main part of a long script is in no function.
+    let body = |i| {
+        format!(
+            "def step{i}(a):\n    b = a + {i}\n{}    return b\n\n\n",
+            "    b += 1\n".repeat(30)
+        )
+    };
+    let steps: String = (0..60).map(body).collect();
+    let main = "for stage in range(3):\n    colour = step1(stage)\n    print(colour)\n";
+    fs::write(
+        repo.join("web/script.py"),
+        format!("stages = []\n\n{steps}{main}\n{steps}"),
+    )
+    .unwrap();
+    for query in [
+        "script.py stage colour",
+        "script.py step3 colour",
+        "how does script.py choose the colour of its stages",
+    ] {
+        let answer = ask(query);
+        assert!(
+            answer.contains("colour = step1(stage)"),
+            "{query}: {answer}"
+        );
+    }
     // A long file is shown where the query points.
     let answer = ask("long.ts:650");
     assert!(answer.contains("sendParcel step"), "{answer}");
