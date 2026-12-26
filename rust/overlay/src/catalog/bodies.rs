@@ -7,7 +7,7 @@
 //! How often each word stem is in the text of each file. It is counted while
 //! files are indexed. The baseline keeps a list of files for each stem, and the
 //! private database of a checkout keeps the stems of each changed file.
-use super::words::{split, stem};
+use super::words::stem;
 use freecg_extraction::{files::FastMap, notebook};
 use rusqlite::{params, Connection, OptionalExtension, Result};
 
@@ -42,29 +42,34 @@ fn take(bytes: &mut &[u8]) -> Option<u32> {
     None
 }
 
-/// As `split`, but several times faster for text that is mostly ASCII.
+/// As `split`, but several times faster for ASCII.
 fn each_word(text: &str, mut add: impl FnMut(&str)) {
-    if !text.is_ascii() {
-        return split(text, add);
-    }
-    let bytes = text.as_bytes();
     let mut word = String::new();
-    let mut before = b' ';
-    for (i, c) in bytes.iter().copied().enumerate() {
-        let start = !c.is_ascii_alphanumeric()
-            || (c.is_ascii_uppercase()
-                && (before.is_ascii_lowercase()
-                    || before.is_ascii_digit()
-                    || (before.is_ascii_uppercase()
-                        && bytes.get(i + 1).is_some_and(u8::is_ascii_lowercase))));
+    let mut before = ' ';
+    let mut at = 0;
+    while let Some(byte) = text.as_bytes().get(at).copied() {
+        let c = match byte {
+            0..0x80 => byte as char,
+            _ => text[at..].chars().next().unwrap_or(' '),
+        };
+        at += c.len_utf8();
+        let next = || text[at..].chars().next().is_some_and(char::is_lowercase);
+        let start = !c.is_alphanumeric()
+            || (c.is_uppercase()
+                && (before.is_lowercase()
+                    || before.is_numeric()
+                    || (before.is_uppercase() && next())));
         if start {
             if word.len() >= 2 {
                 add(&word);
             }
             word.clear();
         }
-        if c.is_ascii_alphabetic() || (c.is_ascii_digit() && !word.is_empty()) {
-            word.push(c.to_ascii_lowercase() as char);
+        if c.is_alphabetic() || (c.is_numeric() && !word.is_empty()) {
+            match c.is_ascii() {
+                true => word.push(c.to_ascii_lowercase()),
+                false => word.extend(c.to_lowercase()),
+            }
         }
         before = c;
     }
@@ -83,16 +88,13 @@ pub(crate) fn count(path: &str, language: Option<&str>, bytes: &[u8]) -> Vec<u8>
     let text = String::from_utf8_lossy(bytes);
     let text = notebook::code(path, &text);
     let mut words: FastMap<String, u32> = FastMap::default();
-    // Whole lines, so that a letter outside ASCII costs only its line.
-    for line in text.lines() {
-        each_word(line, |word| match words.get_mut(word) {
-            Some(n) => *n += 1,
-            None if word.len() <= MAX_WORD => {
-                words.insert(word.to_owned(), 1);
-            }
-            None => {}
-        });
-    }
+    each_word(&text, |word| match words.get_mut(word) {
+        Some(n) => *n += 1,
+        None if word.len() <= MAX_WORD => {
+            words.insert(word.to_owned(), 1);
+        }
+        None => {}
+    });
     let mut stems: FastMap<String, u32> = FastMap::default();
     for (word, n) in words {
         *stems.entry(stem(&word)).or_default() += n;
@@ -240,6 +242,7 @@ pub(super) fn own(db: &Connection, path: &str) -> Result<Option<Vec<u8>>> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::words::split;
     use super::*;
 
     fn list(words: &[u8]) -> Vec<(String, u32)> {
@@ -275,6 +278,7 @@ mod tests {
             "",
             "A",
             "a1B2 IDs",
+            "∀ xÄrger ÉTÉs fooΣbar, ℝ≥0∞ → αβ₁Γx ﬁx İx x²y\nHTTPÉa\r\nNext ß",
         ] {
             let (mut fast, mut slow) = (Vec::new(), Vec::new());
             each_word(text, |w| fast.push(w.to_owned()));

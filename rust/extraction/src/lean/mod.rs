@@ -128,6 +128,9 @@ fn continues(word: &str) -> bool {
 
 /// A name without the quotes of its parts.
 fn plain(name: &str) -> String {
+    if name.is_ascii() {
+        return name.to_owned();
+    }
     name.replace(['«', '»'], "")
 }
 
@@ -147,6 +150,8 @@ struct Scopes<'a> {
     /// Numbered pairs of a namespace and its clauses.
     contexts: Vec<Value>,
     known: FastMap<String, usize>,
+    /// Numbers of namespaces with the clauses of now.
+    here: FastMap<String, usize>,
     frames: Vec<Frame<'a>>,
 }
 
@@ -162,6 +167,30 @@ struct Frame<'a> {
 }
 
 impl Scopes<'_> {
+    fn open(&mut self, clauses: Vec<Value>) {
+        self.opens.extend(clauses);
+        self.here.clear();
+    }
+
+    fn close(&mut self, opens: usize) {
+        if self.opens.len() > opens {
+            self.opens.truncate(opens);
+            self.here.clear();
+        }
+    }
+
+    /// The number of a namespace with the clauses of now.
+    fn inside(&mut self, space: &str) -> usize {
+        if let Some(number) = self.here.get(space) {
+            return *number;
+        }
+        let opens = std::mem::take(&mut self.opens);
+        let number = self.number(space, &opens);
+        self.opens = opens;
+        self.here.insert(space.to_owned(), number);
+        number
+    }
+
     fn number(&mut self, space: &str, opens: &[Value]) -> usize {
         let context = json!([space, opens]);
         let next = self.contexts.len();
@@ -315,15 +344,16 @@ impl<'t, 'a> Reader<'t, 'a> {
     }
 
     fn context(&mut self) -> usize {
-        let (space, opens) = (self.scopes.space.clone(), self.scopes.opens.clone());
-        self.scopes.number(&space, &opens)
+        let space = std::mem::take(&mut self.scopes.space);
+        let number = self.scopes.inside(&space);
+        self.scopes.space = space;
+        number
     }
 
     /// Context inside of a declaration named `full`: `theorem A.b` is in namespace `A`.
     fn inside(&mut self, full: &str) -> usize {
-        let opens = self.scopes.opens.clone();
         let space = full.rsplit_once('.').map_or("", |(space, _)| space);
-        self.scopes.number(space, &opens)
+        self.scopes.inside(space)
     }
 
     /// Parent of a new node.
@@ -340,8 +370,11 @@ impl<'t, 'a> Reader<'t, 'a> {
         let line = first.row + 1;
         let (kind, name) = (new.kind, &new.name);
         let digest = Sha256::digest(format!("{}:{kind}:{name}:{line}", self.path));
-        let hex: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
-        let id = format!("{kind}:{hex}");
+        let digit = |b: u8| char::from(b"0123456789abcdef"[usize::from(b)]);
+        let hex = digest[..16]
+            .iter()
+            .flat_map(|b| [digit(b >> 4), digit(b & 15)]);
+        let id = format!("{kind}:") + &hex.collect::<String>();
         self.edges
             .push(json!({"source": parent, "target": id, "kind": "contains"}));
         let tail = last.text.rsplit('\n').next().unwrap_or_default();
@@ -633,7 +666,7 @@ impl<'t, 'a> Reader<'t, 'a> {
                 let (opens, locals) = (self.scopes.opens.len(), self.locals.len());
                 self.simple(word, end);
                 self.command(end + 1, to);
-                self.scopes.opens.truncate(opens);
+                self.scopes.close(opens);
                 self.locals.truncate(locals);
                 return;
             }
@@ -673,7 +706,7 @@ impl<'t, 'a> Reader<'t, 'a> {
                         self.mutual.push((frame.row, self.tokens[word].row));
                     }
                     self.scopes.space.truncate(frame.space);
-                    self.scopes.opens.truncate(frame.opens);
+                    self.scopes.close(frame.opens);
                     self.locals.truncate(frame.locals);
                     self.variables.truncate(frame.variables);
                     self.close(&frame, if name.is_empty() { word } else { word + 1 });
@@ -741,7 +774,7 @@ impl<'t, 'a> Reader<'t, 'a> {
                 {
                     self.members(clause[0], &clause[open + 1..], context);
                 }
-                self.scopes.opens.extend(new);
+                self.scopes.open(new);
             }
             "export" => {
                 let clause = &self.tokens[from..to];
@@ -1640,7 +1673,8 @@ pub fn extract(path: &str, source: &str, hints: bool) -> Result<Value, String> {
     // Constructors have to be known before patterns are read.
     let mut constructors = FastMap::default();
     let mut kind = "";
-    for (at, token) in tokens.iter().enumerate() {
+    let any = source.contains("inductive");
+    for (at, token) in tokens.iter().enumerate().filter(|_| any) {
         if token.kind == Kind::Name && command(token.text) {
             kind = token.text;
         }
@@ -1715,8 +1749,13 @@ pub fn extract(path: &str, source: &str, hints: bool) -> Result<Value, String> {
         }
     }
     let mut uses = Uses::new(&result);
-    for used in reader.uses {
-        let name = match used.helper {
+    let nodes = result["nodes"].as_array().unwrap_or_default();
+    let names: Vec<_> = nodes.iter().map(|node| node["name"].as_str()).collect();
+    // Sites of uses whose facts do not depend on their place, with the last line that
+    // declares a part of the name.
+    let mut sites: FastMap<_, (usize, u64)> = FastMap::default();
+    for used in &reader.uses {
+        let name = || match used.helper {
             Some(number) => format!("_root_.{}", reader.helpers[number]),
             None => plain(used.name),
         };
@@ -1727,10 +1766,25 @@ pub fn extract(path: &str, source: &str, hints: bool) -> Result<Value, String> {
             .find(|(from, to)| (*from..=*to).contains(&used.row));
         let row = used.row as u64 + 1;
         let end = mutual.map_or(row, |(_, to)| *to as u64 + 1);
-        let later = used.helper.is_none()
-            && name
-                .split('.')
-                .any(|part| last.get(part).is_some_and(|line| *line > end));
+        let place = (row, used.column as u64);
+        // The list of uses keeps what is known at its address.
+        let of = used.of.as_ref().map(Rc::as_ptr);
+        let key = (used.name, of, used.how as u8, used.context);
+        // Not its own name, as far as can be seen without its quotes.
+        let other = |own: usize| {
+            let tail = used.name.rsplit('.').next();
+            !used.name.contains('«') && names.get(own).copied().flatten() != tail
+        };
+        let simple = used.helper.is_none() && used.own.is_none_or(other);
+        let site = sites.get(&key).filter(|_| simple);
+        if let Some((site, _)) = site.filter(|(_, line)| *line <= end) {
+            uses.again(*site, place);
+            continue;
+        }
+        let name = name();
+        let parts = name.split('.').filter_map(|part| last.get(part).copied());
+        let line = parts.max().unwrap_or(0);
+        let later = used.helper.is_none() && line > end;
         let mut facts = vec![("context", Value::from(used.context))];
         if let Some(of) = &used.of {
             facts.push(("of", of.value()));
@@ -1742,8 +1796,7 @@ pub fn extract(path: &str, source: &str, hints: bool) -> Result<Value, String> {
             facts.push(("before", end.into()));
         }
         if let Some(own) = used.own {
-            let node = &result["nodes"][own];
-            if node["name"].as_str() == name.rsplit('.').next() {
+            if names[own] == name.rsplit('.').next() {
                 facts.push(("not", own.into()));
             }
         }
@@ -1752,7 +1805,10 @@ pub fn extract(path: &str, source: &str, hints: bool) -> Result<Value, String> {
         } else {
             "references"
         };
-        uses.add(kind, &name, &facts, (row, used.column as u64));
+        let site = uses.add(kind, &name, &facts, place);
+        if let Some(site) = site.filter(|_| simple && !later) {
+            sites.insert(key, (site, line));
+        }
     }
     uses.finish(&mut result);
     result["lean"] = lean;

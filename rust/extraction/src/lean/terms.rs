@@ -277,9 +277,10 @@ pub fn pairs(tokens: &[Token]) -> Vec<usize> {
         // A bracket never reaches into the next command.
         // `@[to_additive /-- text -/]` can have the text on a line of its own.
         let inner = tokens.get(at + 1).is_some_and(|t| t.text == "]");
-        let start =
-            token.kind == Kind::Doc && !inner || token.text == "@[" || super::command(token.text);
-        if start && token.first && token.column == 0 {
+        let start = || {
+            token.kind == Kind::Doc && !inner || token.text == "@[" || super::command(token.text)
+        };
+        if token.first && token.column == 0 && start() {
             open.clear();
         }
         if token.kind != Kind::Symbol {
