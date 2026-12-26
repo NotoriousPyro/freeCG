@@ -152,6 +152,40 @@ fn connect(path: &Path) -> Option<Connection> {
     Some(db)
 }
 
+/// The facts of a text, and its language.
+fn parse<'p>(
+    extractor: &Extractor,
+    project: &'p Project,
+    path: &str,
+    source: &str,
+) -> Result<(freecg_extraction::value::Value, &'p str)> {
+    let lang = project.language(path).ok_or(Error::Unsupported)?;
+    let lang = if lang == "c" && path.to_lowercase().ends_with(".h") {
+        freecg_extraction::header::language(source)
+    } else {
+        lang
+    };
+    let mut data = extractor
+        .extract_for_resolution(path, lang, source)
+        .map_err(|_| Error::Unsupported)?;
+    if matches!(lang, "typescript" | "tsx" | "javascript" | "jsx") {
+        freecg_extraction::resolve::annotate_exports(&mut data, source);
+        freecg_extraction::resolve::annotate_receivers(&mut data, source);
+    }
+    Ok((data, lang))
+}
+
+/// A text as a decoded file that no cache has.
+pub(super) fn plain(
+    extractor: &Extractor,
+    project: &Project,
+    path: &str,
+    source: &str,
+) -> Option<Doc> {
+    let (data, _) = parse(extractor, project, path, source).ok()?;
+    Doc::decode(&Doc::encode(data))
+}
+
 /// Everything except the cache database, so that files can run in parallel.
 fn file(
     (extractor, project, builds): Source<'_>,
@@ -222,22 +256,10 @@ fn file(
         }
     }
     let bytes = source(&digest)?;
-    let lang = project.language(&path).ok_or(Error::Unsupported)?;
     let source = utf8(extractor, &bytes)?;
     let lossy = matches!(source, Cow::Owned(_));
     let source = source.as_ref();
-    let lang = if lang == "c" && path.to_lowercase().ends_with(".h") {
-        freecg_extraction::header::language(source)
-    } else {
-        lang
-    };
-    let mut data = extractor
-        .extract_for_resolution(&path, lang, source)
-        .map_err(|_| Error::Unsupported)?;
-    if matches!(lang, "typescript" | "tsx" | "javascript" | "jsx") {
-        freecg_extraction::resolve::annotate_exports(&mut data, source);
-        freecg_extraction::resolve::annotate_receivers(&mut data, source);
-    }
+    let (mut data, lang) = parse(extractor, project, &path, source)?;
     let (mut unfit, mut lost) = (false, false);
     if let Some((plain, hash)) = digest.split_once(['+', '~']) {
         match builds.and_then(|builds| builds.ilean(&path, hash)) {

@@ -12,7 +12,7 @@ use freecg_overlay::checkout::{committed, config, Checkout, Extractor, Snapshot}
 use freecg_worktrees::{discover, inventory::Project};
 use regex::Regex;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
     process::Command,
@@ -392,8 +392,32 @@ impl Editor<'_> {
                     .unwrap_or(lines.len());
                 let end = (end + 1).min(lines.len());
                 let glue = if text.ends_with('\n') { "" } else { "\n" };
-                let added = lines[start..end].concat();
-                write(&side.root, &name, &format!("{text}{glue}{added}\n"));
+                let mut added = lines[start..end].concat();
+                // Names that no other file has, most of the time.
+                if !self.random.chance(3) {
+                    let found = lines[start..end].iter();
+                    let found = found.filter_map(|line| patterns.declaration.captures(line));
+                    let names: BTreeSet<String> = found.map(|c| c[1].into()).collect();
+                    for old in names {
+                        let new = format!("{old}Fresh{}", self.random.below(500));
+                        let word = Regex::new(&format!(r"\b{old}\b")).unwrap();
+                        added = word.replace_all(&added, new.as_str()).into_owned();
+                    }
+                }
+                let mut own: Vec<&str> = text.split_inclusive('\n').collect();
+                let places = (0..own.len()).filter(|i| {
+                    let line = own[*i];
+                    patterns.declaration.is_match(line) && indent(line) == indent(lines[start])
+                });
+                let places: Vec<usize> = places.collect();
+                let place = self.random.of(&places).copied();
+                match place.filter(|_| self.random.chance(2)) {
+                    Some(at) => {
+                        own.insert(at, &added);
+                        write(&side.root, &name, &own.concat());
+                    }
+                    None => write(&side.root, &name, &format!("{text}{glue}{added}\n")),
+                }
             }
             "new-file" => {
                 let (name, text) = self.file(side)?;

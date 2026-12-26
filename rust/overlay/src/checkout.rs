@@ -23,7 +23,10 @@ pub use freecg_extraction::local::Extractor;
 use freecg_extraction::{
     files::{Doc, Files},
     parallel,
-    resolve::{kept::Kept, RUN_TIME_NAME},
+    resolve::{
+        kept::{Again, Kept},
+        RUN_TIME_NAME,
+    },
     value::Value as Facts,
 };
 use freecg_sqlite::SqliteReader;
@@ -702,10 +705,16 @@ impl Checkout {
         let (data, parsed) = self.decoded(&fresh, cancel)?;
         changed.extend(data.into_iter().map(|(path, doc)| (path, Some(doc))));
         let Warm { decoded, kept, .. } = &mut *warm;
-        kept.change(decoded, &changed);
+        // A file in the state of this view, with a change to its text.
+        let again = |path: &str, edit: &dyn Fn(&str) -> Option<String>| {
+            let bytes = inventory::matching(self.bytes(path).ok()?, files.get(path)?)?;
+            let text = edit(std::str::from_utf8(&bytes).ok()?)?;
+            decode::plain(&self.extractor, &self.project, path, &text)
+        };
+        kept.change(decoded, &changed, &again);
         decoded.change(changed);
         if let Some(recalled) = recalled {
-            *kept = recalled.kept(decoded);
+            *kept = recalled.kept(decoded, &again);
         }
         warm.files.clone_from(files);
         if let Some(builds) = &self.builds {
