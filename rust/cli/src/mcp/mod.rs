@@ -10,6 +10,7 @@
 //! One thread runs requests in order. Another one opens a project or brings it up to
 //! date. A request that is cancelled or waited long enough leaves it at that, so that
 //! the next one finds more done.
+mod absent;
 mod explore;
 mod files;
 pub mod folder;

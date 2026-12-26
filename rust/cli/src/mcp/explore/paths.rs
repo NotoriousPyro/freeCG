@@ -49,7 +49,7 @@ pub fn take<'a>(files: impl Iterator<Item = &'a str> + Clone, query: &str) -> (V
         };
         let line = |i: usize| m.get(i).and_then(|l| l.as_str().parse::<u32>().ok());
         let lines = line(2).map(|a| (a.max(1), line(3).unwrap_or(a).max(a).max(1)));
-        rest = rest.replacen(word, " ", 1);
+        rest = without(&rest, word);
         match found.iter_mut().find(|p| p.file == file) {
             Some(known) => known.lines = known.lines.or(lines),
             None => found.push(Path {
@@ -59,6 +59,20 @@ pub fn take<'a>(files: impl Iterator<Item = &'a str> + Clone, query: &str) -> (V
         }
     }
     (found, rest)
+}
+
+/// A text without the first place that has this word on its own. `job.py` is not in
+/// `paint_job.py`.
+pub fn without(text: &str, word: &str) -> String {
+    let inner = |c: char| c.is_alphanumeric() || "_-/\\".contains(c);
+    let alone = |at: usize| {
+        let (before, after) = (&text[..at], &text[at + word.len()..]);
+        !before.ends_with(|c| inner(c) || c == '.') && !after.starts_with(inner)
+    };
+    match text.match_indices(word).find(|(at, _)| alone(*at)) {
+        Some((at, _)) => format!("{} {}", &text[..at], &text[at + word.len()..]),
+        None => text.to_owned(),
+    }
 }
 
 /// The only file that a path can mean.
@@ -164,6 +178,14 @@ mod tests {
         for query in ["x/index.ts", "Speed.R2", "and/or", "std::fs", "ts"] {
             assert_eq!(found(query), (vec![], query.into()));
         }
+    }
+
+    #[test]
+    fn a_path_inside_of_a_longer_name_stays() {
+        let files = ["a/job.py", "a/paint_job.py"];
+        let (paths, rest) = take(files.iter().copied(), "job.py run paint_job.py paint");
+        let words: Vec<&str> = rest.split_whitespace().collect();
+        assert_eq!((paths.len(), words), (2, vec!["run", "paint"]));
     }
 
     #[test]

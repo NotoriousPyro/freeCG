@@ -437,6 +437,27 @@ fn explore_shows_the_file_that_a_query_names() {
         answer.starts_with("`web/build/plan.ts` exists but is not in the index"),
         "{answer}"
     );
+    // Files of another kind, and one that is not there.
+    for (name, text) in [
+        ("web/limits.json", "{}\n"),
+        ("web/paint.vcxproj", "<Project/>\n"),
+    ] {
+        fs::write(repo.join(name), text).unwrap();
+        assert!(git(&repo, &cache, &["add", name]));
+    }
+    let answer = ask("two_is_fast limits.json paint.vcxproj:3 color_wheel.ts");
+    for part in [
+        "Not in the index, but in the project: `web/limits.json`, `web/paint.vcxproj`.",
+        "No file that is indexed or tracked by Git has the name `color_wheel.ts`.",
+        "two_is_fast",
+    ] {
+        assert!(answer.contains(part), "{part}: {answer}");
+    }
+    assert!(!answer.contains("No definition in the index"), "{answer}");
+    assert!(ask("limits.json").ends_with("Read what you need of it."));
+    // It can be a method, so nothing is said about a file.
+    let answer = ask("two_is_fast response.json");
+    assert!(!answer.contains("has the name"), "{answer}");
     // A long file is shown where the query points.
     let answer = ask("long.ts:650");
     assert!(answer.contains("sendParcel step"), "{answer}");
