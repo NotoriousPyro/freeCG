@@ -188,7 +188,7 @@ impl Extractor {
     ) -> Result<Value, String> {
         let native = || {
             if matches!(language, "c" | "cpp") {
-                let raw = source;
+                let raw = &*crate::resolve::plain_ccpp(path, source);
                 let source = crate::resolve::prepare_ccpp(language, raw);
                 let mut result = crate::extract_native(path, language, &source, hints)?;
                 if hints {

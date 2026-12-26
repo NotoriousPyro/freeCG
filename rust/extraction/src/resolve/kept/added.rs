@@ -8,7 +8,7 @@
 //! by names, so those of other files stay as they are.
 use crate::{
     files::Doc,
-    resolve::{go, script::face::shown},
+    resolve::{go, php, script::face::shown},
     value::Value,
 };
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -78,7 +78,7 @@ fn unnamed(name: &str, language: &str) -> bool {
 }
 
 /// Constructors. Code names the type.
-const MAKES: &[&str] = &["constructor", "__init__", "init"];
+const MAKES: &[&str] = &["constructor", "__construct", "__init__", "init"];
 
 pub(super) type Lines = (usize, usize);
 
@@ -100,6 +100,13 @@ pub(super) fn lines(node: &Value) -> Option<Lines> {
 
 /// The names that lead to a declaration.
 fn names(name: &str, language: &str, into: &mut BTreeSet<String>) -> Option<()> {
+    if language == "php" {
+        let name = name.trim_start_matches('$');
+        let magic = name.starts_with("__") && !MAKES.contains(&name);
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        let known = !magic && !name.is_empty() && name.chars().all(word);
+        return known.then(|| into.extend([name.to_owned(), name.to_lowercase()]));
+    }
     let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '$');
     if unnamed(name, language)
         || MAKES.contains(&name)
@@ -175,6 +182,11 @@ fn added(old: &Value, new: &Value) -> Option<Added> {
             names(name, language, &mut all.names)?;
         }
     }
+    // Members and types can come from code and comments, and a trait can use what the
+    // class that has it adds.
+    if !new["php"].is_null() {
+        php::face::missing(&new["php"], &old["php"], &mut all.names)?;
+    }
     // What a type extends can be asked for its subtypes.
     let within = |line: usize| all.lines.iter().any(|(a, b)| (*a..=*b).contains(&line));
     let mut sites = new["unresolvedReferences"].as_array().into_iter().flatten();
@@ -192,6 +204,7 @@ pub(super) fn without(source: &str, gone: &[Lines], language: &str) -> Option<St
     let marks: &[&str] = match language {
         "python" => &["#", "@"],
         "rust" => &["//", "/*", "*", "#["],
+        "php" => &["//", "/*", "*", "#"],
         "csharp" => &["//", "/*", "*", "["],
         "c" | "cpp" => &["//", "/*", "*", "template", "[["],
         _ => &["//", "/*", "*", "@"],
@@ -345,6 +358,12 @@ mod tests {
                 "swift",
                 "func a() -> Int { return 1 }\n",
                 "/// New.\nfunc fresh() -> Int { return a() }\n",
+            ),
+            (
+                "a.php",
+                "php",
+                "<?php\nfunction a(): int { return 1; }\n",
+                "/** New. */\nfunction fresh(): int { return a(); }\n",
             ),
         ];
         for (path, language, old, more) in cases {

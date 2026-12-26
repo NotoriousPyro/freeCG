@@ -11,7 +11,10 @@ use super::added::{lines, name_of, text, without, Lines};
 use crate::{
     files::{Doc, Files},
     parallel,
-    resolve::script::face::{face, shown},
+    resolve::{
+        php,
+        script::face::{face, shown},
+    },
     value::Value,
 };
 use std::{
@@ -66,6 +69,17 @@ fn own<'d>(doc: &'d Doc, source: &str) -> Option<Vec<(&'d Value, Lines, String)>
     for node in shown(doc.value()) {
         if !matches!(text(node, "kind"), "file" | "import" | "export") {
             nodes.push((node, lines(node)?));
+        }
+    }
+    // Comments of PHP give types.
+    let php = nodes
+        .first()
+        .is_some_and(|(node, _)| text(node, "language") == "php");
+    for (_, (start, _)) in nodes.iter_mut().filter(|_| php) {
+        let marks = ["/*", "*", "//", "#"];
+        let above = |line: usize| marks.iter().any(|m| all[line].trim_start().starts_with(m));
+        while *start > 1 && *start <= all.len() && above(*start - 2) {
+            *start -= 1;
         }
     }
     let own = nodes.iter().map(|(node, (start, end))| {
@@ -136,6 +150,9 @@ fn cut(
     }
     for node in shown(doc.value()).filter(|node| !stays.contains(id(node))) {
         name_of(node, language, names)?;
+    }
+    if language == "php" {
+        php::face::missing(&doc.value()["php"], &rest.value()["php"], names)?;
     }
     Some(rest)
 }
@@ -352,6 +369,9 @@ fn follow(
     if doc.value()["lean"].is_object() {
         return Some(all);
     }
+    if doc.value()["php"].is_object() {
+        return php::face::follow(&doc.value()["php"], names);
+    }
     // What other files see does not depend on the names.
     let seen = face(doc, false).map(Doc::from);
     if seen.is_some_and(|seen| !seen.names_any(names)) {
@@ -419,8 +439,17 @@ pub(super) fn reached(
     let all: Vec<usize> = (0..files.len()).collect();
     while !next.is_empty() {
         let names: BTreeSet<&str> = next.iter().map(String::as_str).collect();
+        // PHP does not look at the case.
+        let lower: BTreeSet<String> = next.iter().map(|name| name.to_lowercase()).collect();
+        let lower: BTreeSet<&str> = lower.iter().map(String::as_str).collect();
+        let in_php = |doc: &Doc| {
+            let facts = &doc.value()["php"];
+            facts.is_object()
+                && (doc.names_any_case(&lower) || php::face::calls_unnamed(facts, &lower))
+        };
         let more = parallel::map(&all, |position| {
-            let mentions = files.doc(*position).names_any(&names);
+            let doc = files.doc(*position);
+            let mentions = doc.names_any(&names) || in_php(doc);
             mentions.then_some(*position)
         });
         let more: Vec<usize> = more.into_iter().flatten().collect();
@@ -448,7 +477,7 @@ mod tests {
     use super::*;
     use crate::{
         local::Extractor,
-        resolve::{links_of, Hooks, Kept},
+        resolve::{links_of, Hooks, Kept, Link},
     };
     use std::sync::{Arc, Mutex};
 
@@ -630,5 +659,120 @@ mod tests {
             ("D.cs", "namespace N;\npublic class D {\n    public void Use(C c) { c.Get().Go(); }\n}\n"),
         ];
         part("csharp", &base, ("A : One", "A : Two"));
+    }
+
+    /// Whether the edit of the first file changes the links of the last one.
+    fn changes_last(language: &str, files: &[(&str, &str)], (from, to): (&str, &str)) -> bool {
+        let last = files.last().unwrap().0;
+        let links = |edited: bool| {
+            let read = |(i, (path, text)): (usize, &(&str, &str))| {
+                let text = match edited && i == 0 {
+                    true => text.replacen(from, to, 1),
+                    false => (*text).to_owned(),
+                };
+                let file = Extractor::Native.extract_for_resolution(path, language, &text);
+                (path.to_string(), file.unwrap())
+            };
+            let files: Files = files.iter().enumerate().map(read).collect();
+            let place = files.position(last).unwrap();
+            let link = |link: &Link| (link.line.to_string(), link.target.to_string());
+            let all = links_of(&files, None, &Hooks::default()).0;
+            all.edges[place].iter().map(link).collect::<Vec<_>>()
+        };
+        links(false) != links(true)
+    }
+
+    #[test]
+    fn links_of_php_follow_types_in_code_and_comments() {
+        let part = |files: &[(&str, &str)], edit: (&str, &str), most: usize| {
+            assert!(changes_last("php", files, edit), "{edit:?}");
+            let count = again("php", files, edit);
+            assert!(count.is_some_and(|n| n <= most), "{edit:?}: {count:?}");
+        };
+        let types = "class One { function go() {} }\nclass Two { function go() {} }\n";
+        let user = (
+            "c.php",
+            "<?php\nfunction run(Box $box) {\n  $box->part->go();\n}\n",
+        );
+        // The type of a property comes from the constructor or from a comment.
+        let made = format!("<?php\n{types}class Box {{\n  private $part;\n  function __construct() {{\n    $this->part = new One();\n  }}\n}}\n");
+        part(&[("a.php", &made), user], ("new One", "new Two"), 2);
+        let said = format!("<?php\n{types}class Box {{\n  /** @var One */\n  private $part;\n}}\n");
+        part(&[("a.php", &said), user], ("@var One", "@var Two"), 2);
+        let returned = format!("<?php\n{types}/** @return One */\nfunction make() {{}}\n");
+        let call = ("b.php", "<?php\nfunction run() {\n  MAKE()->go();\n}\n");
+        let files = [("a.php", returned.as_str()), call];
+        part(&files, ("@return One", "@return Two"), 2);
+        // A property, a base class and an alias in other files.
+        let base = format!("<?php\n{types}class Base extends One {{}}\n");
+        let next = ("b.php", "<?php\nclass Next extends Base {}\n");
+        let get = (
+            "d.php",
+            "<?php\nclass Shop {\n  function next(): Next {}\n}\n",
+        );
+        let far = (
+            "e.php",
+            "<?php\nfunction run(Shop $shop) {\n  $shop->next()->go();\n}\n",
+        );
+        let files = [("a.php", base.as_str()), next, get, far];
+        part(&files, ("extends One", "extends Two"), 4);
+        let alias = ("b.php", "<?php\nclass_alias(Base::class, 'Old');\n");
+        let old = (
+            "c.php",
+            "<?php\nfunction run(Old $old) {\n  $old->go();\n}\n",
+        );
+        let files = [("a.php", base.as_str()), alias, old];
+        part(&files, ("extends One", "extends Two"), 3);
+        // Code can call this method without its name.
+        let list = format!("<?php\n{types}class All {{\n  function offsetGet($i): One {{}}\n}}\n");
+        let first = (
+            "b.php",
+            "<?php\nfunction run(All $all) {\n  $all[0]->go();\n}\n",
+        );
+        let files = [("a.php", list.as_str()), first];
+        part(&files, ("$i): One", "$i): Two"), 2);
+    }
+
+    #[test]
+    fn links_of_a_php_trait_follow_the_classes_that_use_it() {
+        let shout = (
+            "b.php",
+            "<?php\ntrait Loud {\n  function shout() {\n    $this->go();\n  }\n}\n",
+        );
+        let types = "class One { function go() {} }\nclass Two { function go() {} }\n";
+        for (rest, from, to) in [
+            (
+                "class A extends One { use Loud; }\n",
+                "extends One",
+                "extends Two",
+            ),
+            ("class A extends One {}\n", "One {}", "One { use Loud; }"),
+            ("class A extends One { use Loud; }\n", " use Loud;", ""),
+            ("", "<?php\n", "<?php\nclass A extends One { use Loud; }\n"),
+        ] {
+            let text = format!("<?php\n{types}{rest}");
+            let count = again("php", &[("a.php", &text), shout], (from, to));
+            assert!(count.is_some_and(|n| n <= 2), "{from} to {to}: {count:?}");
+        }
+        // A base class in another file.
+        let base = format!("<?php\n{types}class Base extends One {{}}\n");
+        let user = ("c.php", "<?php\nclass A extends Base { use Loud; }\n");
+        let files = [("a.php", base.as_str()), shout, user];
+        let count = again("php", &files, ("Base extends One", "Base extends Two"));
+        assert!(count.is_some_and(|n| n <= 3), "{count:?}");
+    }
+
+    #[test]
+    fn an_import_of_php_changes_only_its_file() {
+        let files = [
+            (
+                "a.php",
+                "<?php\nnamespace A;\nfunction run() { new One(); }\n",
+            ),
+            ("b.php", "<?php\nnamespace B;\nclass One {}\n"),
+            ("c.php", "<?php\nnamespace A;\nfunction more() { run(); }\n"),
+        ];
+        let edit = ("namespace A;\n", "namespace A;\nuse B\\One;\n");
+        assert_eq!(again("php", &files, edit), Some(1));
     }
 }

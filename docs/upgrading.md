@@ -26,6 +26,7 @@ What happens next:
 - From 2.0.0 to 2.0.1 the graph of a commit stays, but parsed files are kept in a new way. So a large Lean project reads all its files once more after the first edit.
 - 2.0.2 links some code differently than 2.0.1, so each checkout is parsed once more.
 - 2.0.3, 2.1.0, 2.2.0 and 2.3.0 keep the indexes and parsed files of 2.0.2.
+- 2.4.0 links PHP differently and also reads CUDA and Metal, so each checkout is parsed once more.
 - Two builds can print the same version between releases. Compare their SHA-256 if you must tell them apart.
 
 ## Roll back

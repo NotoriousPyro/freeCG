@@ -133,6 +133,20 @@ fn vbnet() {
 }
 
 #[test]
+fn php() {
+    check(
+        Engine::Php,
+        "php",
+        "<?php\nclass S { function step() {} }\n",
+        "class A~ { public S $s; private $b; function __construct() { $this->b = new B~(); } }\nclass B~ { public S $s; private $a; function __construct() { $this->a = new A~(); } }\n",
+        [
+            "<?php\nfunction run@(A~ $x) { $x->b->a->s->step(); $x->b->s->step(); }\n",
+            "<?php\nfunction run@(B~ $x) { $x->a->b->s->step(); $x->a->s->step(); }\n",
+        ],
+    );
+}
+
+#[test]
 fn cpp() {
     check(
         Engine::Cc,

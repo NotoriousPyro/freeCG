@@ -570,6 +570,8 @@ pub fn language(path: &str) -> Option<&'static str> {
         "java" => Some("java"),
         "c" | "h" => Some("c"),
         "cpp" | "cc" | "cxx" | "hpp" | "hh" | "hxx" | "inl" | "ipp" | "tpp" => Some("cpp"),
+        // CUDA and Metal, see `resolve/ccpp/dialect.rs` in `freecg-extraction`.
+        "cu" | "cuh" | "metal" => Some("cpp"),
         "cs" => Some("csharp"),
         "kt" | "kts" => Some("kotlin"),
         "swift" => Some("swift"),
@@ -1218,6 +1220,9 @@ mod tests {
             ("lib.inl", "cpp"),
             ("lib.ipp", "cpp"),
             ("lib.tpp", "cpp"),
+            ("sum.cu", "cpp"),
+            ("sum.cuh", "cpp"),
+            ("shade.metal", "cpp"),
             ("App.cs", "csharp"),
             ("App.csproj", "xml"),
             ("App.vbproj", "xml"),
