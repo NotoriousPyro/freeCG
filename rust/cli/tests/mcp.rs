@@ -845,3 +845,37 @@ fn explore_tells_lean_names_of_libraries_from_its_own() {
     drop(mcp);
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn a_question_finds_the_file_that_a_like_commit_changed() {
+    let root = std::env::temp_dir().join(format!("freecg-mcp-past-{}", std::process::id()));
+    let (repo, cache) = (root.join("repo"), root.join("cache"));
+    fs::create_dir_all(&repo).unwrap();
+    fs::create_dir(&cache).unwrap();
+    let run = |args: &[&str]| assert!(git(&repo, &cache, args), "{args:?}");
+    run(&["init", "-q", "-b", "main"]);
+    run(&["config", "--local", "user.name", "Test"]);
+    run(&["config", "--local", "user.email", "test@example.com"]);
+    let paint = |n: u32| format!("export function paint(){{\n  return {n};\n}}\n");
+    fs::write(repo.join("paint.ts"), paint(1)).unwrap();
+    fs::write(repo.join("sound.ts"), "export function play(){}\n").unwrap();
+    run(&["add", "."]);
+    run(&["commit", "-qm", "Start"]);
+
+    // No file has a word of the question.
+    let question = json!({"query": "why does my monitor flicker at night"});
+    let mut mcp = Client::start(&repo, &cache, "direct");
+    let answer = mcp.ok("explore", question.clone());
+    assert!(answer.starts_with("No relevant code"), "{answer}");
+
+    // A running server reads the new commit.
+    fs::write(repo.join("paint.ts"), paint(2)).unwrap();
+    run(&["commit", "-qam", "Stop the flickering of some monitors"]);
+    let answer = mcp.ok("explore", question);
+    assert!(answer.contains("**`paint.ts`**"), "{answer}");
+    assert!(!answer.contains("sound.ts"), "{answer}");
+
+    drop(mcp.input.take());
+    assert!(mcp.child.wait().unwrap().success());
+    fs::remove_dir_all(root).unwrap();
+}

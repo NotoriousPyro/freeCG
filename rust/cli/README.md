@@ -34,6 +34,8 @@ The server uses the client's workspace folder, or `--repo DIR`. Every tool also 
 
 Between questions the server keeps in memory what makes the next edit fast, which can be gigabytes in a large project. After five minutes without a request it gives that back, and the next edit takes longer once.
 
+For a question in plain words, `freecg_explore` also reads the messages of the last 4,000 commits and the files that they changed ([what it brings](../../baseline/plain-questions/README.md#what-earlier-commits-say)). The server reads them once for each new commit. A shallow clone has fewer of them, and nothing is downloaded.
+
 Names map to the reference by prefix: `spannercg_search` is `freecg_search`. `freecg_explore` has no `repo` parameter, attached graphs or drift notices.
 
 ## Use it from an editor

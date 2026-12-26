@@ -31,12 +31,15 @@ mod text;
 use super::tools::{plural, prefix, string, units, Outcome};
 use budget::Budget;
 use freecg_contracts::Direction::{Incoming, Outgoing};
-use freecg_overlay::catalog::{Catalog, Topic};
+use freecg_overlay::catalog::{Catalog, History, Topic};
 use graph::{Graph, Read, Subgraph};
 use rank::Ranked;
 use sections::Files;
 use serde_json::Value;
-use std::{collections::HashSet, sync::atomic::AtomicBool};
+use std::{
+    collections::HashSet,
+    sync::{atomic::AtomicBool, Arc},
+};
 
 /// Clients move longer results to a file, which costs another read.
 const CEILING: usize = 25_000;
@@ -175,7 +178,16 @@ pub fn named_in(query: &str) -> impl Iterator<Item = &str> {
     words.filter(|w| text::spelled(w)).take(8)
 }
 
-pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
+/// Reads the earlier commits. Only a question needs them.
+pub type Past<'a> = &'a dyn Fn() -> Option<Arc<History>>;
+
+pub fn run(
+    catalog: &Catalog,
+    read: Read,
+    past: Past,
+    args: &Value,
+    cancel: &AtomicBool,
+) -> Outcome<String> {
     let query = text::normalize(string(args, "query")?);
     let g = &Graph::new(catalog, read, &query, cancel);
     let files = catalog.files().iter().map(|f| f.path.as_str());
@@ -201,7 +213,7 @@ pub fn run(catalog: &Catalog, read: Read, args: &Value, cancel: &AtomicBool) -> 
     }
     let topic = match text::lists_symbols(&symbols) {
         true => None,
-        false => Some(g.catalog.topic(&query, cancel)?),
+        false => Some(g.catalog.topic(&query, past().as_deref(), cancel)?),
     };
     let topic = topic.as_ref().filter(|t| !t.files.is_empty());
     g.phase("topic");

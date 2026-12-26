@@ -32,6 +32,7 @@
 
 #![forbid(unsafe_code)]
 pub mod cache;
+pub mod history;
 pub mod inventory;
 pub mod refs;
 

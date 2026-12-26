@@ -7,7 +7,7 @@
 //! Which files a question is about. Each file is a bag of word stems from its
 //! path, the names it defines and their comments. A word counts by its rarity,
 //! and several different words in one file count more than one word many times.
-use super::{bodies, rank, storage, Catalog, Symbol};
+use super::{bodies, rank, storage, Catalog, History, Symbol};
 use crate::check;
 use freecg_contracts::Result;
 use freecg_extraction::files::FastMap;
@@ -37,6 +37,8 @@ const LONE: f64 = 0.6;
 /// Lines of a symbol after which the words in it count half.
 const INSIDE: f64 = 60.0;
 const TEST: f64 = 0.4;
+/// What the best file of earlier commits gets, where the best by its words has 1.
+const HISTORY: f64 = 0.35;
 /// Files outside a folder that the question names, in the same part of the
 /// repository and elsewhere.
 const NEAR_FOLDER: f64 = 0.7;
@@ -451,7 +453,8 @@ fn baseline(base: &Arc<SqliteReader>, cancel: &AtomicBool) -> Result<Arc<Words>>
 pub struct Topic {
     /// Stems of the question with their rarity in the graph.
     pub words: Vec<(String, f64)>,
-    /// Files by score, best first. The best has 1.
+    /// Files by score, best first. The best by its words has 1, and earlier commits can
+    /// add to it.
     pub files: Vec<(String, f64)>,
     scores: HashMap<String, f64>,
 }
@@ -550,8 +553,14 @@ impl Topic {
 }
 
 impl Catalog {
-    /// Rank all files for a question by the words they share with it.
-    pub fn topic(&self, query: &str, cancel: &AtomicBool) -> Result<Topic> {
+    /// Rank all files for a question by the words they share with it, and by the commits
+    /// that share words with it.
+    pub fn topic(
+        &self,
+        query: &str,
+        history: Option<&History>,
+        cancel: &AtomicBool,
+    ) -> Result<Topic> {
         let stems = subject(query);
         if stems.is_empty() {
             return Ok(Topic::default());
@@ -648,24 +657,46 @@ impl Catalog {
         let tests = rank::words_about_tests(query);
         let aside = self.asks_for_aside(query);
         let folders = folders(query, self.files.iter().map(|f| f.path.as_str()));
-        let mut files: Vec<(String, f64)> = sums
-            .into_iter()
-            .map(|(path, (mut score, count))| {
-                if count == 1 && stems.len() > 2 {
-                    score *= LONE;
-                }
-                if !tests && rank::is_test_file(path) {
-                    score *= TEST;
-                }
-                if !aside && self.aside.holds(path) {
-                    score *= TEST;
-                }
-                score *= nearness(path, &folders);
-                (path.to_owned(), score)
+        let place = |path: &str| {
+            let mut share = nearness(path, &folders);
+            if !tests && rank::is_test_file(path) {
+                share *= TEST;
+            }
+            if !aside && self.aside.holds(path) {
+                share *= TEST;
+            }
+            share
+        };
+        let mut scores: HashMap<&str, f64> = (sums.into_iter())
+            .map(|(path, (score, count))| {
+                let lone = count == 1 && stems.len() > 2;
+                (path, score * if lone { LONE } else { 1.0 } * place(path))
             })
             .collect();
+        let most = |scores: &mut dyn Iterator<Item = f64>| scores.fold(0.0, f64::max);
+        let mut best = most(&mut scores.values().copied());
+        if let Some(history) = history {
+            let known: HashMap<&str, &str> = (self.files.iter())
+                .filter(|f| !matches!(f.language.as_str(), "yaml" | "properties"))
+                .map(|f| (f.path.as_str(), f.path.as_str()))
+                .collect();
+            let found: Vec<(&str, f64)> = (history.files(&stems).into_iter())
+                .filter_map(|(path, score)| Some((*known.get(path)?, score * place(path))))
+                .collect();
+            let closest = most(&mut found.iter().map(|f| f.1));
+            if closest > 0.0 {
+                // Without a word in the code, the commits alone decide.
+                let share = if best > 0.0 { HISTORY * best } else { 1.0 };
+                best = best.max(share);
+                for (path, score) in found {
+                    *scores.entry(path).or_default() += share * score / closest;
+                }
+            }
+        }
+        let mut files: Vec<(String, f64)> = (scores.into_iter())
+            .map(|(path, score)| (path.to_owned(), score))
+            .collect();
         files.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        let best = files.first().map_or(1.0, |f| f.1);
         files.iter_mut().for_each(|f| f.1 /= best);
         Ok(Topic {
             scores: files.iter().cloned().collect(),
