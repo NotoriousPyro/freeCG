@@ -22,8 +22,12 @@ type Place = (u64, u64);
 
 pub(crate) struct Uses {
     /// Declarations by their start: first and last place, the enclosing one, and ID.
-    spans: Vec<(Place, Place, Option<usize>, String)>,
+    spans: Vec<(Place, Place, Option<usize>, Value)>,
+    /// Where the last use was found.
+    near: usize,
     sites: Vec<Value>,
+    /// The `at` of each site.
+    places: Vec<Vec<Value>>,
     /// The last declaration that uses each site.
     last: Vec<usize>,
     known: FastMap<String, usize>,
@@ -44,7 +48,12 @@ impl Uses {
                 let whole = n["kind"] == "file";
                 let start = if whole { (0, 0) } else { start };
                 let end = if whole { (u64::MAX, 0) } else { end };
-                Some((start, end, None, n["id"].as_str()?.to_owned()))
+                Some((
+                    start,
+                    end,
+                    None,
+                    Some(&n["id"]).filter(|id| id.is_string())?.clone(),
+                ))
             })
             .collect();
         // Outer declarations first.
@@ -59,7 +68,9 @@ impl Uses {
         }
         Self {
             spans,
+            near: 0,
             sites: Vec::new(),
+            places: Vec::new(),
             last: Vec::new(),
             known: FastMap::default(),
             key: String::new(),
@@ -69,7 +80,12 @@ impl Uses {
 
     /// The innermost declaration around a place.
     fn around(&self, place: Place) -> Option<usize> {
-        let mut at = self.spans.partition_point(|s| s.0 <= place).checked_sub(1);
+        self.enclosing(self.spans.partition_point(|s| s.0 <= place), place)
+    }
+
+    /// The same if so many declarations start up to the place.
+    fn enclosing(&self, before: usize, place: Place) -> Option<usize> {
+        let mut at = before.checked_sub(1);
         while let Some(own) = at.filter(|a| self.spans[*a].1 < place) {
             at = self.spans[own].2;
         }
@@ -78,15 +94,20 @@ impl Uses {
 
     /// ID of the innermost declaration around a place.
     pub fn owner(&self, place: Place) -> Option<&str> {
-        self.around(place).map(|at| self.spans[at].3.as_str())
+        self.around(place).and_then(|at| self.spans[at].3.as_str())
     }
 
     /// Add a use. `facts` are the keys by which the resolver of the language finds the
-    /// scope and meaning of the name. Uses with equal facts have one target.
-    pub fn add(&mut self, kind: &str, name: &str, facts: &[(&str, Value)], place: Place) {
-        let Some(source) = self.around(place) else {
-            return;
-        };
+    /// scope and meaning of the name. Uses with equal facts have one target. Returns the
+    /// site for `again`.
+    pub fn add(
+        &mut self,
+        kind: &str,
+        name: &str,
+        facts: &[(&str, Value)],
+        place: Place,
+    ) -> Option<usize> {
+        let source = self.around(place)?;
         let key = &mut self.key;
         key.clear();
         key.extend([kind, " ", name]);
@@ -98,32 +119,50 @@ impl Uses {
         let site = self.known.get(key).copied().unwrap_or(next);
         if site == next {
             self.known.insert(key.clone(), next);
-        }
-        if !self.seen.insert((site, source, place.0)) {
-            return;
-        }
-        let id = &self.spans[source].3;
-        if site == next {
+            let id = self.spans[source].3.clone();
             let mut value = json!({"fromNodeId": id, "referenceName": name,
                 "referenceKind": kind, "line": place.0, "column": place.1, "at": []});
             for (key, fact) in facts {
                 value[*key] = fact.clone();
             }
             self.sites.push(value);
+            self.places.push(Vec::new());
             self.last.push(usize::MAX);
         }
-        if let Some(at) = self.sites[site]["at"].as_array_mut() {
-            let last = std::mem::replace(&mut self.last[site], source);
-            if self.spans.get(last).is_none_or(|own| own.3 != *id) {
-                at.push(id.as_str().into());
-            }
-            at.extend([place.0.into(), place.1.into()]);
-        }
+        self.again(site, place);
+        Some(site)
     }
 
-    pub fn finish(self, file: &mut Value) {
+    /// Add another use with the facts of a site.
+    pub fn again(&mut self, site: usize, place: Place) {
+        // Most uses are in the declaration of the one before.
+        let starts = |at: usize| self.spans.get(at).is_some_and(|s| s.0 <= place);
+        if !starts(self.near) || starts(self.near + 1) {
+            let before = self.spans.partition_point(|s| s.0 <= place);
+            self.near = before.saturating_sub(1);
+        }
+        let before = self.near + usize::from(starts(self.near));
+        let Some(source) = self.enclosing(before, place) else {
+            return;
+        };
+        if !self.seen.insert((site, source, place.0)) {
+            return;
+        }
+        let id = &self.spans[source].3;
+        let at = &mut self.places[site];
+        let last = std::mem::replace(&mut self.last[site], source);
+        if self.spans.get(last).is_none_or(|own| own.3 != *id) {
+            at.push(id.clone());
+        }
+        at.extend([place.0.into(), place.1.into()]);
+    }
+
+    pub fn finish(mut self, file: &mut Value) {
         if self.sites.is_empty() {
             return;
+        }
+        for (site, places) in self.sites.iter_mut().zip(self.places) {
+            site["at"] = places.into();
         }
         match file["uses"].as_array_mut() {
             Some(list) => list.extend(self.sites),
