@@ -2,29 +2,29 @@
  "date": "2026-12-26",
  "system": "Windows",
  "cpus": 24,
- "old": "freecg-2.2.0-x86_64-pc-windows-msvc.zip",
- "new_sha256": "60c3ed40f6950a077120770dfa31b1d11b97c15a9e6a5e567d96d60861784ff0",
+ "old": "freecg-2.3.0-x86_64-pc-windows-msvc.zip",
+ "new_sha256": "2cb21d5ed187a41d58cadbb31ea101f395a43970f174b87ed960e830644f34fb",
  "drills": {
   "1 clean install": {
    "result": "pass",
    "steps": [
     {
      "step": "checksum",
-     "archive": "freecg-2.2.0-x86_64-pc-windows-msvc.zip",
-     "sha256": "43000b20fe9b37efcecf01eaca77f5bd27aec66ff4e04786f4f970554a779c40",
+     "archive": "freecg-2.3.0-x86_64-pc-windows-msvc.zip",
+     "sha256": "3daac2708cf907857903cd9cf34c1f819dbb3dfe7bcdaa42d1b046f2538305d1",
      "matches": true
     },
     {
      "step": "index",
      "command": "freecg index",
-     "version": "freecg 2.2.0",
+     "version": "freecg 2.3.0",
      "nodes": 28746,
-     "ms": 2768,
+     "ms": 2589,
      "incomplete": 6
     },
     {
      "step": "index again",
-     "ms": 189
+     "ms": 174
     },
     {
      "step": "search and callers",
@@ -34,7 +34,7 @@
      "step": "mcp session",
      "command": "freecg mcp",
      "tools": 8,
-     "initialize_ms": 15,
+     "initialize_ms": 12,
      "edit_seen": true,
      "removal_seen": true
     },
@@ -54,23 +54,23 @@
      }
     }
    ],
-   "seconds": 12.7
+   "seconds": 11.6
   },
   "2 upgrade and 3 rollback": {
    "result": "pass",
    "steps": [
     {
      "step": "first index",
-     "version": "freecg 2.3.0",
+     "version": "freecg 2.4.0",
      "nodes": 28746,
-     "ms": 286,
-     "files_parsed_again": 0,
-     "megabytes_before": 48.8,
-     "megabytes_after": 48.8,
+     "ms": 3572,
+     "files_parsed_again": 1450,
+     "megabytes_before": 48.9,
+     "megabytes_after": 97.7,
      "kinds": {
-      "baseline.sqlite": 26.0,
-      "extract-v": 22.6,
-      "manifest.json": 0.2,
+      "baseline.sqlite": 52.1,
+      "extract-v": 45.2,
+      "manifest.json": 0.3,
       "other": 0.0,
       "overlay-": 0.0
      }
@@ -82,7 +82,7 @@
     {
      "step": "mcp session",
      "tools": 8,
-     "initialize_ms": 37,
+     "initialize_ms": 18,
      "edit_seen": true,
      "removal_seen": true
     },
@@ -99,7 +99,7 @@
     {
      "step": "index with the old program",
      "files_parsed_again": 0,
-     "ms": 361
+     "ms": 472
     },
     {
      "step": "answers equal those before the upgrade",
@@ -108,12 +108,12 @@
     {
      "step": "mcp session",
      "tools": 8,
-     "initialize_ms": 48,
+     "initialize_ms": 37,
      "edit_seen": true,
      "removal_seen": true
     }
    ],
-   "seconds": 51.3
+   "seconds": 53.1
   },
   "4 backup and damage": {
    "result": "pass",
@@ -316,9 +316,7 @@
       {
        "file": "extract-v*.sqlite",
        "damage": "one bit flipped at 0.5",
-       "outcome": "error",
-       "message": "freecg: sync: database disk image is malformed. The cache may be damaged. Stop every freecg process, delete CACHE\\freecg-local-v1 and try again",
-       "names_the_way_out": true
+       "outcome": "recovered"
       },
       {
        "file": "extract-v*.sqlite",
@@ -333,7 +331,7 @@
      ]
     }
    ],
-   "seconds": 81.6
+   "seconds": 78.9
   },
   "4 kill while indexing": {
    "result": "pass",
@@ -343,49 +341,49 @@
      "outcome": "the next command finished the work, answers equal",
      "runs": [
       {
-       "at_ms": 431,
+       "at_ms": 451,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 1723,
+       "at_ms": 1806,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 3016,
+       "at_ms": 3160,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 3878,
+       "at_ms": 4063,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 4739,
+       "at_ms": 4965,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 5601,
+       "at_ms": 5868,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 6463,
+       "at_ms": 6771,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
       },
       {
-       "at_ms": 7324,
+       "at_ms": 7674,
        "killed": true,
        "left_megabytes": 0.0,
        "left_after_next_command": 0
@@ -393,7 +391,7 @@
      ]
     }
    ],
-   "seconds": 54.3
+   "seconds": 52.9
   },
   "5 migrate": {
    "result": "pass",
@@ -408,7 +406,7 @@
      ]
     }
    ],
-   "seconds": 21.2
+   "seconds": 20.5
   }
  }
 }
