@@ -336,17 +336,16 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
         ["startLine", "endLine"]
             .iter()
             .for_each(|key| order.line(&mut node[*key]));
-        for key in ["signature", "docstring"].iter().filter(|_| plain) {
-            if let Some(text) = node[*key].as_str().map(ends) {
-                node[*key] = text.into();
-            }
+        if let Some(text) = node["signature"].as_str().filter(|_| plain).map(ends) {
+            node["signature"] = text.into();
         }
         let file = node["kind"] == "file";
         let map = node.as_object_mut()?;
         if file {
             map.remove("endLine");
         }
-        ["id", "updatedAt", "endColumn"]
+        // No link depends on a comment.
+        ["id", "updatedAt", "endColumn", "docstring"]
             .iter()
             .for_each(|key| drop(map.remove(key)));
         own.push(node);
@@ -419,6 +418,9 @@ mod tests {
             ("return 1;", "log(x);\n    new Other().go();\n    return 1;"),
             ("import", "\n\nimport"),
             ("\n", "\r\n"),
+            ("A tool.", "Another tool.\n * It has a longer comment."),
+            ("/** A tool.\n * It runs. */\n", ""),
+            ("export const all", "/** All. */\nexport const all"),
         ] {
             assert!(same(&old, &read(&FILE.replace(from, to))), "{to:?}");
         }
@@ -583,6 +585,7 @@ mod tests {
                 ("int y = go(tool->part);", "char *y = other(x);\n    count++;"),
                 ("return tool->part;", "return 0;"),
                 ("struct tool {", "\n\nstruct tool {"),
+                ("int run", "/* Runs a tool. */\nint run"),
                 ("\n", "\r\n"),
             ],
             &[
