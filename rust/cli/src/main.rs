@@ -50,7 +50,7 @@ use std::{
 };
 use workspace::{Traversal, Workspace};
 
-const USAGE: &str = "Experimental native CLI
+const USAGE: &str = "freeCG, a map of your code for coding agents
 freecg mcp [--cache DIR] [--repo DIR] [--traversal direct|csr|csr-wait]
 freecg lsp [--cache DIR] [--repo DIR]
 freecg index|status [--cache DIR] [--repo DIR]

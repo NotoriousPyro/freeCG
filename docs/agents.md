@@ -130,6 +130,8 @@ Use freeCG for questions that span several files: how something works, who calls
 
 **No rule.** The agent follows the server's advice as it sees fit.
 
+[What Claude, Codex and Vibe save with freeCG](agent-tests.md)
+
 ### Skills
 
 You do not need one. The [freecg skill](../plugin/skills/freecg/SKILL.md) says the same as the first rule in more words. Codex, Cursor, Gemini CLI, Mistral Vibe, OpenCode and Zed document `~/.agents/skills/` as a folder for skills, so one copy in `~/.agents/skills/freecg/` is meant to serve them all. The plugin already contains it.
