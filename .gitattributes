@@ -6,3 +6,4 @@ baseline/server-frameworks/** -text
 baseline/web-frameworks/** -text
 baseline/synthesizers/** -text
 rust/extraction/fixtures/** -text
+baseline/agent-bench/clean.sh text eol=lf
