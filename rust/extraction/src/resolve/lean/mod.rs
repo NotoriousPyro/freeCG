@@ -20,7 +20,6 @@ use crate::files::{FastMap, FastSet};
 use crate::parallel;
 use crate::value::Value;
 use hashbrown::HashTable;
-use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// Some of `BLOCK` files in a row.
@@ -257,8 +256,34 @@ struct Context<'a> {
 }
 
 /// All that is open somewhere. Most places of a project share it with others, so each is
-/// kept once.
-type Opens<'a> = Arc<[Open<'a>]>;
+/// kept once, and so is each clause: a list often has all clauses of another.
+type Opens<'a> = Arc<[Arc<Open<'a>>]>;
+
+#[derive(Default)]
+struct Shared<'a> {
+    opens: FastSet<Opens<'a>>,
+    clauses: FastSet<Arc<Open<'a>>>,
+}
+
+impl<'a> Shared<'a> {
+    fn clause(&mut self, clause: Open<'a>) -> Arc<Open<'a>> {
+        if let Some(known) = self.clauses.get(&clause) {
+            return known.clone();
+        }
+        let new = Arc::new(clause);
+        self.clauses.insert(new.clone());
+        new
+    }
+
+    fn opens(&mut self, clauses: Vec<Arc<Open<'a>>>) -> Opens<'a> {
+        if let Some(known) = self.opens.get(&clauses[..]) {
+            return known.clone();
+        }
+        let new = Opens::from(clauses);
+        self.opens.insert(new.clone());
+        new
+    }
+}
 
 pub(super) struct Index<'a> {
     /// Files that each file sees.
@@ -792,7 +817,7 @@ impl<'a> Index<'a> {
     }
 
     /// Namespaces that a name in `open` can mean.
-    fn spaces_of(&self, from: usize, space: &str, name: &str, opens: &[Open]) -> Vec<String> {
+    fn spaces_of(&self, from: usize, space: &str, name: &str, opens: &[Arc<Open>]) -> Vec<String> {
         if let Some(name) = name.strip_prefix("_root_.") {
             return vec![name.to_owned()];
         }
@@ -807,7 +832,7 @@ impl<'a> Index<'a> {
             around = outer(space);
         }
         for open in opens {
-            if let Open::All(space) | Open::Except(space, _) = open {
+            if let Open::All(space) | Open::Except(space, _) = &**open {
                 let full = join(space, name);
                 if self.is_space(from, &full) && !found.contains(&full) {
                     found.push(full);
@@ -825,8 +850,9 @@ impl<'a> Index<'a> {
         &self,
         from: usize,
         file: &'a Value,
-        shared: &Mutex<HashSet<Opens<'a>>>,
+        shared: &Mutex<Shared<'a>>,
     ) -> Vec<Context<'a>> {
+        let lock = || shared.lock().unwrap_or_else(PoisonError::into_inner);
         let mut last: Option<(&Value, Opens<'a>)> = None;
         let mut all: Vec<Context<'a>> = Vec::new();
         for context in list(&file["lean"]["contexts"]) {
@@ -849,10 +875,11 @@ impl<'a> Index<'a> {
                 let text = |i: usize| clause[i].as_str().unwrap_or_default();
                 let spaces = self.spaces_of(from, text(0), text(1), &opens);
                 let names = || list(&clause[3]).filter_map(Value::as_str);
+                let mut new = Vec::new();
                 match text(2) {
-                    "" => opens.extend(spaces.into_iter().map(Open::All)),
-                    "scoped" => opens.extend(spaces.into_iter().map(Open::Scoped)),
-                    "hiding" => opens.extend(
+                    "" => new.extend(spaces.into_iter().map(Open::All)),
+                    "scoped" => new.extend(spaces.into_iter().map(Open::Scoped)),
+                    "hiding" => new.extend(
                         spaces
                             .into_iter()
                             .map(|s| Open::Except(s, names().collect())),
@@ -861,28 +888,20 @@ impl<'a> Index<'a> {
                         let pairs: Vec<_> = names().collect();
                         for pair in pairs.as_chunks::<2>().0 {
                             let full = spaces.iter().map(|s| join(s, pair[0])).collect();
-                            opens.push(Open::Named(pair[1], full));
+                            new.push(Open::Named(pair[1], full));
                         }
                     }
                     _ => {
                         for name in names() {
                             let full = spaces.iter().map(|s| join(s, name)).collect();
-                            opens.push(Open::Named(name, full));
+                            new.push(Open::Named(name, full));
                         }
                     }
                 }
+                let mut shared = lock();
+                opens.extend(new.into_iter().map(|clause| shared.clause(clause)));
             }
-            let opens = {
-                let mut shared = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                match shared.get(&opens[..]) {
-                    Some(known) => known.clone(),
-                    None => {
-                        let new = Opens::from(opens);
-                        shared.insert(new.clone());
-                        new
-                    }
-                }
-            };
+            let opens = lock().opens(opens);
             last = Some((&context[1], opens.clone()));
             all.push(Context { space, opens });
         }
@@ -947,7 +966,7 @@ impl<'a> Index<'a> {
             // A full name with dots goes before `open`.
             if found.is_empty() || !dotted {
                 for open in context.opens.iter().filter(|_| !rooted) {
-                    let own = match open {
+                    let own = match &**open {
                         Open::All(space) => self.declared(from, &join(space, id), dotted, see),
                         Open::Except(space, names) if !names.contains(&id) => {
                             self.declared(from, &join(space, id), dotted, see)
@@ -1011,7 +1030,7 @@ impl<'a> Index<'a> {
                     Some("local") => from == *file,
                     Some("scoped") => {
                         within(context.space)
-                            || context.opens.iter().any(|o| match o {
+                            || context.opens.iter().any(|o| match &**o {
                                 Open::All(open) | Open::Except(open, _) | Open::Scoped(open) => {
                                     within(open)
                                 }
@@ -1083,7 +1102,7 @@ impl<'a> Index<'a> {
                 around = outer(space);
             }
             for open in context.opens.iter() {
-                if let Open::All(space) = open {
+                if let Open::All(space) = &**open {
                     names.push(join(space, head));
                 }
             }
