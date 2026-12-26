@@ -127,6 +127,12 @@ pub fn mostly_symbols(query: &str) -> bool {
     names >= others
 }
 
+/// Whether a query has names and at most a few other words.
+pub fn few_words(query: &str) -> bool {
+    let (names, others) = names_and_others(query);
+    others <= names.max(2)
+}
+
 /// How many of the words that carry meaning are spelled as symbols, and how many are not.
 fn names_and_others(query: &str) -> (usize, usize) {
     let words = query.split(|c: char| !(c.is_alphanumeric() || "_$.:".contains(c)));

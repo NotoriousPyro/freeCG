@@ -159,6 +159,9 @@ fn cut(text: String, most: usize) -> String {
     )
 }
 
+pub use paths::without;
+pub use text::few_words;
+
 /// How an answer says that a name is not in the index.
 pub const NO_DEFINITION: &str = "No definition in the index: ";
 

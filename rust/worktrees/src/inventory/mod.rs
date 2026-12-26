@@ -82,6 +82,19 @@ pub(crate) fn command(root: &Path) -> Command {
     cmd
 }
 
+/// Tracked files that end with one of these paths, whether they are indexed or not. Files
+/// that Git does not know are not looked for, which takes long in a large project.
+pub fn tracked<'a>(root: &Path, paths: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut cmd = command(root);
+    cmd.args(["ls-files", "-z", "--"]);
+    cmd.args(paths.map(|path| format!(":(top,glob)**/{path}")));
+    let output = cmd.stdin(Stdio::null()).stderr(Stdio::null()).output();
+    let output = output.map(|o| o.stdout).unwrap_or_default();
+    (output.split(|b| *b == 0).filter(|f| !f.is_empty()))
+        .map(|f| String::from_utf8_lossy(f).into_owned())
+        .collect()
+}
+
 /// Read the exact committed source bytes, even from a dirty worktree.
 pub fn committed(
     git: &GitIdentity,

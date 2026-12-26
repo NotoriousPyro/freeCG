@@ -7,7 +7,7 @@
 
 //! Tool definitions and text output, ported from SpannerCG's src/mcp/tools.ts so that both
 //! servers can be compared directly. Only the tool prefix differs.
-use super::{explore, files, symbols};
+use super::{absent, explore, files, symbols};
 use crate::workspace::Workspace;
 use freecg_contracts::{Direction, Edge, Error, Node};
 use freecg_overlay::{
@@ -15,7 +15,6 @@ use freecg_overlay::{
     checkout::early,
 };
 use freecg_sqlite::{callees, callers, impact};
-use freecg_worktrees::inventory;
 use serde_json::{json, Value};
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -209,6 +208,13 @@ pub fn run(work: &Workspace, name: &str, args: &Value, cancel: &AtomicBool) -> O
     let c = Context { work, cancel };
     match name.trim_start_matches("freecg_") {
         "explore" => {
+            let (query, absent) = absent::take(work, string(args, "query")?)?;
+            if query.trim().is_empty() && !absent.is_empty() {
+                return Ok(absent.trim_end().to_owned());
+            }
+            let mut args = args.clone();
+            args["query"] = query.into();
+            let args = &args;
             let text = explore::run(
                 &work.catalog,
                 &|path| work.source(path),
@@ -226,7 +232,7 @@ pub fn run(work: &Workspace, name: &str, args: &Value, cancel: &AtomicBool) -> O
                 }
                 named.extend(found);
             }
-            let text = left_out(work, string(args, "query")?) + &text + &made;
+            let text = absent + &text + &made;
             let libraries = match text.contains(explore::NO_DEFINITION) {
                 true => lean_libraries(&work.root),
                 false => String::new(),
@@ -242,31 +248,6 @@ pub fn run(work: &Workspace, name: &str, args: &Value, cancel: &AtomicBool) -> O
         "files" => Ok(truncate(files::list(work.catalog.files(), args))),
         _ => Err(Failure::Message("Unknown tool".into())),
     }
-}
-
-/// Says why a file that a query names is not in the answer although it exists.
-fn left_out(work: &Workspace, query: &str) -> String {
-    let words = query.split(|c: char| c.is_whitespace() || ",;`'\"()<>".contains(c));
-    let mut out = String::new();
-    for word in words.take(200) {
-        let path = word.replace('\\', "/");
-        let path = path.trim_start_matches("./").trim_end_matches(['.', ':']);
-        let Some(folder) = inventory::left_out(path) else {
-            continue;
-        };
-        let inside = (std::path::Path::new(path).components())
-            .all(|part| matches!(part, std::path::Component::Normal(_)));
-        if inside
-            && inventory::language(path).is_some()
-            && !work.catalog.files().iter().any(|f| f.path == path)
-            && work.root.join(path).is_file()
-        {
-            out += &format!(
-                "`{path}` exists but is not in the index, because folders named `{folder}` are left out. Read it, or add `!{folder}/` to the `.gitignore` at the root to index them.\n\n"
-            );
-        }
-    }
-    out
 }
 
 /// Longest prefix within `max` UTF-16 units.

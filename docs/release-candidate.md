@@ -32,6 +32,7 @@ This report is about 1.0. Work for 1.1 on 23 December 2026 changed these points,
 - **[2.0.0](https://github.com/getfreecg/freeCG/releases/tag/v2.0.0)** was released on 24 December 2026. The same drills pass with its published archives on Windows and Linux, upgraded from 1.2.2. On macOS and ARM Linux GitHub installed it and indexed this repository, nothing more was tried there.
 - **2.0.1** followed on 25 December 2026 with faster edits in large projects, a faster first index and fixes. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v2.0.1). The same drills pass with its published archives on Windows and Linux, upgraded from 2.0.0. The damage drill first had to learn the new name of the stored parse results. On macOS and ARM Linux nothing was tried by hand.
 - **2.0.2** followed on the same day with faster edits in large projects of most languages and a fix for a crash on C#. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v2.0.2). The same drills pass with its published archives on Windows and Linux, upgraded from 2.0.1. On macOS and ARM Linux nothing was tried by hand.
+- **2.0.3** followed on 26 December 2026. It starts faster in large projects and needs less memory for the first index of Lean. [What changed](https://github.com/getfreecg/freeCG/releases/tag/v2.0.3). The same drills pass with its published archives on Windows and Linux, upgraded from 2.0.2. On macOS and ARM Linux nothing was tried by hand.
 - [Speed and memory against 1.0](../PROGRESS.md).
 
 ### Acceptance of the open goals
