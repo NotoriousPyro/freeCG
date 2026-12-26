@@ -15,7 +15,7 @@
 use super::{nodes, Hit, How, Link};
 use crate::files::{FastMap, FastSet};
 use crate::value::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::fmt::Write;
 use std::sync::Arc;
 
 type Place = (u64, u64);
@@ -24,9 +24,12 @@ pub(crate) struct Uses {
     /// Declarations by their start: first and last place, the enclosing one, and ID.
     spans: Vec<(Place, Place, Option<usize>, String)>,
     sites: Vec<Value>,
-    known: HashMap<String, usize>,
+    /// The last declaration that uses each site.
+    last: Vec<usize>,
+    known: FastMap<String, usize>,
+    key: String,
     /// Site, declaration and line.
-    seen: HashSet<(usize, usize, u64)>,
+    seen: FastSet<(usize, usize, u64)>,
 }
 
 impl Uses {
@@ -57,8 +60,10 @@ impl Uses {
         Self {
             spans,
             sites: Vec::new(),
-            known: HashMap::new(),
-            seen: HashSet::new(),
+            last: Vec::new(),
+            known: FastMap::default(),
+            key: String::new(),
+            seen: FastSet::default(),
         }
     }
 
@@ -82,13 +87,18 @@ impl Uses {
         let Some(source) = self.around(place) else {
             return;
         };
-        let mut key = format!("{kind} {name}");
+        let key = &mut self.key;
+        key.clear();
+        key.extend([kind, " ", name]);
         for (_, value) in facts {
-            key.push(' ');
-            key.push_str(&value.to_string());
+            // A `String` takes all of it.
+            let _ = write!(key, " {value}");
         }
         let next = self.sites.len();
-        let site = *self.known.entry(key).or_insert(next);
+        let site = self.known.get(key).copied().unwrap_or(next);
+        if site == next {
+            self.known.insert(key.clone(), next);
+        }
         if !self.seen.insert((site, source, place.0)) {
             return;
         }
@@ -100,10 +110,11 @@ impl Uses {
                 value[*key] = fact.clone();
             }
             self.sites.push(value);
+            self.last.push(usize::MAX);
         }
         if let Some(at) = self.sites[site]["at"].as_array_mut() {
-            let last = at.iter().rfind(|v| v.is_string());
-            if last.is_none_or(|v| v != id) {
+            let last = std::mem::replace(&mut self.last[site], source);
+            if self.spans.get(last).is_none_or(|own| own.3 != *id) {
                 at.push(id.as_str().into());
             }
             at.extend([place.0.into(), place.1.into()]);

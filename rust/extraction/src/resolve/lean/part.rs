@@ -407,15 +407,15 @@ fn runs(text: &str) -> impl Iterator<Item = &str> {
 }
 
 /// The words of a text, and their starts up to each `_`, as an attribute can make `f_x`.
-fn add_words(kind: &str, text: &str, out: &mut BTreeSet<u32>) {
+fn add_words(kind: &str, text: &str, out: &mut impl Extend<u32>) {
     for run in runs(text) {
-        out.insert(number(kind, run));
+        out.extend([number(kind, run)]);
         let ends = run.match_indices('_').filter(|(at, _)| *at > 0);
         out.extend(ends.map(|(at, _)| number(kind, &run[..at])));
     }
 }
 
-fn add_all(value: &Value, out: &mut BTreeSet<u32>) {
+fn add_all(value: &Value, out: &mut impl Extend<u32>) {
     if let Some(text) = value.as_str() {
         add_words("", text, out);
     } else if let Some(all) = value.as_array() {
@@ -427,7 +427,7 @@ fn add_all(value: &Value, out: &mut BTreeSet<u32>) {
     }
 }
 
-fn add_context(context: &Value, out: &mut BTreeSet<u32>) {
+fn add_context(context: &Value, out: &mut impl Extend<u32>) {
     for clause in list(&context[1]) {
         add_words(OPEN, clause[1].as_str().unwrap_or_default(), out);
         add_all(&clause[3], out);
@@ -437,7 +437,7 @@ fn add_context(context: &Value, out: &mut BTreeSet<u32>) {
 /// All words that links of a file can depend on. The last part of each name that is looked
 /// up is one of them, or one of a declaration of another file that it goes through.
 pub fn words(doc: &Doc) -> Vec<u8> {
-    let mut all = BTreeSet::new();
+    let mut all = Vec::new();
     let file = doc.value();
     add_all(&doc.uses(), &mut all);
     add_all(&file["unresolvedReferences"], &mut all);
@@ -446,6 +446,8 @@ pub fn words(doc: &Doc) -> Vec<u8> {
         add_all(&lean[key], &mut all);
     }
     list(&lean["contexts"]).for_each(|context| add_context(context, &mut all));
+    all.sort_unstable();
+    all.dedup();
     let mut out = Vec::with_capacity(all.len() * 2);
     let mut last = 0;
     for word in all {

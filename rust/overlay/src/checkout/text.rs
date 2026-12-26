@@ -17,7 +17,7 @@ use std::{
 /// Files that wait to be indexed.
 const WAITING: usize = 64;
 /// Words kept before they are sorted and written, in bytes. The default is 1 MB.
-const KEPT: i64 = 16 << 20;
+const KEPT: i64 = 64 << 20;
 /// The columns of the index among those of a node.
 const PLACES: [usize; 5] = [0, 2, 6, 10, 11];
 /// The tables of the index that depend on the nodes.
@@ -98,13 +98,16 @@ impl Drop for Index {
     }
 }
 
+/// SQLite does not merge what it has written until there are 16 parts, as each merge
+/// writes the words again.
 fn fill(path: &Path, table: &str, nodes: Receiver<Nodes>) -> Result<()> {
     fs::File::create_new(path).map_err(storage)?;
     let alone = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let db = Connection::open_with_flags(path, alone).map_err(storage)?;
     db.execute_batch(&format!(
         "PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA cache_size=-16384; BEGIN;
-        {table}; INSERT INTO nodes_fts(nodes_fts,rank) VALUES('hashsize',{KEPT})"
+        {table}; INSERT INTO nodes_fts(nodes_fts,rank) VALUES('hashsize',{KEPT});
+        INSERT INTO nodes_fts(nodes_fts,rank) VALUES('automerge',0)"
     ))
     .map_err(storage)?;
     let columns = "rowid,id,name,qualified_name,docstring,signature";
