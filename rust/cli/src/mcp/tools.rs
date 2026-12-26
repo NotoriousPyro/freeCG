@@ -206,7 +206,23 @@ fn lean_libraries(root: &Path) -> String {
     )
 }
 
-pub fn run(work: &Workspace, name: &str, args: &Value, cancel: &AtomicBool) -> Outcome<String> {
+/// The longest answer that a client passes on whole. It moves a longer one to a file
+/// or cuts it, which costs another call.
+pub fn room(client: &str) -> usize {
+    match client {
+        // Vibe 3.2 cuts what is over 4,000 tokens to 2,000. Escapes in JSON count.
+        "mistral-vibe" => 13_000,
+        _ => 25_000,
+    }
+}
+
+pub fn run(
+    work: &Workspace,
+    name: &str,
+    args: &Value,
+    room: usize,
+    cancel: &AtomicBool,
+) -> Outcome<String> {
     let c = Context { work, cancel };
     match name.trim_start_matches("freecg_") {
         "explore" => {
@@ -222,6 +238,7 @@ pub fn run(work: &Workspace, name: &str, args: &Value, cancel: &AtomicBool) -> O
                 &|path| work.source(path),
                 &|| work.history(),
                 args,
+                room,
                 cancel,
             )?;
             let mut named = Vec::new();
@@ -310,13 +327,16 @@ pub fn names(root: &Path, tool: &str, args: &Value) -> Option<String> {
 }
 
 fn truncate(text: String) -> String {
-    const MAX: usize = 15000;
-    let cut = prefix(&text, MAX);
+    fit(text, 15000)
+}
+
+pub fn fit(text: String, max: usize) -> String {
+    let cut = prefix(&text, max);
     if cut.len() == text.len() {
         return text;
     }
     let cut = match cut.rfind('\n') {
-        Some(i) if units(&cut[..i]) > MAX * 4 / 5 => &cut[..i],
+        Some(i) if units(&cut[..i]) > max * 4 / 5 => &cut[..i],
         _ => cut,
     };
     format!("{cut}\n\n... (output truncated)")

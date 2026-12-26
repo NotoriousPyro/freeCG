@@ -19,7 +19,7 @@ use super::{
     paths::Path,
     seeds::precise,
     text::{only_qualified, opens_question, regex, single, space, spelled, unprimed},
-    CEILING, NO_DEFINITION,
+    NO_DEFINITION,
 };
 use freecg_contracts::Direction::{Incoming, Outgoing};
 use freecg_overlay::catalog::{
@@ -708,7 +708,7 @@ pub fn answer(
         return Ok(None);
     }
 
-    let hard = CEILING.min(budget.total * 3 / 2);
+    let hard = budget.most;
     // A type with many parts, such as extensions, says least.
     let split = |f: &&Found| f.parts > 3 && type_like(&f.nodes[0].kind);
     let known = || (found.iter()).filter(|f| !f.nodes.is_empty() && !f.weak && !f.owner);
