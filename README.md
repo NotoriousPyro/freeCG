@@ -93,25 +93,32 @@ Also compared: [CodeGraphContext](baseline/codegraphcontext/README.md), by the s
 
 Some code picks what to call only while it runs, for example by a name from a file. No index can link that, so freeCG adds a short note to the answer instead of staying silent.
 
-Lua and Luau are judged by language servers, because neither has a compiler that names declarations. Four of the nine projects were not used to improve the resolver, except that one of them showed a crash. They gave [99.6% correct and 96.9% found for Lua, 99.0% and 98.3% for Luau](baseline/accuracy/README.md#lua-and-luau).
+Only freeCG indexes the languages from Elixir down in this table. It also indexes SQL, and links the modules of Maven and Gradle builds, so an agent can ask what depends on a module.
 
-Only freeCG indexes Elixir. Two of its five projects were used to build it. The other three gave [99.96% correct and 98.5% found](baseline/accuracy/README.md#elixir) with the first build.
+**On projects that we did not use to improve freeCG**, by their first score:
 
-Only freeCG indexes Haskell. Two of its five projects were used to build it. The other three gave [99.2% correct and 98.6% found](baseline/accuracy/README.md#haskell) with the first build.
+| Language | Correct | Found |
+| --- | ---: | ---: |
+| [Lua](baseline/accuracy/README.md#lua-and-luau) | 99.6% | 96.9% |
+| [Luau](baseline/accuracy/README.md#lua-and-luau) | 99.0% | 98.3% |
+| [Elixir](baseline/accuracy/README.md#elixir) | 99.96% | 98.5% |
+| [Haskell](baseline/accuracy/README.md#haskell) | 99.2% | 98.6% |
+| [PowerShell](baseline/accuracy/README.md#powershell-and-bash) | 100% | 100% |
+| [Bash](baseline/accuracy/README.md#powershell-and-bash) | 100% | 99.8% |
+| [Perl](baseline/accuracy/README.md#perl), Catalyst | 98.9% | 58% |
+| [Emacs Lisp](baseline/accuracy/README.md#emacs-lisp) | 99.7% | 97.4% |
+| [Maven and Gradle](baseline/accuracy/README.md#builds-of-maven-and-gradle), three projects | 100% | 96.8% to 100% |
+| [SQL](baseline/accuracy/README.md#sql), four projects | 98.5% | 92.2% |
 
-Only freeCG indexes shell scripts. For Bash the judge sees only the lines that the tests ran, so many links have no answer. One project per language was scored once and never used for a fix. They gave [100% correct and found for PowerShell, 100% and 99.8% for Bash](baseline/accuracy/README.md#powershell-and-bash).
+One of the four Lua and Luau projects showed a crash, which was fixed first. The judge for SQL was corrected after its score, not freeCG.
 
-Only freeCG indexes Perl. Seven of its eight projects were used to build it. The eighth, Catalyst, was scored once before a last fix. It gave [98.9% correct and only 58% found](baseline/accuracy/README.md#perl), because the framework hands its context `$c` to the code without a class. Expect the same in other programs on such a framework. Subs that a program makes while it runs, such as the keywords of Dancer2, are not indexed and not counted.
+Where it finds less:
 
-Only freeCG indexes Jupyter notebooks, HTML and CSS. A page links to the files that it loads and to the classes, ids and functions in them. If several style sheets of the page declare a class, it links to [each of them](baseline/accuracy/README.md#notebooks-and-pages). Generated pages and minified files stay out.
-
-Only freeCG indexes Emacs Lisp. Two of its five projects were scored once and never used for a fix. They gave [99.7% correct and 97.4% found](baseline/accuracy/README.md#emacs-lisp). The total is below 90% because of one file of a macro library, whose examples are arguments of a macro that does not say if they are code. freeCG leaves those out.
-
-Only freeCG links the modules of Maven and Gradle builds, so an agent can ask what depends on a module. It also has tasks, version catalogs and properties. Three projects were scored once and never used for a fix: [100% correct in all of them, 100% found in ZooKeeper, 96.8% in quarkus-http and 97.5% in detekt](baseline/accuracy/README.md#builds-of-maven-and-gradle). A property that a Maven profile declares again can stay without a link. Dependencies that a loop over modules adds are not found and not counted.
-
-Only freeCG indexes Lean 4. How much it finds depends on the project, [from 68% to 98%](baseline/accuracy/README.md#lean): it leaves out names that only Lean itself can work out while it checks a proof. If you have built the project with Lake, freeCG takes those from the files that the compiler left, for every file that has not changed since. The table is without a build. All of Mathlib (9,428 files) is indexed in about 30 seconds.
-
-SQL files are indexed as well: tables, views, functions, triggers and the links between them, for PostgreSQL, SQLite, MySQL, SQL Server, Spanner and BigQuery. Judged by PostgreSQL and SQLite on four projects that we had not looked at before, 98.54% of the links were correct and 92.23% were found by the first build. The judge was corrected after that. [Results](baseline/accuracy/README.md#sql). SQL in strings of other languages is not linked.
+- **Perl frameworks** such as Catalyst hand objects to the code without a class. Expect the same in other programs on them.
+- **Lean 4** depends on the project, [from 68% to 98%](baseline/accuracy/README.md#lean): some names only Lean itself can work out while it checks a proof. If you have built the project with Lake, freeCG takes those from the files that the compiler left. The table is without a build.
+- **Emacs Lisp** is below 90% because of one macro library, whose examples may or may not be code.
+- **Bash** is judged only on the lines that the tests ran, and Lua and Luau by language servers, because neither has a compiler that names declarations.
+- **SQL in strings** of other languages is not linked, and generated pages and minified files are left out.
 
 We fixed mistakes in freeCG on many of these projects, so other code can score lower. In TypeScript and C++ about 40% of freeCG's links are in code that the compiler did not build, and they are not scored. [Rule, limits and every project](baseline/accuracy/README.md).
 
@@ -140,6 +147,8 @@ The same test with each tool. Tectum knows the language of two of the projects:
 | Tool calls | **-68%** | -21% | -34% | -10% |
 
 Over all seven projects the answers named 86% to 89% of the expected parts, with and without a tool. [Every project and the limits](docs/release-candidate.md#agent-benchmark).
+
+This is Claude with freeCG 1.0. In small trials with 2.2.0, Mistral Vibe used about half the tokens and time, and Codex made fewer calls but did not really save tokens. [Claude, Codex and Vibe](docs/agent-tests.md)
 
 **It is fast, also on large code.** Medians of five rounds on an idle Windows PC:
 
@@ -241,7 +250,7 @@ The environment variable `FREECG_CACHE` or the option `--cache DIR` chooses anot
 ## What it does not do yet
 
 - **Other languages.** 53 languages are indexed. HCL files of Terragrunt, Packer and Nomad are read like Terraform, but no compiler has checked their links. For VB.NET, constants are linked in their own file only, as in C#, and most links to fields are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository gets a link only if a build has [downloaded the jar](rust/extraction/README.md#library-jars) on this machine.
-- **Very large repositories.** Memory grows with the source: Mathlib needs 2.2 GB and VS Code 2.0 GB. From 1.1 on, a repository with over 100,000 files and several gigabytes of source needs about 14 GB, where 1.0 ran out of memory at 42 GB. An edit of a Lean file there takes 1 to 2 seconds. After an edit of another file in a large Lean project, freeCG links all files that are not Lean again. In other projects it links everything again. The first index can take minutes. Leave out large folders of data or generated code with [`exclude`](rust/cli/README.md#project-settings) before you start it. VS Code (21,743 files) takes 27 s and 2.0 GB of memory to index, and 1 GB of disk. An answer after an edit takes 2.4 s and up to 3.6 GB there, and 4 s for the first edit after a start. In a repository of 3,600 files it takes 0.3 s.
+- **Very large repositories.** Memory grows with the source: Mathlib needs 2.2 GB and VS Code 2.0 GB. From 1.1 on, a repository with over 100,000 files and several gigabytes of source needs about 14 GB, where 1.0 ran out of memory at 42 GB. An edit of a Lean file there takes 1 to 2 seconds. In projects of 4,096 files or more, freeCG links only the edited files and those that mention what changed. It links everything again after a new or removed file, a change to a very widely used name, or a changed declaration in PHP, Ruby, Lua or Objective-C. The first index can take minutes. Leave out large folders of data or generated code with [`exclude`](rust/cli/README.md#project-settings) before you start it. VS Code (21,743 files) takes 27 s and 2.0 GB of memory to index, and 1 GB of disk. An answer after an edit takes 2.4 s and up to 3.6 GB there, and 4 s for the first edit after a start. In a repository of 3,600 files it takes 0.3 s.
 
 [The progress tracker](PROGRESS.md) has the current state, including results that went against us.
 
