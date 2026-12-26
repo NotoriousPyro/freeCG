@@ -115,7 +115,7 @@ SQL files are indexed as well: tables, views, functions, triggers and the links 
 
 We fixed mistakes in freeCG on many of these projects, so other code can score lower. In TypeScript and C++ about 40% of freeCG's links are in code that the compiler did not build, and they are not scored. [Rule, limits and every project](baseline/accuracy/README.md).
 
-**Agents spend less for the same answer.** Claude answered seven "how does this work" questions about seven open-source projects, four times with each tool. The average question:
+**Agents spend less for the same answer.** Claude answered seven "how does this work" questions about seven open-source projects, four times with each tool, at low effort. High effort was not tested. The average question:
 
 | | Search and read only | With freeCG | Change |
 | --- | ---: | ---: | ---: |

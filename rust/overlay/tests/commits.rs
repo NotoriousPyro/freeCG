@@ -313,7 +313,12 @@ fn the_first_edit_of_a_process_uses_known_links() {
     assert!(sync("the baseline has links"));
     own.write(
         "web/b.ts",
-        "export function b() { return 1; }\nexport class C {}\n",
+        "export function b() { return 1; }\nexport class Fresh {}\n",
+    );
+    assert!(sync("nobody asks for this name"));
+    own.write(
+        "web/b.ts",
+        "export function b(n = 1) { return n; }\nexport class Fresh {}\n",
     );
     assert!(!sync("others can see this"));
     own.write("web/a.ts", &body(2));

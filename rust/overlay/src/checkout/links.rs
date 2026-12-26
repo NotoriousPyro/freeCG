@@ -97,7 +97,7 @@ pub(super) struct Recalled {
 
 impl Recalled {
     /// The links that still hold for `files`.
-    pub fn kept(&self, files: &Files) -> Kept {
+    pub fn kept(&self, files: &Files, again: &Again<'_>) -> Kept {
         let new = |path: &String| (path.clone(), files.shared(path).cloned());
         let changes: Vec<_> = self.old.iter().map(|(path, _)| new(path)).collect();
         let mut before = files.clone();
@@ -107,7 +107,7 @@ impl Recalled {
                 .map(|(path, doc)| (path.clone(), Some(doc.clone()))),
         );
         let mut kept = Kept::read(&self.links, &before).unwrap_or_default();
-        kept.change(&before, &changes);
+        kept.change(&before, &changes, again);
         kept
     }
 }

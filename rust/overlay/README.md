@@ -172,14 +172,24 @@ what changed. Java, Kotlin and Scala files are linked in groups of 32, so those 
 (`resolve/outside.rs`). In Go, the code of all files decides where a module lives, and all Go files are linked again if that changes. The same holds for Rust and what the names of crates mean. `resolve/script/face.rs` says what they can see: declarations, types
 that follow from what a function gives back, `extends`, type references and exports,
 with lines by their order. `resolve/kept.rs` keeps the links and changes the ids that
-moved. Any other edit links everything: a changed declaration, a new or removed file,
+moved. Links are found by names, so a new declaration changes none of them if no file mentions
+its names or those of its members. `resolve/kept/added.rs` reads the file again without what is new, and it must look as
+before. New imports, subtypes, default exports and members that code uses without a name, such as
+operators, do not qualify. Any other edit links everything: a changed or removed declaration, a new or removed file,
 or a file of another language. Derived links and routes always run for all files.
+
+- 3,037 changed files in the last 100 commits of 12 projects, one for each language
+  (`examples/history.rs`): other files see nothing of 41%. Another 7% only add
+  declarations, and they qualify if nothing mentions the names, which was not checked. The
+  other 52% link everything.
+- A new function in Flutter (`baseline/large_project.py measure --warm`, two edits, each
+  answered by a new process): 2.7 s, before 6.2 s, with the same graph.
 
 - Which references count was tried on TypeORM, Mastodon, Vite, Excalidraw and VS Code:
   without `calls`, `instantiates` and `function_ref` in half of the files, the links of
   the other half stayed the same (`examples/face.rs`).
 - In the last 1,500 commits of TypeORM, 193 of 425 commits with one to five scripts
-  qualify, and 381 of their 737 files (`examples/history.rs`).
+  qualify, and 381 of their 737 files.
 
 The rest of this section is the study from before, for a method that would also cover
 the other edits. It is on VS Code (21,743 files) and TypeORM (3,620 files).

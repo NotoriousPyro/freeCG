@@ -6,7 +6,7 @@
 
 //! The links of files from one edit to the next.
 use super::{
-    go, list,
+    list,
     outside::{self, Modules, Outside},
     script::face::{same, shown},
     Link, Part,
@@ -18,7 +18,9 @@ use crate::{
 };
 use std::{borrow::Cow, sync::Arc};
 
+mod added;
 mod stored;
+pub use added::{less, Again};
 pub use stored::Place;
 
 /// What linking a file gave.
@@ -100,15 +102,23 @@ impl Kept {
 
     /// Prepare for the next content of some files. If other files can see a change, or
     /// there are other files than before, nothing is kept.
-    pub fn change(&mut self, files: &Files, changes: &[(String, Option<Arc<Doc>>)]) {
+    pub fn change(
+        &mut self,
+        files: &Files,
+        changes: &[(String, Option<Arc<Doc>>)],
+        again: &Again<'_>,
+    ) {
         if self.own.is_empty() || changes.is_empty() {
             return;
         }
         let pairs = parallel::map(changes, |(path, new)| {
             let (new, old) = (new.as_ref()?, files.shared(path)?);
-            same(old, new).then_some(())?;
-            let imports = go::face::same_imports;
-            imports(&old.value()["go"], &new.value()["go"], &self.go.names).then_some(())?;
+            let equal = |new: &Doc| same(old, new) && added::same_imports(old, new, &self.go.names);
+            let less = match equal(new) {
+                true => None,
+                false => Some(added::before(path, (old, new), files, again).filter(equal)?),
+            };
+            let new = less.as_ref().unwrap_or(new);
             // They have the same nodes in the same order.
             let ids = shown(old.value()).zip(shown(new.value()));
             let ids = ids.filter(|(old, new)| old["id"] != new["id"]);
