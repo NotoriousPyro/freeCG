@@ -267,13 +267,19 @@ impl<'a> Model<'a> {
 
     /// Declarations with a name, in path order, without those of Lean.
     fn named(&self, name: &str) -> &[&'a Value] {
-        self.names
-            .get_or_init(|| {
-                let own = |n: &Value| !is(n, &["import", "file"]) && !super::apart(n);
-                Names::of(self.files, own)
-            })
-            .get(name)
-            .map_or(&[], Vec::as_slice)
+        self.all_named().get(name).map_or(&[], Vec::as_slice)
+    }
+
+    /// Those in a file. There can be others too.
+    fn named_in(&self, name: &str, path: &str) -> &[&'a Value] {
+        self.all_named().within(name, path)
+    }
+
+    fn all_named(&self) -> &Names<'a> {
+        self.names.get_or_init(|| {
+            let own = |n: &Value| !is(n, &["import", "file"]) && !super::apart(n);
+            Names::of(self.files, own)
+        })
     }
 
     /// What ordinary resolution already linked a name in a file to: the last
