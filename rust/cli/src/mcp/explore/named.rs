@@ -660,6 +660,19 @@ fn users(g: &Graph, targets: &[Node]) -> Outcome<Vec<String>> {
     Ok(out)
 }
 
+/// The files whose name without its ending is this one, as in `audit_run.main` of Python.
+fn modules(g: &Graph, name: &str) -> Vec<String> {
+    let stem = |path: &str| {
+        let file = path.rsplit('/').next().unwrap_or(path);
+        file.rsplit_once('.').is_some_and(|(stem, _)| stem == name)
+    };
+    let files = g.catalog.files().iter().filter(|f| !config(&f.language));
+    files
+        .filter(|f| stem(&f.path))
+        .map(|f| f.path.clone())
+        .collect()
+}
+
 /// Names of a query that nothing in the project defines.
 pub fn lost(g: &Graph, query: &str) -> Outcome<Vec<String>> {
     let mut out = Vec::new();
@@ -668,7 +681,7 @@ pub fn lost(g: &Graph, query: &str) -> Outcome<Vec<String>> {
         let defined = |n: &Node| {
             !matches!(n.kind.as_str(), "import" | "export" | "file") && can_mean(n, &name)
         };
-        if spelled(&name) && !g.named(last)?.iter().any(defined) {
+        if spelled(&name) && !g.named(last)?.iter().any(defined) && modules(g, &name).is_empty() {
             out.push(name);
         }
     }
@@ -701,6 +714,22 @@ pub fn answer(
     }
     let found = resolve(g, query, &words, &own)?;
     g.phase("names");
+    // A file can be named like a symbol, without its ending.
+    let mut module: HashSet<&str> = HashSet::new();
+    for f in found
+        .iter()
+        .filter(|f| f.nodes.is_empty() && spelled(&f.name))
+    {
+        let files = modules(g, &f.name);
+        if files.is_empty() {
+            continue;
+        }
+        module.insert(&f.name);
+        // An owner only says where its member is.
+        if !f.owner && files.len() <= 2 {
+            words.files.extend(files);
+        }
+    }
     let known = (found.iter()).filter(|f| !f.nodes.is_empty() && !f.weak);
     let alone =
         single(query) || only_qualified(query) || (words.names.is_empty() && !paths.is_empty());
@@ -797,7 +826,8 @@ pub fn answer(
         }
     }
     let lost = (found.iter()).filter(|f| f.nodes.is_empty() && spelled(&f.name));
-    let lost: Vec<&str> = lost.map(|f| f.name.as_str()).collect();
+    let lost = lost.map(|f| f.name.as_str());
+    let lost: Vec<&str> = lost.filter(|name| !module.contains(name)).collect();
     let lost = look(g, &page, &lost)?;
     for n in &lost.defined {
         if !page.show(n, &names, largest, hard)? {
