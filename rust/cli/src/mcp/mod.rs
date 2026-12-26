@@ -145,6 +145,8 @@ struct Server {
     asked_roots: bool,
     running: Running,
     answers: Receiver<Value>,
+    /// The longest answer that the client passes on whole.
+    room: usize,
 }
 
 impl Server {
@@ -162,6 +164,7 @@ impl Server {
             asked_roots: false,
             running,
             answers,
+            room: tools::room(""),
         }
     }
 
@@ -194,6 +197,7 @@ impl Server {
         match message["method"].as_str().unwrap_or_default() {
             "initialize" => {
                 self.client_roots = params["capabilities"].get("roots").is_some();
+                self.room = tools::room(params["clientInfo"]["name"].as_str().unwrap_or_default());
                 // An explicit --repo wins over the client's folder.
                 if self.repo.is_none() {
                     self.repo = params["rootUri"]
@@ -285,10 +289,10 @@ impl Server {
                 return Ok(note + &tools::names(&root, name, args).unwrap_or(wait));
             }
             let workspace = self.projects.last().ok_or("no open project")?;
-            match tools::run(workspace, name, args, cancel) {
+            match tools::run(workspace, name, args, self.room, cancel) {
                 Err(tools::Failure::Changed) => {}
                 Err(tools::Failure::Message(m)) => return Err(m),
-                Ok(text) => return Ok(note + &text),
+                Ok(text) => return Ok(note + &tools::fit(text, self.room + 1_000)),
             }
         }
         Err("files kept changing while they were read. Try again".into())

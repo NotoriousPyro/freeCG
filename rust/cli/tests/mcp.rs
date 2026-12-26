@@ -357,6 +357,20 @@ fn explore_shows_exact_lines_and_names_the_gaps() {
     );
     assert!(check_lines(&repo, &named) > 120, "{named}");
     drop(mcp);
+
+    // Vibe cuts what is longer than 4,000 tokens, so it gets less at a time.
+    let long = json!({"query": "openStore packParcel weighParcel sendParcel closeStore"});
+    let mut sizes = Vec::new();
+    for client in ["claude-code", "mistral-vibe"] {
+        let mut mcp = Client::start(&repo, &cache, "direct");
+        let hello = json!({"capabilities": {}, "clientInfo": {"name": client, "version": "1"}});
+        mcp.request("initialize", hello);
+        let answer = mcp.ok("explore", long.clone());
+        assert!(check_lines(&repo, &answer) > 60, "{answer}");
+        assert!(!answer.contains("output truncated"), "{answer}");
+        sizes.push(json!(answer).to_string().len());
+    }
+    assert!(sizes[0] > 13_000 && sizes[1] < 16_000, "{sizes:?}");
     let _ = fs::remove_dir_all(root);
 }
 

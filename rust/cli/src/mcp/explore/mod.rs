@@ -41,8 +41,6 @@ use std::{
     sync::{atomic::AtomicBool, Arc},
 };
 
-/// Clients move longer results to a file, which costs another read.
-const CEILING: usize = 25_000;
 /// A shorter part of a file says too little.
 const LEAST: usize = 700;
 /// Files that an answer to a question names without their source.
@@ -189,6 +187,7 @@ pub fn run(
     read: Read,
     past: Past,
     args: &Value,
+    room: usize,
     cancel: &AtomicBool,
 ) -> Outcome<String> {
     let query = text::normalize(string(args, "query")?);
@@ -197,7 +196,7 @@ pub fn run(
     // The parts of a path are neither words nor symbols of the question.
     let (paths, symbols) = paths::take(files, &query);
     let indexed = catalog.files().len();
-    let budget = &Budget::new(indexed);
+    let budget = &Budget::new(indexed, room);
     let asked = args["maxFiles"].as_f64().filter(|n| *n != 0.0);
     let asked = asked.map(|n| n.clamp(1.0, 20.0).ceil() as usize);
     // Next to a file a few names are enough, unless they drown in other words.
@@ -358,7 +357,7 @@ pub fn run(
     if trimmed || partial > 0 {
         end.extend([String::new(), named::MORE.into()]);
     }
-    let most = CEILING.min(budget.total * 3 / 2);
+    let most = budget.most;
     if let Some(topic) = topic {
         let files = shown.iter().map(|i| ranked.groups[*i].file.as_str());
         let texts = [&flow.text, &lines.join("\n"), &end.join("\n")];

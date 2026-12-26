@@ -114,7 +114,7 @@ freecg hooks install
 
 ## How the agent should use it
 
-The server already tells the agent to ask freeCG before it searches or reads files, but not every agent passes that on. Claude Code shows it all to the model. Codex 0.180 shows the first line, which says what to do only after freeCG 2.1. Mistral Vibe 3.2 shows the name of the server and nothing else. **With Codex up to freeCG 2.1 and with Vibe, add the rule "freeCG first"**, or freeCG is hardly used. One line in the agent's instructions file, such as `AGENTS.md` or `CLAUDE.md`, decides it. Put it in your user-wide file for all projects, or in a repository for everyone who works there.
+The server already tells the agent to ask freeCG before it searches or reads files, but not every agent passes that on. Claude Code shows it all to the model. Codex 0.180 shows the first line, which says what to do from freeCG 2.2 on. Mistral Vibe 3.2 shows the name of the server and nothing else. **With Codex up to freeCG 2.1 and with Vibe, add the rule "freeCG first"**, or freeCG is hardly used. One line in the agent's instructions file, such as `AGENTS.md` or `CLAUDE.md`, decides it. Put it in your user-wide file for all projects, or in a repository for everyone who works there.
 
 **freeCG first.** For large or unfamiliar code:
 

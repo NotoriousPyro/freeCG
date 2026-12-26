@@ -10,6 +10,8 @@
 pub struct Budget {
     /// Total output, in UTF-16 units like every other length here.
     pub total: usize,
+    /// The most that an answer may take for what a query names.
+    pub most: usize,
     pub files: usize,
     pub per_file: usize,
     /// Symbols at most this many lines apart are shown together.
@@ -21,9 +23,11 @@ pub struct Budget {
 }
 
 impl Budget {
-    pub fn new(files: usize) -> Self {
+    /// `room` is the longest answer that the client passes on whole.
+    pub fn new(files: usize, room: usize) -> Self {
         let tier = |total, shown, per_file, gap, names| Self {
-            total,
+            total: room.min(total),
+            most: room.min(total * 3 / 2),
             files: shown,
             per_file,
             gap,
@@ -46,12 +50,15 @@ mod tests {
     #[test]
     fn grows_with_the_project() {
         let tier = |files| {
-            let b = Budget::new(files);
+            let b = Budget::new(files, 25_000);
             (b.total, b.files, b.per_file, b.gap, b.names, b.extras)
         };
         assert_eq!(tier(149), (13_000, 4, 3_800, 7, 5, false));
         assert_eq!(tier(150), (18_000, 5, 3_800, 8, 6, false));
         assert_eq!(tier(500), (24_000, 8, 6_500, 12, 10, true));
         assert_eq!(tier(5_000), (24_000, 8, 7_000, 15, 15, true));
+        let small = Budget::new(5_000, 13_000);
+        assert_eq!((small.total, small.most), (13_000, 13_000));
+        assert_eq!(Budget::new(10, 25_000).most, 19_500);
     }
 }
