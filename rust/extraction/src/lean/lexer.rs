@@ -56,6 +56,32 @@ pub fn rest(c: char) -> bool {
         || matches!(u32::from(c), 0x2080..=0x2089 | 0x2090..=0x209c | 0x1d62..=0x1d6a | 0x2c7c)
 }
 
+/// `rest` for ASCII.
+const REST: [bool; 128] = {
+    let mut all = [false; 128];
+    let mut at = 0;
+    while at < 128 {
+        let b = at as u8;
+        all[at] = b.is_ascii_alphanumeric() || matches!(b, b'_' | b'\'' | b'!' | b'?');
+        at += 1;
+    }
+    all
+};
+
+/// Length of the part of a name at the start of a text.
+fn part(text: &str) -> usize {
+    let mut at = 0;
+    loop {
+        at += (text.as_bytes()[at..].iter())
+            .take_while(|b| REST.get(usize::from(**b)) == Some(&true))
+            .count();
+        match text[at..].chars().next() {
+            Some(c) if !c.is_ascii() && rest(c) => at += c.len_utf8(),
+            _ => return at,
+        }
+    }
+}
+
 struct Lexer<'a> {
     source: &'a str,
     at: usize,
@@ -104,9 +130,11 @@ impl<'a> Lexer<'a> {
             column: self.known.1,
             first: self.first,
         });
-        self.first = false;
-        self.skip(len);
-        // A token over several lines, such as a text.
+        // Only these can go over several lines.
+        match kind {
+            Kind::Doc | Kind::Literal => self.skip(len),
+            Kind::Name | Kind::Quoted | Kind::Symbol => self.at += len,
+        }
         self.first = false;
     }
 
@@ -120,7 +148,7 @@ impl<'a> Lexer<'a> {
                     Some(end) if !part[..end].contains('\n') => end + '»'.len_utf8(),
                     _ => 0,
                 },
-                Some(c) if letter(c) => part.find(|c: char| !rest(c)).unwrap_or(part.len()),
+                Some(c) if letter(c) => self::part(part),
                 _ => 0,
             };
             if own == 0 {
@@ -212,7 +240,7 @@ impl<'a> Lexer<'a> {
                 let len = left.find(|c: char| !c.is_whitespace() && c != '\u{FEFF}');
                 self.skip(len.unwrap_or(left.len()));
             } else if left.starts_with("--") {
-                self.skip(left.find('\n').unwrap_or(left.len()));
+                self.at += left.find('\n').unwrap_or(left.len());
             } else if left.starts_with("/-") {
                 let len = Self::comment(left);
                 if left.starts_with("/--") && !left.starts_with("/--/") {
@@ -271,8 +299,7 @@ impl<'a> Lexer<'a> {
                     }
                     len => self.push(Kind::Literal, ticks + len),
                 }
-            } else if matches!(Self::name(left), 1..) && !matches!(c, 'λ') {
-                let len = Self::name(left);
+            } else if let len @ 1.. = Self::name(left) {
                 self.push(
                     if &left[..len] == "_" {
                         Kind::Symbol
@@ -282,7 +309,11 @@ impl<'a> Lexer<'a> {
                     len,
                 );
             } else {
-                let len = SYMBOLS.iter().find(|s| left.starts_with(**s));
+                // None of them goes on with one of these.
+                let next = left.as_bytes().get(1);
+                let alone = next.is_none_or(|b| b.is_ascii_alphanumeric() || *b == b' ');
+                let mut longer = SYMBOLS.iter().filter(|_| !alone);
+                let len = longer.find(|s| left.starts_with(**s));
                 self.push(Kind::Symbol, len.map_or(c.len_utf8(), |s| s.len()));
             }
         }
@@ -293,6 +324,9 @@ impl<'a> Lexer<'a> {
 /// The parts of a file that are Lean, with the row that each starts in. After `#doc (T) "x" =>`
 /// of Verso the rest of a file is text, with Lean between lines of backticks.
 fn parts(source: &str) -> Vec<(usize, usize, usize)> {
+    if !source.contains("#doc ") {
+        return vec![(0, source.len(), 0)];
+    }
     let mut parts = Vec::new();
     let mut start = Some((0, 0));
     let (mut text, mut at) = (false, 0);
@@ -324,11 +358,14 @@ pub fn tokens(source: &str) -> Vec<Token<'_>> {
             row,
             known: (from, 0),
             first: true,
-            out: Vec::new(),
+            out: Vec::with_capacity((to - from) / 6),
         }
         .run()
     };
-    parts(source).into_iter().flat_map(read).collect()
+    match parts(source)[..] {
+        [all] => read(all),
+        ref parts => parts.iter().copied().flat_map(read).collect(),
+    }
 }
 
 #[cfg(test)]
@@ -362,6 +399,17 @@ mod tests {
             texts("a:=b|>.c 'x' x' '\\n' 𝔸"),
             ["a", ":=", "b", "|>.", "c", "'x'", "x'", "'\\n'", "𝔸"]
         );
+    }
+
+    #[test]
+    fn parts_of_names_end_where_a_character_cannot_follow() {
+        for c in (0..=0x1_ffff).filter_map(char::from_u32) {
+            let text = format!("a{c}b");
+            assert_eq!(part(&text), if rest(c) { text.len() } else { 1 }, "{c:?}");
+        }
+        for symbol in SYMBOLS {
+            assert_eq!(texts(&format!("({symbol} x"))[1], symbol);
+        }
     }
 
     #[test]
