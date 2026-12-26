@@ -209,7 +209,13 @@ pub fn run(work: &Workspace, name: &str, args: &Value, cancel: &AtomicBool) -> O
     let c = Context { work, cancel };
     match name.trim_start_matches("freecg_") {
         "explore" => {
-            let text = explore::run(&work.catalog, &|path| work.source(path), args, cancel)?;
+            let text = explore::run(
+                &work.catalog,
+                &|path| work.source(path),
+                &|| work.history(),
+                args,
+                cancel,
+            )?;
             let mut named = Vec::new();
             let mut made = String::new();
             for name in explore::named_in(string(args, "query")?) {

@@ -25,9 +25,11 @@ use std::{
 
 pub(crate) mod bodies;
 mod explore;
+mod history;
 pub mod rank;
 pub mod words;
 pub use explore::Infix;
+pub use history::History;
 use rank::units;
 pub use words::Topic;
 

@@ -251,3 +251,32 @@ run each on a PC in use, three repositories at a time:
 Not solved: the question of [#61](https://github.com/getfreecg/freeCG/issues/61) now shows
 `layout.rs` and `nodes.rs`, but still not `node_id`. Six functions of this repository have that
 name, and a pair with more than four matches is ignored.
+
+## What earlier commits say
+
+People describe a problem in other words than the code, but often in those of an earlier commit.
+freeCG now reads the messages of the last 4,000 commits and the files that each changed. The files
+of the 50 commits that fit a question best get up to 0.35 on top, where the best file by its words
+has 1. Merges and commits of more than 20 files do not count. The history of each clone was fetched
+up to its pinned commit, which is older than every fix that the questions come from.
+
+| | n | recall | first | named | share | size | no expected file |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| tuning, 2.0.3 | 151 | 0.715 | 0.377 | 0.843 | 0.184 | 20549 | 30 |
+| tuning, new | 151 | 0.747 | 0.444 | 0.844 | 0.216 | 20010 | 26 |
+| old held-out, 2.0.3 | 151 | 0.696 | 0.377 | 0.853 | 0.167 | 19391 | 36 |
+| old held-out, new | 151 | 0.732 | 0.411 | 0.869 | 0.189 | 18632 | 30 |
+| fresh, 2.0.3 | 120 | 0.672 | 0.325 | 0.808 | 0.153 | 18263 | 27 |
+| fresh, new | 120 | 0.730 | 0.367 | 0.831 | 0.175 | 18040 | 22 |
+| explore-eval, 2.0.3 | 98 | 0.918 | 0.684 | 0.985 | 0.357 | 12622 | |
+| explore-eval, new | 98 | 0.900 | 0.704 | 0.985 | 0.374 | 12241 | |
+
+Weight and cut-offs were chosen on the tuning half alone, among ten variants. A first trial outside of
+freeCG had shown a gain on the old held-out half too. Paired, by sign flips: recall of old held-out 11
+questions up and 3 down (p 0.05), fresh 10 up and 2 down (p 0.03). The first file there is 10 up and
+5 down, and 9 up and 4 down, which can be chance (p 0.3 each). The third held-out set was not run.
+
+Worse: on `explore-eval` three questions show an expected file less, and none shows more.
+
+It needs the history. A clone made with `--depth 1` gets the same answers as before, and so does a
+team server. Each question is in `results-history.json`, made with `run.py` as above.

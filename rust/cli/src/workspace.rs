@@ -11,11 +11,11 @@ use crate::watch::Watch;
 use freecg_contracts::{log::note, phase, Error};
 use freecg_extraction::notebook;
 use freecg_overlay::{
-    catalog::{Catalog, Symbol},
+    catalog::{Catalog, History, Symbol},
     checkout::{committed, config, Checkout, Extractor, RunTimeName, Snapshot},
 };
 use freecg_worktrees::{
-    discover,
+    discover, history,
     inventory::{self, Project},
     refs, GitIdentity, Status,
 };
@@ -24,7 +24,10 @@ use std::{
     fs::{self, File},
     path::{Path, PathBuf},
     process,
-    sync::atomic::{AtomicBool, AtomicU64, Ordering},
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering},
+        Arc, Mutex,
+    },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -61,6 +64,7 @@ pub struct Workspace {
     pub base_parsed: usize,
     pub catalog: Catalog,
     pub project: Project,
+    history: Mutex<Option<(String, Arc<History>)>>,
     #[cfg(windows)]
     watch: Option<Watch>,
 }
@@ -278,6 +282,7 @@ impl Workspace {
             base_parsed,
             catalog,
             project,
+            history: Mutex::default(),
             #[cfg(windows)]
             watch,
         })
@@ -430,6 +435,17 @@ impl Workspace {
             "Note: {}:{} picks what to call at run time{more}, so {it} may have uses that are not listed.",
             first.path, first.line
         ))
+    }
+
+    /// The commits up to the current one, read once.
+    pub fn history(&self) -> Option<Arc<History>> {
+        let mut known = self.history.lock().ok()?;
+        if known.as_ref().is_none_or(|(head, _)| *head != self.head) {
+            // Without them an answer is worse, but still an answer.
+            let commits = history::commits(&self.root, &self.head).unwrap_or_default();
+            *known = Some((self.head.clone(), Arc::new(History::new(commits))));
+        }
+        known.as_ref().map(|(_, history)| history.clone())
     }
 
     /// Text of an indexed file, or `None` if it changed after this view was
