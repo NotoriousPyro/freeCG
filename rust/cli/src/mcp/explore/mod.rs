@@ -37,7 +37,7 @@ use rank::Ranked;
 use sections::Files;
 use serde_json::Value;
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     sync::{atomic::AtomicBool, Arc},
 };
 
@@ -246,7 +246,14 @@ pub fn run(
     let graph = &graph;
     let flow = &flow::build(g, &symbols, topic)?;
     g.phase("flow");
+    let mut loose = HashMap::new();
+    for path in &paths {
+        let own = g.catalog.in_file(&path.file)?;
+        let blocks = named::loose(&symbols, &own, &*g.source(&path.file)?);
+        loose.insert(path.file.clone(), blocks);
+    }
     let files = Files {
+        loose: &loose,
         g,
         ranked,
         flow,

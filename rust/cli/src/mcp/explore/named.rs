@@ -335,6 +335,71 @@ pub fn ranked_in<'s>(
     out.into_iter().map(|(_, n)| n).collect()
 }
 
+/// Code outside of all functions and types that has words of the query, such as the main
+/// part of a script. The best comes first. Names of its functions and types are no such words.
+pub fn loose(query: &str, symbols: &[Symbol], source: &Source) -> Vec<(u32, u32)> {
+    const BLOCKS: usize = 3;
+    const LONGEST: u32 = 40;
+    let body = |n: &&Symbol| callable(&n.kind) || type_like(&n.kind);
+    let name = |word: &&str| symbols.iter().filter(body).all(|n| n.name != *word);
+    let words = query.split(|c: char| !(c.is_alphanumeric() || c == '_'));
+    let words = subject(&words.filter(name).collect::<Vec<_>>().join(" "));
+    if words.is_empty() {
+        return vec![];
+    }
+    let mut free = vec![true; source.lines() + 2];
+    for n in symbols {
+        if callable(&n.kind) || type_like(&n.kind) || matches!(n.kind.as_str(), "import" | "export")
+        {
+            let last = (n.detail.end_line.max(n.line) as usize).min(source.lines());
+            free[(n.line as usize).min(last)..=last].fill(false);
+        }
+    }
+    let comment = |line: &str| {
+        ["//", "/*", "*", "#", "--", ";"]
+            .iter()
+            .any(|c| line.starts_with(c))
+    };
+    let mut out: Vec<(usize, u32, u32)> = Vec::new();
+    let mut start = None;
+    for line in 1..=source.lines() as u32 + 1 {
+        let inside = line <= source.lines() as u32
+            && free[line as usize]
+            && !source.cut(line, line).trim().is_empty();
+        if inside {
+            start.get_or_insert(line);
+            continue;
+        }
+        let Some(first) = start.take() else {
+            continue;
+        };
+        let mut block = (first, line - 1);
+        if (first..line).all(|l| comment(source.cut(l, l).trim())) {
+            continue;
+        }
+        let found = stems_of(source.cut(first, line - 1));
+        let score = words.iter().filter(|w| found.contains(*w)).count();
+        if score == 0 {
+            continue;
+        }
+        if block.1 - block.0 >= LONGEST {
+            let has = |l: &u32| {
+                let own = stems_of(source.cut(*l, *l));
+                words.iter().any(|w| own.contains(w))
+            };
+            let at = (first..line).find(has).unwrap_or(first);
+            block.0 = at.saturating_sub(AROUND).max(first);
+            block.1 = (block.0 + LONGEST - 1).min(line - 1);
+        }
+        out.push((score, block.0, block.1));
+    }
+    out.sort_by_key(|(score, a, b)| (std::cmp::Reverse((*score, b - a)), *a));
+    let best = out.first().map_or(0, |b| b.0);
+    out.retain(|b| b.0 * 2 >= best);
+    out.truncate(BLOCKS);
+    out.into_iter().map(|(_, a, b)| (a, b)).collect()
+}
+
 struct File {
     path: String,
     excerpt: Excerpt,
@@ -454,6 +519,11 @@ impl Page<'_> {
             shown = self.add(&path.file, &[range], limit)?;
         }
         let symbols = self.g.catalog.in_file(&path.file)?;
+        let blocks = loose(query, &symbols, &self.files[i].excerpt.source.clone());
+        let part = limit.min(self.size + largest / 2);
+        for block in blocks {
+            shown |= self.add(&path.file, &[block], part)?;
+        }
         for n in ranked_in(query, path.lines, &symbols)
             .into_iter()
             .take(SYMBOLS)
