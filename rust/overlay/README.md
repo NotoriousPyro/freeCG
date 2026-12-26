@@ -73,6 +73,14 @@ writes the size, times and number of the database to `freecg-v1-*.checked`, and 
 again only if they differ. So an error of the disk that changes the database later is found by
 SQLite or not at all.
 
+A project of 4,096 files or more also keeps its links on disk
+(`checkout/links.rs`): those of the baseline in `freecg-v1-*.links`, written with it, and those
+of the last view of a checkout that linked all files in `overlay-*.links`. The first edit in a
+new process starts from the one that has the same files, with at most 5% of other content, and
+then goes on as [between edits](#keep-links-between-edits). A node is stored as the place of
+its file and its place there, so the ids come from the parsed files. A damaged file, or one of
+another baseline, is left aside and all files are linked. Large Lean projects do not need it.
+
 ### Lean builds
 
 The Lean compiler writes an `.ilean` for each module, in a directory that Git ignores. So one
@@ -121,8 +129,8 @@ Git enumeration and source hashing still scan the selected inventory.
 
 An open `Checkout` keeps the decoded files of its last view, so the next one
 parses only what changed. All references are then resolved again, on several
-threads. No link is carried over from an earlier view. A new declaration can
-change links in files that never named it, so there is nothing to invalidate.
+threads. A new declaration can change links in files that never named it, so links are only
+[kept](#keep-links-between-edits) in large projects and after edits that other files cannot see.
 
 The new graph is compared with digests of the baseline: one per node, and one
 sum per edge list. Lists have a total order, so equal sums mean equal lists.

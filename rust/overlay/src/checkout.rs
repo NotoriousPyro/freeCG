@@ -13,7 +13,7 @@ use super::{
     projection::{
         again::Before,
         delta::{changes, Baseline, Change},
-        NativeGraph,
+        NativeGraph, Numbering,
     },
     remove, storage, OverlayReader,
 };
@@ -31,7 +31,7 @@ use freecg_worktrees::{
     cache::{self, Inventory, Pin},
     discover, inventory,
     inventory::{content, Project, Tree},
-    GitIdentity, Status,
+    GitIdentity, IdentityKey, Status,
 };
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use serde_json::{json, Value};
@@ -281,6 +281,7 @@ mod compiler;
 mod decode;
 pub mod early;
 mod jars;
+mod links;
 mod nodes;
 mod others;
 mod part;
@@ -694,11 +695,18 @@ impl Checkout {
         }
         let gone = warm.files.keys().filter(|path| !files.contains_key(*path));
         let mut changed: Vec<_> = gone.map(|path| (path.clone(), None)).collect();
+        let recalled = match warm.files.is_empty() {
+            true => self.recall(files, cancel)?,
+            false => None,
+        };
         let (data, parsed) = self.decoded(&fresh, cancel)?;
         changed.extend(data.into_iter().map(|(path, doc)| (path, Some(doc))));
         let Warm { decoded, kept, .. } = &mut *warm;
         kept.change(decoded, &changed);
         decoded.change(changed);
+        if let Some(recalled) = recalled {
+            *kept = recalled.kept(decoded);
+        }
         warm.files.clone_from(files);
         if let Some(builds) = &self.builds {
             warm.decoded.set_libraries(builds.jars.set(files)?);
@@ -984,7 +992,7 @@ impl Checkout {
         cancel: &AtomicBool,
     ) -> Result<(part::Rows, bool)> {
         phase("view: read files");
-        let (covered, links) = self.base.compiler_partition(changed, cancel)?;
+        let (covered, compiled) = self.base.compiler_partition(changed, cancel)?;
         std::thread::scope(|scope| {
             // Only the first edit has to read the baseline. The rest can go on.
             let read = || Baseline::read(&self.base, cancel);
@@ -999,9 +1007,17 @@ impl Checkout {
             let mut partial = false;
             let native = if alone && !give {
                 partial = kept.lock().map_err(storage)?.any();
-                NativeGraph::after(view.clone(), &decoded, links, &kept, &mut before)?
+                let save = |own: &Numbering<'_>| {
+                    if let (Some(pin), Ok(kept)) = (&self.pin, kept.lock()) {
+                        let of = (&pin.key, &self.inventory);
+                        links::save(&self.links_file(), of, files, &links::bytes(&kept, own));
+                    }
+                };
+                // An edit that keeps links is near the view that was saved.
+                let save: Option<&dyn Fn(&Numbering<'_>)> = (!partial).then_some(&save);
+                NativeGraph::after(view.clone(), &decoded, compiled, &kept, &mut before, save)?
             } else {
-                NativeGraph::with_compiler_edges(view.clone(), &decoded, links)?
+                NativeGraph::with_compiler_edges(view.clone(), &decoded, compiled)?
             };
             if let Ok(kept) = kept.into_inner() {
                 let mut warm = self.warm.lock().map_err(storage)?;

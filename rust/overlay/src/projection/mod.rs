@@ -199,6 +199,8 @@ pub(crate) struct Steps<'s, 'a> {
     pub kept: Option<&'s Mutex<Kept>>,
     /// Gives and gets what is known of the last view.
     pub before: Option<&'s mut Option<again::Before>>,
+    /// Runs when `kept` has all links.
+    pub linked: Option<&'s dyn Fn(&Numbering<'a>)>,
 }
 
 pub struct NativeGraph<'a> {
@@ -349,6 +351,13 @@ impl<'a> Numbering<'a> {
         self.starts[file]..self.starts[file + 1]
     }
 
+    /// The position of the file of the node with this id, and its place there.
+    pub fn node_at(&self, id: &str) -> Option<(usize, usize)> {
+        let number = self.number(id)?;
+        let file = file_of(&self.starts, number);
+        Some((file, (number - self.starts[file]) as usize))
+    }
+
     /// Whether a number stands for a node.
     pub fn has(&self, number: Number) -> bool {
         self.nodes[number as usize].is_some()
@@ -482,10 +491,12 @@ impl<'a> NativeGraph<'a> {
         compiled: Vec<Edge>,
         kept: &Mutex<Kept>,
         before: &mut Option<again::Before>,
+        linked: Option<&dyn Fn(&Numbering<'a>)>,
     ) -> Result<Self> {
         let steps = Steps {
             kept: Some(kept),
             before: Some(before),
+            linked,
             ..Steps::default()
         };
         Ok(Self::make(view, files, compiled, None, steps)?.0)
@@ -529,6 +540,9 @@ impl<'a> NativeGraph<'a> {
         };
         let (mut resolution, asked) = links_of(files, part, &hooks);
         let mut lean = lean.into_inner().expect("no panic");
+        if let Some(run) = steps.linked {
+            run(&own);
+        }
         phase("route links");
         let parts = std::mem::take(&mut resolution.edges);
         let names = names.into_inner().unwrap_or_default().into_iter().collect();
