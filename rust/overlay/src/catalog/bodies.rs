@@ -7,7 +7,7 @@
 //! How often each word stem is in the text of each file. It is counted while
 //! files are indexed. The baseline keeps a list of files for each stem, and the
 //! private database of a checkout keeps the stems of each changed file.
-use super::words::{split, stem};
+use super::words::stem;
 use freecg_extraction::{files::FastMap, notebook};
 use rusqlite::{params, Connection, OptionalExtension, Result};
 
@@ -42,7 +42,7 @@ fn take(bytes: &mut &[u8]) -> Option<u32> {
     None
 }
 
-/// As `split`, but several times faster for text that is mostly ASCII.
+/// As `split`, but several times faster for ASCII.
 fn each_word(text: &str, mut add: impl FnMut(&str)) {
     let mut word = String::new();
     let mut before = ' ';
@@ -242,6 +242,7 @@ pub(super) fn own(db: &Connection, path: &str) -> Result<Option<Vec<u8>>> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::words::split;
     use super::*;
 
     fn list(words: &[u8]) -> Vec<(String, u32)> {
