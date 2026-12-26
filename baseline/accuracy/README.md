@@ -6,30 +6,45 @@ The other audits in `baseline/*-audit` ask about the uses that freeCG's extracto
 
 ## Results
 
-Each cell is correct / found in percent, and the best of the three tools is bold. TS/JS is TypeScript and JavaScript.
+Each cell is correct / found in percent, and freeCG is bold. The links of all projects of a language are added up, so large projects count more. TS/JS is TypeScript and JavaScript.
 
-**All links together.** The links of all projects of a language are added up, so large projects count more:
+| Language (projects) | Judge | freeCG | SpannerCG | CodeGraph |
+| --- | --- | ---: | ---: | ---: |
+| [TS/JS](#the-rule) (4) | TypeScript compiler | **99.95** / **98.0** | 71.44 / 65.6 | 97.45 / 72.7 |
+| [Rust](#the-rule) (38) | rust-analyzer | **99.57** / **95.1** | 65.68 / 41.6 | 95.02 / 70.1 |
+| [Go](#the-rule) (12) | go/types | **100.00** / **97.5** | 88.44 / 62.8 | 99.48 / 78.7 |
+| [Python](#the-rule) (12) | pyright | **99.97** / **99.3** | 80.59 / 54.9 | 98.74 / 74.5 |
+| [C](#the-rule) (4) | clang | **99.95** / **95.4** | 97.56 / 57.8 | 98.33 / 60.4 |
+| [C++](#the-rule) (6) | clang | **99.88** / **98.1** | 84.19 / 38.9 | 96.12 / 49.9 |
+| [Java](#the-rule) (9) | javac | **99.95** / **98.6** | 72.87 / 49.3 | 96.44 / 67.5 |
+| [Kotlin](#the-rule) (5) | Kotlin compiler | **99.96** / **97.0** | 62.98 / 51.2 | 88.90 / 64.8 |
+| [Scala](#the-rule) (5) | Scala compiler | **99.67** / **96.0** | 62.04 / 34.0 | 83.40 / 41.3 |
+| [C#](#the-rule) (9) | Roslyn | **99.76** / **97.8** | 72.00 / 40.3 | 92.86 / 63.4 |
+| [VB.NET](#the-rule) (9) | Roslyn | **99.98** / **99.0** | 53.74 / 39.2 | 98.75 / 61.4 |
+| [Dart](#the-rule) (6) | Dart analyzer | **99.88** / **98.3** | 73.73 / 56.9 | 94.69 / 80.7 |
+| [Swift](#the-rule) (6) | Swift compiler | **99.70** / **95.0** | 74.18 / 53.9 | 90.52 / 61.7 |
+| [Objective-C](#the-rule) (2) | clang | **99.68** / **96.3** | 86.50 / 61.6 | 94.62 / 63.2 |
+| [PHP](#the-rule) (5) | PHPStan | **99.90** / **99.5** | 94.94 / 79.6 | 99.17 / 85.8 |
+| [Ruby](#the-rule) (5) | calls seen while its tests run | **99.92** / **96.2** | 85.32 / 26.3 | 96.59 / 25.1 |
+| [Lua](#lua-and-luau) (4) | lua-language-server | **99.76** / **95.9** | 86.83 / 69.0 | 98.42 / 69.0 |
+| [Luau](#lua-and-luau) (5) | luau-lsp | **99.61** / **99.1** | 64.84 / 28.9 | 69.10 / 28.9 |
+| [Elixir](#elixir) (5) | Elixir compiler | **99.94** / **98.8** | not indexed | not indexed |
+| [Haskell](#haskell) (5) | GHC | **99.65** / **98.6** | not indexed | not indexed |
+| [PowerShell](#powershell-and-bash) (5) | parser and `Get-Command` of PowerShell | **99.99** / **99.4** | not indexed | not indexed |
+| [Bash](#powershell-and-bash) (5) | calls seen while its tests run | **99.46** / **97.5** | not indexed | not indexed |
+| [Perl](#perl) (8) | what Perl binds while the tests run | **99.73** / **91.3** | not indexed | not indexed |
+| [Jupyter notebooks](#notebooks-and-pages) (5) | pyright on the cells | **99.98** / **99.5** | not indexed | not indexed |
+| [HTML and CSS](#notebooks-and-pages) (6) | parsers of pages, sheets and scripts | **99.96** / **99.2** | not indexed | not indexed |
+| [Emacs Lisp](#emacs-lisp) (5) | Emacs | **99.84** / **89.2** | not indexed | not indexed |
+| [Maven builds](#builds-of-maven-and-gradle) (5) | Maven | **99.66** / **96.3** | not indexed | not indexed |
+| [Gradle builds](#builds-of-maven-and-gradle) (3) | Gradle | **100.00** / **99.1** | not indexed | not indexed |
+| [Lean 4](#lean) (9) | Lean compiler | **99.34** / **88.7** | not indexed | not indexed |
 
-| Language (projects) | freeCG | SpannerCG | CodeGraph |
-| --- | ---: | ---: | ---: |
-| TS/JS (4) | **99.95** / **98.0** | 71.44 / 65.6 | 97.45 / 72.7 |
-| Rust (38) | **99.57** / **95.1** | 65.68 / 41.6 | 95.02 / 70.1 |
-| Go (12) | **100.00** / **97.5** | 88.44 / 62.8 | 99.48 / 78.7 |
-| Python (12) | **99.97** / **99.3** | 80.59 / 54.9 | 98.74 / 74.5 |
-| C (4) | **99.95** / **95.4** | 97.56 / 57.8 | 98.33 / 60.5 |
-| C++ (6) | **99.88** / **98.1** | 84.19 / 38.9 | 96.12 / 49.9 |
-| Java (9) | **99.95** / **98.6** | 72.87 / 49.3 | 96.44 / 67.5 |
-| Kotlin (5) | **99.96** / **97.0** | 62.98 / 51.2 | 88.90 / 64.8 |
-| Scala (5) | **99.67** / **96.0** | 62.04 / 34.0 | 83.40 / 41.3 |
-| C# (9) | **99.76** / **97.8** | 72.00 / 40.3 | 92.86 / 63.4 |
-| VB.NET (9) | **99.98** / **99.0** | 53.74 / 39.2 | 98.75 / 61.4 |
-| Dart (6) | **99.88** / **98.3** | 73.73 / 56.9 | 94.69 / 80.7 |
-| Swift (6) | **99.70** / **95.0** | 74.18 / 53.9 | 90.52 / 61.7 |
-| Objective-C (2) | **99.68** / **96.3** | 86.50 / 61.6 | 94.62 / 63.2 |
-| PHP (5) | **99.90** / **99.5** | 94.94 / 79.6 | 99.17 / 85.8 |
-| Ruby (5) | **99.92** / **96.2** | 85.32 / 26.3 | 96.59 / 25.1 |
+- **Which version:** the first 16 rows are freeCG 1.1 (commit 272e8c6). The others are from the builds that their sections name. They have not all been measured again with a later version.
+- **Where a figure comes from:** `python baseline/accuracy/table.py` makes this table from the counts in the files beside this page. The build of the website stops if this table or the one in the main README says something else.
+- **Not in the table:** [SQL](#sql) is counted by another rule. [Callbacks of TypeScript](#typescript-callbacks) and [library jars](#library-jars-for-java-kotlin-and-scala) are measured on their own.
 
-**The median project.** Half of the projects do better and half do worse:
+**The median project.** Half of the projects do better and half do worse. This and the tables below are for the first 16 languages:
 
 | Language (projects) | freeCG | SpannerCG | CodeGraph |
 | --- | ---: | ---: | ---: |
@@ -143,26 +158,6 @@ Unjudged links, and their share of the graph's links:
 | PHP | 546 (2%) | 1826 (6%) | 1778 (6%) |
 | Ruby | 2234 (11%) | 1311 (19%) | 1168 (20%) |
 
-SpannerCG's figures in the main README, against this rule:
-
-| Language | Correct | Found |
-| --- | --- | --- |
-| TS/JS | 57.9 → 71.4 (+13.5) | 94.8 → 65.6 (-29.2) |
-| Rust | 53.8 → 65.7 (+11.9) | 83.5 → 41.6 (-41.9) |
-| Go | 87.5 → 88.4 (+0.9) | 82.3 → 62.8 (-19.5) |
-| Python | 77.2 → 80.6 (+3.4) | 71.4 → 54.9 (-16.5) |
-| C | 93.8 → 97.6 (+3.8) | 74.9 → 57.8 (-17.1) |
-| C++ | 77.4 → 84.2 (+6.8) | 57.1 → 39.0 (-18.1) |
-| Java | 70.3 → 72.9 (+2.6) | 72.6 → 49.3 (-23.3) |
-| Kotlin | 60.6 → 63.0 (+2.4) | 59.9 → 51.2 (-8.7) |
-| Scala | 58.2 → 62.0 (+3.8) | 60.4 → 34.0 (-26.4) |
-| C# | 67.8 → 72.0 (+4.2) | 56.3 → 40.3 (-16.0) |
-| Dart | 71.2 → 73.7 (+2.5) | 87.2 → 56.9 (-30.3) |
-| Swift | 65.9 → 74.2 (+8.3) | 61.4 → 53.9 (-7.5) |
-| Objective-C | 77.5 → 86.5 (+9.0) | 71.5 → 61.1 (-10.4) |
-| PHP | 93.6 → 94.9 (+1.3) | 84.1 → 79.6 (-4.5) |
-| Ruby | 83.9 → 85.3 (+1.4) | 58.8 → 26.7 (-32.1) |
-
 ## Check by hand
 
 One person's reading, by an AI agent, of the source behind sampled judgements (`sample.py`):
@@ -187,7 +182,7 @@ Both rounds were on the build of commit 39fe8245, before freeCG recorded uses ou
 
 ## Lua and Luau
 
-These nine projects are not in the tables at the top. [lua.json](lua.json) has the counts. Each cell is correct / found, and "before" is freeCG 1.1 without the parser and resolver for Lua.
+[lua.json](lua.json) has the counts. Each cell is correct / found, and "before" is freeCG 1.1 without the parser and resolver for Lua.
 
 | Project | Kind | Commit | Role | Links judged | Before | freeCG | SpannerCG | CodeGraph |
 | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -239,7 +234,7 @@ python baseline/accuracy/score.py lua REPO rows.jsonl freecg=baseline.sqlite spa
 
 ## Elixir
 
-Only freeCG indexes Elixir. The file table of SpannerCG has no `.ex`, and CodeGraph 1.6.7 left out every Elixir file of Plug. So Elixir is not in the tables at the top. The five projects together give 99.94% correct and 98.8% found. [elixir.json](elixir.json) has the counts.
+Only freeCG indexes Elixir. The file table of SpannerCG has no `.ex`, and CodeGraph 1.6.7 left out every Elixir file of Plug. The five projects together give 99.94% correct and 98.8% found. [elixir.json](elixir.json) has the counts.
 
 The judge is the Elixir compiler, 1.20.5. A [compilation tracer](elixir/trace.exs) writes each call, macro, alias, import and struct that it resolves, with line and column. Types come from the debug information of the compiled modules. The project and its tests are compiled in the official Docker image, but no test is run.
 
@@ -270,7 +265,7 @@ python baseline/accuracy/score.py elixir REPO rows.jsonl freecg=baseline.sqlite 
 
 ## Haskell
 
-Only freeCG indexes Haskell. Neither SpannerCG nor CodeGraph 1.6.7 has `.hs` in its file table. So Haskell is not in the tables at the top. The five projects together give 99.65% correct and 98.6% found. [haskell.json](haskell.json) has the counts.
+Only freeCG indexes Haskell. Neither SpannerCG nor CodeGraph 1.6.7 has `.hs` in its file table. The five projects together give 99.65% correct and 98.6% found. [haskell.json](haskell.json) has the counts.
 
 The judge is GHC 9.8.4. With `-fwrite-ide-info` it writes `.hie` files with the declaration of every name. [Dump.hs](haskell/Dump.hs) reads them with the library of GHC. The projects and their tests are compiled in the official Docker image, but no test is run.
 
@@ -302,7 +297,7 @@ python baseline/accuracy/score.py haskell REPOS/NAME rows.jsonl freecg=baseline.
 
 ## PowerShell and Bash
 
-Only freeCG indexes shell scripts. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.ps1`, `.sh` or `.bash`. So both languages are not in the tables at the top. [shells.json](shells.json) has the counts.
+Only freeCG indexes shell scripts. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.ps1`, `.sh` or `.bash`. [shells.json](shells.json) has the counts.
 
 "Judged" is the share of freeCG's links for which the judge has an answer. The rest is in neither figure.
 
@@ -353,7 +348,7 @@ The last arguments of `judge.ps1` are the files that the module loads. IMAGE is 
 
 ## Perl
 
-Only freeCG indexes Perl. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.pl`, `.pm` or `.t`. So it is not in the tables at the top. [perl.json](perl.json) has the counts.
+Only freeCG indexes Perl. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.pl`, `.pm` or `.t`. [perl.json](perl.json) has the counts.
 
 "Judged" is the share of freeCG's links for which the judge has an answer. "Made at run time" counts links of the judge to a sub that the program makes while it runs. It has no declaration, so it is in neither figure.
 
@@ -405,7 +400,7 @@ ack needs `-e BUILD=1`, because its tests start the program that `make` builds. 
 
 ## Notebooks and pages
 
-Only freeCG indexes Jupyter notebooks, HTML and CSS. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.ipynb`, `.html` or `.css`. So they are not in the tables at the top. [web.json](web.json) has the counts.
+Only freeCG indexes Jupyter notebooks, HTML and CSS. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.ipynb`, `.html` or `.css`. [web.json](web.json) has the counts.
 
 | Project | Kind | Commit | Role | Links judged | Judged | Correct / found |
 | --- | --- | --- | --- | ---: | ---: | ---: |
@@ -504,7 +499,7 @@ detekt needs `JUDGE_LAZY=detekt-gradle-plugin`.
 
 ## Lean
 
-Only freeCG indexes Lean 4. The file table of SpannerCG has no `.lean`, and CodeGraph 1.6.7 left out every Lean file of a test repository. So there is one column, and Lean is not in the tables above. All ten measurements of the nine projects together give 99.3% correct and 88.7% found, which the main README shows. Lean itself has 64% of the links in that. [lean.json](lean.json) has the counts.
+Only freeCG indexes Lean 4. The file table of SpannerCG has no `.lean`, and CodeGraph 1.6.7 left out every Lean file of a test repository. So there is one column. All ten measurements of the nine projects together give 99.3% correct and 88.7% found. Lean itself has 64% of the links in that. [lean.json](lean.json) has the counts.
 
 The judge is the compiler: the `.ilean` file that it writes for each module names every constant that it resolved, with its place. "First result" is what a project gave before anyone had looked at it. Its mistakes were then used to improve freeCG, so "now" is not blind for these projects. Lean's own library and compiler were measured last, and one mistake was corrected after that.
 
@@ -639,7 +634,7 @@ With an empty home folder for "before" and one with the jars in `.m2/repository`
 
 ## Emacs Lisp
 
-Only freeCG indexes Emacs Lisp. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.el`. So it is not in the tables at the top. The five projects together give 99.84% correct and 89.2% found. [elisp.json](elisp.json) has the counts.
+Only freeCG indexes Emacs Lisp. The file tables of SpannerCG and CodeGraph 1.6.7 have no `.el`. The five projects together give 99.84% correct and 89.2% found. [elisp.json](elisp.json) has the counts.
 
 The judge is Emacs 30.1 itself, in batch mode. [judge.el](elisp/judge.el) loads each file and the libraries that it needs, reads the source with positions, expands every macro, and asks Emacs where it found each function, variable, face and type. No test is run. It shares no code with freeCG.
 
