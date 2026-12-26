@@ -7,7 +7,7 @@
 //! The links of files from one edit to the next.
 use super::{
     go, list,
-    outside::{Modules, Outside},
+    outside::{self, Modules, Outside},
     script::face::{same, shown},
     Link, Part,
 };
@@ -17,6 +17,9 @@ use crate::{
     value::Value,
 };
 use std::{borrow::Cow, sync::Arc};
+
+mod stored;
+pub use stored::Place;
 
 /// What linking a file gave.
 #[derive(Clone)]
@@ -190,6 +193,29 @@ mod tests {
                 // The files from before, which only have the next content of one more.
                 let mut kept = kept.lock().unwrap();
                 kept.own[i] = None;
+            }
+            let place = |id: &str| {
+                let nodes = |i: usize| list(&files.at(i).1["nodes"]).enumerate();
+                let mut all = (0..files.len()).flat_map(|i| nodes(i).map(move |n| (i, n)));
+                let (file, (at, _)) = all.find(|(_, (_, node))| node["id"] == *id)?;
+                Some((file, at))
+            };
+            // Another process goes on, which reads the jars again.
+            let read = |stored: &[u8]| Kept::read(stored, &files);
+            let stored = kept.lock().unwrap().write(&place);
+            if let Some(read) = read(&stored) {
+                let mut now = kept.lock().unwrap();
+                assert_eq!(read.own.len(), now.own.len());
+                for (read, own) in read.own.iter().zip(&now.own) {
+                    let parts = |own: &Arc<Own>| (own.links.clone(), own.open.clone());
+                    assert_eq!(read.as_ref().map(parts), own.as_ref().map(parts));
+                }
+                assert!(read.own.iter().any(Option::is_some));
+                *now = read;
+                let short = &stored[..stored.len() - 1];
+                assert!(Kept::read(short, &files).is_none());
+            } else {
+                assert!(stored.is_empty());
             }
             let before = kept.lock().unwrap().own.clone();
             let hooks = resolve::Hooks {

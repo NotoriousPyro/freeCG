@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::catalog::bodies;
-use crate::projection::{Number, Numbering, Steps};
+use crate::projection::{Number, Steps};
 use decode::Split;
 use freecg_extraction::{parallel, spill::Spill, value::Text};
 use freecg_sqlite::layout;
@@ -356,9 +356,20 @@ pub(super) fn build(
         let rows = renames.into_iter();
         writer.rename(rows.map(|(n, name)| (rowids[n as usize], name)).collect());
     };
+    let kept = Mutex::new(Kept::default());
+    let known = OnceLock::new();
+    let keep = |own: &Numbering<'_>| {
+        if let Ok(mut kept) = kept.lock() {
+            let _ = known.set(links::bytes(&kept, own));
+            *kept = Kept::default();
+        }
+    };
+    let large = scip.is_none() && files.len() >= links::LARGE;
     let steps = Steps {
         nodes: Some(nodes),
         renames: Some(&rename),
+        kept: large.then_some(&kept),
+        linked: large.then_some(&keep),
         ..Steps::default()
     };
     let view = View {
@@ -480,5 +491,9 @@ pub(super) fn build(
     }
     check(cancel)?;
     phase("publish");
-    Ok((publish(root, git, &inventory, backup, &digest?)?, parsed))
+    let pin = publish(root, git, &inventory, backup, &digest?)?;
+    if let (Some(known), Some(path)) = (known.get(), links::beside(&pin)) {
+        links::save(&path, (&pin.key, &pin.files), &pin.files, known);
+    }
+    Ok((pin, parsed))
 }

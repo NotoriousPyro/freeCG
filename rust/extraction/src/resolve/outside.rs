@@ -22,7 +22,7 @@ use std::{
 pub(super) struct Outside {
     /// `java::index::Tables::outside`
     pub outside: u64,
-    jars: Vec<Weak<Jar>>,
+    pub(super) jars: Vec<Weak<Jar>>,
 }
 
 impl Outside {

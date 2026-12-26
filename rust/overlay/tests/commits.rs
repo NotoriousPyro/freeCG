@@ -292,6 +292,51 @@ fn a_commit_of_the_edits_in_view_reuses_the_delta() {
     assert_eq!(after.reader().view(), before.reader().view());
 }
 
+/// Each step is a new process that finds what the ones before it have linked.
+#[test]
+fn the_first_edit_of_a_process_uses_known_links() {
+    let own = Fixture::new(false);
+    let sync = |step: &str| {
+        let checkout = own.attach(&own.cache, &own.repo).0.with_large(1);
+        let snapshot = checkout.sync(&GO).unwrap();
+        assert!(!snapshot.reused, "{step}");
+        let partial = snapshot.partial;
+        let found = view(&checkout, &own.repo);
+        equal(&found, &own.fresh(&own.repo), step);
+        partial
+    };
+    own.attach(&own.cache, &own.repo);
+    let ts = "import { b } from './b';\n";
+    let body = |n: u32| format!("{ts}export function a() {{ b(); return b() + {n}; }}\n");
+    own.write("web/a.ts", &body(1));
+    assert!(sync("the baseline has links"));
+    own.write(
+        "web/b.ts",
+        "export function b() { return 1; }\nexport class C {}\n",
+    );
+    assert!(!sync("others can see this"));
+    own.write("web/a.ts", &body(2));
+    assert!(sync("the last view has links"));
+    let files = || {
+        fs::read_dir(&own.cache)
+            .unwrap()
+            .flatten()
+            .map(|e| e.path())
+    };
+    let links = || files().filter(|path| path.extension().is_some_and(|e| e == "links"));
+    assert_eq!(links().count(), 2);
+    for path in links() {
+        let mut bytes = fs::read(&path).unwrap();
+        let middle = bytes.len() / 2;
+        bytes[middle] ^= 1;
+        fs::write(path, bytes).unwrap();
+    }
+    own.write("web/a.ts", &body(3));
+    assert!(!sync("both are damaged"));
+    own.write("web/a.ts", &body(4));
+    assert!(sync("one is written again"));
+}
+
 #[test]
 fn only_one_of_two_at_once_makes_the_baseline() {
     let f = Fixture::new(false);

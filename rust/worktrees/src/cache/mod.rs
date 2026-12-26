@@ -442,6 +442,8 @@ pub fn prune(root: &Path, git: &GitIdentity) -> Result<Vec<(String, String)>> {
         }
         let _ = fs::remove_file(dir.with_extension("note"));
         let _ = fs::remove_file(dir.with_extension("checked"));
+        // `checkout/links.rs`
+        let _ = fs::remove_file(dir.with_extension("links"));
         let _ = discard(&stage, &own.key);
         let digest = manifest.and_then(|m| Some(m["body"]["sqlite_sha256"].as_str()?.to_owned()));
         removed.push((name, digest.unwrap_or_default()));
