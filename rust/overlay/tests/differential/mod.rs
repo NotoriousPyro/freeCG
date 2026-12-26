@@ -295,9 +295,9 @@ impl Patterns {
     }
 }
 
-pub const KINDS: [&str; 15] = [
+pub const KINDS: [&str; 16] = [
     "body", "rename", "add", "new-file", "delete", "move", "import", "base", "break", "repair",
-    "settings", "branch", "commit", "revert", "named",
+    "settings", "branch", "commit", "revert", "named", "comment",
 ];
 
 /// Everything an edit needs to know.
@@ -357,6 +357,34 @@ impl Editor<'_> {
                     0 => lines.insert(at, "\n"),
                     1 => drop(lines.remove(at)),
                     _ => lines.insert(at, lines[at]),
+                }
+                write(&side.root, &name, &lines.concat());
+            }
+            // Above a declaration, or more of a comment that is there.
+            "comment" => {
+                let (name, text) = self.file(side)?;
+                let mut lines: Vec<String> =
+                    text.split_inclusive('\n').map(str::to_owned).collect();
+                let sites = (0..lines.len()).filter(|i| patterns.declaration.is_match(&lines[*i]));
+                let at = *self.random.of(&sites.collect::<Vec<_>>())?;
+                let hash = [".py", ".rb", ".gd", ".sh"]
+                    .iter()
+                    .any(|end| name.ends_with(end));
+                let old = at.checked_sub(1).map(|i| lines[i].trim_start().to_owned());
+                let mark = if hash { "#" } else { "//" };
+                if old.is_some_and(|old| old.starts_with(mark)) {
+                    let line = lines[at - 1].trim_end().to_owned();
+                    lines[at - 1] = format!("{line} More of it.\n");
+                } else {
+                    let own = &lines[at];
+                    let indent = &own[..own.len() - own.trim_start().len()];
+                    let new = match self.random.below(3) {
+                        _ if hash => format!("{indent}# New words.\n"),
+                        0 => format!("{indent}/// New words.\n"),
+                        1 => format!("{indent}// New words.\n"),
+                        _ => format!("{indent}/** New words. */\n"),
+                    };
+                    lines.insert(at, new);
                 }
                 write(&side.root, &name, &lines.concat());
             }
@@ -599,13 +627,14 @@ pub fn run(
         };
         for _ in 0..edits {
             // Edits of content are the usual case. A switch costs a new baseline.
-            let kind = match random.below(24) {
+            let kind = match random.below(26) {
                 n @ 0..=14 => KINDS[n],
                 15..=17 => "body",
                 18 => "rename",
                 19 => "add",
                 20 => "import",
                 21 => "base",
+                22 | 23 => "comment",
                 _ => "repair",
             };
             let mut editor = Editor {

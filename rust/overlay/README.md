@@ -171,7 +171,7 @@ more, an edit of scripts, Python, Go, Rust, C, C++, Java, Kotlin or Scala files 
 what changed. Java, Kotlin and Scala files are linked in groups of 32, so those of its group are linked again
 (`resolve/outside.rs`). In Go, the code of all files decides where a module lives, and all Go files are linked again if that changes. The same holds for Rust and what the names of crates mean. `resolve/script/face.rs` says what they can see: declarations, types
 that follow from what a function gives back, `extends`, type references and exports,
-with lines by their order. `resolve/kept.rs` keeps the links and changes the ids that
+with lines by their order. No link depends on the comment above a declaration. `resolve/kept.rs` keeps the links and changes the ids that
 moved. Links are found by names, so a new declaration changes none of them if no file mentions
 its names or those of its members. `resolve/kept/added.rs` reads the file again without what is new, and it must look as
 before. New imports, subtypes, default exports and members that code uses without a name, such as
@@ -179,9 +179,9 @@ operators, do not qualify. Any other edit links everything: a changed or removed
 or a file of another language. Derived links and routes always run for all files.
 
 - 3,037 changed files in the last 100 commits of 12 projects, one for each language
-  (`examples/history.rs`): other files see nothing of 41%. Another 7% only add
+  (`examples/history.rs`): other files see nothing of 45%. Another 7% only add
   declarations, and they qualify if nothing mentions the names, which was not checked. The
-  other 52% link everything.
+  other 48% link everything.
 - A new function in Flutter (`baseline/large_project.py measure --warm`, two edits, each
   answered by a new process): 2.7 s, before 6.2 s, with the same graph.
 
