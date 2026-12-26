@@ -183,10 +183,22 @@ fn local(
     let progress = progress::Progress::start(cache::first(&cache, &repo));
     let work = Workspace::open(&cache, &repo, Traversal::Direct, &cancel)?;
     drop(progress);
+    let out = answer(&work, command, argument, limit, &cancel);
+    work.leave();
+    out
+}
+
+fn answer(
+    work: &Workspace,
+    command: &str,
+    argument: &str,
+    limit: usize,
+    cancel: &AtomicBool,
+) -> Result<Value, String> {
     let snap = work.catalog.snapshot();
     if matches!(command, "index" | "status") {
         return Ok(
-            json!({"nodes":snap.ids(&cancel).map_err(|e| format!("{e:?}"))?.len(),"baseParsed":work.base_parsed,"overlayParsed":snap.parsed,"changed":snap.changed,"degraded":snap.degraded,"project":{"file":work.project.source,"warnings":work.project.warnings},"volatile":snap.volatile,"reused":snap.reused}),
+            json!({"nodes":work.catalog.totals().map_err(|e| format!("{e:?}"))?.nodes,"baseParsed":work.base_parsed,"overlayParsed":snap.parsed,"changed":snap.changed,"degraded":snap.degraded,"project":{"file":work.project.source,"warnings":work.project.warnings},"volatile":snap.volatile,"reused":snap.reused}),
         );
     }
     if command == "search" {
@@ -197,21 +209,15 @@ fn local(
         let ids: Vec<_> = rows.into_iter().map(|(n, _)| n.id).collect();
         let nodes = snap
             .reader()
-            .nodes(&ids, &cancel)
+            .nodes(&ids, cancel)
             .map_err(|e| format!("query: {e:?}"))?;
         let mut out = json!({ "nodes": nodes });
         query::name_lean(&mut out);
         return Ok(out);
     }
-    query::run(
-        snap.reader(),
-        &snap.ids(&cancel).map_err(|e| format!("{e:?}"))?,
-        command,
-        argument,
-        limit,
-        &cancel,
-    )
-    .map_err(|e| format!("query: {e:?}"))
+    // The other commands name one node, so they need no list of all.
+    query::run(snap.reader(), &[], command, argument, limit, cancel)
+        .map_err(|e| format!("query: {e:?}"))
 }
 
 /// Query a fetched graph without the server, optionally under private edits.
