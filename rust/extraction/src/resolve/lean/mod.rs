@@ -138,6 +138,12 @@ impl<'a> Names<'a> {
         u64::from(hash) << 32 | u64::from(hash)
     }
 
+    fn reserve(&mut self, count: usize) {
+        self.list.reserve_exact(count);
+        let spread = |(own, _): &(u32, u32)| Self::spread(*own);
+        self.numbers.reserve(count, spread);
+    }
+
     fn number(&self, name: &str) -> Option<usize> {
         let hash = Self::hash(name);
         let same = |(own, at): &(u32, u32)| *own == hash && self.list[*at as usize].is(name);
@@ -264,8 +270,8 @@ pub(super) struct Index<'a> {
     exports: FastMap<String, Vec<(usize, String)>>,
     imports: Vec<Vec<Option<Import>>>,
     contexts: Vec<Vec<Context<'a>>>,
-    /// Types of declarations by the address of their node, with the file.
-    types: FastMap<usize, (u32, u32)>,
+    /// For each node of each file, the number of its type there, from 1.
+    types: Vec<Box<[u32]>>,
     notations: FastMap<&'a str, Vec<(usize, &'a Value)>>,
     /// Names of declarations that attributes make, and whether by `to_dual`.
     made: Vec<(String, bool)>,
@@ -546,7 +552,7 @@ impl<'a> Index<'a> {
             exports: FastMap::default(),
             imports,
             contexts: Vec::new(),
-            types: FastMap::default(),
+            types: Vec::with_capacity(list_.len()),
             notations: FastMap::default(),
             fields: FastMap::default(),
             made: Vec::new(),
@@ -557,6 +563,13 @@ impl<'a> Index<'a> {
             files: list_.iter().map(|(_, f)| *f).collect(),
             asked: FastSet::default(),
         };
+        // Growing step by step would leave up to half of these empty.
+        let count = |(_, file): &(&str, &'a Value)| {
+            let made = ["others", "made"].map(|key| list(&file["lean"][key]).count());
+            nodes(file).count() + made[0] + made[1]
+        };
+        let count = list_.iter().map(count).sum();
+        index.declarations.reserve(count);
         for (at, (_, file)) in list_.iter().enumerate() {
             index.add(at, file);
         }
@@ -612,14 +625,14 @@ impl<'a> Index<'a> {
             }
         }
         let types = &file["lean"]["types"];
+        let mut numbers = vec![0; nodes(file).count()];
         for i in 0..slim::count(types) {
-            if let Some(own) = slim::type_at(types, i) {
-                self.types.insert(
-                    address(&file["nodes"][own.node as usize]),
-                    (at as u32, i as u32),
-                );
+            let own = slim::type_at(types, i).map(|own| own.node as usize);
+            if let Some(number) = own.and_then(|node| numbers.get_mut(node)) {
+                *number = i as u32 + 1;
             }
         }
+        self.types.push(numbers.into());
         for longer in list(&file["lean"]["longer"]) {
             if let Some(node) = longer[1].as_u64() {
                 self.longer
@@ -760,11 +773,13 @@ impl<'a> Index<'a> {
     }
 
     /// The type of a declaration, with its file.
-    fn type_of(&self, node: &Value) -> Option<(usize, slim::Type<'a>)> {
-        let (file, i) = *self.types.get(&address(node))?;
-        let file = file as usize;
+    fn type_of(&self, of: &Declaration) -> Option<(usize, slim::Type<'a>)> {
+        let file = of.file as usize;
+        let first = address(self.files[file]["nodes"].as_array()?.first()?);
+        let node = address(of.node).checked_sub(first)? / size_of::<Value>();
+        let number = self.types[file].get(node)?.checked_sub(1)?;
         let types = &self.files[file]["lean"]["types"];
-        Some((file, slim::type_at(types, i as usize)?))
+        Some((file, slim::type_at(types, number as usize)?))
     }
 
     fn sees(&self, from: usize, file: usize) -> bool {
@@ -1164,7 +1179,7 @@ impl<'a> Index<'a> {
             return None;
         }
         if node.node["kind"] == "function" {
-            let (file, own) = self.type_of(node.node)?;
+            let (file, own) = self.type_of(&node)?;
             // `abbrev T := U`
             let value = if own.value.is_array() {
                 &own.value[0]
@@ -1331,7 +1346,7 @@ impl<'a> Index<'a> {
             of.inner = None;
             return Some(of);
         }
-        let (file, own) = self.type_of(of.of.node)?;
+        let (file, own) = self.type_of(&of.of)?;
         let place = Place(file, own.context);
         if let Some(same) = own.value.as_str().and_then(|v| v.strip_prefix('=')) {
             let same = self.walk(place, same, See::default(), depth)?;
