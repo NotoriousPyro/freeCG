@@ -12,6 +12,7 @@
 //! two declarations, the compiler decides by their types. This leaves it out.
 
 pub mod part;
+pub(crate) mod slim;
 pub(crate) mod translate;
 
 use super::{list, nodes, Files, Hit};
@@ -234,7 +235,7 @@ fn operator(text: &str) -> Option<(u64, &'static str)> {
 type Operator<'a> = (u64, &'static str, Option<(usize, &'a Value)>);
 
 /// `open A`, with the namespaces that `A` can mean.
-#[derive(PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 enum Open<'a> {
     All(String),
     Except(String, Vec<&'a str>),
@@ -610,10 +611,11 @@ impl<'a> Index<'a> {
                 self.declare(name, at, &file["nodes"][node as usize]);
             }
         }
-        for (i, of) in list(&file["lean"]["types"]).enumerate() {
-            if let Some(node) = of[0].as_u64() {
+        let types = &file["lean"]["types"];
+        for i in 0..slim::count(types) {
+            if let Some(own) = slim::type_at(types, i) {
                 self.types.insert(
-                    address(&file["nodes"][node as usize]),
+                    address(&file["nodes"][own.node as usize]),
                     (at as u32, i as u32),
                 );
             }
@@ -758,10 +760,11 @@ impl<'a> Index<'a> {
     }
 
     /// The type of a declaration, with its file.
-    fn type_of(&self, node: &Value) -> Option<(usize, &'a Value)> {
+    fn type_of(&self, node: &Value) -> Option<(usize, slim::Type<'a>)> {
         let (file, i) = *self.types.get(&address(node))?;
         let file = file as usize;
-        Some((file, &self.files[file]["lean"]["types"][i as usize]))
+        let types = &self.files[file]["lean"]["types"];
+        Some((file, slim::type_at(types, i as usize)?))
     }
 
     fn sees(&self, from: usize, file: usize) -> bool {
@@ -810,14 +813,24 @@ impl<'a> Index<'a> {
         shared: &Mutex<HashSet<Opens<'a>>>,
     ) -> Vec<Context<'a>> {
         let mut last: Option<(&Value, Opens<'a>)> = None;
-        let contexts = list(&file["lean"]["contexts"]).map(|context| {
+        let mut all: Vec<Context<'a>> = Vec::new();
+        for context in list(&file["lean"]["contexts"]) {
             let space = context[0].as_str().unwrap_or_default();
-            if let Some((_, opens)) = last.as_ref().filter(|(of, _)| **of == context[1]) {
-                let opens = opens.clone();
-                return Context { space, opens };
+            // A number is that of another context, see `slim`.
+            let known = match context[1].as_u64() {
+                Some(at) => all.get(at as usize).map(|known| &known.opens),
+                None => (last.as_ref())
+                    .filter(|(of, _)| **of == context[1])
+                    .map(|(_, opens)| opens),
+            };
+            if let Some(known) = known {
+                let opens = known.clone();
+                all.push(Context { space, opens });
+                continue;
             }
-            let mut opens: Vec<Open<'a>> = Vec::new();
-            for clause in list(&context[1]) {
+            let before = context[1][0].as_u64().and_then(|at| all.get(at as usize));
+            let mut opens = before.map_or_else(Vec::new, |before| before.opens.to_vec());
+            for clause in list(&context[1]).skip(usize::from(before.is_some())) {
                 let text = |i: usize| clause[i].as_str().unwrap_or_default();
                 let spaces = self.spaces_of(from, text(0), text(1), &opens);
                 let names = || list(&clause[3]).filter_map(Value::as_str);
@@ -845,20 +858,20 @@ impl<'a> Index<'a> {
                 }
             }
             let opens = {
-                let mut all = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                match all.get(&opens[..]) {
+                let mut shared = shared.lock().unwrap_or_else(PoisonError::into_inner);
+                match shared.get(&opens[..]) {
                     Some(known) => known.clone(),
                     None => {
                         let new = Opens::from(opens);
-                        all.insert(new.clone());
+                        shared.insert(new.clone());
                         new
                     }
                 }
             };
             last = Some((&context[1], opens.clone()));
-            Context { space, opens }
-        });
-        contexts.collect()
+            all.push(Context { space, opens });
+        }
+        all
     }
 
     /// Declarations with a full name that a file sees.
@@ -1153,18 +1166,13 @@ impl<'a> Index<'a> {
         if node.node["kind"] == "function" {
             let (file, own) = self.type_of(node.node)?;
             // `abbrev T := U`
-            let value = if own[5].is_array() {
-                &own[5][0]
+            let value = if own.value.is_array() {
+                &own.value[0]
             } else {
-                &own[5]
+                own.value
             };
             value.as_str().filter(|v| !v.starts_with('='))?;
-            let of = self.head(
-                Place(file, own[4].as_u64()? as usize),
-                value,
-                See::default(),
-                depth,
-            )?;
+            let of = self.head(Place(file, own.context), value, See::default(), depth)?;
             return self.member(from, &of, member, see, depth);
         }
         if !matches!(node.node["kind"].as_str(), Some("struct" | "trait")) {
@@ -1324,19 +1332,18 @@ impl<'a> Index<'a> {
             return Some(of);
         }
         let (file, own) = self.type_of(of.of.node)?;
-        let place = Place(file, own[4].as_u64()? as usize);
-        if let Some(same) = own[5].as_str().and_then(|v| v.strip_prefix('=')) {
+        let place = Place(file, own.context);
+        if let Some(same) = own.value.as_str().and_then(|v| v.strip_prefix('=')) {
             let same = self.walk(place, same, See::default(), depth)?;
             return self.result(&same, args, depth);
         }
-        let least = own[1].as_u64()?;
-        if !(least..=least + own[2].as_u64()?).contains(&args) {
+        if !(own.least..=own.least + own.more).contains(&args) {
             return None;
         }
-        if own[5].is_array() {
-            return self.value(place, &own[5][1], See::default(), depth);
+        if own.value.is_array() {
+            return self.value(place, &own.value[1], See::default(), depth);
         }
-        self.head(place, &own[3], See::default(), depth)
+        self.head(place, own.head, See::default(), depth)
     }
 
     /// The last part of `a.b.c`, where `a` is a declaration and the others are members.

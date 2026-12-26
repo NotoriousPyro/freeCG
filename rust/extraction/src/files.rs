@@ -300,7 +300,7 @@ impl Doc {
     }
 
     /// A Lean file without what the linker does not ask it for, which is half of it.
-    /// Its nodes can no longer be stored. The facts of `APART` go to `spill`.
+    /// Its nodes can no longer be stored, and `lean::slim` has changed its facts. The facts of `APART` go to `spill`.
     pub fn slim(&self, spill: Option<&Arc<Spill>>) -> Option<Self> {
         const KEEP: [&str; 9] = [
             "id",
@@ -322,6 +322,7 @@ impl Doc {
                 node.retain(|key, _| KEEP.contains(&key));
             }
         }
+        crate::resolve::lean::slim::slim(&mut value["lean"]);
         let mut apart = self.apart.clone();
         for slot in &mut apart {
             if let (Some(_), Stored::Here(bytes)) = (spill, &*slot) {
@@ -629,6 +630,30 @@ mod tests {
         assert!(files["b"]["uses"].is_null());
         assert!(Doc::decode(&stored[..stored.len() - 1]).is_none());
         assert!(Doc::decode(&[]).is_none());
+    }
+
+    #[test]
+    fn a_slim_lean_file_has_the_same_links() {
+        let text = |i: usize| match i {
+            1 => "section\nopen C\ntheorem c : t = t := rfl\nend\n".to_owned(),
+            _ => format!("theorem x{i} : t = t := rfl\n"),
+        };
+        let body: String = (0..4).map(text).collect();
+        let last = format!("namespace A\ndef t := 1\nend A\nnamespace C\nend C\nopen A\n{body}");
+        let read = |path: &str, text: &str| {
+            let own = crate::local::Extractor::Native;
+            own.extract_for_resolution(path, "lean", text).unwrap()
+        };
+        let doc = Doc::from(read("a.lean", &last));
+        let slim = doc.slim(None).unwrap();
+        assert_ne!(doc.value()["lean"], slim.value()["lean"]);
+        let links = |doc: Doc| {
+            let files: Files = [("a.lean", Arc::new(doc))].into_iter().collect();
+            crate::resolve::links(&files).edges
+        };
+        let found = links(slim);
+        assert!(found.iter().map(|part| part.len()).sum::<usize>() > 3);
+        assert_eq!(found, links(doc));
     }
 
     #[test]
