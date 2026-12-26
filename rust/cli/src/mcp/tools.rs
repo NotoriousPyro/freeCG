@@ -44,7 +44,9 @@ pub struct Context<'a> {
     pub cancel: &'a AtomicBool,
 }
 
-pub const INSTRUCTIONS: &str = "# freeCG - code intelligence over a local knowledge graph
+pub const INSTRUCTIONS: &str = "Call freecg_explore before you search or read code: one call answers a question about it with current source.
+
+# freeCG - code intelligence over a local knowledge graph
 
 Call `freecg_explore` before you read or search files, for questions and before edits. One call returns current, line-numbered source (`<n>\\t<line>`, safe to edit from) grouped by file, with the call path between the symbols you name, their callers and the tests that reach them. The index covers the current checkout, including uncommitted edits, and refreshes before every answer.
 
