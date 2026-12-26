@@ -280,3 +280,13 @@ Worse: on `explore-eval` three questions show an expected file less, and none sh
 
 It needs the history. A clone made with `--depth 1` gets the same answers as before, and so does a
 team server. Each question is in `results-history.json`, made with `run.py` as above.
+
+Tried after that and not taken: a lower limit for the files that are shown, 0.38 instead of 0.45 of the
+best score. It never lost an expected file, but gained few outside of the tuning half for the room.
+
+| | recall | questions up | size |
+| --- | --- | --- | --- |
+| tuning | 0.747 to 0.776 | 7 | +6% |
+| old held-out | 0.732 to 0.740 | 3 | +7% |
+| fresh | 0.730 to 0.745 | 3 | +7% |
+| explore-eval | 0.900 to 0.908 | 2 | +7% |
