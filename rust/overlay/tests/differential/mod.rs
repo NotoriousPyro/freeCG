@@ -295,9 +295,9 @@ impl Patterns {
     }
 }
 
-pub const KINDS: [&str; 16] = [
+pub const KINDS: [&str; 18] = [
     "body", "rename", "add", "new-file", "delete", "move", "import", "base", "break", "repair",
-    "settings", "branch", "commit", "revert", "named", "comment",
+    "settings", "branch", "commit", "revert", "named", "comment", "change", "drop",
 ];
 
 /// Everything an edit needs to know.
@@ -358,6 +358,48 @@ impl Editor<'_> {
                     1 => drop(lines.remove(at)),
                     _ => lines.insert(at, lines[at]),
                 }
+                write(&side.root, &name, &lines.concat());
+            }
+            // Another parameter or type, or another name in the declaration alone.
+            "change" => {
+                let (name, text) = self.file(side)?;
+                let mut lines: Vec<String> =
+                    text.split_inclusive('\n').map(str::to_owned).collect();
+                let sites = (0..lines.len()).filter(|i| patterns.declaration.is_match(&lines[*i]));
+                let at = *self.random.of(&sites.collect::<Vec<_>>())?;
+                let old = patterns.declaration.captures(&lines[at])?.get(1)?;
+                let (start, end) = (old.start(), old.end());
+                let line = lines[at].clone();
+                lines[at] = match (line.find("()"), self.random.below(3)) {
+                    (Some(place), 0) => format!("{}(more){}", &line[..place], &line[place + 2..]),
+                    (None, 0) if line.contains('(') => line.replacen('(', "(more, ", 1),
+                    _ => {
+                        let number = self.random.below(9);
+                        format!(
+                            "{}{}Other{number}{}",
+                            &line[..start],
+                            &line[start..end],
+                            &line[end..]
+                        )
+                    }
+                };
+                write(&side.root, &name, &lines.concat());
+            }
+            // A declaration without what comes after it.
+            "drop" => {
+                let (name, text) = self.file(side)?;
+                let mut lines: Vec<&str> = text.split_inclusive('\n').collect();
+                let sites = (0..lines.len()).filter(|i| patterns.declaration.is_match(lines[*i]));
+                let start = *self.random.of(&sites.collect::<Vec<_>>())?;
+                let indent = |l: &str| l.len() - l.trim_start().len();
+                let own = indent(lines[start]);
+                let next = (start + 1..lines.len())
+                    .find(|i| !lines[*i].trim().is_empty() && indent(lines[*i]) <= own);
+                let mut end = next.unwrap_or(lines.len());
+                if next.is_some_and(|i| lines[i].trim_start().starts_with(['}', ')'])) {
+                    end += 1;
+                }
+                lines.drain(start..end);
                 write(&side.root, &name, &lines.concat());
             }
             // Above a declaration, or more of a comment that is there.
@@ -627,7 +669,7 @@ pub fn run(
         };
         for _ in 0..edits {
             // Edits of content are the usual case. A switch costs a new baseline.
-            let kind = match random.below(26) {
+            let kind = match random.below(32) {
                 n @ 0..=14 => KINDS[n],
                 15..=17 => "body",
                 18 => "rename",
@@ -635,6 +677,8 @@ pub fn run(
                 20 => "import",
                 21 => "base",
                 22 | 23 => "comment",
+                24..=26 => "change",
+                27..=29 => "drop",
                 _ => "repair",
             };
             let mut editor = Editor {

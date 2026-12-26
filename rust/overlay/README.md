@@ -167,21 +167,31 @@ links all files that are not Lean twice, as they were in the last commit and as 
 now, and changes the graph by the difference (`checkout/others.rs`). Lean files are only
 read again if an edited file names them. One that came or went is there without content on
 one side, and the Lean part links the rest. Library jars still link everything. In projects of 4,096 files or
-more, an edit of scripts, Python, Go, Rust, C, C++, Java, Kotlin or Scala files also keeps the links of all other files if they cannot see
+more, an edit of scripts, Python, Go, Rust, C, C++, C#, Dart, Swift, VB.NET, Java, Kotlin or Scala files also keeps the links of all other files if they cannot see
 what changed. Java, Kotlin and Scala files are linked in groups of 32, so those of its group are linked again
 (`resolve/outside.rs`). In Go, the code of all files decides where a module lives, and all Go files are linked again if that changes. The same holds for Rust and what the names of crates mean. `resolve/script/face.rs` says what they can see: declarations, types
 that follow from what a function gives back, `extends`, type references and exports,
 with lines by their order. No link depends on the comment above a declaration. `resolve/kept.rs` keeps the links and changes the ids that
-moved. Links are found by names, so a new declaration changes none of them if no file mentions
-its names or those of its members. `resolve/kept/added.rs` reads the file again without what is new, and it must look as
-before. New imports, subtypes, default exports and members that code uses without a name, such as
-operators, do not qualify. Any other edit links everything: a changed or removed declaration, a new or removed file,
-or a file of another language. Derived links and routes always run for all files.
+moved.
+
+Links are found by names. If a declaration is new, changed or gone, `resolve/kept/changed.rs`
+compares the text of both versions and collects its names and those of its members. Files that
+mention one of them are linked again, and so are files that mention what these give on, such as
+an alias or a field. It needs the text from before: a process remembers it for up to 64 edited
+files, the saved links have it, or Git does. All files are linked if
+
+- names reach more than a tenth of the files,
+- a file came or went,
+- default exports, new imports or members that code uses without a name, such as operators,
+  changed.
+
+A new process starts from the saved links with the fewest different files: those of the last
+view or those of the baseline. Derived links and routes always run for all files.
 
 - 3,037 changed files in the last 100 commits of 12 projects, one for each language
-  (`examples/history.rs`): other files see nothing of 45%. Another 7% only add
-  declarations, and they qualify if nothing mentions the names, which was not checked. The
-  other 48% link everything.
+  (`examples/history.rs`): other files see nothing of 45%, 7% only add declarations and 48%
+  change or remove some. Of 48 such edits of Flutter, 28 have names that at most 0.1% of the
+  files mention, and 42 at most 5%.
 - A new function in Flutter (`baseline/large_project.py measure --warm`, two edits, each
   answered by a new process): 2.7 s, before 6.2 s, with the same graph.
 

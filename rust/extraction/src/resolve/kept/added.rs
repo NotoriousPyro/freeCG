@@ -7,8 +7,7 @@
 //! An edit that only adds declarations whose names nothing else mentions. Links are found
 //! by names, so those of other files stay as they are.
 use crate::{
-    files::{Doc, Files},
-    parallel,
+    files::Doc,
     resolve::{go, script::face::shown},
     value::Value,
 };
@@ -18,54 +17,70 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 pub type Again<'a> = dyn Fn(&str, &dyn Fn(&str) -> Option<String>) -> Option<Doc> + Sync + 'a;
 
 /// Members that code can use without their name.
-const UNNAMED: &[&str] = &[
-    "Add",
-    "Current",
-    "Deconstruct",
-    "Dispose",
-    "DisposeAsync",
-    "GetAsyncEnumerator",
-    "GetAwaiter",
-    "GetEnumerator",
-    "Invoke",
-    "MoveNext",
-    "apply",
-    "begin",
-    "call",
-    "callAsFunction",
-    "close",
-    "compareTo",
-    "contains",
-    "default",
-    "dynamicMember",
-    "end",
-    "equals",
-    "flatMap",
-    "foreach",
-    "get",
-    "getValue",
-    "hasNext",
-    "invoke",
-    "iterator",
-    "main",
-    "map",
-    "next",
-    "provideDelegate",
-    "rangeTo",
-    "set",
-    "setValue",
-    "subscript",
-    "unapply",
-    "unapplySeq",
-    "update",
-    "withFilter",
-    "wrappedValue",
-];
+fn unnamed(name: &str, language: &str) -> bool {
+    if matches!(name, "main" | "default") {
+        return true;
+    }
+    match language {
+        "typescript" | "tsx" | "javascript" | "jsx" | "python" | "go" | "c" => false,
+        "cpp" => matches!(name, "begin" | "end"),
+        "rust" => matches!(name, "next" | "into_iter" | "deref" | "deref_mut" | "index"),
+        "csharp" => matches!(
+            name,
+            "Add"
+                | "Current"
+                | "Deconstruct"
+                | "Dispose"
+                | "DisposeAsync"
+                | "GetAsyncEnumerator"
+                | "GetAwaiter"
+                | "GetEnumerator"
+                | "Invoke"
+                | "MoveNext"
+        ),
+        "dart" => matches!(name, "call" | "current" | "iterator" | "moveNext"),
+        "swift" => matches!(
+            name,
+            "callAsFunction"
+                | "dynamicMember"
+                | "makeIterator"
+                | "next"
+                | "subscript"
+                | "wrappedValue"
+        ),
+        _ => matches!(
+            name,
+            "apply"
+                | "call"
+                | "close"
+                | "compareTo"
+                | "contains"
+                | "equals"
+                | "flatMap"
+                | "foreach"
+                | "get"
+                | "getValue"
+                | "hasNext"
+                | "invoke"
+                | "iterator"
+                | "map"
+                | "next"
+                | "provideDelegate"
+                | "rangeTo"
+                | "set"
+                | "setValue"
+                | "unapply"
+                | "unapplySeq"
+                | "update"
+                | "withFilter"
+        ),
+    }
+}
 
 /// Constructors. Code names the type.
 const MAKES: &[&str] = &["constructor", "__init__", "init"];
 
-type Lines = (usize, usize);
+pub(super) type Lines = (usize, usize);
 
 /// What an edit added.
 #[derive(Debug, Default, PartialEq)]
@@ -74,11 +89,11 @@ struct Added {
     lines: Vec<Lines>,
 }
 
-fn text<'a>(node: &'a Value, key: &str) -> &'a str {
+pub(super) fn text<'a>(node: &'a Value, key: &str) -> &'a str {
     node[key].as_str().unwrap_or_default()
 }
 
-fn lines(node: &Value) -> Option<Lines> {
+pub(super) fn lines(node: &Value) -> Option<Lines> {
     let line = |key: &str| usize::try_from(node[key].as_u64()?).ok();
     Some((line("startLine")?, line("endLine")?))
 }
@@ -86,8 +101,8 @@ fn lines(node: &Value) -> Option<Lines> {
 /// The names that lead to a declaration.
 fn names(name: &str, language: &str, into: &mut BTreeSet<String>) -> Option<()> {
     let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '$');
-    let special = [UNNAMED, MAKES].iter().any(|all| all.contains(&name));
-    if special
+    if unnamed(name, language)
+        || MAKES.contains(&name)
         || name.is_empty()
         || name.starts_with("__")
         || !name.chars().all(word)
@@ -113,6 +128,20 @@ fn names(name: &str, language: &str, into: &mut BTreeSet<String>) -> Option<()> 
         into.extend(short.filter(|s| !s.is_empty()).map(str::to_owned));
     }
     Some(())
+}
+
+/// Adds the names that lead to a node. `None` if code can use it without one.
+pub(super) fn name_of(node: &Value, language: &str, into: &mut BTreeSet<String>) -> Option<()> {
+    let name = text(node, "name");
+    if text(node, "kind") == "parameter" || name.starts_with(['<', '~']) {
+        return Some(());
+    }
+    if MAKES.contains(&name) {
+        let whole = text(node, "qualifiedName");
+        let of = whole.strip_suffix(name)?.trim_end_matches([':', '.', '#']);
+        return names(of.rsplit([':', '.', '#']).next()?, language, into);
+    }
+    names(name, language, into)
 }
 
 /// The declarations that only the new file has. `None` if they can have links that need no name.
@@ -158,7 +187,7 @@ fn added(old: &Value, new: &Value) -> Option<Added> {
 
 /// The text without these lines, and without the comments and attributes above them. The
 /// others keep their numbers.
-fn without(source: &str, gone: &[Lines], language: &str) -> Option<String> {
+pub(super) fn without(source: &str, gone: &[Lines], language: &str) -> Option<String> {
     let mut all: Vec<&str> = source.split_inclusive('\n').collect();
     let marks: &[&str] = match language {
         "python" => &["#", "@"],
@@ -210,26 +239,6 @@ pub fn less(
     same.then_some((doc, added.names))
 }
 
-/// The new file without what was added, if no file mentions that.
-pub(super) fn before(
-    path: &str,
-    pair: (&Doc, &Doc),
-    files: &Files,
-    again: &Again<'_>,
-) -> Option<Doc> {
-    let (doc, names) = less(path, pair, again)?;
-    let names: BTreeSet<&str> = names.iter().map(String::as_str).collect();
-    let all: Vec<usize> = (0..files.len()).collect();
-    let found = std::sync::atomic::AtomicBool::new(false);
-    parallel::map(&all, |position| {
-        use std::sync::atomic::Ordering::Relaxed;
-        if !found.load(Relaxed) && files.doc(*position).names_any(&names) {
-            found.store(true, Relaxed);
-        }
-    });
-    (!found.into_inner()).then_some(doc)
-}
-
 /// Whether the imports of Go files mean the same, see `go::face`.
 pub(super) fn same_imports(old: &Doc, new: &Doc, names: &HashMap<String, String>) -> bool {
     go::face::same_imports(&old.value()["go"], &new.value()["go"], names)
@@ -238,7 +247,7 @@ pub(super) fn same_imports(old: &Doc, new: &Doc, names: &HashMap<String, String>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{local::Extractor, resolve::script::face::same};
+    use crate::{files::Files, local::Extractor, resolve::script::face::same};
 
     fn read(path: &str, language: &str, text: &str) -> Doc {
         let file = Extractor::Native.extract_for_resolution(path, language, text);
@@ -255,7 +264,11 @@ mod tests {
         let again = |path: &str, edit: &dyn Fn(&str) -> Option<String>| {
             Some(read(path, language, &edit(new)?))
         };
-        before(path, (&old, &next), &files, &again).is_some_and(|doc| same(&old, &doc))
+        less(path, (&old, &next), &again).is_some_and(|(doc, names)| {
+            let names = names.iter().map(String::as_str).collect();
+            let mut all = (0..files.len()).map(|i| files.doc(i));
+            same(&old, &doc) && !all.any(|doc| doc.names_any(&names))
+        })
     }
 
     #[test]
