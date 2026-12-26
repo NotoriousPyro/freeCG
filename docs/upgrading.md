@@ -38,7 +38,7 @@ What happens next:
 
 ## The cache
 
-It holds names, signatures and comments from your source, in a folder of your user account:
+It holds names, signatures and comments from your source, and from 2.3.0 on in projects of 4,096 files or more also the text of up to 64 files that you edited. It is a folder of your user account:
 
 | System | Folder |
 | --- | --- |
@@ -66,6 +66,7 @@ The databases in `freecg-local-v1` are SQLite files. `HASH` stands for a clone, 
 | `freecg-v1-HASH/baseline.sqlite` | The graph of one commit. All worktrees of the clone share it |
 | `extract-v3-HASH.sqlite` | Parsed files of a clone, so that an unchanged file is not parsed again. Up to 2.0.0 this was `extract-v2`, which is removed when nothing was written to it for 7 days |
 | `overlay-HASH.sqlite` | What the uncommitted edits of one checkout change |
+| `*.links` | Links of a large project, so that the first edit after a start does not link all files again. The one of a checkout has the text of files with uncommitted edits |
 
 - **Clean:** freeCG removes the graph of a commit when no worktree of the clone uses it any more. The files of a clone that you deleted stay. To remove everything, stop every `freecg` process and delete `freecg-local-v1`.
 - **Back up:** you do not have to. To save the time of a new index, copy the whole directory while no `freecg` process runs. A copy also works in another place.
