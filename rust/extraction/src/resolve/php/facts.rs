@@ -1635,8 +1635,16 @@ impl<'s> Facts<'s> {
                 }
                 let arguments = self.called_back(node, text.trim_start_matches('\\'));
                 if text.trim_start_matches('\\') == "class_alias" {
+                    let second = node
+                        .field("arguments")
+                        .and_then(|n| children(n).into_iter().nth(1));
+                    let written = second.map_or("", |n| self.text(n));
+                    let name = |c: char| c == '_' || c == '\\' || c.is_alphanumeric();
                     if let Some(alias) = arguments.get(1).map(|&row| self.t.rows[row].clone()) {
-                        let name = if alias[0] == "S" {
+                        let written = written.trim_matches(['"', '\'']);
+                        let name = if alias[0] == "X" && written.chars().all(name) {
+                            written.trim_start_matches('\\').into()
+                        } else if alias[0] == "S" {
                             self.t.rows[alias[1].as_u64().unwrap_or_default() as usize][1].clone()
                         } else {
                             alias[1].clone()

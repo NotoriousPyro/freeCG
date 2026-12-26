@@ -12,11 +12,13 @@
 //! unresolved when a type is unknown, when a class outside the project could
 //! declare the member first, and when a name has two declarations.
 
-use super::{nodes, ranked, Files, Hit, Names};
+use super::{nodes, ranked, Files, Hit, Names, Resolver};
 use crate::value::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::sync::Arc;
 
+pub mod face;
 mod facts;
 #[cfg(test)]
 mod tests;
@@ -115,18 +117,28 @@ struct File<'a> {
     nodes: HashMap<(u64, u64), &'a Value>,
 }
 
-pub(super) struct Index<'a> {
+/// What all threads share.
+#[derive(Default)]
+pub(super) struct Tables<'a> {
     files: Vec<File<'a>>,
     paths: HashMap<&'a str, usize>,
     classes: HashMap<String, Vec<Id>>,
     functions: HashMap<String, Vec<Id>>,
     /// Classes that use a trait.
     users: HashMap<Id, Vec<Id>>,
+}
+
+/// The types found for one file. What a type is can depend on the order in which others
+/// were asked for, so each file starts anew.
+#[derive(Default)]
+pub(super) struct State {
     types: RefCell<HashMap<Id, Ty>>,
     /// Order in which types were stored, to take back guesses.
     stored: RefCell<Vec<Id>>,
     nesting: Cell<usize>,
 }
+
+pub(super) type Index<'a> = Resolver<Tables<'a>, State>;
 
 fn rows(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
@@ -177,17 +189,9 @@ fn each(ty: &Ty) -> &[Ty] {
 
 impl<'a> Index<'a> {
     pub(super) fn new(all: &'a Files) -> Self {
-        let mut index = Self {
-            files: Vec::new(),
-            paths: HashMap::new(),
-            classes: HashMap::new(),
-            functions: HashMap::new(),
-            users: HashMap::new(),
-            types: RefCell::default(),
-            stored: RefCell::default(),
-            nesting: Cell::new(0),
-        };
+        let mut index = Self::over(Arc::default());
         for (path, file) in all.iter().filter(|(_, file)| file["php"].is_object()) {
+            let index = &mut *index;
             let id = index.files.len();
             let facts = &file["php"];
             index.paths.insert(path, id);
@@ -233,6 +237,7 @@ impl<'a> Index<'a> {
             }
         }
         for (name, ids) in aliases {
+            let index = &mut *index;
             let own = index.classes.entry(name).or_default();
             if own
                 .iter()
@@ -241,9 +246,14 @@ impl<'a> Index<'a> {
                 *own = ids;
             }
         }
-        index.types.take();
-        index.stored.take();
+        index.begin();
         index
+    }
+
+    /// Forget the types of the last file.
+    pub(super) fn begin(&self) {
+        self.state.types.take();
+        self.state.stored.take();
     }
 
     fn class_named(&self, name: &str) -> Option<Id> {
@@ -409,15 +419,15 @@ impl<'a> Index<'a> {
         if id.1 == 0 {
             return Ty::Unknown;
         }
-        if let Some(known) = self.types.borrow().get(&id) {
+        if let Some(known) = self.state.types.borrow().get(&id) {
             return known.clone();
         }
-        if self.nesting.get() >= MAX_NESTING {
+        if self.state.nesting.get() >= MAX_NESTING {
             return Ty::Unknown;
         }
         // A type that needs itself is unknown for the inner use.
         self.store(id, Ty::Unknown);
-        self.nesting.set(self.nesting.get() + 1);
+        self.state.nesting.set(self.state.nesting.get() + 1);
         let row = &self.files[id.0].facts["types"][id.1];
         let mut ty = if row[0] == "L" {
             self.repeated(id, row)
@@ -437,21 +447,21 @@ impl<'a> Index<'a> {
                 ty = parts.remove(0);
             }
         }
-        self.nesting.set(self.nesting.get() - 1);
+        self.state.nesting.set(self.state.nesting.get() - 1);
         self.store(id, ty.clone());
         ty
     }
 
     fn store(&self, id: Id, ty: Ty) {
-        self.types.borrow_mut().insert(id, ty);
-        self.stored.borrow_mut().push(id);
+        self.state.types.borrow_mut().insert(id, ty);
+        self.state.stored.borrow_mut().push(id);
     }
 
     /// A variable that a loop changes: before the loop and after one round.
     /// Start with the first type and repeat until nothing is added.
     fn repeated(&self, id: Id, row: &Value) -> Ty {
         let first = self.ty((id.0, number(&row[1])));
-        let mark = self.stored.borrow().len();
+        let mark = self.state.stored.borrow().len();
         let mut guess = first.clone();
         for _ in 0..4 {
             self.store(id, guess.clone());
@@ -459,8 +469,8 @@ impl<'a> Index<'a> {
             if next == guess {
                 return guess;
             }
-            for id in self.stored.borrow_mut().drain(mark..) {
-                self.types.borrow_mut().remove(&id);
+            for id in self.state.stored.borrow_mut().drain(mark..) {
+                self.state.types.borrow_mut().remove(&id);
             }
             guess = next;
         }

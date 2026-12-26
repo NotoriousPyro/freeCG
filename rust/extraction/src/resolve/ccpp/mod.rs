@@ -27,6 +27,7 @@ use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
 mod branches;
+mod dialect;
 pub(super) mod face;
 mod facts;
 pub(super) mod includes;
@@ -35,6 +36,7 @@ mod prepare;
 #[cfg(test)]
 mod tests;
 pub(super) mod tokens;
+pub(crate) use dialect::plain;
 pub(crate) use facts::annotate;
 pub(crate) use prepare::{later_cpp, prepare};
 

@@ -216,24 +216,40 @@ impl Doc {
     /// Whether a text of the file is one of these names or has it as a word. Written
     /// comments do not count.
     pub fn names_any(&self, names: &BTreeSet<&str>) -> bool {
-        fn any(value: &Value, names: &BTreeSet<&str>) -> bool {
+        let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '\'' | '$');
+        self.any_text(&|text| {
+            names.contains(text) || text.split(|c| !word(c)).any(|part| names.contains(part))
+        })
+    }
+
+    /// The same for names in lower case, in a language that does not look at the case.
+    pub fn names_any_case(&self, names: &BTreeSet<&str>) -> bool {
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        let has = |part: &str| match part.chars().any(char::is_uppercase) {
+            true => names.contains(part.to_lowercase().as_str()),
+            false => names.contains(part),
+        };
+        self.any_text(&|text| text.split(|c| !word(c)).any(has))
+    }
+
+    /// Whether this is so for a text or key of the file.
+    fn any_text(&self, right: &dyn Fn(&str) -> bool) -> bool {
+        fn any(value: &Value, right: &dyn Fn(&str) -> bool) -> bool {
             if let Some(text) = value.as_str() {
-                let word = |c: char| c.is_alphanumeric() || matches!(c, '_' | '\'' | '$');
-                return names.contains(text)
-                    || text.split(|c| !word(c)).any(|part| names.contains(part));
+                return right(text);
             }
             if let Some(list) = value.as_array() {
-                return list.iter().any(|value| any(value, names));
+                return list.iter().any(|value| any(value, right));
             }
             let map = value.as_object();
             map.is_some_and(|map| {
                 let mut all = map.iter().filter(|(key, _)| *key != "docstring");
-                all.any(|(key, value)| names.contains(key) || any(value, names))
+                all.any(|(key, value)| right(key) || any(value, right))
             })
         }
-        any(&self.value, names)
-            || (0..APART.len()).any(|i| any(&self.apart(i, false), names))
-            || (self.script()).is_some_and(|script| any(&script.root().value(), names))
+        any(&self.value, right)
+            || (0..APART.len()).any(|i| any(&self.apart(i, false), right))
+            || (self.script()).is_some_and(|script| any(&script.root().value(), right))
     }
 
     /// Whether a text of the file is a path that ends with one of these file names.

@@ -18,13 +18,51 @@ It is one native program. It needs Git, and nothing else: no Node, no database s
 
 ## Get started
 
-Download [the latest release](https://github.com/getfreecg/freeCG/releases/latest) for Windows, Linux or macOS, put `freecg` on your PATH, and add it to your agent's MCP settings:
+**1. Install the program.** Download [the latest release](https://github.com/getfreecg/freeCG/releases/latest) for Windows, Linux or macOS and put `freecg` on your PATH. The plugins below need it too.
+
+**2. Connect your agent.** The [plugin](plugin/README.md) adds the server and a short skill that tells the agent when to use it.
+
+Claude Code:
+
+```sh
+claude plugin marketplace add getfreecg/freeCG
+claude plugin install freecg@freecg
+```
+
+Codex:
+
+```sh
+codex plugin marketplace add getfreecg/freeCG
+codex plugin add freecg@freecg
+```
+
+Antigravity (not tried yet):
+
+```sh
+agy plugin install https://github.com/getfreecg/freeCG/plugin
+```
+
+Mistral Vibe, in `~/.vibe/config.toml`. It also needs [one line in your instructions file](docs/agents.md#how-the-agent-should-use-it), or it hardly uses freeCG:
+
+```toml
+[[mcp_servers]]
+name = "freecg"
+transport = "stdio"
+command = "freecg"
+args = ["mcp"]
+startup_timeout_sec = 30
+tool_timeout_sec = 300
+```
+
+Cursor (`~/.cursor/mcp.json`), Gemini CLI (`~/.gemini/settings.json`) and many others:
 
 ```json
 {"mcpServers": {"freecg": {"command": "freecg", "args": ["mcp"]}}}
 ```
 
-Or install the [plugin](plugin/README.md) for Claude Code, Codex, Gemini CLI or Antigravity. [Connect your agent](docs/agents.md) has the settings for others and a prompt that lets the agent set itself up. freeCG also works from a shell:
+[Connect your agent](docs/agents.md) covers VS Code, OpenCode and Zed, and has a prompt that lets the agent set itself up. Restart the agent afterwards.
+
+**3. Or use it from a shell:**
 
 ```sh
 freecg index                 # build or update the index
@@ -93,7 +131,20 @@ Also compared: [CodeGraphContext](baseline/codegraphcontext/README.md), by the s
 
 Some code picks what to call only while it runs, for example by a name from a file. No index can link that, so freeCG adds a short note to the answer instead of staying silent.
 
-Only freeCG indexes the languages from Elixir down in this table. It also indexes SQL, and links the modules of Maven and Gradle builds, so an agent can ask what depends on a module.
+Only freeCG indexes the languages from Elixir down in this table. It links the modules of Maven and Gradle builds, so an agent can ask what depends on a module.
+
+**Also indexed and linked, but not in the table above.** Except for SQL, we have not checked these against a compiler, so we cannot say how many of their links are right:
+
+| Kind | Languages |
+| --- | --- |
+| Web pages and templates | Svelte, Vue, Astro, Razor, Liquid |
+| Infrastructure | Terraform and OpenTofu, other HCL such as Terragrunt and Packer, Nix |
+| Graphics cards | CUDA, Metal |
+| Applications | ArkTS, Erlang, Pascal and Delphi, Solidity, R |
+| Business systems | COBOL, CFML and CFScript |
+| Databases | SQL (98.5% correct and 92.2% found on four projects, see below) |
+
+YAML, Twig and `.properties` files are only listed, except for the few that say how a project is built or routed.
 
 **On projects that we did not use to improve freeCG**, by their first score:
 
@@ -249,8 +300,8 @@ The environment variable `FREECG_CACHE` or the option `--cache DIR` chooses anot
 
 ## What it does not do yet
 
-- **Other languages.** 53 languages are indexed. HCL files of Terragrunt, Packer and Nomad are read like Terraform, but no compiler has checked their links. For VB.NET, constants are linked in their own file only, as in C#, and most links to fields are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository gets a link only if a build has [downloaded the jar](rust/extraction/README.md#library-jars) on this machine.
-- **Very large repositories.** Memory grows with the source: Mathlib needs 2.2 GB and VS Code 2.0 GB. From 1.1 on, a repository with over 100,000 files and several gigabytes of source needs about 14 GB, where 1.0 ran out of memory at 42 GB. An edit of a Lean file there takes 1 to 2 seconds. In projects of 4,096 files or more, freeCG links only the edited files and those that mention what changed. It links everything again after a new or removed file, a change to a very widely used name, or a changed declaration in PHP, Ruby, Lua or Objective-C. The first index can take minutes. Leave out large folders of data or generated code with [`exclude`](rust/cli/README.md#project-settings) before you start it. VS Code (21,743 files) takes 27 s and 2.0 GB of memory to index, and 1 GB of disk. An answer after an edit takes 2.4 s and up to 3.6 GB there, and 4 s for the first edit after a start. In a repository of 3,600 files it takes 0.3 s.
+- **Other languages.** CUDA and Metal are read as C++, so code that only they allow can be missed. HCL files of Terragrunt, Packer and Nomad are read like Terraform, but no compiler has checked their links. For VB.NET, constants are linked in their own file only, as in C#, and most links to fields are left out. In Java, Kotlin and Scala, a call whose type comes from a library outside the repository gets a link only if a build has [downloaded the jar](rust/extraction/README.md#library-jars) on this machine.
+- **Very large repositories.** Memory grows with the source: Mathlib needs 2.2 GB and VS Code 2.0 GB. From 1.1 on, a repository with over 100,000 files and several gigabytes of source needs about 14 GB, where 1.0 ran out of memory at 42 GB. An edit of a Lean file there takes 1 to 2 seconds. In projects of 4,096 files or more, freeCG links only the edited files and those that mention what changed. It links everything again after a new or removed file, a change to a very widely used name, or a changed declaration in Ruby, Lua or Objective-C. The first index can take minutes. Leave out large folders of data or generated code with [`exclude`](rust/cli/README.md#project-settings) before you start it. VS Code (21,743 files) takes 27 s and 2.0 GB of memory to index, and 1 GB of disk. An answer after an edit takes 2.4 s and up to 3.6 GB there, and 4 s for the first edit after a start. In a repository of 3,600 files it takes 0.3 s.
 
 [The progress tracker](PROGRESS.md) has the current state, including results that went against us.
 

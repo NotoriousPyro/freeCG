@@ -449,7 +449,9 @@ pub mod table;
 pub(crate) use outline::Outline;
 use table::{Ids, Names, Test};
 mod ccpp;
-pub(crate) use ccpp::{annotate as annotate_ccpp, later_cpp, prepare as prepare_ccpp};
+pub(crate) use ccpp::{
+    annotate as annotate_ccpp, later_cpp, plain as plain_ccpp, prepare as prepare_ccpp,
+};
 mod csharp;
 pub(crate) use csharp::{annotate as annotate_csharp, annotate_msbuild};
 pub(crate) use dart::{annotate as annotate_dart, mend as mend_dart};
@@ -1538,11 +1540,14 @@ impl<'a> Snapshot<'a> {
                 })
             }
             Engine::Php => {
-                // On one thread, since several were no faster.
                 let index = php::Index::new(files);
-                self.in_order(web, list, |local, path, site| {
-                    index.resolve(files, local, path, site)
-                })
+                self.anew(
+                    web,
+                    list,
+                    index,
+                    |own, _| own.begin(),
+                    |own, local, path, site| own.resolve(files, local, path, site),
+                )
             }
             Engine::Basic => {
                 let index = vbnet::index(files);
@@ -1585,8 +1590,6 @@ impl<'a> Snapshot<'a> {
         each.collect()
     }
 
-    /// Resolve files on several threads. The sites that met a cycle are then resolved
-    /// again in order, and all of them if there was a limit. See `Resolver`.
     /// Links of a file depend on what other files declare, never on their links.
     fn nominal(
         &self,
@@ -1595,8 +1598,27 @@ impl<'a> Snapshot<'a> {
         index: csharp::nominal::Index<'a>,
         find: impl Fn(&csharp::nominal::Index<'a>, &Names<'a>, &str, &Value) -> Option<Hit<'a>> + Sync,
     ) -> Vec<Resolved<'a>> {
-        let link = |index: &mut csharp::nominal::Index<'a>, position: &usize| {
-            index.begin(*position);
+        self.anew(
+            web,
+            positions,
+            index,
+            |own, position| own.begin(position),
+            find,
+        )
+    }
+
+    /// Resolve files on several threads. What was found out for one file is forgotten
+    /// before the next.
+    fn anew<T: Send + Sync, S: Default>(
+        &self,
+        web: &web::Index<'_, 'a>,
+        positions: &[usize],
+        index: Resolver<T, S>,
+        begin: impl Fn(&Resolver<T, S>, usize) + Sync,
+        find: impl Fn(&Resolver<T, S>, &Names<'a>, &str, &Value) -> Option<Hit<'a>> + Sync,
+    ) -> Vec<Resolved<'a>> {
+        let link = |index: &mut Resolver<T, S>, position: &usize| {
+            begin(index, *position);
             self.file(web, *position, |within, site| {
                 let local = self.of(within.language.unwrap_or_default());
                 find(index, local, within.path, site)
@@ -1614,6 +1636,8 @@ impl<'a> Snapshot<'a> {
         parallel::map_with(positions, new, link)
     }
 
+    /// Resolve files on several threads. The sites that met a cycle are then resolved
+    /// again in order, and all of them if there was a limit. See `Resolver`.
     fn threads<T: Send + Sync, S: Default>(
         &self,
         web: &web::Index<'_, 'a>,
@@ -2001,7 +2025,13 @@ pub fn links_of<'a>(
     }
     // Declarations tell all that these need of other files.
     let mut linked_nominal = Vec::new();
-    for engine in [Engine::CSharp, Engine::Dart, Engine::Swift, Engine::Basic] {
+    for engine in [
+        Engine::CSharp,
+        Engine::Dart,
+        Engine::Swift,
+        Engine::Basic,
+        Engine::Php,
+    ] {
         let Some(kept) = &kept else { break };
         let Some(mut list) = engines.remove(&engine) else {
             continue;

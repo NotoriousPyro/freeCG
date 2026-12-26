@@ -275,6 +275,7 @@ struct Patterns {
     import: Regex,
     base: Regex,
     call: Regex,
+    of_type: Regex,
 }
 
 impl Patterns {
@@ -291,13 +292,14 @@ impl Patterns {
                 r"\b(?:class|interface|struct|trait|impl|object)\s+\w+(?:<[^>\n]*>)?\s*(?:\(|<|:|extends|implements|for|with)\s*(\w{3,})",
             ),
             call: regex(r"\w+\s*\("),
+            of_type: regex(r"\b([A-Z][a-z]\w{2,})\b"),
         }
     }
 }
 
-pub const KINDS: [&str; 18] = [
+pub const KINDS: [&str; 19] = [
     "body", "rename", "add", "new-file", "delete", "move", "import", "base", "break", "repair",
-    "settings", "branch", "commit", "revert", "named", "comment", "change", "drop",
+    "settings", "branch", "commit", "revert", "named", "comment", "change", "drop", "type",
 ];
 
 /// Everything an edit needs to know.
@@ -429,6 +431,18 @@ impl Editor<'_> {
                     lines.insert(at, new);
                 }
                 write(&side.root, &name, &lines.concat());
+            }
+            // One place names another type. It can be in code or in a comment.
+            "type" => {
+                let (name, text) = self.file(side)?;
+                let places: Vec<_> = patterns.of_type.find_iter(&text).collect();
+                let old = self.random.of(&places)?.range();
+                let new = match self.site(side, &patterns.of_type) {
+                    Some((_, _, other)) if self.random.chance(2) => other.last()?.clone(),
+                    _ => self.random.of(&places)?.as_str().to_owned(),
+                };
+                let text = format!("{}{new}{}", &text[..old.start], &text[old.end..]);
+                write(&side.root, &name, &text);
             }
             "rename" => {
                 let (name, text, found) = self.site(side, &patterns.declaration)?;
@@ -669,7 +683,7 @@ pub fn run(
         };
         for _ in 0..edits {
             // Edits of content are the usual case. A switch costs a new baseline.
-            let kind = match random.below(32) {
+            let kind = match random.below(36) {
                 n @ 0..=14 => KINDS[n],
                 15..=17 => "body",
                 18 => "rename",
@@ -679,6 +693,7 @@ pub fn run(
                 22 | 23 => "comment",
                 24..=26 => "change",
                 27..=29 => "drop",
+                30..=33 => "type",
                 _ => "repair",
             };
             let mut editor = Editor {

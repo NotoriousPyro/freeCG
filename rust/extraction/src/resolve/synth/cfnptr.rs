@@ -39,7 +39,19 @@ fn sources(path: &str) -> bool {
     let extension = path.rsplit('.').next().unwrap_or_default();
     matches!(
         extension.to_ascii_lowercase().as_str(),
-        "c" | "h" | "cc" | "cpp" | "cxx" | "hpp" | "hh" | "hxx" | "cppm" | "ipp" | "inl" | "tcc"
+        "c" | "h"
+            | "cc"
+            | "cpp"
+            | "cxx"
+            | "hpp"
+            | "hh"
+            | "hxx"
+            | "cppm"
+            | "ipp"
+            | "inl"
+            | "tcc"
+            | "cu"
+            | "cuh"
     )
 }
 

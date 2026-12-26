@@ -20,7 +20,7 @@ const OWN: &[&str] = &["calls", "instantiates", "function_ref"];
 const OWN_JVM: &[&str] = &["references", "decorates"];
 /// In Go. Imports are compared apart (`go::face::same_imports`).
 const OWN_GO: &[&str] = &["references", "imports"];
-/// In Rust, C, C++, C#, Dart, Swift and Visual Basic, whose tables tell what a declaration refers to.
+/// In Rust, C, C++, C#, Dart, Swift, Visual Basic and PHP, whose tables tell what a declaration refers to.
 const OWN_RUST: &[&str] = &["references", "imports"];
 /// Facts that only the file itself needs, or that steps read which run for all files.
 const APART: &[&str] = &[
@@ -35,6 +35,7 @@ const APART: &[&str] = &[
     "rust",
     "cc",
     "nominal",
+    "php",
     "unresolvedReferences",
     "synth",
     "dom",
@@ -130,11 +131,12 @@ fn decl_of(decl: &Value) -> Value {
     decl
 }
 
-/// The nodes that other files can link to. In Go, nothing leads to an import.
+/// The nodes that other files can link to. In Go and PHP, nothing leads to an import.
 pub fn shown(file: &Value) -> impl Iterator<Item = &Value> {
     let nodes = || file["nodes"].as_array().into_iter().flatten();
-    let go = nodes().next().is_some_and(|node| node["language"] == "go");
-    nodes().filter(move |node| !go || node["kind"] != "import")
+    let first = nodes().next().and_then(|node| node["language"].as_str());
+    let apart = matches!(first, Some("go" | "php"));
+    nodes().filter(move |node| !apart || node["kind"] != "import")
 }
 
 /// Whether other files see the same in two versions of a file, but for imports of Go.
@@ -197,6 +199,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
     let language = nodes.first()?["language"].as_str()?;
     let (mut python, mut jvm, mut go) = (Value::Null, Value::Null, Value::Null);
     let (mut rust, mut cc, mut nominal) = (Value::Null, Value::Null, Value::Null);
+    let mut php = Value::Null;
     match language {
         "typescript" | "tsx" | "javascript" | "jsx" => {}
         "python" => python = crate::resolve::python::face::face(&file["python"])?,
@@ -207,6 +210,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
         "csharp" | "dart" | "swift" | "vbnet" => {
             nominal = crate::resolve::csharp::nominal::face::face(&file["nominal"], language)?;
         }
+        "php" => php = crate::resolve::php::face::face(&file["php"])?,
         _ => return None,
     }
     let script = doc
@@ -274,6 +278,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
     crate::resolve::csharp::nominal::face::lines(&mut nominal, &mut |line| {
         lines.extend(line.as_u64());
     });
+    crate::resolve::php::face::lines(&mut php, &mut |line| lines.extend(line.as_u64()));
     let mut exports = forwarded(file);
     for export in &exports {
         lines.extend(
@@ -291,7 +296,10 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
             OWN.contains(&k)
                 || !jvm.is_null() && OWN_JVM.contains(&k)
                 || !go.is_null() && OWN_GO.contains(&k)
-                || [&rust, &cc, &nominal].iter().any(|own| !own.is_null()) && OWN_RUST.contains(&k)
+                || [&rust, &cc, &nominal, &php]
+                    .iter()
+                    .any(|own| !own.is_null())
+                    && OWN_RUST.contains(&k)
         })
     });
     let mut shapes = Vec::new();
@@ -378,6 +386,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
     crate::resolve::rustlang::face::lines(&mut rust, &mut |line| order.line(line));
     crate::resolve::ccpp::face::lines(&mut cc, &mut |line| order.line(line));
     crate::resolve::csharp::nominal::face::lines(&mut nominal, &mut |line| order.line(line));
+    crate::resolve::php::face::lines(&mut php, &mut |line| order.line(line));
     for export in &mut exports {
         for key in ["line", "end"] {
             if export[key].as_u64().is_some() {
@@ -395,7 +404,7 @@ pub fn face(doc: &Doc, plain: bool) -> Option<Value> {
         all_ends(&mut rest);
     }
     Some(
-        json!({"nodes": own, "sites": sites, "decls": seen, "rows": rows, "python": python, "jvm": jvm, "go": go, "rust": rust, "cc": cc, "nominal": nominal, "top": top, "exports": exports, "rest": rest}),
+        json!({"nodes": own, "sites": sites, "decls": seen, "rows": rows, "python": python, "jvm": jvm, "go": go, "rust": rust, "cc": cc, "nominal": nominal, "php": php, "top": top, "exports": exports, "rest": rest}),
     )
 }
 
