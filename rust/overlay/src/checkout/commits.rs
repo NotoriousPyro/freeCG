@@ -260,7 +260,11 @@ impl Checkout {
             builds.jars.tidy();
         }
         let mut own = Self::over(root, git, found.pin, found.head, config)?;
-        own.seen = Mutex::new(found.seen);
+        let mut seen = found.seen;
+        if KEPT && seen.is_empty() {
+            seen = inventory::Seen::load(&own.seen_file(), &own.head);
+        }
+        own.seen = Mutex::new(seen);
         own.builds = Some(builds);
         Ok((own.with_project(extractor, project)?, found.parsed))
     }

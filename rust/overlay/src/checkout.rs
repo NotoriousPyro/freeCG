@@ -249,6 +249,10 @@ fn seal(db: &Connection, view: &View, unlinked: usize, cancel: &AtomicBool) -> R
     Ok(format!("{:x}", digest.finalize()))
 }
 
+/// Whether a new process trusts the times of files that another one saw. On Windows a write
+/// can leave them as they were.
+const KEPT: bool = cfg!(unix);
+
 /// Make these the rows of a private database.
 fn write(
     tx: &rusqlite::Transaction<'_>,
@@ -557,6 +561,10 @@ impl Checkout {
         Ok(files)
     }
 
+    fn seen_file(&self) -> PathBuf {
+        self.private.with_extension("seen")
+    }
+
     fn sources(&self, cancel: &AtomicBool) -> Result<Inventory> {
         check(cancel)?;
         if self.blobs.is_some() {
@@ -571,7 +579,12 @@ impl Checkout {
             return Err(Error::WrongView);
         }
         let mut seen = self.seen.lock().map_err(storage)?;
-        inventory::scan_against(&now, &self.project, &self.head, &mut seen, cancel)
+        let files = inventory::scan_against(&now, &self.project, &self.head, &mut seen, cancel)?;
+        if KEPT && seen.is_worth_saving() {
+            // Without it the next process reads all files again.
+            let _ = seen.save(&self.seen_file(), &self.head);
+        }
+        Ok(files)
     }
 
     /// The current view, or `None` if the checkout still matches `snapshot`. After

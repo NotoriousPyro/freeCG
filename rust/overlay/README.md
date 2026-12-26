@@ -59,6 +59,20 @@ Nodes, links, file lists, counts and run-time names equal those of a full build,
 `tests/commits.rs`. Full-text scores of replaced symbols use the word statistics of the
 baseline, so the order of nearly equal search results can differ, as after an edit.
 
+### What a new process reads
+
+On Linux and macOS a scan keeps the digest, size, times and number of each file in
+`overlay-*.seen`, if it had to read 256 files or more. The next process reads only files for
+which one of these differs, or that were changed less than 2 seconds before they were read.
+Setting the time of a file back changes another of its times there. Windows gives no such time,
+so there a new process reads every file once, as before. Within one process the same rule
+always held.
+
+The baseline has a checksum, and each process read all of it to compare. The first one now
+writes the size, times and number of the database to `freecg-v1-*.checked`, and it is read
+again only if they differ. So an error of the disk that changes the database later is found by
+SQLite or not at all.
+
 ### Lean builds
 
 The Lean compiler writes an `.ilean` for each module, in a directory that Git ignores. So one

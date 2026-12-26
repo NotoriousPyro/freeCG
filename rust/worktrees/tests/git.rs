@@ -101,6 +101,70 @@ fn a_later_scan_agrees_with_a_first_one() {
     fs::remove_dir_all(root).unwrap();
 }
 
+/// Another process goes on with what one has read, but not with files that changed.
+#[test]
+fn what_a_scan_has_read_can_be_kept() {
+    use freecg_worktrees::{
+        cache::Inventory,
+        inventory::{scan, scan_against, Project, Seen},
+    };
+    use std::{fs, sync::atomic::AtomicBool};
+    let root = std::env::temp_dir().join(format!("freecg-scan-kept-{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    git(&root, &["init", "-q", "-b", "main"]);
+    let write = |name: &str, text: &str| fs::write(root.join(name), text).unwrap();
+    write("a.ts", "export const a = 1;\n");
+    write("b.ts", "export const b = 2;\r\n");
+    let identity = discover(&root, &json!({"version":1})).unwrap();
+    let go = AtomicBool::new(false);
+    let project = Project::default();
+    let base = scan(&identity, &go).unwrap();
+    // A file is not trusted that soon after its last change.
+    // The clock of a virtual machine can jump back.
+    let start = std::time::SystemTime::now();
+    while start.elapsed().is_ok_and(|time| time.as_millis() < 2500) || start.elapsed().is_err() {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    write("c.ts", "export const c = 3;\n");
+    let mut seen = Seen::default();
+    let first = scan_against(&identity, &project, &base, &mut seen, &go).unwrap();
+    let kept = root.join("kept.seen");
+    seen.save(&kept, &base).unwrap();
+    let size = fs::metadata(&kept).unwrap().len();
+    let mut seen = Seen::load(&kept, &base);
+    assert!(!seen.is_empty());
+    let again = scan_against(&identity, &project, &base, &mut seen, &go).unwrap();
+    assert_eq!(again, first);
+
+    // Same size, and on Unix also the time of before.
+    let file = fs::File::options()
+        .write(true)
+        .open(root.join("a.ts"))
+        .unwrap();
+    let time = file.metadata().unwrap().modified().unwrap();
+    write("a.ts", "export const a = 9;\n");
+    if cfg!(unix) {
+        file.set_modified(time).unwrap();
+    }
+    drop(file);
+    let mut seen = Seen::load(&kept, &base);
+    let changed = scan_against(&identity, &project, &base, &mut seen, &go).unwrap();
+    assert_ne!(changed["a.ts"], first["a.ts"]);
+    assert_eq!(changed, scan(&identity, &go).unwrap());
+
+    // Of another base only files that are equal to it hold.
+    let one = |path: &str| Inventory::from([(path.to_owned(), first[path].clone())]);
+    assert!(!Seen::load(&kept, &one("a.ts")).is_empty());
+    let other = Inventory::from([("a.ts".to_owned(), "0".repeat(64))]);
+    assert!(Seen::load(&kept, &other).is_empty());
+    let mut bytes = fs::read(&kept).unwrap();
+    assert_eq!(bytes.len() as u64, size);
+    bytes[60] ^= 1;
+    fs::write(&kept, bytes).unwrap();
+    assert!(Seen::load(&kept, &base).is_empty());
+    fs::remove_dir_all(root).unwrap();
+}
+
 #[test]
 fn a_script_is_known_by_its_first_line_and_a_submodule_is_left_out() {
     use freecg_worktrees::inventory::{scan, Project, Tree};

@@ -180,6 +180,26 @@ fn entries(dir: &Path) -> Result<Vec<PathBuf>> {
 }
 
 /// `known` is the digest of a database that was read a moment ago.
+/// The digest of the database. All of it was read once, and is again if it has changed
+/// since: reading many gigabytes takes most of the time that a new process needs.
+fn checked(dir: &Path, file: &mut File) -> Result<String> {
+    let path = dir.with_extension("checked");
+    let meta = check(file.metadata())?;
+    let mark = json!(super::mark(&meta));
+    if let Some(known) = load(&path).filter(|known| known["mark"] == mark) {
+        if let Some(digest) = known["sha256"].as_str() {
+            return Ok(digest.into());
+        }
+    }
+    let settled = super::settled(&meta, std::time::SystemTime::now());
+    let digest = digest(file)?;
+    if settled {
+        // Without it the next process reads all again.
+        let _ = save(&path, &json!({"mark": mark, "sha256": digest}));
+    }
+    Ok(digest)
+}
+
 fn verify(dir: &Path, key: &IdentityKey, used: File, known: Option<&str>) -> Result<Pin> {
     if !present(dir, true)?
         || entries(dir)?.len() != 3
@@ -191,7 +211,7 @@ fn verify(dir: &Path, key: &IdentityKey, used: File, known: Option<&str>) -> Res
     let mut file = check(File::open(&path))?;
     let sha256 = match known {
         Some(digest) => digest.to_owned(),
-        None => digest(&mut file)?,
+        None => checked(dir, &mut file)?,
     };
     let raw = check(fs::read(dir.join(MANIFEST)))?;
     let mut doc: serde_json::Value = serde_json::from_slice(&raw).map_err(|_| Error::Corrupt)?;
@@ -421,6 +441,7 @@ pub fn prune(root: &Path, git: &GitIdentity) -> Result<Vec<(String, String)>> {
             continue;
         }
         let _ = fs::remove_file(dir.with_extension("note"));
+        let _ = fs::remove_file(dir.with_extension("checked"));
         let _ = discard(&stage, &own.key);
         let digest = manifest.and_then(|m| Some(m["body"]["sqlite_sha256"].as_str()?.to_owned()));
         removed.push((name, digest.unwrap_or_default()));
@@ -717,6 +738,34 @@ mod tests {
         fs::copy(&f.backup, &path).unwrap();
         fs::write(path.with_file_name(MANIFEST), b"[]").unwrap();
         assert!(matches!(pin(&f.root, &f.git), Err(Error::Corrupt)));
+    }
+
+    #[test]
+    fn a_database_is_read_again_only_after_a_change() {
+        let f = Fixture::new();
+        let path = f.publish().unwrap().path().to_owned();
+        let checked = path.parent().unwrap().with_extension("checked");
+        // Too soon after the last change to trust its time.
+        pin(&f.root, &f.git).unwrap().unwrap();
+        assert!(!checked.exists());
+        // The clock of a virtual machine can jump back.
+        let start = std::time::SystemTime::now();
+        while start.elapsed().is_ok_and(|time| time.as_millis() < 2500) || start.elapsed().is_err()
+        {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        let first = pin(&f.root, &f.git).unwrap().unwrap();
+        assert_eq!(load(&checked).unwrap()["sha256"], first.sha256);
+        let again = pin(&f.root, &f.git).unwrap().unwrap();
+        assert_eq!(again.sha256, first.sha256);
+        drop((first, again));
+        let mut bytes = fs::read(&path).unwrap();
+        bytes[511] ^= 1;
+        fs::write(&path, &bytes).unwrap();
+        assert!(matches!(pin(&f.root, &f.git), Err(Error::Corrupt)));
+        fs::copy(&f.backup, &path).unwrap();
+        fs::write(&checked, b"{").unwrap();
+        pin(&f.root, &f.git).unwrap().unwrap();
     }
 
     #[test]
