@@ -1,6 +1,6 @@
 {
   "name": "freecg",
-  "version": "2.0.3",
+  "version": "2.1.0",
   "description": "Local code graph for AI agents: verbatim source, call paths and blast radius in one call. No server or account needed.",
   "author": {
     "name": "The freeCG Authors",
