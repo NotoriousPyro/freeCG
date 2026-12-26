@@ -20,7 +20,6 @@ use crate::files::{FastMap, FastSet};
 use crate::parallel;
 use crate::value::Value;
 use hashbrown::HashTable;
-use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// Some of `BLOCK` files in a row.
@@ -138,6 +137,12 @@ impl<'a> Names<'a> {
         u64::from(hash) << 32 | u64::from(hash)
     }
 
+    fn reserve(&mut self, count: usize) {
+        self.list.reserve_exact(count);
+        let spread = |(own, _): &(u32, u32)| Self::spread(*own);
+        self.numbers.reserve(count, spread);
+    }
+
     fn number(&self, name: &str) -> Option<usize> {
         let hash = Self::hash(name);
         let same = |(own, at): &(u32, u32)| *own == hash && self.list[*at as usize].is(name);
@@ -251,8 +256,34 @@ struct Context<'a> {
 }
 
 /// All that is open somewhere. Most places of a project share it with others, so each is
-/// kept once.
-type Opens<'a> = Arc<[Open<'a>]>;
+/// kept once, and so is each clause: a list often has all clauses of another.
+type Opens<'a> = Arc<[Arc<Open<'a>>]>;
+
+#[derive(Default)]
+struct Shared<'a> {
+    opens: FastSet<Opens<'a>>,
+    clauses: FastSet<Arc<Open<'a>>>,
+}
+
+impl<'a> Shared<'a> {
+    fn clause(&mut self, clause: Open<'a>) -> Arc<Open<'a>> {
+        if let Some(known) = self.clauses.get(&clause) {
+            return known.clone();
+        }
+        let new = Arc::new(clause);
+        self.clauses.insert(new.clone());
+        new
+    }
+
+    fn opens(&mut self, clauses: Vec<Arc<Open<'a>>>) -> Opens<'a> {
+        if let Some(known) = self.opens.get(&clauses[..]) {
+            return known.clone();
+        }
+        let new = Opens::from(clauses);
+        self.opens.insert(new.clone());
+        new
+    }
+}
 
 pub(super) struct Index<'a> {
     /// Files that each file sees.
@@ -264,8 +295,8 @@ pub(super) struct Index<'a> {
     exports: FastMap<String, Vec<(usize, String)>>,
     imports: Vec<Vec<Option<Import>>>,
     contexts: Vec<Vec<Context<'a>>>,
-    /// Types of declarations by the address of their node, with the file.
-    types: FastMap<usize, (u32, u32)>,
+    /// For each node of each file, the number of its type there, from 1.
+    types: Vec<Box<[u32]>>,
     notations: FastMap<&'a str, Vec<(usize, &'a Value)>>,
     /// Names of declarations that attributes make, and whether by `to_dual`.
     made: Vec<(String, bool)>,
@@ -546,7 +577,7 @@ impl<'a> Index<'a> {
             exports: FastMap::default(),
             imports,
             contexts: Vec::new(),
-            types: FastMap::default(),
+            types: Vec::with_capacity(list_.len()),
             notations: FastMap::default(),
             fields: FastMap::default(),
             made: Vec::new(),
@@ -557,6 +588,13 @@ impl<'a> Index<'a> {
             files: list_.iter().map(|(_, f)| *f).collect(),
             asked: FastSet::default(),
         };
+        // Growing step by step would leave up to half of these empty.
+        let count = |(_, file): &(&str, &'a Value)| {
+            let made = ["others", "made"].map(|key| list(&file["lean"][key]).count());
+            nodes(file).count() + made[0] + made[1]
+        };
+        let count = list_.iter().map(count).sum();
+        index.declarations.reserve(count);
         for (at, (_, file)) in list_.iter().enumerate() {
             index.add(at, file);
         }
@@ -612,14 +650,14 @@ impl<'a> Index<'a> {
             }
         }
         let types = &file["lean"]["types"];
+        let mut numbers = vec![0; nodes(file).count()];
         for i in 0..slim::count(types) {
-            if let Some(own) = slim::type_at(types, i) {
-                self.types.insert(
-                    address(&file["nodes"][own.node as usize]),
-                    (at as u32, i as u32),
-                );
+            let own = slim::type_at(types, i).map(|own| own.node as usize);
+            if let Some(number) = own.and_then(|node| numbers.get_mut(node)) {
+                *number = i as u32 + 1;
             }
         }
+        self.types.push(numbers.into());
         for longer in list(&file["lean"]["longer"]) {
             if let Some(node) = longer[1].as_u64() {
                 self.longer
@@ -760,11 +798,13 @@ impl<'a> Index<'a> {
     }
 
     /// The type of a declaration, with its file.
-    fn type_of(&self, node: &Value) -> Option<(usize, slim::Type<'a>)> {
-        let (file, i) = *self.types.get(&address(node))?;
-        let file = file as usize;
+    fn type_of(&self, of: &Declaration) -> Option<(usize, slim::Type<'a>)> {
+        let file = of.file as usize;
+        let first = address(self.files[file]["nodes"].as_array()?.first()?);
+        let node = address(of.node).checked_sub(first)? / size_of::<Value>();
+        let number = self.types[file].get(node)?.checked_sub(1)?;
         let types = &self.files[file]["lean"]["types"];
-        Some((file, slim::type_at(types, i as usize)?))
+        Some((file, slim::type_at(types, number as usize)?))
     }
 
     fn sees(&self, from: usize, file: usize) -> bool {
@@ -777,7 +817,7 @@ impl<'a> Index<'a> {
     }
 
     /// Namespaces that a name in `open` can mean.
-    fn spaces_of(&self, from: usize, space: &str, name: &str, opens: &[Open]) -> Vec<String> {
+    fn spaces_of(&self, from: usize, space: &str, name: &str, opens: &[Arc<Open>]) -> Vec<String> {
         if let Some(name) = name.strip_prefix("_root_.") {
             return vec![name.to_owned()];
         }
@@ -792,7 +832,7 @@ impl<'a> Index<'a> {
             around = outer(space);
         }
         for open in opens {
-            if let Open::All(space) | Open::Except(space, _) = open {
+            if let Open::All(space) | Open::Except(space, _) = &**open {
                 let full = join(space, name);
                 if self.is_space(from, &full) && !found.contains(&full) {
                     found.push(full);
@@ -810,8 +850,9 @@ impl<'a> Index<'a> {
         &self,
         from: usize,
         file: &'a Value,
-        shared: &Mutex<HashSet<Opens<'a>>>,
+        shared: &Mutex<Shared<'a>>,
     ) -> Vec<Context<'a>> {
+        let lock = || shared.lock().unwrap_or_else(PoisonError::into_inner);
         let mut last: Option<(&Value, Opens<'a>)> = None;
         let mut all: Vec<Context<'a>> = Vec::new();
         for context in list(&file["lean"]["contexts"]) {
@@ -834,10 +875,11 @@ impl<'a> Index<'a> {
                 let text = |i: usize| clause[i].as_str().unwrap_or_default();
                 let spaces = self.spaces_of(from, text(0), text(1), &opens);
                 let names = || list(&clause[3]).filter_map(Value::as_str);
+                let mut new = Vec::new();
                 match text(2) {
-                    "" => opens.extend(spaces.into_iter().map(Open::All)),
-                    "scoped" => opens.extend(spaces.into_iter().map(Open::Scoped)),
-                    "hiding" => opens.extend(
+                    "" => new.extend(spaces.into_iter().map(Open::All)),
+                    "scoped" => new.extend(spaces.into_iter().map(Open::Scoped)),
+                    "hiding" => new.extend(
                         spaces
                             .into_iter()
                             .map(|s| Open::Except(s, names().collect())),
@@ -846,28 +888,20 @@ impl<'a> Index<'a> {
                         let pairs: Vec<_> = names().collect();
                         for pair in pairs.as_chunks::<2>().0 {
                             let full = spaces.iter().map(|s| join(s, pair[0])).collect();
-                            opens.push(Open::Named(pair[1], full));
+                            new.push(Open::Named(pair[1], full));
                         }
                     }
                     _ => {
                         for name in names() {
                             let full = spaces.iter().map(|s| join(s, name)).collect();
-                            opens.push(Open::Named(name, full));
+                            new.push(Open::Named(name, full));
                         }
                     }
                 }
+                let mut shared = lock();
+                opens.extend(new.into_iter().map(|clause| shared.clause(clause)));
             }
-            let opens = {
-                let mut shared = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                match shared.get(&opens[..]) {
-                    Some(known) => known.clone(),
-                    None => {
-                        let new = Opens::from(opens);
-                        shared.insert(new.clone());
-                        new
-                    }
-                }
-            };
+            let opens = lock().opens(opens);
             last = Some((&context[1], opens.clone()));
             all.push(Context { space, opens });
         }
@@ -932,7 +966,7 @@ impl<'a> Index<'a> {
             // A full name with dots goes before `open`.
             if found.is_empty() || !dotted {
                 for open in context.opens.iter().filter(|_| !rooted) {
-                    let own = match open {
+                    let own = match &**open {
                         Open::All(space) => self.declared(from, &join(space, id), dotted, see),
                         Open::Except(space, names) if !names.contains(&id) => {
                             self.declared(from, &join(space, id), dotted, see)
@@ -996,7 +1030,7 @@ impl<'a> Index<'a> {
                     Some("local") => from == *file,
                     Some("scoped") => {
                         within(context.space)
-                            || context.opens.iter().any(|o| match o {
+                            || context.opens.iter().any(|o| match &**o {
                                 Open::All(open) | Open::Except(open, _) | Open::Scoped(open) => {
                                     within(open)
                                 }
@@ -1068,7 +1102,7 @@ impl<'a> Index<'a> {
                 around = outer(space);
             }
             for open in context.opens.iter() {
-                if let Open::All(space) = open {
+                if let Open::All(space) = &**open {
                     names.push(join(space, head));
                 }
             }
@@ -1164,7 +1198,7 @@ impl<'a> Index<'a> {
             return None;
         }
         if node.node["kind"] == "function" {
-            let (file, own) = self.type_of(node.node)?;
+            let (file, own) = self.type_of(&node)?;
             // `abbrev T := U`
             let value = if own.value.is_array() {
                 &own.value[0]
@@ -1331,7 +1365,7 @@ impl<'a> Index<'a> {
             of.inner = None;
             return Some(of);
         }
-        let (file, own) = self.type_of(of.of.node)?;
+        let (file, own) = self.type_of(&of.of)?;
         let place = Place(file, own.context);
         if let Some(same) = own.value.as_str().and_then(|v| v.strip_prefix('=')) {
             let same = self.walk(place, same, See::default(), depth)?;
