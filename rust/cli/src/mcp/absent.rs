@@ -23,6 +23,9 @@ const OTHER: &str = "json jsonc json5 jsonl ndjson toml md mdx rst adoc txt log 
     props targets resx plist pbxproj xcconfig cmake mk gn gni bzl proto graphql gql snap patch diff pdf \
     png jpg gif ico zip";
 
+/// Those of them that no language uses for the name of a member.
+const TEXTS: [&str; 5] = ["md", "mdx", "rst", "adoc", "toml"];
+
 struct Named<'q> {
     word: &'q str,
     path: String,
@@ -110,7 +113,10 @@ pub fn take(work: &Workspace, query: &str) -> Outcome<(String, String)> {
                 };
                 there.push(format!("`{first}`{more}"));
             }
-        } else if inventory::language(&path).is_some_and(|l| l != "json") && path.len() > 4 {
+        } else if (inventory::language(&path).is_some_and(|l| l != "json") && path.len() > 4)
+            || path.contains('/')
+            || TEXTS.iter().any(|end| path.ends_with(&format!(".{end}")))
+        {
             missing.push(format!("`{path}`"));
         } else {
             // It can still be a symbol, such as the method `response.json`.

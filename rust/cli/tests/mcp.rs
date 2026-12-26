@@ -472,6 +472,30 @@ fn explore_shows_the_file_that_a_query_names() {
     // It can be a method, so nothing is said about a file.
     let answer = ask("two_is_fast response.json");
     assert!(!answer.contains("has the name"), "{answer}");
+    // A document that is not there is no symbol either.
+    let answer = ask("two_is_fast docs/paint.md");
+    let note = "No file that is indexed or tracked by Git has the name `docs/paint.md`.";
+    assert!(answer.contains(note), "{answer}");
+    // A file can be named without its ending, alone or before one of its functions.
+    for name in ["paint_run", "paint_log"] {
+        let text = format!("def main():\n    print('{name}')\n\n\ndef only_{name}():\n    pass\n");
+        fs::write(repo.join(format!("web/{name}.py")), text).unwrap();
+    }
+    for query in [
+        "paint_run.main",
+        "paint_run two_is_fast",
+        "paint_run.main paint_log.main",
+    ] {
+        let answer = ask(query);
+        assert!(
+            answer.contains("**`web/paint_run.py`**"),
+            "{query}: {answer}"
+        );
+        assert!(
+            !answer.contains("No definition in the index"),
+            "{query}: {answer}"
+        );
+    }
     // A long file is shown where the query points.
     let answer = ask("long.ts:650");
     assert!(answer.contains("sendParcel step"), "{answer}");
