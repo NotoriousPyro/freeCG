@@ -727,6 +727,13 @@ impl Checkout {
         self.close()
     }
 
+    /// Never free what the next edit would use. Only for a process that ends.
+    pub fn leave(&self) {
+        if let Ok(mut warm) = self.warm.lock() {
+            std::mem::forget(std::mem::take(&mut *warm));
+        }
+    }
+
     /// Take the known links of a view. Another edit that comes meanwhile has none.
     fn kept(&self, files: &Inventory) -> Result<(Mutex<Kept>, Option<Before>)> {
         let mut warm = self.warm.lock().map_err(storage)?;

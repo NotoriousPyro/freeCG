@@ -164,6 +164,7 @@ fn all(catalog: &Catalog) -> Vec<String> {
         format!("{:?}", catalog.unlinked().unwrap()),
         format!("{ids:?}"),
     ];
+    assert_eq!(catalog.totals().unwrap().nodes, ids.len());
     let reader = catalog.reader();
     for node in reader.nodes(&ids, &GO).unwrap() {
         out.push(format!("{:?}", node.unwrap()));
