@@ -158,9 +158,9 @@ fn settled(meta: &std::fs::Metadata, now: std::time::SystemTime) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        let changed = u64::try_from(meta.ctime()).unwrap_or(0);
-        // Whole seconds are rounded down.
-        let changed = std::time::Duration::from_secs(changed + 1);
+        let seconds = u64::try_from(meta.ctime()).unwrap_or(0);
+        let part = u32::try_from(meta.ctime_nsec()).unwrap_or(0);
+        let changed = std::time::Duration::new(seconds, part);
         if !old(std::time::UNIX_EPOCH + changed) {
             return false;
         }

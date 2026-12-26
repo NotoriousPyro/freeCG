@@ -120,7 +120,11 @@ fn what_a_scan_has_read_can_be_kept() {
     let project = Project::default();
     let base = scan(&identity, &go).unwrap();
     // A file is not trusted that soon after its last change.
-    std::thread::sleep(std::time::Duration::from_millis(3200));
+    // The clock of a virtual machine can jump back.
+    let start = std::time::SystemTime::now();
+    while start.elapsed().is_ok_and(|time| time.as_millis() < 2500) || start.elapsed().is_err() {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
     write("c.ts", "export const c = 3;\n");
     let mut seen = Seen::default();
     let first = scan_against(&identity, &project, &base, &mut seen, &go).unwrap();

@@ -748,7 +748,12 @@ mod tests {
         // Too soon after the last change to trust its time.
         pin(&f.root, &f.git).unwrap().unwrap();
         assert!(!checked.exists());
-        std::thread::sleep(std::time::Duration::from_millis(3200));
+        // The clock of a virtual machine can jump back.
+        let start = std::time::SystemTime::now();
+        while start.elapsed().is_ok_and(|time| time.as_millis() < 2500) || start.elapsed().is_err()
+        {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
         let first = pin(&f.root, &f.git).unwrap().unwrap();
         assert_eq!(load(&checked).unwrap()["sha256"], first.sha256);
         let again = pin(&f.root, &f.git).unwrap().unwrap();
